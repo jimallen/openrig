@@ -336,7 +336,7 @@ import { OPENRIG_HOME, getOpenRigHome, resolveSharedDocsRoot } from "./openrig-c
 import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.js";
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "./domain/activity-endpoint.js";
-import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
+import { readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { userLoginPaths } from "./domain/user-login-paths.js";
 import { mergeProtectedPaths } from "./domain/files/path-safety.js";
@@ -820,19 +820,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Read transcript config from env (passed by CLI via PNS-T02 config surface)
   const transcriptsEnabled = readOpenRigEnv("OPENRIG_TRANSCRIPTS_ENABLED", "RIGGED_TRANSCRIPTS_ENABLED") !== "false";
   const transcriptsPath = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH") || undefined;
-  const activityHookToken = readOpenRigEnv("OPENRIG_ACTIVITY_HOOK_TOKEN", "RIGGED_ACTIVITY_HOOK_TOKEN") || undefined;
   const activityHookUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL") || undefined;
   const openRigPort = readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT") || undefined;
   const openRigHost = readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST") || undefined;
-  // OPR.0.4.3.28 B2 — self-provision a STABLE activity url+token so launched
-  // seats reach the ingest endpoint without operator shell seeding (the
-  // confirmed live break). The token persists across daemon restarts (matches
-  // already-launched seats' frozen env); the URL derives from the daemon's
-  // loopback + port (DEFAULT_PORT 7433 fallback). The SAME token becomes both
-  // the ingest expected-token (server dep below) and the seats' env value, so
-  // hook POSTs authenticate. Also snapshotted to activity-endpoint.json for the
-  // relay file-discovery fallback used by reconcile/restored seats (B3).
-  const resolvedActivityHookToken = activityHookToken ?? ensureActivityHookToken(OPENRIG_HOME);
+  // OPR.0.4.3.28 B2 — self-provision the activity URL so launched seats reach the ingest endpoint without operator shell seeding (the
+  // confirmed live break); snapshotted to activity-endpoint.json for the relay file-discovery fallback used by reconcile/restored seats
+  // (B3). workspaces-06u5 D3: no activity token; the daemon trusts a report by the address it came from.
   // Derive from the daemon's OWN bound host+port (honors an explicit OPENRIG_HOST
   // single-host bind; wildcard/absent → loopback) so seats post to a reachable
   // address — a hardcoded 127.0.0.1 breaks an explicit tailnet/hostname bind.
@@ -841,7 +834,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resolvedActivityHookUrl = activityHookUrl ?? (opts?.bindPlan
     ? seatDaemonUrlOfBindPlan(opts.bindPlan, opts.listenPort ?? parseInt(openRigPort ?? "7433", 10))
     : deriveActivityUrl(openRigHost, openRigPort));
-  if (resolvedActivityHookUrl !== undefined) writeActivityEndpointFile(OPENRIG_HOME, { baseUrl: resolvedActivityHookUrl, token: resolvedActivityHookToken });
+  if (resolvedActivityHookUrl !== undefined) writeActivityEndpointFile(OPENRIG_HOME, { baseUrl: resolvedActivityHookUrl });
   const startupSettings = openSettingsStore().resolveConfig();
   const providerAuthEnv = collectAllowlistedProviderAuthEnv(
     startupSettings.recoveryProviderAuthEnvAllowlistRaw,
@@ -883,7 +876,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     OPENRIG_PORT: openRigPort,
     OPENRIG_HOST: openRigHost,
     OPENRIG_URL: resolvedActivityHookUrl,
-    OPENRIG_ACTIVITY_HOOK_TOKEN: resolvedActivityHookToken,
     ...providerAuthEnv,
     HOME: daemonHome,
     USER: process.env.USER,
@@ -926,7 +918,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   });
   const { SeatLaunchEnvironment } = await import("./domain/seat-launch-environment.js");
-  // OF-200 review F3: a seat respawned after this daemon restarted keeps the activity-hook token and the shim PATH, which a label cannot hold.
+  // OF-200 review F3: a seat respawned after this daemon restarted keeps the daemon URL and the shim PATH, which a label cannot hold.
   // OF-205 (a): the runtime that picks the extra env layer is the node record's, found by the seat's node id AND session name together, not the label's.
   const seatRuntimeStmt = db.prepare("SELECT n.runtime AS runtime FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE n.id = ? AND s.session_name = ? LIMIT 1");
   hcAdapter?.rebuildSeatEnvFrom((identity) => seatRestartEnv(identity, {
@@ -2292,7 +2284,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatQuestions,
     claudeNativeInbox,
     seatAttentionReconciler,
-    activityHookToken: resolvedActivityHookToken,
     seatLookup: new SqliteSeatLookup(db),
     piUsage: () => new SqlitePiUsage(db),
     contextUsageStore,

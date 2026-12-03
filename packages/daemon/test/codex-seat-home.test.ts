@@ -155,7 +155,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
   it.each([
     ["inline table", 'shell_environment_policy = { set = { OPENRIG_NODE_ID = "x" } }\n', "OPENRIG_NODE_ID"],
     ["mcp server env", '[mcp_servers.s.env]\nOPENRIG_OCCUPANT_GENERATION = "3"\n', "OPENRIG_OCCUPANT_GENERATION"],
-    ["NAME=value string", 'env = ["OPENRIG_ACTIVITY_HOOK_TOKEN=zzz"]\n', "OPENRIG_ACTIVITY_HOOK_TOKEN"],
+    ["NAME=value string", 'env = ["OPENRIG_SESSION_NAME=zzz"]\n', "OPENRIG_SESSION_NAME"],
     ["unparseable text", "OPENRIG_RUNTIME = = oops\n", "OPENRIG_RUNTIME"],
   ])("detects %s", (_label, text, name) => {
     expect(codexProfileIdentityVars(text)).toEqual([name]);
@@ -340,7 +340,7 @@ describe("copied profiles never carry a seat identity (OF-43)", () => {
   // The cli, hooks and daemon fall back to these when the OPENRIG_ name is empty, and a profile's
   // shell_environment_policy can empty it (OF-43 trial copy: a session name set, the node id stripped).
   it.each([
-    "RIGGED_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_RUNTIME", "RIGGED_OCCUPANT_GENERATION", "RIGGED_ACTIVITY_HOOK_TOKEN",
+    "RIGGED_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_RUNTIME", "RIGGED_OCCUPANT_GENERATION",
   ])("detects the legacy alias %s set through shell_environment_policy", (name) => {
     const text = `[shell_environment_policy]\ninherit = "core"\nexclude = ["OPENRIG_*"]\nset = { ${name} = "other-seat" }\n`;
     expect(codexProfileIdentityVars(text)).toEqual([name]);

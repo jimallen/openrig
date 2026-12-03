@@ -1,7 +1,8 @@
 // instance-credential-paths.ts — the credential files an OpenRig instance keeps, as one list (workspaces-lxf5 R5). The file routes
 // refuse them under every allowlist root (domain/files/path-safety.ts ProtectedPaths), because each one is, or carries, a credential:
-// - the terminal token (adapters/terminal-token-file.ts), which authorises every write on this daemon;
-// - the activity hook token and the endpoint file that carries it (adapters/activity-endpoint-file.ts);
+// - the terminal token and activity hook token files an older daemon left in the home (workspaces-06u5: this daemon reads neither;
+//   a leftover may still open an older daemon), and the activity endpoint file, whose URL decides where seats report
+//   (adapters/activity-endpoint-file.ts);
 // - the folder of paired host tokens (routes/hosts.ts);
 // - the seat runtime homes, whole (review F2 census): each Codex seat's CODEX_HOME (codex-seat-home.ts; its auth.json is the seat's
 //   login), and each Pi and OMP seat's state (<seat>/agent/auth.json and models.json may be the seat's own login, pi-operator-login.ts;

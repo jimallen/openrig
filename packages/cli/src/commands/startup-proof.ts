@@ -34,7 +34,6 @@ export class StartupProofTransportError extends Error {
 
 interface Endpoint {
   baseUrl: string;
-  token: string;
 }
 
 function first(...values: unknown[]): string | null {
@@ -48,15 +47,13 @@ export function resolveStartupProofEndpoint(deps: StartupProofDeps = {}): Endpoi
   const env = deps.env ?? process.env;
   const home = first(env["OPENRIG_HOME"], env["RIGGED_HOME"]) ?? path.join(os.homedir(), ".openrig");
   let baseUrl = first(env["OPENRIG_URL"], env["RIGGED_URL"]);
-  let token = first(env["OPENRIG_ACTIVITY_HOOK_TOKEN"], env["RIGGED_ACTIVITY_HOOK_TOKEN"]);
 
-  if (!baseUrl || !token) {
+  if (!baseUrl) {
     try {
       // workspaces-o9o.151: under the daemon's credential rule; a refused file gives nothing, like an absent one.
       const read = readCredentialFile(path.join(home, "activity-endpoint.json"), ACTIVITY_ENDPOINT_POLICY);
       const endpoint = (read.ok ? JSON.parse(read.content) : {}) as Record<string, unknown>;
       baseUrl ??= first(endpoint["baseUrl"]);
-      token ??= first(endpoint["token"]);
     } catch {
       // File discovery is best-effort; env and host/port fallback may still work.
     }
@@ -67,7 +64,7 @@ export function resolveStartupProofEndpoint(deps: StartupProofDeps = {}): Endpoi
     if (port) baseUrl = `http://${formatDaemonHostForUrl(first(env["OPENRIG_HOST"], env["RIGGED_HOST"]) ?? DEFAULT_HOST)}:${port}`;
   }
 
-  return baseUrl && token ? { baseUrl, token } : null;
+  return baseUrl ? { baseUrl } : null;
 }
 
 export async function submitStartupProof(
@@ -98,10 +95,7 @@ export async function submitStartupProof(
   try {
     res = await fetchImpl(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${endpoint.token}`,
-      },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({
         eventFamily: "startup_proof",
         sessionName: first(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]),

@@ -80,7 +80,7 @@ export class SeatLaunchRecords {
   private credentials: RespawnCredentialIssuer | undefined;
 
   /** What the daemon can say of a seat's launch env when it kept no record (it restarted since): given the identity names the launch wrote as labels, the
-   *  env to respawn with (OF-200 review F3: the activity-hook token and the shim PATH are the daemon's, not a label's). Set once by the daemon at startup. */
+   *  env to respawn with (OF-200 review F3: the daemon URL and the shim PATH are the daemon's, not a label's). Set once by the daemon at startup. */
   rebuildFrom(rebuild: (identity: Readonly<Record<string, string>>) => Record<string, string>): void { this.rebuild = rebuild; }
   restartEnv(identity: Record<string, string>): Record<string, string> { return this.rebuild ? this.rebuild(identity) : identity; }
   /** workspaces-8en0: the daemon's seat-credential issuer for respawns, set once at startup. */

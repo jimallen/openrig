@@ -14,7 +14,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 describe("the credential-file surface", () => {
   it("exports exactly the reader, the policies and the rule's pure parts", () => {
     expect(Object.keys(surface).sort()).toEqual([
-      "ACTIVITY_ENDPOINT_POLICY", "ACTIVITY_HOOK_TOKEN_POLICY", "BEARER_FILE_POLICY",
+      "ACTIVITY_ENDPOINT_POLICY", "BEARER_FILE_POLICY",
       // workspaces-o9o.182: Claude's files, the Codex profile and seat registry, and host-bindings.json.
       "CLAUDE_MCP_POLICY", "CLAUDE_SETTINGS_POLICY", "CLAUDE_STATE_POLICY",
       "CODEX_AUTH_POLICY", "CODEX_CONFIG_POLICY", "CODEX_PROFILE_POLICY",

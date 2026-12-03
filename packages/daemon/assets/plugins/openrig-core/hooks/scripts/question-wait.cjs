@@ -37,15 +37,15 @@ function decisionOutput(updatedInput) {
 }
 
 async function ask(request, env, fetchImpl, protection) {
-  const { baseUrl, token } = resolveEndpoint(env);
-  if (!baseUrl || !token || typeof protectedFetch !== "function") return null;
+  const { baseUrl } = resolveEndpoint(env);
+  if (!baseUrl || typeof protectedFetch !== "function") return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
   try {
     const transport = await protectedFetch(fetchImpl, protection);
     if (!transport) return null;
     const res = await transport(new URL("/api/activity/question-wait", baseUrl).toString(), {
-      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(request), signal: controller.signal,
     });
     // A request the daemon refused as malformed or unauthorised will be refused again: stop, leaving the dialog to the human. Anything else (a

@@ -280,7 +280,8 @@ describe("the session environment, held as labels", () => {
     expect(labels[`${SESSION_ENV_LABEL_PREFIX}OPENRIG_NODE_ID`]).toBe("node-1");
     expect(labels[`${SESSION_ENV_LABEL_PREFIX}CODEX_HOME`]).toBe("/h/.codex");
     expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_URL`]).toBe("1");
-    expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_ACTIVITY_HOOK_TOKEN`]).toBe("1");
+    // workspaces-06u5 D3: no reader asks after a leftover activity token, so it is not marked at all.
+    expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_ACTIVITY_HOOK_TOKEN`]).toBeUndefined();
     expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_SEAT_CREDENTIAL`]).toBe("1");
   });
   it("never puts a credential, or a blank value, in a label", () => {
@@ -313,7 +314,7 @@ describe("the session environment, held as labels", () => {
   });
   it("tells a name that is present from one that is absent, from either label, and does not read the value", async () => {
     const identity = new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: sessionEnvLabels(env) }))));
-    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_URL")).resolves.toBe(true);
     await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_NODE_ID")).resolves.toBe(true);
     await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "RIGGED_URL")).resolves.toBe(false);
   });

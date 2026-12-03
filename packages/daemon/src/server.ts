@@ -506,7 +506,6 @@ export interface AppDeps {
   /** Native comms step 3: inbox endpoint registration and marker acks (routes/activity.ts). */
   claudeNativeInbox?: import("./domain/claude-native-inbox.js").ClaudeNativeInbox;
   seatAttentionReconciler?: import("./domain/seat-attention-reconciler.js").SeatAttentionReconciler;
-  activityHookToken?: string;
   /** workspaces-pocg.9.3 (R1): the activity routes' questions about a seat's sessions and its rig, and the usage ledgers they post to (built per request, as the
    *  telemetry routes build theirs), so the routes read no raw database handle. Built at the composition root over the rig repository's connection. */
   seatLookup: import("./domain/seat-lookup.js").SeatLookup;
@@ -884,7 +883,6 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatStructuralActivityService" as never, deps.seatStructuralActivityService);
     c.set("seatTerminalStatus" as never, deps.seatTerminalStatus);
     c.set("codexOpenCalls" as never, deps.codexOpenCalls);
-    c.set("activityHookToken" as never, deps.activityHookToken);
     c.set("seatLookup" as never, deps.seatLookup);
     c.set("piUsage" as never, deps.piUsage);
     c.set("serviceOrchestrator" as never, deps.serviceOrchestrator);

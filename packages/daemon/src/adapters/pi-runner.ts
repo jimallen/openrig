@@ -1621,7 +1621,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       const timeout = setTimeout(() => controller.abort(), 3000);
       return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID, piSessionId, charges }),
         signal: controller.signal,
       }).then(interpretChargesReply, () => false as const).finally(() => clearTimeout(timeout));
@@ -1645,7 +1645,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       const timeout = setTimeout(() => controller.abort(), 1500);
       const request = safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -1672,7 +1672,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       const timeout = setTimeout(() => controller.abort(), 3000);
       return safeCredentialFetch()(new URL("/api/activity/pi-usage", endpoint.baseUrl).toString(), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
       }).then(interpretUsageFactsReply, () => false /* best-effort: a later refresh re-sends what wasn't stored */).finally(() => clearTimeout(timeout));

@@ -5,7 +5,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-// If a partial installation lacks the protected transport, never disclose the token.
+// If a partial installation lacks the protected transport, send nothing. (It checks a request that carries a credential header; the
+// relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged.)
 async function protectedFetch(transport = fetch, protection) {
   try {
     const module = await import("./credential-transport.mjs");
@@ -23,8 +24,8 @@ async function protectedFetch(transport = fetch, protection) {
 //   OPENRIG_SESSION_NAME or RIGGED_SESSION_NAME  - tmux session id
 //   OPENRIG_NODE_ID      or RIGGED_NODE_ID       - node id in the rig topology
 //   OPENRIG_RUNTIME      or RIGGED_RUNTIME       - "claude-code" | "codex" | etc.
-//   OPENRIG_URL          or RIGGED_URL           - daemon base URL
-//   OPENRIG_ACTIVITY_HOOK_TOKEN or RIGGED_ACTIVITY_HOOK_TOKEN - bearer auth
+//   OPENRIG_URL          or RIGGED_URL           - daemon base URL (its tailnet address)
+// No token: the daemon trusts a request by the address it came from (workspaces-06u5), so the relay sends none.
 
 async function readStdin() {
   return new Promise((resolve) => {
@@ -159,12 +160,12 @@ function canonicalJson(value) {
   return text === undefined ? "null" : text;
 }
 
-// OPR.0.4.3.28 B1+B3 — resolve the ingest base URL + token without depending on
-// the operator seeding OPENRIG_URL/OPENRIG_ACTIVITY_HOOK_TOKEN into the shell:
-//   1. env OPENRIG_URL / token (unchanged fast path).
-//   2. B1: synthesize the base URL from OPENRIG_HOST + OPENRIG_PORT (both present
-//      in a launched seat's env) when the URL is absent.
-//   3. B3: file-discovery — read {baseUrl, token} from
+// OPR.0.4.3.28 B1+B3 — resolve the ingest base URL without depending on
+// the operator seeding OPENRIG_URL into the shell (workspaces-06u5: no token):
+//   1. env OPENRIG_URL (unchanged fast path).
+//   2. B1: synthesize the base URL from OPENRIG_HOST + OPENRIG_PORT when both
+//      are present and the URL is absent.
+//   3. B3: file-discovery — read {baseUrl} from
 //      OPENRIG_HOME/activity-endpoint.json (default ~/.openrig) for reconcile /
 //      restored seats whose frozen process env lacks the activity vars. The
 //      daemon writes this file at startup. Identity (session/node/runtime) still
@@ -205,17 +206,15 @@ function readSecretFileSafely(fs, file) {
 
 function resolveEndpoint(env = process.env) {
   let baseUrl = firstString(env.OPENRIG_URL, env.RIGGED_URL);
-  let token = firstString(env.OPENRIG_ACTIVITY_HOOK_TOKEN, env.RIGGED_ACTIVITY_HOOK_TOKEN);
 
+  // workspaces-06u5: a host and a port only together; the daemon has no loopback listener, so no 127.0.0.1 default.
   if (!baseUrl) {
     const port = firstString(env.OPENRIG_PORT, env.RIGGED_PORT);
-    if (port) {
-      const host = firstString(env.OPENRIG_HOST, env.RIGGED_HOST) || "127.0.0.1";
-      baseUrl = `http://${host}:${port}`;
-    }
+    const host = firstString(env.OPENRIG_HOST, env.RIGGED_HOST);
+    if (port && host) baseUrl = `http://${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
   }
 
-  if (!baseUrl || !token) {
+  if (!baseUrl) {
     try {
       const fs = require("node:fs");
       const path = require("node:path");
@@ -224,18 +223,17 @@ function resolveEndpoint(env = process.env) {
       const raw = readSecretFileSafely(fs, path.join(home, "activity-endpoint.json"));
       const parsed = raw === null ? {} : JSON.parse(raw);
       if (!baseUrl && typeof parsed.baseUrl === "string" && parsed.baseUrl.length > 0) baseUrl = parsed.baseUrl;
-      if (!token && typeof parsed.token === "string" && parsed.token.length > 0) token = parsed.token;
     } catch {
       // absent/malformed — the caller no-ops safely below.
     }
   }
 
-  return { baseUrl, token };
+  return { baseUrl };
 }
 
 async function postHookPayload(payload, env = process.env) {
-  const { baseUrl, token } = resolveEndpoint(env);
-  if (!baseUrl || !token || !payload || typeof fetch !== "function") return;
+  const { baseUrl } = resolveEndpoint(env);
+  if (!baseUrl || !payload || typeof fetch !== "function") return;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 1500);
@@ -244,10 +242,7 @@ async function postHookPayload(payload, env = process.env) {
     if (!transport) return;
     await transport(new URL("/api/activity/hooks", baseUrl).toString(), {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "authorization": `Bearer ${token}`,
-      },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
@@ -261,8 +256,8 @@ async function postHookPayload(payload, env = process.env) {
 // Native comms step 3: posts to a native route and returns the parsed JSON reply, or null on any failure (the daemon
 // unreachable, a timeout, a non-JSON reply). A null reply never blocks the agent.
 async function postNativeJson(route, payload, env = process.env, timeoutMs = 1500) {
-  const { baseUrl, token } = resolveEndpoint(env);
-  if (!baseUrl || !token || !payload || typeof fetch !== "function") return null;
+  const { baseUrl } = resolveEndpoint(env);
+  if (!baseUrl || !payload || typeof fetch !== "function") return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -270,7 +265,7 @@ async function postNativeJson(route, payload, env = process.env, timeoutMs = 150
     if (!transport) return null;
     const res = await transport(new URL(route, baseUrl).toString(), {
       method: "POST",
-      headers: { "content-type": "application/json", "authorization": `Bearer ${token}` },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });

@@ -1,11 +1,11 @@
-// OPR.0.4.3.28 B2 — the daemon self-provisioned activity-hook token + endpoint.
+// OPR.0.4.3.28 B2 — the daemon self-provisioned activity-hook endpoint (workspaces-06u5 D3: its URL only, no token).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "../src/domain/activity-endpoint.js";
-import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "../src/adapters/activity-endpoint-file.js";
+import { readActivityEndpointFile, writeActivityEndpointFile } from "../src/adapters/activity-endpoint-file.js";
 
 describe("activity-endpoint (OPR.0.4.3.28 B2)", () => {
   let stateDir: string;
@@ -17,28 +17,18 @@ describe("activity-endpoint (OPR.0.4.3.28 B2)", () => {
     try { fs.rmSync(stateDir, { recursive: true, force: true }); } catch { /* ignore */ }
   });
 
-  it("generates a token when none is persisted, and persists it mode-0600", () => {
-    const token = ensureActivityHookToken(stateDir);
-    expect(token).toMatch(/^[0-9a-f]{64}$/); // 32 random bytes hex
-    const tokenPath = nodePath.join(stateDir, "activity-hook-token");
-    expect(fs.existsSync(tokenPath)).toBe(true);
-    expect(fs.readFileSync(tokenPath, "utf-8").trim()).toBe(token);
-    // mode-guarded (owner-only)
-    expect(fs.statSync(tokenPath).mode & 0o777).toBe(0o600);
-  });
-
-  it("REUSES the persisted token across calls (stable across daemon restarts)", () => {
-    const first = ensureActivityHookToken(stateDir);
-    const second = ensureActivityHookToken(stateDir); // simulates a later daemon boot
-    expect(second).toBe(first);
-  });
-
-  it("writes + reads back the endpoint snapshot {baseUrl, token}", () => {
-    writeActivityEndpointFile(stateDir, { baseUrl: "http://127.0.0.1:7433", token: "abc123" });
+  it("writes + reads back the endpoint snapshot {baseUrl}, with no token in the file (workspaces-06u5 D3)", () => {
+    writeActivityEndpointFile(stateDir, { baseUrl: "http://100.64.0.5:7433" });
     const endpointPath = nodePath.join(stateDir, "activity-endpoint.json");
     expect(fs.statSync(endpointPath).mode & 0o777).toBe(0o600);
-    const read = readActivityEndpointFile(stateDir);
-    expect(read).toEqual({ baseUrl: "http://127.0.0.1:7433", token: "abc123" });
+    expect(JSON.parse(fs.readFileSync(endpointPath, "utf8"))).toEqual({ baseUrl: "http://100.64.0.5:7433" });
+    expect(readActivityEndpointFile(stateDir)).toEqual({ baseUrl: "http://100.64.0.5:7433" });
+    expect(fs.existsSync(nodePath.join(stateDir, "activity-hook-token"))).toBe(false);
+  });
+
+  it("a token an older daemon wrote into the snapshot is ignored: the read gives the URL alone", () => {
+    fs.writeFileSync(nodePath.join(stateDir, "activity-endpoint.json"), JSON.stringify({ baseUrl: "http://100.64.0.5:7433", token: "old" }), { mode: 0o600 });
+    expect(readActivityEndpointFile(stateDir)).toEqual({ baseUrl: "http://100.64.0.5:7433" });
   });
 
   // OPR.0.4.3.28 Blocker 2 — the URL must honor an explicit daemon bind host

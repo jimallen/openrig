@@ -215,8 +215,8 @@ function resolveAllowedDirectory(
 
 /**
  * Paths no allowlist root may serve or write, whatever root reaches them (workspaces-lxf5 R5): the instance's own credential files
- * (the terminal token, the activity hook token and the endpoint file that carries it) and the folder of paired host tokens. Since every
- * bearer is still needed beyond direct loopback, serving it through a file route would expose remote access. The
+ * (the token files an older daemon left, the activity endpoint file whose URL decides where seats report) and the folder of paired host
+ * tokens. Since workspaces-06u5 the daemon reads none of those tokens, but a leftover one may still open an older daemon elsewhere. The
  * composition root names them (startup.ts); each is compared by its real path at every check, so a link to one under a root, or a root
  * that is itself the instance folder, is refused too. A hard link to one is a different path and is not caught (named in the bead).
  */

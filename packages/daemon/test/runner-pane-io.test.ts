@@ -127,9 +127,10 @@ describe("runner-pane-io: createRunnerInput options (fixture L0)", () => {
     } finally { t.editor.close(); }
   });
 
-  it("resolveActivityEndpoint reads the env pair first", () => {
-    expect(resolveActivityEndpoint({ OPENRIG_URL: "http://127.0.0.1:7433", OPENRIG_ACTIVITY_HOOK_TOKEN: "t0k" }))
-      .toEqual({ baseUrl: "http://127.0.0.1:7433", token: "t0k" });
-    expect(resolveActivityEndpoint({ OPENRIG_HOME: "/nonexistent-fixture-l0", OPENRIG_URL: "http://127.0.0.1:7433" })).toBeNull();
+  it("resolveActivityEndpoint reads the env URL first, and carries no token (workspaces-06u5 D3)", () => {
+    expect(resolveActivityEndpoint({ OPENRIG_URL: "http://100.64.0.5:7433", OPENRIG_ACTIVITY_HOOK_TOKEN: "t0k" }))
+      .toEqual({ baseUrl: "http://100.64.0.5:7433" });
+    expect(resolveActivityEndpoint({ OPENRIG_HOME: "/nonexistent-fixture-l0", OPENRIG_URL: "http://100.64.0.5:7433" })).toEqual({ baseUrl: "http://100.64.0.5:7433" });
+    expect(resolveActivityEndpoint({ OPENRIG_HOME: "/nonexistent-fixture-l0" })).toBeNull();
   });
 });

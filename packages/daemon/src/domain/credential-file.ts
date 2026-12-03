@@ -118,7 +118,6 @@ function shellQuote(p: string): string {
 // above any real file of the kind and far below a log or a bundle.
 export const TERMINAL_TOKEN_POLICY: CredentialFilePolicy = { label: "the terminal token", kind: "secret", maxBytes: 4096 };
 export const BEARER_FILE_POLICY: CredentialFilePolicy = { label: "the bearer token file", kind: "secret", maxBytes: 4096 };
-export const ACTIVITY_HOOK_TOKEN_POLICY: CredentialFilePolicy = { label: "the activity hook token", kind: "secret", maxBytes: 4096 };
 export const ACTIVITY_ENDPOINT_POLICY: CredentialFilePolicy = { label: "the activity endpoint file", kind: "secret", maxBytes: 16 * 1024 };
 export const SLACK_SECRETS_POLICY: CredentialFilePolicy = { label: "the Slack secrets file", kind: "secret", maxBytes: 64 * 1024 };
 export const PI_AUTH_POLICY: CredentialFilePolicy = { label: "the Pi auth file", kind: "secret", maxBytes: 1024 * 1024 };

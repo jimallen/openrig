@@ -635,7 +635,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS: "",
       ...env,
     };
-    // Credentials (the activity-hook token, provider keys) never ride this
+    // Credentials (provider keys) never ride this
     // command line: a tmux argv is readable through `ps`, and the server that
     // new-session starts keeps it. They reach the session through a 0600 file
     // the server reads, then the first shell is restarted so it starts with them.

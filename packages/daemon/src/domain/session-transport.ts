@@ -1256,7 +1256,7 @@ interface SessionTransportDeps {
   // OPR.0.4.1.10 — send-readiness freshness override (default SEND_READINESS_FRESHNESS_MS). Test seam.
   sendReadinessFreshnessMs?: number;
   slowOpRecorder?: SlowOperationInstrumentation;
-  activityEndpointFile?: () => { baseUrl: string; token: string } | null;
+  activityEndpointFile?: () => { baseUrl: string } | null;
   /** S01/S02 P2: optional read-only capture observer. Absent by default (no activation). */
   captureObserver?: CaptureObserverSink;
   listProcesses?: NativeProcessLister;
@@ -1379,7 +1379,7 @@ export class SessionTransport {
   private waitForIdlePollMs: number;
   private sendReadinessFreshnessMs: number;
   private slowOpRecorder?: SlowOperationInstrumentation;
-  private activityEndpointFile: () => { baseUrl: string; token: string } | null;
+  private activityEndpointFile: () => { baseUrl: string } | null;
   private captureObserver?: CaptureObserverSink;
   private listProcesses?: NativeProcessLister;
   private readonly seatHistory: SeatHistory | undefined;
@@ -3235,13 +3235,12 @@ export class SessionTransport {
   // `no_activity_signal`. NEVER surfaces a token value — env checks are
   // presence-only, and the store carries no token.
   private async diagnoseProducerLink(sessionName: string): Promise<string> {
-    // Link 1 — the relay's prerequisites: the daemon URL, the activity token, and the runtime
+    // Link 1 — the relay's prerequisites: the daemon URL and the runtime (no token since workspaces-06u5 D3)
     // (without OPENRIG_RUNTIME the relay builds no payload and posts nothing). Only the tmux SESSION
     // environment is inspected; the agent process's own environment is not read, and an env-prefixed
     // launch carries these without the session environment showing them. So a name absent from the
     // session environment is reported as UNPROVEN absent from the agent: UNKNOWN, never DOWN.
     let hasUrl: boolean | null = null;
-    let hasToken: boolean | null = null;
     let hasRuntime: boolean | null = null;
     if (typeof this.tmuxAdapter?.hasSessionEnv === "function") {
       const anyPresent = async (names: string[]): Promise<boolean | null> => {
@@ -3258,17 +3257,15 @@ export class SessionTransport {
         return unknown ? null : false;
       };
       hasUrl = await anyPresent(["OPENRIG_URL", "RIGGED_URL", "OPENRIG_PORT", "RIGGED_PORT"]);
-      hasToken = await anyPresent(["OPENRIG_ACTIVITY_HOOK_TOKEN", "RIGGED_ACTIVITY_HOOK_TOKEN"]);
       hasRuntime = await anyPresent(["OPENRIG_RUNTIME", "RIGGED_RUNTIME"]);
     }
-    let fileEndpoint: { baseUrl: string; token: string } | null = null;
+    let fileEndpoint: { baseUrl: string } | null = null;
     try {
       fileEndpoint = this.activityEndpointFile();
     } catch { /* unreadable fallback remains unavailable */ }
-    // The endpoint file covers the URL and token, never the runtime. Presence-only: no value is read out.
+    // The endpoint file covers the URL, never the runtime. Presence-only: no value is read out.
     const prerequisites = [
       { label: "relay URL", present: fileEndpoint ? true : hasUrl },
-      { label: "activity token", present: fileEndpoint ? true : hasToken },
       { label: "OPENRIG_RUNTIME", present: hasRuntime },
     ];
     const absent = prerequisites.filter((p) => p.present === false).map((p) => p.label);

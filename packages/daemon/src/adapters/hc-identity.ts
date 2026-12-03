@@ -93,7 +93,7 @@ export const SESSION_ENV_PRESENT_PREFIX = "openrig.envset.";
 export const SESSION_ENV_VALUE_KEYS = ["OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME", "OPENRIG_RUNTIME", "OPENRIG_OCCUPANT_GENERATION", "CODEX_HOME", "CLAUDE_CONFIG_DIR"] as const;
 /** The names whose presence the activity-hook check asks about (session-transport.ts), value never read. */
 export const SESSION_ENV_PRESENCE_KEYS = [
-  "OPENRIG_URL", "RIGGED_URL", "OPENRIG_PORT", "RIGGED_PORT", "OPENRIG_ACTIVITY_HOOK_TOKEN", "RIGGED_ACTIVITY_HOOK_TOKEN", "RIGGED_RUNTIME",
+  "OPENRIG_URL", "RIGGED_URL", "OPENRIG_PORT", "RIGGED_PORT", "RIGGED_RUNTIME",
   // workspaces-8en0: presence only, never a value label: a label rides every terminal.list reply and `hc ls`.
   "OPENRIG_SEAT_CREDENTIAL",
 ] as const;

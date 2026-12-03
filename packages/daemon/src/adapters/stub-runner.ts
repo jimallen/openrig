@@ -269,26 +269,24 @@ export function resolveStubRestoreBridgePath(env: NodeJS.ProcessEnv = process.en
 }
 
 /** Resolve the daemon's activity endpoint (mirror pi-runner): env first
- *  (OPENRIG_URL + OPENRIG_ACTIVITY_HOOK_TOKEN, or OPENRIG_HOST:OPENRIG_PORT), then
+ *  (OPENRIG_URL, or OPENRIG_HOST:OPENRIG_PORT; no token since workspaces-06u5 D3), then
  *  the <OPENRIG_HOME>/activity-endpoint.json fallback. Returns null when neither is
  *  available — activity POSTs then no-op (the sidecar + pane still work). */
-export function resolveStubActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: string; token: string } | null {
+export function resolveStubActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: string } | null {
   let baseUrl = env.OPENRIG_URL?.trim() || null;
-  let token = env.OPENRIG_ACTIVITY_HOOK_TOKEN?.trim() || null;
   if (!baseUrl && env.OPENRIG_PORT) {
     // workspaces-06u5: with no OPENRIG_HOST, the daemon on this host listens on its tailnet address (none yet: no URL).
     const rawHost = env.OPENRIG_HOST?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
     if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env.OPENRIG_PORT.trim()}`;
   }
-  if (!baseUrl || !token) {
+  if (!baseUrl) {
     // workspaces-o9o.151: the file is read under the credential rule; absent, malformed or refused gives nothing, and activity
     // POSTs no-op (the sidecar + mirror still work).
     const home = env.OPENRIG_HOME?.trim() || nodePath.join(env.HOME ?? "", ".openrig");
     const fallback = readActivityEndpointFallback(home);
     if (!baseUrl && fallback.baseUrl !== undefined) baseUrl = fallback.baseUrl;
-    if (!token && fallback.token !== undefined) token = fallback.token;
   }
-  return baseUrl && token ? { baseUrl, token } : null;
+  return baseUrl ? { baseUrl } : null;
 }
 
 /** The loud stderr line both the stub runner AND the shipped precompact hook emit when
@@ -422,7 +420,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       const timeout = setTimeout(() => controller.abort(), 1500);
       safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
       }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));

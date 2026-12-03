@@ -1,6 +1,6 @@
 // workspaces-dcz8, through the real `rig tui` (startTuiHarness, privateDaemonHeaders, a private instance): a seat the activity oracle arbitrates
 // idle reads "activity: idle" in its detail, not "unknown". The fixture's stub seat is idle on its runner's Stop hook; this
-// row posts the seat a fresh Stop of its own once the detail is open (the hook route, with the private daemon's hook token and
+// row posts the seat a fresh Stop of its own once the detail is open (the hook route, with no token since workspaces-06u5 and
 // the seat's generation), so the oracle answers idle-at-prompt from lifecycle-hooks while the line is read, whatever the hook
 // window does around it.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,8 +48,8 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
       await new Promise((r) => setTimeout(r, 500));
     }
     const home = h.daemon.readEnv.OPENRIG_HOME;
-    const { token } = readActivityEndpointFallback(home ?? "");
-    expect(token, `the private daemon's hook token under ${home}`).toBeTruthy();
+    const { baseUrl } = readActivityEndpointFallback(home ?? "");
+    expect(baseUrl, `the private daemon's activity endpoint under ${home}`).toBeTruthy();
 
     for (const key of ["down", "down", "enter", "down", "enter", "down", "enter"]) {
       h.keys(key);
@@ -60,7 +60,7 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
     // A fresh Stop from the seat: the oracle answers idle-at-prompt from lifecycle-hooks for the next 15 s.
     const post = await fetch(`${h.daemon.baseUrl}/api/activity/hooks`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ runtime: "stub", sessionName: node.canonicalSessionName, nodeId: node.nodeId,
         generation: node.agentActivity.generation, hookEvent: "Stop", subtype: null, occurredAt: new Date().toISOString() }),
     });

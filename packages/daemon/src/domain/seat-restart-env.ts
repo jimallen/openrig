@@ -1,7 +1,7 @@
 // OF-200 review F3. hc cannot read a terminal's launch env back, and a label may not hold a credential, so a seat's terminal that is respawned after the daemon
 // restarted (the daemon's record of what it was made with is gone) has only the identity names its launch wrote as labels. Those are not the seat's whole env:
-// the activity-hook token (the seat's reports to the daemon authenticate with it) and the git worktree shim at the head of PATH are set by the daemon at launch
-// and lived in the process that has since ended. The daemon holds both again from its own start (the token is persisted across restarts, the shim directory is
+// the daemon URL and the git worktree shim at the head of PATH are set by the daemon at launch
+// and lived in the process that has since ended. The daemon holds both again from its own start (the URL from its bind plan, the shim directory is
 // on disk), so the same composition NodeLauncher does at launch is rebuilt here, and the identity the labels kept wins over it.
 import { withWorktreeShimPath } from "./git-worktree-shim.js";
 import type { HostEnvironment } from "./host-environment.js";
