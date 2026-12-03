@@ -34,14 +34,17 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
       if (ts.isNewExpression(node) && node.expression.getText(source) === "AgentActivityStore") {
         const options = node.arguments?.[0];
         if (options && ts.isObjectLiteralExpression(options)) {
-          const property = options.properties.find((item): item is ts.PropertyAssignment => ts.isPropertyAssignment(item) && item.name.getText(source) === "sessionNames");
-          lookups.push(property?.initializer.getText(source) ?? "<missing>");
+          const property = options.properties.find((item): item is ts.PropertyAssignment => ts.isPropertyAssignment(item) && item.name.getText(source) === "sessions");
+          const adapter = property?.initializer;
+          if (adapter && ts.isNewExpression(adapter) && adapter.expression.getText(source) === "SqliteAgentActivitySessions") {
+            lookups.push(`${adapter.arguments?.[0]?.getText(source)} / ${adapter.arguments?.[1]?.getText(source)}`);
+          } else lookups.push("<missing>");
         }
       }
       ts.forEachChild(node, visit);
     }
     visit(source);
-    expect(lookups).toEqual(["sessionRecords.sessionNameLookup"]);
+    expect(lookups).toEqual(["db / sessionRecords.sessionNameLookup"]);
   });
 
   it("has exactly one production construction site, and it injects both generation resolvers", () => {

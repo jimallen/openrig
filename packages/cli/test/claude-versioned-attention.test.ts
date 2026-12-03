@@ -1,5 +1,6 @@
 import { testSeatHistory } from "../../daemon/test/helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../../daemon/src/adapters/sqlite-session-name-lookup.js";
+import { SqliteAgentActivitySessions } from "../../daemon/src/adapters/sqlite-agent-activity-sessions.js";
 import { SqlitePodRepository } from "../../daemon/src/adapters/sqlite-pod-repository.js";
 import { testSeatInventoryFacts } from "../../daemon/test/helpers/seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../../daemon/src/adapters/sqlite-continuity-states.js";
@@ -91,7 +92,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,
     });
-    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), tmux, listProcesses,
+    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
