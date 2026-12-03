@@ -61,6 +61,9 @@ export interface CodexSeatSocketFiles {
   /** Write `<home>/openrig-seat.config.toml` at 0600, never through a link, never into a file another user owns; an existing file is
    *  made 0600. Throws when it cannot. */
   writeSeatProfile(home: string, toml: string): void;
+  /** workspaces-kox5: the seat profile's text as a running seat's TUI loaded it; null when it is absent, a link, not a regular file,
+   *  or unreadable. Never written by a restart. */
+  readSeatProfile(home: string): string | null;
 }
 
 /** The seat profile file's text, and the `-c` words that give the server the same permission keys. */
@@ -196,7 +199,31 @@ export function codexSocketWrapperScript(input: {
 /** The seat's launch command: the wrapper program run by /bin/sh, with the Codex entry words (already shell-quoted, as
  *  SeatLaunchEnvironment resolves them: the executable, or node and the script) as its positional parameters. */
 export function codexSocketSeatCommand(entry: string, script: string): string {
-  return `/bin/sh -c ${shQuote(script)} openrig-codex-seat ${entry}`;
+  return `/bin/sh -c ${shQuote(script)} ${CODEX_SEAT_WRAPPER_NAME} ${entry}`;
+}
+
+/** workspaces-kox5: what a socket seat's relaunch starts, as Codex words (the entry written `codex`), and the seat home the wrapper
+ *  exports: what an in-place restart compares with the running TUI and server before it stops anything. */
+export interface CodexSocketRelaunch { tui: string; server: string; home: string }
+
+/** The wrapper's `$0`: how a process table names a socket seat's wrapper (workspaces-kox5 reads it back). */
+export const CODEX_SEAT_WRAPPER_NAME = "openrig-codex-seat";
+
+/** workspaces-kox5: the writable roots a running app-server was given, read back from its `-c` words (the inverse of
+ *  serverPermissionArgs): [] when it was given none, null when the value is there but is not a TOML array of strings. */
+export function codexServerWritableRoots(args: readonly string[]): string[] | null {
+  const prefix = "sandbox_workspace_write.writable_roots=";
+  let value: string | undefined;
+  for (let i = 0; i < args.length - 1; i += 1) {
+    if ((args[i] === "-c" || args[i] === "--config") && args[i + 1]!.startsWith(prefix)) value = args[i + 1]!.slice(prefix.length);
+  }
+  if (value === undefined) return [];
+  try {
+    const roots = parseToml(`v = ${value}`).v;
+    return Array.isArray(roots) && roots.every((root): root is string => typeof root === "string") ? roots : null;
+  } catch {
+    return null;
+  }
 }
 
 /** POSIX single-quoting; the same rule as the fork's shellQuote, kept local so this module imports no adapter. */

@@ -12,7 +12,7 @@ import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js"
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NodeCodexSeatSocketFiles } from "../src/adapters/codex-seat-socket-files.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
-import type { CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
+import type { CodexAdapterFsOps, RunningCodexLaunch } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -82,12 +82,21 @@ function fixture(opts: { longHome?: boolean } = {}) {
       { name: mintSessionName(SEAT), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
     return sent();
   }
+  /** workspaces-kox5: the in-place restart's relaunch of a running seat, built by the same adapter wiring. */
+  async function relaunch(socket: { on: boolean }, running: RunningCodexLaunch) {
+    const { tmux: t } = tmux();
+    const adapter = new CodexRuntimeAdapter({
+      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli),
+      resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) },
+    });
+    return adapter.buildResumeCommand(binding(cwd), { name: mintSessionName(SEAT), resumeToken: "old", running });
+  }
   const run = async (command: string) => {
     if (fs.existsSync(record)) fs.unlinkSync(record);
     await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env, timeout: 15000 });
     return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string });
   };
-  return { root, instance, seatHome, cwd, docs, launch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
+  return { root, instance, seatHome, cwd, docs, launch, relaunch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
 }
 
 function binding(cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
@@ -134,6 +143,54 @@ describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-s
     expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
     expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
     expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+  });
+});
+
+describe("workspaces-kox5: an in-place restart's relaunch of a running socket seat", () => {
+  const running = (f: ReturnType<typeof fixture>): RunningCodexLaunch => ({ networkOverride: false, daemonOptOut: true,
+    addDirs: [path.join(f.docs, "rigs", "rig", "state", "dev")], transport: "socket" });
+
+  it("runs the seat's wrapper again with resume, whatever the setting says now, and never writes the seat profile", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    const before = { text: fs.readFileSync(f.profileFile, "utf8"), mtimeMs: fs.statSync(f.profileFile).mtimeMs };
+    const built = await f.relaunch({ on: false }, running(f));
+    if (!built.ok) throw new Error(built.error);
+    expect(built.command).toContain(" openrig-codex-seat ");
+    expect(built.socket).toMatchObject({ home: f.seatHome });
+    expect(built.socket?.tui).toMatch(/^codex -p openrig-seat .* --remote '[^']+' resume 'old'$/);
+    expect(built.socket?.server).toMatch(/ app-server --listen '[^']+'$/);
+    expect({ text: fs.readFileSync(f.profileFile, "utf8"), mtimeMs: fs.statSync(f.profileFile).mtimeMs }).toEqual(before);
+    // The relaunch runs: the server with the same table, the TUI on the same thread.
+    const rows = await f.run(built.command);
+    expect(rows).toHaveLength(2);
+    const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
+    expect(server.argv).toContain(`sandbox_workspace_write.writable_roots=${JSON.stringify(running(f).addDirs)}`);
+    expect(tui.argv.slice(tui.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
+    for (const row of rows) expect(row).toMatchObject({ home: f.seatHome, cwd: f.cwd });
+  });
+
+  it("refuses when the seat profile is not what the seat's posture gives now, and leaves it as it is", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    fs.writeFileSync(f.profileFile, 'sandbox_mode = "read-only"\n');
+    expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false, error: "the seat's socket relaunch is unavailable (seat_profile_changed)" });
+    expect(fs.readFileSync(f.profileFile, "utf8")).toBe('sandbox_mode = "read-only"\n');
+  });
+
+  it("refuses when there is no seat profile, and writes none", async () => {
+    const f = fixture();
+    expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false, error: "the seat's socket relaunch is unavailable (seat_profile_changed)" });
+    expect(fs.existsSync(f.profileFile)).toBe(false);
+  });
+
+  it("a paste running launch stays paste, with the setting on", async () => {
+    const f = fixture();
+    const socket = running(f);
+    const built = await f.relaunch({ on: true }, { networkOverride: socket.networkOverride, daemonOptOut: socket.daemonOptOut, addDirs: socket.addDirs });
+    if (!built.ok) throw new Error(built.error);
+    expect(built.command).not.toContain("openrig-codex-seat");
+    expect("socket" in built).toBe(false);
   });
 });
 

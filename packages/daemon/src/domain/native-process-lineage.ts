@@ -188,6 +188,11 @@ function codexResumeToken(args: string[]): string | null | undefined {
 }
 
 /** A `ps` command line split the way identity proof splits it. */
+/** workspaces-kox5: whether a `ps` command line is a Codex app-server (its subcommand is `app-server`). */
+export function codexCommandIsAppServer(command: string): boolean {
+  return isCodexAppServer(tokens(command).slice(1));
+}
+
 export function processArgv(command: string): string[] {
   return tokens(command);
 }

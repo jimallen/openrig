@@ -46,21 +46,11 @@ export class NodeCodexSeatSocketFiles implements CodexSeatSocketFiles {
 
   readNamedProfile(home: string, name: string): string | null {
     if (!PLAIN_PROFILE_NAME.test(name) || name === CODEX_SEAT_PROFILE_NAME) return null;
-    const file = path.join(home, `${name}.config.toml`);
-    let fd: number;
-    try {
-      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-    } catch (err) {
-      return (err as NodeJS.ErrnoException).code === "ENOENT" ? "" : null;
-    }
-    try {
-      if (!fs.fstatSync(fd).isFile()) return null;
-      return fs.readFileSync(fd, "utf8");
-    } catch {
-      return null;
-    } finally {
-      fs.closeSync(fd);
-    }
+    return readRegularFile(path.join(home, `${name}.config.toml`), "");
+  }
+
+  readSeatProfile(home: string): string | null {
+    return readRegularFile(path.join(home, `${CODEX_SEAT_PROFILE_NAME}.config.toml`), null);
   }
 
   writeSeatProfile(home: string, toml: string): void {
@@ -88,6 +78,24 @@ function closeFolder(dir: string, checked: fs.Stats, uid: number): void {
   try {
     const st = fs.fstatSync(fd);
     if (st.isDirectory() && st.dev === checked.dev && st.ino === checked.ino && st.uid === uid) fs.fchmodSync(fd, 0o700);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** A regular file's text, never through a link: `absent` when there is no file, null when it is a link, not a regular file or unreadable. */
+function readRegularFile(file: string, absent: string | null): string | null {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? absent : null;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) return null;
+    return fs.readFileSync(fd, "utf8");
+  } catch {
+    return null;
   } finally {
     fs.closeSync(fd);
   }

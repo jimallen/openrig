@@ -8,4 +8,7 @@ export interface RunningCodexLaunch {
   networkOverride: boolean;
   daemonOptOut: boolean;
   addDirs: string[];
+  /** workspaces-kox5: how the running seat reaches its Codex. "socket": a remote TUI on the seat's own app-server, started by
+   *  OpenRig's wrapper; the relaunch goes through the wrapper again, whatever `transport.codex_socket` says now. Absent: paste. */
+  transport?: "paste" | "socket";
 }

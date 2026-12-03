@@ -42,7 +42,7 @@ const TOKEN = "019a0000-0000-7000-8000-000000000001";
 const SEAT = "dev-codex@r";
 const HOME = "/home/u/.codex";
 
-type Shape = "shell_backed" | "direct_native" | "script_backed";
+type Shape = "shell_backed" | "direct_native" | "script_backed" | "socket_backed";
 
 interface WorldOptions {
   /** Leave listProcesses out, so the service runs on its production default (workspaces-o9o.67). */
@@ -106,6 +106,25 @@ const STAGED = "/bin/sh /tmp/openrig-tmux-send-1128548-5b249a92-40d6-40c4-b424-5
 function scriptRow(pid: number, command = STAGED): NativeProcessRow {
   return { pid, ppid: 1, pgid: pid, tpgid: pid, executableName: "sh", command, startedAt: LSTART };
 }
+/** workspaces-kox5: a socket seat (measured, evidence q23v/up-zsh.out): OpenRig's wrapper runs the seat's app-server and its remote TUI.
+ *  ps shows the wrapper's script with its newlines as spaces, then `$0` (openrig-codex-seat) and the Codex entry. Its fallback carries the
+ *  paste launch's flags, `--no-daemon` among them. */
+const SOCK = "/seat/run/app.sock";
+const SEAT_HOME = "/seat";
+const WRAPPER = `/bin/sh -c CODEX_HOME='/seat'; export CODEX_HOME cd -- '/work' || exec "$@" --no-daemon -s workspace-write -C '/work' resume --add-dir '/q' '${TOKEN}' umask 077 sock='${SOCK}' "$@" -p openrig-seat --remote 'unix://${SOCK}' resume '${TOKEN}' openrig-codex-seat /usr/local/bin/codex`;
+const SERVER_ARGS = `-c sandbox_mode="workspace-write" -c approval_policy="on-request" -c sandbox_workspace_write.writable_roots=["/q","/repo/.git"] -c sandbox_workspace_write.network_access=true app-server --listen unix://${SOCK}`;
+const SOCKET_TUI_ARGS = `-p openrig-seat -c tui.terminal_title=[] -m gpt-5.5 --remote unix://${SOCK} resume ${TOKEN}`;
+function socketRows(root: number, wrapper: number, server: number, tui: number, startedAt = LSTART, staged = true): NativeProcessRow[] {
+  const pgid = staged ? root : wrapper;
+  const sh = (pid: number, ppid: number, command: string): NativeProcessRow => ({ pid, ppid, pgid, tpgid: pgid, executableName: "sh", command, startedAt });
+  return [
+    ...(staged ? [scriptRow(root)] : []),
+    sh(wrapper, staged ? root : 1, WRAPPER),
+    codexRow(server, wrapper, SERVER_ARGS, startedAt, pgid),
+    sh(wrapper + 2, wrapper, WRAPPER),
+    codexRow(tui, wrapper, SOCKET_TUI_ARGS, startedAt, pgid),
+  ];
+}
 function codexRow(pid: number, ppid: number, args: string, startedAt = LSTART, pgid = pid): NativeProcessRow {
   return { pid, ppid, pgid, tpgid: pgid, executableName: "codex", command: `/usr/local/bin/codex ${args}`, startedAt };
 }
@@ -145,11 +164,14 @@ function world(options: WorldOptions = {}) {
       : [shellRow(100, 200), codexRow(200, 100, runningArgs)]
     : shape === "script_backed"
       ? [scriptRow(100), codexRow(200, 100, runningArgs, LSTART, 100)]
-      : [codexRow(100, 1, runningArgs, LSTART, 100)];
+      : shape === "socket_backed"
+        ? socketRows(100, 150, 151, 200)
+        : [codexRow(100, 1, runningArgs, LSTART, 100)];
   let rowsAfterRespawn = false;
   let lingering = options.terminalLingers ?? 0;
   const paneDeadReads: boolean[] = [];
-  let paneCommand = shape === "script_backed" ? "sh" : "codex";
+  const terminalProgram = shape === "script_backed" || shape === "socket_backed";
+  let paneCommand = terminalProgram ? "sh" : "codex";
   let dead = false;
   let paneGone = false;
   let remainOnExit: string | null = options.remainOnExit === "unreadable" ? null : options.remainOnExit ?? null;
@@ -164,6 +186,12 @@ function world(options: WorldOptions = {}) {
   };
 
   const relaunch = (startedAt = LATER) => {
+    if (shape === "socket_backed") {
+      // The respawn runs the wrapper as the terminal's program (exec), so it is the root: the m38 shape.
+      rows = socketRows(0, 310, 311, 300, startedAt, false);
+      rowsAfterRespawn = true; relaunched = true; paneCommand = "sh"; dead = false;
+      return;
+    }
     const replacement = shape === "shell_backed"
       ? codexRow(300, 100, runningArgs, startedAt)
       : codexRow(300, 1, runningArgs, startedAt, 300);
@@ -181,10 +209,10 @@ function world(options: WorldOptions = {}) {
     getPanePid: async (pane: string) => {
       paneAsked.push(pane);
       if (options.hc && pane !== livePane) return null;  // a finished terminal's address names no live process
-      return shape === "shell_backed" || (shape === "script_backed" && !rowsAfterRespawn) ? 100 : rows[0]?.pid ?? null;
+      return shape === "shell_backed" || (terminalProgram && !rowsAfterRespawn) ? 100 : rows[0]?.pid ?? null;
     },
     // A terminal that ended has no foreground command: hc answers null, as the real adapter does (a shell is never "back").
-    getPaneCommand: async () => (shape === "script_backed" && dead ? null : paneCommand),
+    getPaneCommand: async () => (terminalProgram && dead ? null : paneCommand),
     getSessionEnv: async (_s: string, key: string) => (key === "CODEX_HOME" ? HOME : undefined),
     signalPid: async (pid: number, signal: string): Promise<TmuxResult> => {
       calls.push(`signalPid ${pid} ${signal}`);
@@ -195,7 +223,7 @@ function world(options: WorldOptions = {}) {
         paneCommand = "bash";
         // The launch script is the terminal's program: it ends with Codex and the terminal with it, so there is no shell to come back to.
         // Other processes keep running: an empty table would mean the process list couldn't be read.
-        if (shape === "script_backed") { dead = true; rows = [{ ...shellRow(900, 900), command: "sshd" }]; }
+        if (terminalProgram) { dead = true; rows = [{ ...shellRow(900, 900), command: "sshd" }]; }
       }
       return { ok: true };
     },
@@ -241,6 +269,13 @@ function world(options: WorldOptions = {}) {
         + `${binding.effort ? ` -c 'model_reasoning_effort="${binding.effort}"'` : ""} -s workspace-write`
         + `${running?.networkOverride ? " -c 'sandbox_workspace_write.network_access=true'" : ""} resume`
         + `${(running?.addDirs ?? []).map((dir) => ` --add-dir '${dir}'`).join("")} '${opts.resumeToken}'`;
+      if ((running as { transport?: string } | undefined)?.transport === "socket") {
+        const roots = `[${(running?.addDirs ?? []).map((dir) => JSON.stringify(dir)).join(",")}]`;
+        const tui = `codex -p openrig-seat -c 'tui.terminal_title=[]'${binding.model ? ` -m '${binding.model}'` : ""} --remote 'unix://${SOCK}' resume '${opts.resumeToken}'`;
+        const server = `codex -c 'sandbox_mode="workspace-write"' -c 'approval_policy="on-request"' -c 'sandbox_workspace_write.writable_roots=${roots}'`
+          + `${running?.networkOverride ? " -c 'sandbox_workspace_write.network_access=true'" : ""} app-server --listen 'unix://${SOCK}'`;
+        return { ok: true as const, core, command: `/bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex`, socket: { tui, server, home: SEAT_HOME } };
+      }
       return { ok: true as const, core, command: `env CODEX_HOME='${HOME}' ${core}` };
     },
     async sendResumeCommand(_session: string, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
@@ -262,7 +297,9 @@ function world(options: WorldOptions = {}) {
   const io: Partial<InPlaceRestartIo> = {
     readProcess: async (pid) => {
       if (relaunched) maybeThrow("readProcessAfter");
-      return options.facts && pid in options.facts ? options.facts[pid] ?? null : facts();
+      if (options.facts && pid in options.facts) return options.facts[pid] ?? null;
+      // A socket seat's TUI runs with the seat's own home, which its wrapper exports.
+      return shape === "socket_backed" && [200, 300, 400].includes(pid) ? facts({ env: { CODEX_HOME: SEAT_HOME } }) : facts();
     },
     readThreadId: async (pid) => (pid === 200 ? options.threadId : undefined),
     readCredentialStore: () => "file",
@@ -761,6 +798,52 @@ describe("OF-200: a Codex launched as its hc terminal's program (the staged laun
     const w = world({ shape: "script_backed", hc: {} });
     w.setRows([scriptRow(100, "/bin/sh /home/u/run-codex.sh"), codexRow(200, 100, `-m gpt-5.5 -s workspace-write resume ${TOKEN}`, LSTART, 100)]);
     expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, paneShape: "shell_backed" });
+  });
+});
+
+describe("workspaces-kox5: a socket seat restarts in place on its own app-server", () => {
+  // The measured production tree (evidence q23v/up-zsh.out): the staged launch script is the terminal's program, the wrapper is its child,
+  // and the seat's app-server and remote TUI are the wrapper's children. After this restart's respawn the wrapper is the root (m38).
+
+  it("plan names the shape socket_backed, reads the running launch from the server, and changes nothing", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, planOnly: true, paneShape: "socket_backed",
+      conversationId: TOKEN, oldProcess: { pid: 200 } });
+    expect(w.builds).toEqual([{ running: { transport: "socket", networkOverride: true, daemonOptOut: true, addDirs: ["/q", "/repo/.git"] } }]);
+    expect(w.calls).toEqual([]);
+  });
+
+  it("stops the TUI (never the server or the wrapper), waits for the terminal to end, and resumes the same thread through the wrapper", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
+    expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified", paneShape: "socket_backed", pane: "t2",
+      conversationId: TOKEN, newProcess: { pid: 300 } });
+    expect(w.calls).toEqual(["signalPid 200 TERM", "respawn exec /bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex", "verifyResumeInPane"]);
+    expect(w.respawnCwds).toEqual(["/work"]);
+    expect(w.launches).toEqual([]);
+  });
+
+  it("restarts the wrapper-root seat a respawn leaves behind, too", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "first" })).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
+    w.setRows(socketRows(0, 410, 411, 400, LSTART, false));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "second" })).toMatchObject({ ok: true, outcome: "restarted_account_unverified",
+      paneShape: "socket_backed", oldProcess: { pid: 400 } });
+    expect(w.calls.filter((call) => call.startsWith("signalPid"))).toEqual(["signalPid 200 TERM", "signalPid 400 TERM"]);
+  });
+
+  it("refuses drift between the running server and the relaunch's, before anything is stopped", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    w.setRows(socketRows(100, 150, 151, 200).map((row) => row.pid === 151 ? { ...row, command: row.command.replace('approval_policy="on-request"', 'approval_policy="never"') } : row));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config approval_policy"] } });
+    expect(w.calls).toEqual([]);
+  });
+
+  it("refuses when the seat's app-server is not in the tree, before anything is stopped", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    w.setRows(socketRows(100, 150, 151, 200).filter((row) => row.pid !== 151));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: false, code: "settings_unverified" });
+    expect(w.calls).toEqual([]);
   });
 });
 

@@ -12,7 +12,7 @@ import type { SessionRecords } from "./session-records.js";
 import type { HarnessLaunchResult, NodeBinding } from "./runtime-adapter.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
 import {
-  codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
+  codexCommandIsAppServer, codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
   type NativeProcessLister, type NativeProcessRow,
 } from "./native-process-lineage.js";
 import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js";
@@ -26,6 +26,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
+import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, type CodexSocketRelaunch } from "./provider/codex/codex-seat-socket-launch.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
@@ -57,8 +58,11 @@ export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
 export interface InPlaceCodexLauncher {
+  /** With a socket running launch (workspaces-kox5) the command runs the seat's wrapper again and `socket` names what it starts: the
+   *  remote TUI's and the app-server's Codex words and the seat home the wrapper exports. `core` stays the paste resume, which resumes
+   *  the conversation by hand. */
   buildResumeCommand(binding: NodeBinding, opts: { name: SessionName; resumeToken: string; running?: RunningCodexLaunch }):
-    Promise<{ ok: true; command: string; core: string } | { ok: false; error: string }>;
+    Promise<{ ok: true; command: string; core: string; socket?: CodexSocketRelaunch } | { ok: false; error: string }>;
   verifyResumeInPane(tmuxSession: SessionName, resumeToken: string): Promise<HarnessLaunchResult>;
   /** Types a built command into the pane's shell and verifies the resume, preparing nothing again. */
   sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult>;
@@ -140,7 +144,10 @@ export type InPlaceRestartOutcome = "restarted_account_unverified" | "not_starte
 /** `script_backed` (OF-200, hc): the pane's root IS OpenRig's staged launch script (`/bin/sh <script>`, which replaced the login shell) and Codex is its
  *  child, so Codex's end is the terminal's end and there is no shell to type a resume into: the restart stops Codex, waits for the terminal to end,
  *  and respawns it with the resume command, as for `direct_native`. */
-type PaneShape = "shell_backed" | "direct_native" | "script_backed";
+/** `socket_backed` (workspaces-kox5, hc): the seat's Codex is a remote TUI on the seat's own app-server, both children of OpenRig's socket
+ *  wrapper, which is the pane root or the child of the staged launch script that is (measured, evidence q23v). The TUI's end ends the
+ *  wrapper, which stops its server first, and so the terminal: the restart stops the TUI and respawns the terminal through the wrapper. */
+type PaneShape = "shell_backed" | "direct_native" | "script_backed" | "socket_backed";
 
 export interface EffectiveSettings {
   model: string | null; profile: string | null; sandbox: string | null; approval: string | null;
@@ -222,6 +229,8 @@ interface Observed {
   ok: true; report: InPlaceRestartReport; codexPid: number; codexStartedAt: string | null; panePid: number;
   relaunch: { command: string; core: string }; priorRemainOnExit: string | null;
   cwd: string; oldExe: string | null;
+  /** A socket seat's app-server, which must be gone (its thread writer lock released) before the relaunch. */
+  server: NativeProcessRow | null;
 }
 
 interface RestartProgress { stage: string; paneHeld: InPlaceRestartReport["paneHeld"] }
@@ -308,11 +317,11 @@ export class CodexInPlaceRestart {
     const recoveryCommand = relaunch.core;
 
     let launch: HarnessLaunchResult;
-    if (report.paneShape === "script_backed") {
+    if (report.paneShape === "script_backed" || report.paneShape === "socket_backed") {
       // Codex is the launch script's child and the script is the terminal's program (OF-200), so Codex ending ends the terminal: nothing is left to
       // type a resume into. Stop Codex (not the script: a signalled script would leave Codex running), wait for the terminal to end, then run the resume
       // command as the terminal's new program under the same name and labels (hc mints a new address; the identity check below rebinds it).
-      const stopped = await this.stopUnderShell(pane, panePid, codexPid, codexStartedAt, "terminal_ends");
+      const stopped = await this.stopUnderShell(pane, panePid, codexPid, codexStartedAt, "terminal_ends", observed.server);
       if (stopped === "running") {
         return { ...report, outcome: "not_started", recoveryCommand, message: "Codex did not exit after TERM and KILL; nothing was restarted and the original process is still running." };
       }
@@ -471,9 +480,14 @@ export class CodexInPlaceRestart {
     // workspaces-hfdb.3: a socket seat's Codex is a remote TUI (`--remote unix://<socket>`) on the seat's own app-server, started by the
     // seat's wrapper. Stopping the TUI ends the wrapper, the server and the terminal, and the relaunch below would build a paste-mode
     // command, so it is refused here, before anything is stopped.
-    if (processArgv(process.command).includes("--remote")) {
-      return { ok: false, code: "socket_seat", message: "This Codex runs on its seat's own app-server (a socket seat), which an in-place restart does not handle. Nothing was stopped.",
+    // workspaces-kox5: it is restarted through that wrapper when the tree is the wrapper's; any other remote TUI is still refused.
+    const socket = processArgv(process.command).includes("--remote") ? socketSeat(rows, process, panePid) : undefined;
+    if (socket === null) {
+      return { ok: false, code: "socket_seat", message: "This Codex is a remote TUI that is not under its seat's own socket wrapper in a shape an in-place restart handles. Nothing was stopped.",
         guidance: "Launch the seat fresh instead: its wrapper starts the seat's app-server again." };
+    }
+    if (socket && !socket.server) {
+      return { ok: false, code: "settings_unverified", message: "The seat's own app-server was not found under its wrapper, so the settings it runs with could not be read. Nothing was stopped." };
     }
     const startedAt = process.startedAt ?? null;
     const facts = await this.io.readProcess(process.pid);
@@ -497,7 +511,8 @@ export class CodexInPlaceRestart {
     // Codex runs one sh below the pane's shell. Only that script is accepted between them.
     const between = rows.find((row) => row.pid === top.ppid);
     const viaLaunchScript = !!between && between.ppid === panePid && isStagedLaunchScript(between);
-    if (top.pid === panePid) paneShape = "direct_native";
+    if (socket) paneShape = "socket_backed";
+    else if (top.pid === panePid) paneShape = "direct_native";
     // OF-200: an hc seat launched as its terminal's program has OpenRig's staged script as the pane root and Codex directly under it. Tested
     // before the shell shape, which a bare `sh` root also satisfies.
     else if (root && top.ppid === panePid && isStagedLaunchScript(root)) paneShape = "script_backed";
@@ -507,7 +522,12 @@ export class CodexInPlaceRestart {
     // Where the relaunched Codex would run, and with which home.
     let cwd: string;
     let shellFacts: ProcessFacts | null = null;
-    if (paneShape === "shell_backed" || paneShape === "script_backed") {
+    if (socket) {
+      // The wrapper changed into the seat's folder before it started either Codex.
+      const wrapperFacts = await this.io.readProcess(socket.wrapper.pid);
+      if (!wrapperFacts?.cwd) return { ok: false, code: "settings_unverified", message: "The seat wrapper's working directory could not be read. Nothing was stopped." };
+      cwd = wrapperFacts.cwd;
+    } else if (paneShape === "shell_backed" || paneShape === "script_backed") {
       shellFacts = await this.io.readProcess(panePid);
       if (!shellFacts?.cwd) return { ok: false, code: "settings_unverified", message: `The pane ${paneShape === "script_backed" ? "launch script" : "shell"}'s working directory could not be read. Nothing was stopped.` };
       cwd = shellFacts.cwd;
@@ -528,19 +548,37 @@ export class CodexInPlaceRestart {
     // The probed and prepared launch choices come from the running Codex, so the relaunch keeps them and no
     // Codex process is started to decide them again.
     const runningArgv = processArgv(process.command);
-    const relaunch = await this.deps.codex.buildResumeCommand(relaunchBinding, { name: sessionName, resumeToken: token, running: runningLaunch(runningArgv) });
+    let running = runningLaunch(runningArgv);
+    if (socket?.server) {
+      // A socket seat's TUI takes no posture flags: the server carries them (and the fallback paste flags are the wrapper's).
+      const serverArgv = processArgv(socket.server.command);
+      const roots = codexServerWritableRoots(serverArgv);
+      if (!roots) return { ok: false, code: "settings_unverified", message: "The seat's app-server writable roots could not be read from its command line. Nothing was stopped." };
+      running = { networkOverride: runningLaunch(serverArgv).networkOverride, daemonOptOut: processArgv(socket.wrapper.command).includes("--no-daemon"),
+        addDirs: roots, transport: "socket" };
+    }
+    const relaunch = await this.deps.codex.buildResumeCommand(relaunchBinding, { name: sessionName, resumeToken: token, running });
     if (!relaunch.ok) return { ok: false, code: "relaunch_unavailable", message: `The resume command could not be built: ${relaunch.error}. Nothing was stopped.` };
-    const relaunchHome = envAssignment(relaunch.command, "CODEX_HOME")
+    if (socket && !relaunch.socket) {
+      return { ok: false, code: "relaunch_unavailable", message: "The resume command would not run the seat's socket wrapper, so the seat would come back on paste. Nothing was stopped." };
+    }
+    const relaunchHome = relaunch.socket ? relaunch.socket.home : envAssignment(relaunch.command, "CODEX_HOME")
       ?? (paneShape === "shell_backed"
         ? shellFacts!.env.CODEX_HOME ?? (shellFacts!.env.HOME ? nodePath.join(shellFacts!.env.HOME, ".codex") : null)
         : (await this.deps.tmux.getSessionEnv(sessionName, "CODEX_HOME")) ?? null);
 
+    // A socket seat: the running TUI against the relaunch's TUI, and the running server against the relaunch's server.
+    const relaunchWords = shellWords(relaunch.socket ? relaunch.socket.tui : relaunch.core);
     const effective = parseEffectiveSettings(runningArgv);
-    const relaunched = parseEffectiveSettings(shellWords(relaunch.core));
+    const relaunched = parseEffectiveSettings(relaunchWords);
+    const presentationOnly = new Set(this.deps.codex.presentationConfigKeys ?? []);
+    const serverDrift = socket?.server && relaunch.socket
+      ? settingsDrift(parseEffectiveSettings(processArgv(socket.server.command)), parseEffectiveSettings(shellWords(relaunch.socket.server)), presentationOnly)
+      : [];
     // The relaunch sends the seat's resolved effort. Only an explicit saved seat choice may change effort
     // in place; with none (never set, or cleared) an effort difference is drift, as for any setting.
     const runningEffort = emittedEffortFromArgv("codex", runningArgv);
-    const relaunchEffort = emittedEffortFromArgv("codex", shellWords(relaunch.core));
+    const relaunchEffort = emittedEffortFromArgv("codex", relaunchWords);
     const effort = {
       running: runningEffort.flag === "present" ? runningEffort.value : null,
       relaunch: relaunchEffort.flag === "present" ? relaunchEffort.value : null,
@@ -550,7 +588,8 @@ export class CodexInPlaceRestart {
     effort.changes = effort.running !== effort.relaunch;
     const applyChoice = effort.changes && effort.source === "seat_choice";
     const drift = [
-      ...settingsDrift(effective, relaunched, new Set(this.deps.codex.presentationConfigKeys ?? [])).filter((key) => key !== "effort" || !applyChoice),
+      ...settingsDrift(effective, relaunched, presentationOnly).filter((key) => key !== "effort" || !applyChoice),
+      ...serverDrift.filter((key) => key !== "effort"),
       ...(facts.cwd && facts.cwd.replace(/ \(deleted\)$/, "") !== cwd ? ["cwd"] : []),
       ...(relaunchHome !== codexHome ? ["codex home"] : []),
     ];
@@ -587,7 +626,8 @@ export class CodexInPlaceRestart {
       ...history,
       warnings: [],
     };
-    return { ok: true, report, codexPid: top.pid, codexStartedAt: top.startedAt ?? null, panePid, relaunch, priorRemainOnExit, cwd, oldExe: facts.exe };
+    return { ok: true, report, codexPid: top.pid, codexStartedAt: top.startedAt ?? null, panePid, relaunch, priorRemainOnExit, cwd, oldExe: facts.exe,
+      server: socket?.server ?? null };
   }
 
   /** Refuses while a restart of this seat is in flight under THIS daemon, or ran while the request waited.
@@ -643,14 +683,20 @@ export class CodexInPlaceRestart {
 
   /** Shell-backed: TERM the Codex chain's top process (not the pane's shell), KILL after the timeout, then
    *  require the original process gone AND the shell back in the foreground. */
-  private async stopUnderShell(pane: string, panePid: number, pid: number, startedAt: string | null, until: "shell_back" | "terminal_ends" = "shell_back"): Promise<"stopped" | "running" | "unknown"> {
+  private async stopUnderShell(pane: string, panePid: number, pid: number, startedAt: string | null, until: "shell_back" | "terminal_ends" = "shell_back",
+    server: NativeProcessRow | null = null): Promise<"stopped" | "running" | "unknown"> {
     const gone = async (): Promise<boolean | null> => {
       const rows = await this.listProcesses();
       if (rows.length === 0) return null;
       if (rows.some((row) => row.pid === pid && (row.startedAt ?? null) === startedAt)) return false;
       // The launch script is the terminal's program: it ends with Codex, and the terminal with it. Only a positive "ended" counts.
       // Codex is gone; if its terminal is still there the stop is not finished, and it is not "still running" either: that is not knowing yet.
-      if (until === "terminal_ends") return (await this.deps.tmux.isPaneDead(pane)) ? true : null;
+      // A socket seat's wrapper stops its app-server before it exits; the server's own absence is checked too, since a server still holding
+      // the thread's writer lock would refuse the resume.
+      if (until === "terminal_ends") {
+        const serverLeft = !!server && rows.some((row) => row.pid === server.pid && (row.startedAt ?? null) === (server.startedAt ?? null));
+        return !serverLeft && (await this.deps.tmux.isPaneDead(pane)) ? true : null;
+      }
       const command = await this.deps.tmux.getPaneCommand(pane);
       const root = rows.find((row) => row.pid === panePid);
       return command !== null && isShellForeground(command) && !!root;
@@ -889,6 +935,24 @@ const SH_RUNS_AS = new Set(["sh", "bash", "dash", "zsh"]);
 function isStagedLaunchScript(row: NativeProcessRow): boolean {
   const argv = processArgv(row.command);
   return SH_RUNS_AS.has(executableBase(row)) && argv.length === 2 && /^(?:\/bin\/)?sh$/.test(argv[0]!) && isStagedSendScriptPath(argv[1]!);
+}
+
+/** OpenRig's socket seat wrapper (codex-seat-socket-launch.ts): `/bin/sh -c <script> openrig-codex-seat <entry>`. ps shows the
+ *  script's newlines as spaces, so its `$0` is a word of its own. */
+function isSocketSeatWrapper(row: NativeProcessRow): boolean {
+  const argv = processArgv(row.command);
+  return SH_RUNS_AS.has(executableBase(row)) && /^(?:\/bin\/)?sh$/.test(argv[0] ?? "") && argv[1] === "-c" && argv.includes(CODEX_SEAT_WRAPPER_NAME);
+}
+
+/** workspaces-kox5: a remote TUI's seat wrapper and that wrapper's one app-server, when the wrapper is the pane root or the child of the staged
+ *  launch script that is; null for any other tree. `server` is null when the wrapper does not hold exactly one app-server. */
+function socketSeat(rows: NativeProcessRow[], tui: NativeProcessRow, panePid: number): { wrapper: NativeProcessRow; server: NativeProcessRow | null } | null {
+  const wrapper = rows.find((row) => row.pid === tui.ppid);
+  if (!wrapper || !isSocketSeatWrapper(wrapper)) return null;
+  const root = rows.find((row) => row.pid === panePid);
+  if (wrapper.pid !== panePid && !(wrapper.ppid === panePid && root && isStagedLaunchScript(root))) return null;
+  const servers = rows.filter((row) => row.ppid === wrapper.pid && row.pid !== tui.pid && codexCommandIsAppServer(row.command));
+  return { wrapper, server: servers.length === 1 ? servers[0]! : null };
 }
 
 /** The Codex process and its Codex launcher ancestors, deepest first, up to the pane root. */

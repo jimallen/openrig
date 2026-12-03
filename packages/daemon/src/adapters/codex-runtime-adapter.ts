@@ -13,7 +13,7 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { codexPostureArg, codexPostureDecision } from "./yolo-mode.js";
 import {
-  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
+  CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
   type CodexSeatSocketFiles, type CodexSocketRefusal,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
 import { splitShellWords } from "./hc-runtime-requirements.js";
@@ -581,11 +581,20 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   async buildResumeCommand(
     binding: NodeBinding,
     opts: { name: SessionName; resumeToken: string; running?: RunningCodexLaunch },
-  ): Promise<{ ok: true; command: string; core: string; appliedLaunch: AppliedLaunchObservation } | { ok: false; error: string }> {
+  ): Promise<{ ok: true; command: string; core: string; appliedLaunch: AppliedLaunchObservation; socket?: CodexSocketRelaunch } | { ok: false; error: string }> {
     if (!binding.tmuxSession) return { ok: false, error: "No tmux session bound — cannot build a Codex resume command" };
     const prepared = await this.prepareLaunch(binding, opts.name, opts.running);
     if (!prepared.ok) return prepared;
     const core = this.resumeCore(prepared, opts.resumeToken, binding);
+    if (opts.running?.transport === "socket") {
+      // workspaces-kox5: a running socket seat comes back through its wrapper, whatever the setting says now, or not at all: never on paste.
+      const socket = this.socketLaunch(binding, prepared, opts.name, core, ` resume ${shellQuote(opts.resumeToken)}`, "restart");
+      if (!socket.ok) return { ok: false, error: `the seat's socket relaunch is unavailable (${socket.reason})` };
+      let wrapped = false;
+      const command = await this.seatCommand(binding, core, opts.name, (entry) => { wrapped = true; return socket.wrap(entry); });
+      if (!wrapped) return { ok: false, error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" };
+      return { ok: true, command, core, appliedLaunch: prepared.appliedLaunch, socket: { tui: socket.tui, server: socket.server, home: socket.home } };
+    }
     return { ok: true, command: await this.seatCommand(binding, core, opts.name), core, appliedLaunch: prepared.appliedLaunch };
   }
 
@@ -714,12 +723,24 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    * come up. Any refusal here is logged and the seat launches on paste.
    */
   private socketWrap(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string): ((entry: string) => string) | undefined {
+    if (!this.codexSocket?.enabled()) return undefined;
+    const socket = this.socketLaunch(binding, prepared, name, legacy, subcommand, "launch");
+    if (socket.ok) return socket.wrap;
+    if (socket.reason !== "socket_unavailable") console.warn(`[openrig] ${name}: Codex socket launch not used (${socket.reason}); the seat launches on paste.`);
+    return undefined;
+  }
+
+  /**
+   * The socket launch itself, for a launch (it writes the seat profile) or for an in-place restart of a running socket seat (workspaces-kox5:
+   * it never writes; the seat profile must already hold exactly what the seat's posture gives, the file the running TUI loaded).
+   * `socket_unavailable`: no socket deps, not hc, or no launch environment.
+   */
+  private socketLaunch(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string, purpose: "launch" | "restart"):
+    | { ok: true; wrap: (entry: string) => string; tui: string; server: string; home: string }
+    | { ok: false; reason: CodexSocketRefusal | "socket_unavailable" | "seat_profile_changed" } {
     const socket = this.codexSocket;
-    if (!socket || this.tmux.hostKind !== "hc" || !this.seatLaunchEnvironment || !socket.enabled()) return undefined;
-    const paste = (reason: CodexSocketRefusal): undefined => {
-      console.warn(`[openrig] ${name}: Codex socket launch not used (${reason}); the seat launches on paste.`);
-      return undefined;
-    };
+    if (!socket || this.tmux.hostKind !== "hc" || !this.seatLaunchEnvironment) return { ok: false, reason: "socket_unavailable" };
+    const paste = (reason: CodexSocketRefusal) => ({ ok: false as const, reason });
     if (this.codexHome !== undefined) return paste("codex_home_selected");
     const { home, socket: sock } = socket.files.seatPaths(name);
     if (!codexSocketPathFits(sock, process.platform)) return paste("socket_path_too_long");
@@ -733,16 +754,20 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       writableRoots, networkAccess: prepared.networkArg !== "",
     });
     if (!profile.ok) return paste(profile.reason);
-    try { socket.files.writeSeatProfile(home, profile.toml); } catch { return paste("seat_profile_unwritable"); }
+    if (purpose === "restart") {
+      if (socket.files.readSeatProfile(home) !== profile.toml) return { ok: false, reason: "seat_profile_changed" };
+    } else {
+      try { socket.files.writeSeatProfile(home, profile.toml); } catch { return paste("seat_profile_unwritable"); }
+    }
     const operational = operationalLaunchArg(this.runtime, binding);
     const url = shellQuote(`unix://${sock}`);
+    const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational} app-server --listen ${url}`;
+    const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
     const script = codexSocketWrapperScript({
-      seatHome: home, sock, log: nodePath.join(home, "run", "app-server.log"), cwd: binding.cwd,
-      serverArgs: `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational} app-server --listen ${url}`,
-      tuiArgs: ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`,
+      seatHome: home, sock, log: nodePath.join(home, "run", "app-server.log"), cwd: binding.cwd, serverArgs, tuiArgs,
       fallbackArgs: legacy.slice("codex".length),
     });
-    return (entry) => codexSocketSeatCommand(entry, script);
+    return { ok: true, wrap: (entry) => codexSocketSeatCommand(entry, script), tui: `codex${tuiArgs}`, server: `codex${serverArgs}`, home };
   }
 
   private buildQueueStateAddDirArg(sessionName: string): string {
