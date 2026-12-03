@@ -62,6 +62,20 @@ describe("delivery custody", () => {
     } finally { db.close(); }
   });
 
+  it("leaves failed native-unconfirmed custody with the native fallback", () => {
+    const db = createDb(); migrate(db, ALL_MIGRATIONS);
+    try {
+      const outbox = new OutboxHandler(db);
+      record(outbox, "native"); record(outbox, "refused");
+      db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='native', ack_evidence='native_unconfirmed' WHERE outbox_id='native'").run();
+      db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='tmux', ack_evidence='send_failed' WHERE outbox_id='refused'").run();
+      const before = outbox.getById("native")!;
+      expect(outbox.claimDelivery(["native"])).toBeNull();
+      expect(outbox.getById("native")).toMatchObject({ deliveryState: "failed", ackEvidence: "native_unconfirmed", attempts: before.attempts });
+      expect(outbox.claimDelivery(["refused"])?.ids).toEqual(["refused"]);
+    } finally { db.close(); }
+  });
+
   it("does not adopt an in-flight direct attempt into the pump", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
