@@ -37,6 +37,11 @@ export const RIG_WORKTREES_DIR = ".rig-worktrees";
 export const SWEEP_FIELD_MAX = 240;
 /** `rig worktree gc`'s age floor in the next command: the example its own opt-in error gives. A suggestion only: the command is a dry run. */
 export const SWEEP_GC_OLDER_THAN = "24h";
+/** The notice's one line on its gc rows (workspaces-2kk9 U2): what gc's dry run reports, how to remove, and which branch it judges against.
+ *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels, `git worktree remove` never --force, no branch deleted. */
+export const SWEEP_GC_NOTE = "Each `rig worktree gc ... --dry-run` command marks its repo's trees REMOVE or KEEP, each with its reason; nothing is removed. "
+  + "The same command without --dry-run removes exactly the trees it marks REMOVE (git worktree remove, never --force; their branches stay). "
+  + "Its --into is the repo's origin/HEAD: where this rig integrates into another branch, name that branch instead.";
 /** The most rows one notice lists; the rest are counted. */
 export const SWEEP_ROWS_MAX = 200;
 
@@ -265,6 +270,8 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   if (shown.length) {
     lines.push("", "path | owner | class | why | command", ...shown);
     if (hidden > 0) lines.push(`… and ${hidden} more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    // Every row but a stray names gc's dry run (or why none can be named), so a notice with one carries the note; it is outside the fingerprint.
+    if (listedRows.some((r) => r.cls !== "STRAY")) lines.push("", SWEEP_GC_NOTE);
   }
   if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
   lines.push("", recipientNote);

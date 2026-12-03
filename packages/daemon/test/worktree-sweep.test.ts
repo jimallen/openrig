@@ -2,7 +2,7 @@
 // escaping of on-disk text, the row cap, and the fingerprint the ledger compares.
 import { describe, expect, it } from "vitest";
 import {
-  SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
+  SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { within } from "../src/domain/worktree-removal.js";
@@ -175,6 +175,30 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
   });
 
   // verify-qa F3: gc with no --into in a repo with no origin/HEAD exits 1 ("cannot determine the merge target"), so no command is printed there.
+  // workspaces-2kk9 U2: the notice says once how gc's dry run marks and how to remove; a stray-only notice names no gc.
+  it("a notice with a gc row carries the gc note once, outside the fingerprint; a stray-only notice has none", () => {
+    const withGc = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree(), tree({ path: "/r/.rig-worktrees/d", dirtyEntries: 1 })], rigWorktreeEntries: [] }, none, noProcs)] }, "seat removed", "t", "footer");
+    const lines = withGc.body.split("\n");
+    expect(lines.filter((l) => l === SWEEP_GC_NOTE)).toHaveLength(1);
+    expect(lines.indexOf(SWEEP_GC_NOTE)).toBeGreaterThan(lines.indexOf("path | owner | class | why | command"));
+    expect(lines.indexOf(SWEEP_GC_NOTE)).toBeLessThan(lines.indexOf("footer"));
+    expect(SWEEP_GC_NOTE).toContain("REMOVE or KEEP");
+    expect(SWEEP_GC_NOTE).toContain("without --dry-run removes exactly the trees it marks REMOVE");
+    expect(SWEEP_GC_NOTE).toContain("never --force");
+    expect(SWEEP_GC_NOTE).toContain("name that branch instead");
+    expect(withGc.fingerprint.includes(SWEEP_GC_NOTE)).toBe(false);
+    // Every class but a stray names gc: a notice whose one row is DIRTY (its owner may be live elsewhere) carries the note too.
+    const dirtyOnly = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 })], rigWorktreeEntries: [] }, none, noProcs)] }, "seat removed", "t", "footer");
+    expect(dirtyOnly.listed).toBe(1);
+    expect(dirtyOnly.body.split("\n").filter((l) => l === SWEEP_GC_NOTE)).toHaveLength(1);
+    const strayOnly = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [], rigWorktreeEntries: ["/r/.rig-worktrees/s"] }, none, noProcs)] }, "seat removed", "t", "footer");
+    expect(strayOnly.listed).toBe(1);
+    expect(strayOnly.body).not.toContain(SWEEP_GC_NOTE);
+    expect(strayOnly.body).not.toContain("worktree gc");
+    const empty = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [], rigWorktreeEntries: [] }, none, noProcs)] }, "seat removed", "t", "footer");
+    expect(empty.body).not.toContain(SWEEP_GC_NOTE);
+  });
+
   it("a repo with no origin/HEAD: the row names no runnable command, says why, and how to name a target", () => {
     const rows = sweepRepo({ ...repo, mergeTarget: null }, { trees: [tree(), tree({ dirtyEntries: 1 })], rigWorktreeEntries: ["/r/.rig-worktrees/s"] }, none, noProcs).rows;
     const NONE = 'none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; '
