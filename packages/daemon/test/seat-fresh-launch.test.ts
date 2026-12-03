@@ -23,7 +23,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 
 import { PsProjectionService } from "../src/domain/ps-projection.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";

@@ -15,7 +15,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain/topology-converge.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

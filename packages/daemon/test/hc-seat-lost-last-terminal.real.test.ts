@@ -9,7 +9,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";

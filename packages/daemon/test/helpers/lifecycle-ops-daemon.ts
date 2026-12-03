@@ -19,7 +19,7 @@ import { RigSpecCodec } from "../../src/domain/rigspec-codec.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
-import { SeatIdentityStore } from "../../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";

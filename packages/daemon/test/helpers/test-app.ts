@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityVerdicts } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./seat-history.js";
 import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../../src/adapters/sqlite-continuity-states.js";
@@ -521,7 +522,7 @@ export function createTestApp(
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
   });
-  const seatAttentionReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+  const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
     eventBus,
     agentActivityStore,

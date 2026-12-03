@@ -28,7 +28,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

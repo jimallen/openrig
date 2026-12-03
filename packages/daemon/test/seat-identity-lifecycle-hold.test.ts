@@ -24,7 +24,7 @@ import { LIFECYCLE_EXCUSE_BASE_MS, LIFECYCLE_EXCUSE_PER_SEAT_MS, SeatIdentityRec
 import { DEFAULT_READINESS_TIMEOUT_MS } from "../src/domain/readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "../src/domain/resume-settle.js";
 import { STARTUP_TEXT_WAIT_MS } from "../src/domain/startup-orchestrator.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";

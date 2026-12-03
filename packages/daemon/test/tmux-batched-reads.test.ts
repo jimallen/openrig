@@ -7,7 +7,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";

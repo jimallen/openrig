@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { expect, it } from "vitest";
 import { nodeId } from "../src/domain/node-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
 it("returns the original raw identity verdict, including absent and unreadable stores", () => {

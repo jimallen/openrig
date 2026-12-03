@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { operationalLaunchArgs } from "../src/adapters/kernel-authority.js";
@@ -55,7 +56,7 @@ function fixture(token: string | null = null) {
   };
   const listProcesses = vi.fn(async (): Promise<NativeProcessRow[]> => [root, child]);
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
-  const deps = { startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const deps = { identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();

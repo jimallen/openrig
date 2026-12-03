@@ -11,7 +11,7 @@ import type { SeatIdentityVerdict } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf } from "./binding-pane.js";
-import { SeatIdentityStore } from "./seat-identity-store.js";
+import type { SeatIdentityVerdicts } from "./seat-identity-store.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { LogicalId } from "./logical-id.js";
@@ -264,6 +264,7 @@ interface ClearAttentionDeps {
   sendVerify?: SendVerifyFn;
   capture?: CaptureFn;
   db?: Database.Database;
+  identityVerdicts: SeatIdentityVerdicts;
   /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Required: a composition root that forgets it fails to compile. */
   seatWriter: SeatWriter;
   tmux?: PaneIdentityTmux;
@@ -294,6 +295,7 @@ export class SeatAttentionReconciler {
   private deps: ClearAttentionDeps;
 
   constructor(deps: ClearAttentionDeps) {
+    if (deps.db && !deps.identityVerdicts.sharesConnectionWith(deps.db)) throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
     this.deps = deps;
   }
 
@@ -633,7 +635,7 @@ export class SeatAttentionReconciler {
     bindingPane: string | null;
   }, sessionName: string): SeatIdentityVerdict | null {
     if (!this.deps.db || session.sessionStatus !== "running") return null;
-    const verdict = new SeatIdentityStore(this.deps.db).getForNode(session.nodeId);
+    const verdict = this.deps.identityVerdicts.getForNode(session.nodeId);
     if (!verdict) return null;
     if (verdict.sessionName !== sessionName) return null;
     if (verdict.evidence.registeredPane !== session.bindingPane) return null;

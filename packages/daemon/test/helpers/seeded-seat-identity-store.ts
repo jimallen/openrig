@@ -2,7 +2,7 @@
 // a test that needs a stored verdict, including one for a node row that does not exist or in a table-less fixture it creates itself, seeds the
 // row here. It is a fixture, not a second writer: it is never imported by src, and a test of what production WRITES goes through the port.
 import type Database from "better-sqlite3";
-import { SeatIdentityStore } from "../../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import type { SeatIdentityVerdict } from "../../src/domain/types.js";
 
 export class SeededSeatIdentityStore extends SeatIdentityStore {

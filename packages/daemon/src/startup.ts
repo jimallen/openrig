@@ -197,7 +197,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "./adapters/owned-temp.js";
 import { writeFileAtomicWithMode } from "./adapters/write-file-atomic.js";
 import { SeatStructuralActivityService } from "./domain/seat-structural-activity-service.js";
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "./domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts } from "./adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSelfHostIdentityRecords } from "./adapters/sqlite-self-host-identity-records.js";
 import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
 import { instantOf, mintBootEpoch } from "./domain/time-values.js";
@@ -1938,7 +1938,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
-  const seatAttentionReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
+  const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
     sessionRegistry, sessionRecords, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
@@ -3231,7 +3231,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
       const { readCodexThreadIdFromCandidateHomes } = await import("./domain/codex-thread-id.js");
       const nodeFs = await import("node:fs");
-      const seatIdentityStore = new SeatIdentityStore(db);
+      const seatIdentityStore = new SqliteSeatIdentityVerdicts(db);
       // OPR.0.5.3.10 — ONE shared census + ONE PID-home resolver for the whole
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).

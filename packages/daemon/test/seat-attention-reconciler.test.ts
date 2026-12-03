@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OPR.0.3.4.10 — seat attention reconciler tests.
@@ -39,7 +40,7 @@ describe("SeatAttentionReconciler", () => {
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     activityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
-    reconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore });
+    reconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore });
   });
 
   afterEach(() => { db.close(); });
@@ -77,6 +78,33 @@ describe("SeatAttentionReconciler", () => {
   }
 
   // AC#1: evidence-gated clear works for fresh running
+  it("does not ask identity verdicts when the optional database is absent", async () => {
+    const rig = rigRepo.createRig("no-db");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@no-db"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    const identityVerdicts = new SqliteSeatIdentityVerdicts(db);
+    const read = vi.spyOn(identityVerdicts, "getForNode");
+    const service = new SeatAttentionReconciler({ identityVerdicts, startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: activityStore });
+    await service.clearAttention("worker@no-db");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("uses the injected identity verdict when the database is present", async () => {
+    const rig = rigRepo.createRig("with-db");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@with-db"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
+    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    const identityVerdicts = new SqliteSeatIdentityVerdicts(db);
+    const read = vi.spyOn(identityVerdicts, "getForNode").mockReturnValue({ nodeId: node.id, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: session.sessionName, observedAt: "2026-01-01T00:00:00Z" });
+    const service = new SeatAttentionReconciler({ db, identityVerdicts, startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: activityStore });
+    const result = await service.clearAttention("worker@with-db");
+    expect(read).toHaveBeenCalledWith(node.id);
+    expect(result).toMatchObject({ ok: false, code: "not_demonstrably_responsive" });
+  });
+
   it("clears attention on fresh running activity", async () => {
     const { rigId, nodeId, sessionId } = seedAttentionSeat("r1", "worker@r1");
     emitActivity(rigId, nodeId, "worker@r1", "running");
@@ -193,7 +221,7 @@ describe("SeatAttentionReconciler", () => {
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
 
-    const paneReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const paneReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       agentActivityStore: activityStore,
@@ -230,7 +258,7 @@ describe("SeatAttentionReconciler", () => {
       observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
-    const paneReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const paneReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       agentActivityStore: activityStore,
@@ -289,7 +317,7 @@ describe("SeatAttentionReconciler", () => {
   it("clears on positive send-verify (outcome:delivered) when no fresh activity", async () => {
     const { rigId, nodeId, sessionId } = seedAttentionSeat("r-send", "worker@r-send");
     const sendVerify = vi.fn(async () => ({ ok: true, outcome: "delivered" as const, verified: true }));
-    const sendReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const sendReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify,
     });
 
@@ -304,7 +332,7 @@ describe("SeatAttentionReconciler", () => {
   it("does NOT clear on send-verify rendered-unconfirmed (without capture confirmation)", async () => {
     seedAttentionSeat("r-unconf", "worker@r-unconf");
     const sendVerify = vi.fn(async () => ({ ok: true, outcome: "rendered-unconfirmed" as const, verified: false }));
-    const sendReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const sendReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify,
     });
 
@@ -317,7 +345,7 @@ describe("SeatAttentionReconciler", () => {
   it("does NOT clear on send-verify failure", async () => {
     seedAttentionSeat("r-fail", "worker@r-fail");
     const sendVerify = vi.fn(async () => ({ ok: false, outcome: "failed" as const }));
-    const sendReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const sendReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify,
     });
 
@@ -330,7 +358,7 @@ describe("SeatAttentionReconciler", () => {
   it("send-verify audit event has distinct evidence kind", async () => {
     seedAttentionSeat("r-audit-send", "worker@r-audit-send");
     const sendVerify = vi.fn(async () => ({ ok: true, outcome: "delivered" as const, verified: true }));
-    const sendReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const sendReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify,
     });
 
@@ -354,7 +382,7 @@ describe("SeatAttentionReconciler", () => {
     const capture = vi.fn(async (session: string) => ({
       ok: true, sessionName: session, content: `some pane output\n${sentProbe}\nmore output`,
     }));
-    const capReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const capReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify, capture,
     });
 
@@ -373,7 +401,7 @@ describe("SeatAttentionReconciler", () => {
     const capture = vi.fn(async (session: string) => ({
       ok: true, sessionName: session, content: "some unrelated pane output\nno probe here",
     }));
-    const capReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const capReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify, capture,
     });
 
@@ -390,7 +418,7 @@ describe("SeatAttentionReconciler", () => {
     const capture = vi.fn(async (session: string) => ({
       ok: false, sessionName: session, error: "capture_failed",
     }));
-    const capReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const capReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify, capture,
     });
 
@@ -407,7 +435,7 @@ describe("SeatAttentionReconciler", () => {
     const capture = vi.fn(async (session: string) => ({
       ok: true, sessionName: session, content: "# OpenRig attention-clear liveness probe 1111111111\nold scrollback",
     }));
-    const capReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const capReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify, capture,
     });
 
@@ -430,7 +458,7 @@ describe("SeatAttentionReconciler", () => {
     const capture = vi.fn(async (session: string) => ({
       ok: true, sessionName: session, content: `${sentProbe}\noutput`,
     }));
-    const capReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const capReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, sendVerify, capture,
     });
 
@@ -472,7 +500,7 @@ describe("SeatAttentionReconciler", () => {
   }
 
   function strictDerivedReconciler() {
-    return new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    return new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       agentActivityStore: activityStore,
@@ -534,7 +562,7 @@ describe("SeatAttentionReconciler", () => {
     } as any);
     emitActivity(rig.id, node.id, "worker@r-subset-derived", "running");
     const strict = vi.fn();
-    const subsetReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const subsetReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       agentActivityStore: activityStore,
@@ -577,7 +605,7 @@ describe("SeatAttentionReconciler", () => {
 
   it("OPR.0.5.9.14: refuses derived-class clear without strict evidence even with operator attestation", async () => {
     seedDerivedAttentionSeat("r-derived-refuse", "worker@r-derived-refuse");
-    const derivedReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const derivedReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, db,
     });
 
@@ -676,7 +704,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: "worker", status: "attention_required" }], warnings: [] },
     } as any);
-    const nonrunReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const nonrunReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       agentActivityStore: activityStore,
@@ -708,7 +736,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "attention_required" }], warnings: [] },
     });
-    const unreadableReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const unreadableReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, db,
       reconcileRestoreOutcome: async () => ({ ok: false, code: "prior_reconciliation_unreadable", detail: "Saved events row 7 is not readable JSON." }),
     });
@@ -734,7 +762,7 @@ describe("SeatAttentionReconciler", () => {
       result: { snapshotId: "snap-1", preRestoreSnapshotId: "snap-0", rigResult: "failed",
         nodes: [{ nodeId: node.id, logicalId: "worker", status: "failed" }], warnings: [] },
     } as any);
-    const nonrunReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    const nonrunReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, db,
     });
 

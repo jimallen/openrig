@@ -114,6 +114,8 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
+import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
@@ -204,6 +206,8 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
+    act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ db, identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",

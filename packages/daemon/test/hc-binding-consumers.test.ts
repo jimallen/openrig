@@ -23,7 +23,7 @@ import { composeView, type ComposeContext, type ViewMemberInput } from "../src/d
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-capture.js";
