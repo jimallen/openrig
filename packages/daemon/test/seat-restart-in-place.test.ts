@@ -1032,6 +1032,16 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     expect(w.calls).toEqual([]);
   });
 
+  // workspaces-3akt: a socket seat's MCP servers ride its app-server, so set-mcp's promise (an in-place restart reports the change as drift,
+  // config mcp_servers.<name>) holds on the server side: a running server with a server the relaunch no longer carries is refused.
+  it("refuses an MCP server switched off since the running server started, naming config mcp_servers.<name>", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    w.setRows(socketRows(100, 150, 151, 200).map((row) => row.pid === 151
+      ? { ...row, command: row.command.replace(" app-server --listen", ' -c mcp_servers.akt={command="/x/akt",args=[]} app-server --listen') } : row));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config mcp_servers.akt"] } });
+    expect(w.calls).toEqual([]);
+  });
+
   it("refuses when the seat's app-server is not in the tree, before anything is stopped", async () => {
     const w = world({ shape: "socket_backed", hc: {} });
     w.setRows(socketRows(100, 150, 151, 200).filter((row) => row.pid !== 151));
