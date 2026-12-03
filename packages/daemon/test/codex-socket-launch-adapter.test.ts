@@ -15,6 +15,7 @@ import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.
 import type { CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -90,7 +91,7 @@ function fixture(opts: { longHome?: boolean } = {}) {
 }
 
 function binding(cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
-  return { id: "b1", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd, ...extra };
+  return { id: "b1", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd, ...extra };
 }
 
 const REFUSED_ON_REMOTE = ["-s", "--sandbox", "-a", "--ask-for-approval", "--add-dir", "--no-daemon", "-C"];
