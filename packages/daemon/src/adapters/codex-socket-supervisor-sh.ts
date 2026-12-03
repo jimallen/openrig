@@ -13,6 +13,9 @@ interface WrapperInput {
 
 function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan): string {
   const q = shQuote;
+  const stopSignal: Record<CodexSocketSupervisorPlan["shutdown"]["signal"], string> = { TERM: 'kill "$srv"' };
+  const terminalEnd: Record<CodexSocketSupervisorPlan["terminalEnd"], string> = { stop_server: "stop_server" };
+  const serverDeath: Record<CodexSocketSupervisorPlan["serverDeath"], string> = { terminate_group: "kill -TERM 0" };
   const noPaste = (status: number, cause: CodexSocketRestartCause, why: string, tail = "") =>
     `{ current=; { IFS= read -r current < "$attempt_file"; } 2>/dev/null || current=; if [ -n "$attempt" ] && [ "$current" = "$attempt" ]; then printf '%s %s\\n' "$attempt" ${cause} >"$cause" 2>/dev/null; fi; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
   return [
@@ -35,11 +38,11 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
     // sh runs a trap once its foreground job has ended, so the TUI goes first, as it does on a TUI exit.
     "watch=",
     "stop_server() {",
-    '  kill "$srv" 2>/dev/null; i=0',
+    `  ${stopSignal[plan.shutdown.signal]} 2>/dev/null; i=0`,
     `  while kill -0 "$srv" 2>/dev/null && [ "$i" -lt ${plan.shutdown.graceChecks} ]; do sleep ${plan.shutdown.intervalMs / 1000}; i=$((i + 1)); done`,
-    '  kill -KILL "$srv" 2>/dev/null; wait "$srv" 2>/dev/null; rm -f -- "$sock"',
+    `  kill -${plan.shutdown.finalSignal} "$srv" 2>/dev/null; ${plan.shutdown.reap ? 'wait "$srv" 2>/dev/null; ' : ""}rm -f -- "$sock"`,
     "}",
-    'stop_seat() { [ -n "$watch" ] && kill "$watch" 2>/dev/null; stop_server; exit "$1"; }',
+    `stop_seat() { [ -n "$watch" ] && kill "$watch" 2>/dev/null; ${terminalEnd[plan.terminalEnd]}; exit "$1"; }`,
     "trap 'stop_seat 129' HUP; trap 'stop_seat 130' INT; trap 'stop_seat 143' TERM",
     "n=0",
     'while [ ! -S "$sock" ]; do',
@@ -52,12 +55,12 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
     "  fi",
     `  n=$((n + 1)); sleep ${plan.startup.intervalMs / 1000}`,
     "done",
-    '( while kill -0 "$srv" 2>/dev/null; do sleep 1; done; kill -TERM 0 ) </dev/null >/dev/null 2>&1 &',
+    `( while kill -0 "$srv" 2>/dev/null; do sleep 1; done; ${serverDeath[plan.serverDeath]} ) </dev/null >/dev/null 2>&1 &`,
     "watch=$!",
     `"$@"${input.tuiArgs}`,
     "rc=$?",
     'kill "$watch" 2>/dev/null',
-    "stop_server",
+    terminalEnd[plan.terminalEnd],
     'exit "$rc"',
   ].join("\n");
 }
