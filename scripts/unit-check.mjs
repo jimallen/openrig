@@ -4,19 +4,23 @@
 // (no OPENRIG_* or RIGGED_* leaks), pins HEAD and clean-tree state before and
 // after the run, and prints one exact markdown or JSON receipt.
 import { spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 
-/** Core structural daemon censuses added by `--censuses`. */
-export const CORE_CENSUSES = Object.freeze([
-  "test/scoped-delete-census.test.ts",
-  "test/fork-hexagonal-boundary.test.ts",
-  "test/seat-restart-advice-census.test.ts",
-  "test/wait-timeout-census.test.ts",
-]);
+/** Discover daemon census tests from the requested tree, plus the existing boundary check when present. */
+export function discoverCensuses(repoRoot) {
+  const dir = join(repoRoot, "packages", "daemon", "test");
+  const files = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() || entry.isSymbolicLink());
+  const censuses = files.filter((entry) => entry.name.includes("census") && entry.name.endsWith(".test.ts"));
+  if (censuses.length === 0) throw new Error(`no daemon census tests found in ${dir}`);
+  return files.filter((entry) => censuses.includes(entry) || entry.name === "fork-hexagonal-boundary.test.ts")
+    .map((entry) => `test/${entry.name}`).sort();
+}
 
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
 
@@ -121,22 +125,18 @@ export function parseArgs(argv) {
     if (consumed === 0) throw new Error(`${arg} requires at least one file path`);
   }
 
-  if (opts.censuses) {
-    appendUnique(opts.daemon, CORE_CENSUSES);
-  }
   return opts;
 }
 
 /**
  * Return a copy of `env` with every `OPENRIG_*` and `RIGGED_*` variable removed
- * by prefix match (including mixed-case and non-identifier names).
+ * by case-sensitive prefix match (including non-identifier names).
  */
 export function scrubEnv(env = process.env) {
   const clean = {};
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
-    const upper = k.toUpperCase();
-    if (upper.startsWith("OPENRIG_") || upper.startsWith("RIGGED_")) continue;
+    if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_")) continue;
     clean[k] = v;
   }
   return clean;
@@ -332,9 +332,6 @@ function normalizeOptions(rawOpts = {}) {
   const daemon = [];
   for (const file of rawOpts.daemon ?? []) {
     appendUnique(daemon, [normalizeFileArg("daemon", file)]);
-  }
-  if (rawOpts.censuses) {
-    appendUnique(daemon, CORE_CENSUSES);
   }
   const cli = [];
   for (const file of rawOpts.cli ?? []) {
@@ -574,6 +571,10 @@ export async function runUnitCheck(rawOpts = {}, deps = {}) {
   const runCommand = deps.runCommand ?? defaultRunCommand;
   const now = deps.now ?? (() => Date.now());
   const failures = [];
+  if (opts.censuses) {
+    try { appendUnique(opts.daemon, (deps.discoverCensuses ?? discoverCensuses)(cwd)); }
+    catch (error) { failures.push(`census discovery failed: ${error instanceof Error ? error.message : String(error)}`); }
+  }
   const ctx = { runCommand, cwd, env, now, failures };
 
   const before = await readGitState("before", ctx);
@@ -593,7 +594,8 @@ export async function runUnitCheck(rawOpts = {}, deps = {}) {
     before.statusOk &&
     after.statusOk &&
     diffCheck.ok &&
-    allStagesPassed;
+    allStagesPassed &&
+    failures.length === 0;
 
   return {
     ok,
@@ -651,6 +653,11 @@ export function formatMarkdownReceipt(receipt) {
         `| ${escapeCell(stage.name)} | ${statusLabel} | ${exitLabel} | ${durLabel} | ${escapeCell(stage.summary)} |`,
       );
     }
+    lines.push("");
+    for (const stage of receipt.stages) {
+      lines.push(`- **${escapeCell(stage.name)}** command: \`${escapeCell(stage.command)}\` (cwd: \`${escapeCell(stage.cwd)}\`)`);
+      lines.push(`  - files: ${stage.files.length ? stage.files.map((file) => `\`${escapeCell(file)}\``).join(", ") : "none"}`);
+    }
   } else {
     lines.push("_No build, lint, or test stages requested._");
   }
@@ -678,7 +685,7 @@ function usageText() {
     "  --cli <file>...       Run cli vitest files (repeatable or comma-separated)",
     "  --tui <file>...       Run tui vitest files (repeatable or comma-separated)",
     "  --node <file>...      Run node --test files (repeatable or comma-separated)",
-    "  --censuses            Add the 4 core structural daemon censuses to --daemon",
+    "  --censuses            Add daemon census tests and the hexagonal boundary test when present",
     "  --json                Emit structured JSON receipt instead of markdown",
     "  -h, --help            Show this usage text",
   ].join("\n");

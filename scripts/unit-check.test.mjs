@@ -4,7 +4,6 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  CORE_CENSUSES,
   formatMarkdownReceipt,
   parseArgs,
   parseLintCounts,
@@ -77,9 +76,6 @@ test("parseArgs supports repeatable, comma-separated, multi-value, prefix-normal
     "test/a.test.ts",
     "test/b.test.ts",
     "test/scoped-delete-census.test.ts",
-    "test/fork-hexagonal-boundary.test.ts",
-    "test/seat-restart-advice-census.test.ts",
-    "test/wait-timeout-census.test.ts",
   ]);
   assert.deepEqual(opts.cli, ["test/c1.test.ts", "test/c2.test.ts"]);
   assert.deepEqual(opts.tui, ["test/t1.test.ts", "test/t2.test.ts"]);
@@ -190,7 +186,7 @@ test("parseNodeTestSummary extracts both spec and TAP reporter summaries", () =>
   assert.equal(tapParsed.summary, "tests 3, pass 2, fail 0, skipped 1");
 });
 
-test("scrubEnv removes all OPENRIG_* and RIGGED_* vars including mixed-case and non-identifier names", () => {
+test("scrubEnv removes exact-prefix OPENRIG_* and RIGGED_* vars including non-identifier names", () => {
   const scrubbed = scrubEnv({
     PATH: "/usr/bin:/bin",
     HOME: "/tmp/home",
@@ -210,6 +206,8 @@ test("scrubEnv removes all OPENRIG_* and RIGGED_* vars including mixed-case and 
     PATH: "/usr/bin:/bin",
     HOME: "/tmp/home",
     MY_OPENRIG_KEEP: "keep",
+    OpenRig_MixedPrefix: "mixed-prefix",
+    rigged_lower: "lower-prefix",
   });
 });
 
@@ -257,6 +255,7 @@ test("runUnitCheck executes stages in order, scrubs env on child calls, and rend
     },
     {
       cwd: "/fake/repo",
+      discoverCensuses: () => ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
       env: {
         PATH: "/usr/bin",
         OPENRIG_SESSION_NAME: "leak",
@@ -281,7 +280,7 @@ test("runUnitCheck executes stages in order, scrubs env on child calls, and rend
   );
   assert.deepEqual(
     receipt.stages.find((s) => s.name === "daemon").files,
-    [...CORE_CENSUSES],
+    ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
   );
 
   for (const call of calls) {
