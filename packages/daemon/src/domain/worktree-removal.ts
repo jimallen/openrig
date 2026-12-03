@@ -47,14 +47,16 @@ export type OperationMarker = (typeof OPERATION_MARKERS)[number];
 // Ignored files may be deleted (regenerable by git's own definition) EXCEPT anything secret-looking.
 // STRICT (Jim, z3 review F2): no template exemption (.env.example etc. are kept too), matched
 // case-insensitively on the basename: .env, .env.*, .envrc, *.env, *.pem, *.key, id_rsa*,
-// id_ed25519*, .npmrc, .netrc, credentials*; and anything under a directory named secrets.
-const SECRET_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/, /\.(pem|key|p12|pfx|jks)$/, /^id_rsa/, /^id_ed25519/, /^\.npmrc$/, /^\.netrc$/, /^\.pgpass$/, /^credentials/, /^token/, /^secrets$/];
+// id_ed25519*, .npmrc, .netrc, credentials*, token* except generated output; and anything under a directory named secrets.
+const SECRET_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/, /\.(pem|key|p12|pfx|jks)$/, /^id_rsa/, /^id_ed25519/, /^\.npmrc$/, /^\.netrc$/, /^\.pgpass$/, /^credentials/, /^secrets$/];
 /** Whether an ignored path (relative, `/`-separated) looks like it holds a secret. */
 export function looksSecret(relPath: string): boolean {
   const parts = relPath.toLowerCase().split("/");
   if (parts.slice(0, -1).includes("secrets")) return true;
   const base = parts[parts.length - 1] ?? "";
-  return SECRET_BASENAME.some((re) => re.test(base));
+  if (SECRET_BASENAME.some((re) => re.test(base))) return true;
+  // Generated JavaScript, declarations and source maps commonly start with "token"; other token-prefixed files still keep the tree.
+  return base.startsWith("token") && !/(?:\.d\.ts|\.js|\.map)$/.test(base);
 }
 
 /** A `node_modules` directory is a real dependency tree only when its parent directory has a package.json; a `node_modules` anywhere else

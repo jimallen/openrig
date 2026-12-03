@@ -72,6 +72,23 @@ describe("the worktree removal rule (pure core)", () => {
     expect(codes(facts({ status: { changedPaths: 1, error: "could not open directory 'x/'" } }))).toEqual(["status-unreadable", "uncommitted-changes"]);
   });
 
+  it.each([
+    "packages/daemon/dist/domain/context-packs/token-estimate.d.ts",
+    "packages/cli/dist/token-cache.js",
+    "packages/cli/dist/token-cache.js.map",
+    "packages/cli/dist/keyboard.d.ts",
+    "packages/cli/dist/keyboard.js",
+    "packages/cli/dist/keyboard.js.map",
+  ])("does not mark generated output as a secret: %s", (file) => {
+    expect(looksSecret(file)).toBe(false);
+    expect(codes(facts({ ignored: { ...cleanPresent().ignored, files: [file] } }))).toEqual([]);
+  });
+
+  it.each([".env", "a/.env.local", "a/.env.production.js", "a/cert.pem", "a/token.key"])("keeps help-named secret at any depth: %s", (file) => {
+    expect(looksSecret(file)).toBe(true);
+    expect(codes(facts({ ignored: { ...cleanPresent().ignored, files: [file] } }))).toEqual(["secret-looking-ignored-file"]);
+  });
+
   describe("guard: secret-looking ignored files", () => {
     it("keeps the tree, naming the first five", () => {
       const files = [".env", "config/.env.example", "deploy/key.pem", "id_rsa", "secrets/notes.txt", "a/.npmrc", "token.json"];

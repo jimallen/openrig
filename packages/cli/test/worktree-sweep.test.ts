@@ -261,6 +261,21 @@ describe("z3 worktree sweep: what it removes", () => {
 });
 
 describe("z3 worktree sweep: what it must never remove", () => {
+  it("reports a built worktree as removable when ignored output names contain token or key", async () => {
+    const f = makeFixture();
+    const p = f.addWorktree("unit-a");
+    exclude(f, "dist/");
+    for (const rel of ["packages/daemon/dist/domain/context-packs/token-estimate.d.ts", "packages/cli/dist/token-cache.js", "packages/cli/dist/keyboard.js.map"]) {
+      const file = path.join(p, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "built output\n");
+    }
+    const result = verdict(await sweep(f), p);
+    expect(result.outcome).toBe("would-remove");
+    expect(result.reasons).toEqual([]);
+    expect(fs.existsSync(p)).toBe(true);
+  });
+
   it("keeps uncommitted tracked changes", async () => {
     const f = makeFixture();
     const p = f.addWorktree("unit-a");
