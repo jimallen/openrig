@@ -157,7 +157,7 @@ interface RigLifecycleDeps {
   host: Pick<HostEnvironment, "hostKind">;
   /** OF-208: erases a removed seat's attributed, shut-down simulators after the delete committed. */
   simulatorLifecycle?: SimulatorLifecycle;
-  worktreeProcessWarnings?: (rigId: RigId, nodeId: NodeId, sessionNames: readonly string[]) => Promise<string[]>;
+  worktreeWarnings?: (rigId: RigId, nodeId: NodeId, sessionNames: readonly string[]) => Promise<string[]>;
 }
 
 export class RigLifecycleService {
@@ -172,7 +172,7 @@ export class RigLifecycleService {
   private readonly tmuxAdapter: RigLifecycleTerminal | null;
   private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly simulatorLifecycle: SimulatorLifecycle | null;
-  private readonly worktreeProcessWarnings: RigLifecycleDeps["worktreeProcessWarnings"];
+  private readonly worktreeWarnings: RigLifecycleDeps["worktreeWarnings"];
 
   constructor(deps: RigLifecycleDeps) {
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRepo must share the same db handle");
@@ -193,7 +193,7 @@ export class RigLifecycleService {
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
     this.host = deps.host;
     this.simulatorLifecycle = deps.simulatorLifecycle ?? null;
-    this.worktreeProcessWarnings = deps.worktreeProcessWarnings;
+    this.worktreeWarnings = deps.worktreeWarnings;
   }
 
   async unclaimSession(sessionRef: string): Promise<UnclaimSessionResult> {
@@ -468,7 +468,7 @@ export class RigLifecycleService {
       .filter((name) => keepSession || name !== node.latest_session_name);
 
     const removedSeats = this.simulatorLifecycle?.seatsForRemoval(rigId, node.node_id) ?? [];
-    const processWarnings = await this.worktreeProcessWarnings?.(rigId, node.node_id, [...seatNames, ...olderSessionNames]).catch((err: unknown) => [`Could not inspect seat worktree processes: ${err instanceof Error ? err.message : String(err)}`]) ?? [];
+    const seatTreeWarnings = await this.worktreeWarnings?.(rigId, node.node_id, [...seatNames, ...olderSessionNames]).catch((err: unknown) => [`Could not inspect seat worktrees: ${err instanceof Error ? err.message : String(err)}`]) ?? [];
     // The newest session's detach is stored first, then each older one's, then node.removed and the roster, in one commit (RigRecords.removeNode).
     const events = this.rigRecords.removeNode(rigId, node.node_id, [
       ...(node.latest_session_name && !keepSession ? [node.latest_session_name] : []),
@@ -484,10 +484,10 @@ export class RigLifecycleService {
       nodeId: node.node_id,
       logicalId: node.logical_id,
       sessionsKilled,
-      ...(adoptedOlderNames.length > 0 || keepLiveAdoptedSession || processWarnings.length > 0 ? { warnings: [
+      ...(adoptedOlderNames.length > 0 || keepLiveAdoptedSession || seatTreeWarnings.length > 0 ? { warnings: [
         ...(keepLiveAdoptedSession ? [`Session '${node.latest_session_name}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running. It is yours to stop: end it yourself if it is no longer wanted.`] : []),
         ...adoptedOlderNames.map((n) => `Older session '${n}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running.`),
-        ...processWarnings,
+        ...seatTreeWarnings,
       ] } : {}),
       ...(sessionOwner ? { sessionKeptFor: `${sessionOwner.logical_id}@${sessionOwner.rig_name}` } : {}),
       ...(fallbackDestination !== undefined ? { fallbackDestination } : {}),

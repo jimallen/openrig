@@ -79,6 +79,8 @@ export const SWEEP_TRIGGERS: Readonly<Record<string, string>> = {
   "restore.completed": "restore",
   "restore.subset_completed": "restore",
   "node.launched": "seat launch",
+  // workspaces-2kk9 U1: a removed seat's trees lose their owner at that moment, so the CoS hears of them now, not at the next come-back.
+  "node.removed": "seat removed",
 };
 
 const RECIPIENT_RULE = "the rig's Chief of Staff: one node with role chief-of-staff, else one made from the chief-of-staff agent, else the one root of its delegates_to edges";

@@ -1721,15 +1721,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
-  const { seatWorktreeProcessWarnings } = await import("./domain/seat-worktree-processes.js");
+  const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");
   const rigLifecycleService = new RigLifecycleService({
     db, rigRepo, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
-    worktreeProcessWarnings: (rigId, nodeId, sessionNames) => {
+    worktreeWarnings: (rigId, nodeId, sessionNames) => {
       const nodes = rigRepo.getRig(rigId)?.nodes ?? [];
       const cwd = nodes.find((n) => n.id === nodeId)?.cwd;
       let seatCwd = cwd;
       if (cwd) { try { seatCwd = fs.realpathSync(cwd); } catch { /* the unresolved path is still useful if canonical */ } }
-      return seatWorktreeProcessWarnings({ cwds: nodes.map((n) => n.cwd).filter((c): c is string => Boolean(c)),
+      return seatWorktreeWarnings({ cwds: nodes.map((n) => n.cwd).filter((c): c is string => Boolean(c)),
         seatCwd, nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds() });
     },
   });

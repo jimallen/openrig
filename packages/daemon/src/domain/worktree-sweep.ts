@@ -168,8 +168,9 @@ export function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./@:+=-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/** z3's dry run for a worktree row (it reports, never removes, without --apply); `ls -la` for a stray, which z3 does not list. */
-function nextCommand(cls: SweepClass, repo: SweepRepo, treePath: string): string {
+/** z3's dry run for a worktree row (it reports, never removes, without --apply); `ls -la` for a stray, which z3 does not list.
+ *  Exported for a seat's removal (workspaces-2kk9 U1), which names the same next command for each tree it leaves behind. */
+export function nextCommand(cls: SweepClass, repo: SweepRepo, treePath: string): string {
   return cls === "STRAY" ? `ls -la ${shellQuote(treePath)}` : `rig worktree sweep --repo ${shellQuote(repo.mainWorktree)}`;
 }
 

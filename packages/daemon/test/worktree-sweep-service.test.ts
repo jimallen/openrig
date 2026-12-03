@@ -97,6 +97,20 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(h.filed[1]!.summary).toContain("after restore ×2, seat launch ×2");
   });
 
+  it("2kk9 U1: a seat's removal (node.removed) triggers a sweep of its rig, named in the notice", async () => {
+    const h = harness();
+    h.service.start();
+    await h.flush();
+    h.ledger.clear();
+    h.emit({ type: "node.removed" });
+    expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(0);
+    h.emit({ type: "node.removed", rigId: RIG });
+    expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(1);
+    await h.flush();
+    expect(h.filed).toHaveLength(2);
+    expect(h.filed[1]!.summary).toContain("after seat removed");
+  });
+
   it("a request while the rig's sweep runs queues one more sweep after it, not a parallel one", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
