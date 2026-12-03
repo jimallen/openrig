@@ -97,10 +97,8 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
   });
   it("whoami passes through current-generation argument and separate settings observations", async () => {
     const applied = observeClaudePermission("--permission-mode acceptEdits");
-    const stored = { generation_uuid: "current", runtime: applied.runtime, axis: applied.axis, observation_state: applied.state,
-      value: applied.value, reason: applied.reason, approval_policy: null, observed_at: "retained" };
-    const db = { prepare: (sql: string) => ({ get: () => sql.includes("SELECT runtime, cwd") ? { runtime: "claude-code", cwd: binding.cwd } : stored }) };
-    const observer = new PermissionDriftObserver({ env: {}, db: db as any, fs: diagnosticFs });
+    const facts = { of: () => ({ runtime: "claude-code", cwd: binding.cwd, applied }) };
+    const observer = new PermissionDriftObserver({ env: {}, facts, fs: diagnosticFs });
     const app = new Hono(); app.use("*", async (c, next) => {
       c.set("whoamiService" as never, { resolve: () => ({ identity: { nodeId: "node" } }) } as never);
       c.set("permissionDriftObserver" as never, observer as never); await next();
@@ -109,6 +107,6 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ permissionDrift: { enforcement: { state: "unknown", effective: null },
       configuration: { observed: { defaultMode: "acceptEdits" }, sourcePath: `${binding.cwd}/.claude/settings.local.json` } } });
-    expect(stored.value).toBe("acceptEdits");
+    expect(applied.value).toBe("acceptEdits");
   });
 });

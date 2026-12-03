@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import type { CliProbe } from "./cli-probe.js";
-import type Database from "better-sqlite3";
-import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { PermissionDriftFacts } from "./permission-drift-facts.js";
 import {
   diagnoseRuntimePosture,
   parseClaudePermissionModes,
@@ -91,13 +90,12 @@ function productionFs(env: HostEnvVars, permissionModes: ClaudePermissionModeCac
 
 /** Strict, read-only, generation-aware observer for an explicitly requested seat. */
 export class PermissionDriftObserver implements PermissionDriftReader {
-  private readonly observations: AppliedLaunchObservationStore;
   private readonly fs: PermissionDriftFs;
   private readonly now?: () => Date;
 
   constructor(
     private readonly input: {
-      db: Database.Database;
+      facts: PermissionDriftFacts;
       /** The environment the PATH lookup reads; the composition root hands it in. */
       env: HostEnvVars;
       fs?: PermissionDriftFs;
@@ -106,7 +104,6 @@ export class PermissionDriftObserver implements PermissionDriftReader {
       accessSync?: AccessSync;
     },
   ) {
-    this.observations = new AppliedLaunchObservationStore(input.db);
     // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): construction no
     // longer eagerly warms the mode cache — `read()` self-warms (see the cache),
     // so the eager call added nothing but an execFile("claude","--help") from
@@ -120,15 +117,12 @@ export class PermissionDriftObserver implements PermissionDriftReader {
   }
 
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null {
-    const node = this.input.db.prepare("SELECT runtime, cwd FROM nodes WHERE id = ?").get(nodeId) as {
-      runtime: string | null;
-      cwd: string | null;
-    } | undefined;
+    const node = this.input.facts.of(nodeId);
     if (!node) return null;
     return diagnoseRuntimePosture({
       runtime: node.runtime ?? "unknown",
       cwd: node.cwd,
-      applied: this.observations.readCurrent(nodeId),
+      applied: node.applied,
       fs: this.fs,
       now: this.now,
     });

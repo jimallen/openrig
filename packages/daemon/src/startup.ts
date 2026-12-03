@@ -1,3 +1,4 @@
+import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { timeTextOf } from "./domain/time-values.js";
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { nodeReviewFiles } from "./adapters/node-review-files.js";
@@ -3484,7 +3485,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PermissionDriftObserver, ClaudePermissionModeCache, loadClaudePermissionModes } = await import("./domain/permission-drift-observer.js");
   const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe));
   permissionModes.warm();
-  deps.permissionDriftObserver = new PermissionDriftObserver({ db, env: process.env, permissionModes });
+  deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), env: process.env, permissionModes });
 
   // S10 (OPR.0.5.5.10) — activate the gateway as an IN-DAEMON SUBSYSTEM at boot (M1 §3 as
   // amended: no child process, no connector wire — the shipped dispatcher + durable buffer

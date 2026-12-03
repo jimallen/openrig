@@ -1,3 +1,4 @@
+import { SqlitePermissionDriftFacts } from "../src/adapters/sqlite-permission-drift-facts.js";
 import { chmodSync, mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ describe("PermissionDriftObserver", () => {
       const readFile = vi.fn(() => JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }));
       const observer = new PermissionDriftObserver({
         env: {},
-        db,
+        facts: new SqlitePermissionDriftFacts(db),
         fs: {
           readFile,
           cwdReadable: () => true,
@@ -91,7 +92,7 @@ describe("PermissionDriftObserver", () => {
       const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
       const observer = new PermissionDriftObserver({
         env: {},
-        db,
+        facts: new SqlitePermissionDriftFacts(db),
         accessSync: (path: string) => {
           if (path === "/work/denied") throw denied;
         },
@@ -119,7 +120,7 @@ describe("PermissionDriftObserver", () => {
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const observer = new PermissionDriftObserver({
         env: {},
-        db,
+        facts: new SqlitePermissionDriftFacts(db),
         accessSync: () => { throw Object.assign(new Error("I/O failure"), { code: "EIO" }); },
       });
 
@@ -148,7 +149,7 @@ describe("PermissionDriftObserver: the injected PATH is the one the command look
       sessions.registerClaimedSession(node.id, "dev-impl@observer-path");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new AppliedLaunchObservationStore(db).recordGeneration(generation, runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--permission-mode acceptEdits"));
-      const observer = new PermissionDriftObserver({ env: makeEnv(dir), db, accessSync: () => undefined });
+      const observer = new PermissionDriftObserver({ env: makeEnv(dir), facts: new SqlitePermissionDriftFacts(db), accessSync: () => undefined });
       return observer.diagnose(node.id)?.commandPath.state;
     } finally {
       db.close();
