@@ -50,6 +50,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -208,6 +209,46 @@ describe("SeatHandoverService", () => {
       db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all(),
     ])));
   }
+
+  it.each([
+    ["runtime precheck", false, 0],
+    ["departing occupant", false, 1],
+    ["dry-run folder check", true, 2],
+  ] as const)("refuses a missing seat at the %s without changing state", async (_stage, dryRun, successfulReads) => {
+    const { rig } = seedSeat();
+    const facts = new SqliteSeatHandoverFacts(db);
+    const found = facts.seat(rig.id, mintLogicalId("dev.impl"));
+    const missing = facts.seat(rig.id, mintLogicalId("dev.missing"));
+    const before = durableRows();
+    const spy = vi.spyOn(SqliteSeatHandoverFacts.prototype, "seat").mockReturnValue(missing);
+    for (let i = 0; i < successfulReads; i++) spy.mockReturnValueOnce(found);
+    try {
+      const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", dryRun });
+      expect(result).toMatchObject({ ok: false, code: "seat_not_found" });
+      expect(missing).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(successfulReads + 1);
+      expect(durableRows()).toBe(before);
+      expect(respawnPane).not.toHaveBeenCalled();
+      expect(killSession).not.toHaveBeenCalled();
+      expect(signalPaneProcess).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+
+  it("returns the missing-seat refusal as HTTP 404", async () => {
+    const { rig } = seedSeat();
+    const missing = new SqliteSeatHandoverFacts(db).seat(rig.id, mintLogicalId("dev.missing"));
+    const spy = vi.spyOn(SqliteSeatHandoverFacts.prototype, "seat").mockReturnValue(missing);
+    const before = durableRows();
+    try {
+      const { app } = createTestApp(db);
+      const response = await app.request("/api/seat/handover/dev-impl%40seat-rig", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
+      });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ ok: false, code: "seat_not_found" });
+      expect(durableRows()).toBe(before);
+    } finally { spy.mockRestore(); }
+  });
 
   it("rolls back every handover row when the event write fails", async () => {
     seedSeat();

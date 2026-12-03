@@ -1073,7 +1073,11 @@ export class SeatHandoverService {
     const status = this.statusService.getStatus(seatRef);
     if (!status.ok) return null; // the ordinary path reports an unknown or ambiguous seat
     let runtime: string | null;
-    try { runtime = this.facts.seat(status.status.rig_id, status.status.logical_id).runtime; } catch { return null; }
+    try {
+      const seat = this.facts.seat(status.status.rig_id, status.status.logical_id);
+      if (!seat) return this.missingSeatRefusal(seatRef);
+      runtime = seat.runtime;
+    } catch { return null; }
     if (!runtime || adapterFreshStart(this.runtimeAdapters[runtime]) !== "unsupported") return null;
     return {
       ok: false,
@@ -1081,6 +1085,10 @@ export class SeatHandoverService {
       message: `Seat "${seatRef}" runs ${runtime}, and a ${runtime} seat has no handover: ${runtime} owns the conversation, and OpenRig never starts, forks or adopts another one into the seat.`,
       guidance: "Keep the seat as it is; to drive another agent, re-instantiate the seat with that binding.",
     };
+  }
+
+  private missingSeatRefusal(seatRef: string): Extract<SeatStatusResult, { ok: false; code: "seat_ref_required" | "seat_not_found" }> {
+    return { ok: false, code: "seat_not_found", message: `Seat "${seatRef}" not found`, guidance: "Inspect the seat with: rig seat status <seat>" };
   }
 
   /**
@@ -1105,6 +1113,7 @@ export class SeatHandoverService {
       } };
     }
     const node = this.facts.seat(statusResult.status.rig_id, statusResult.status.logical_id);
+    if (!node) return { ok: false, refusal: this.missingSeatRefusal(seatRef) };
     const latestSession = this.lookupLatestSession(node.id);
     if (!latestSession) { // defensive: current_occupant is the latest row's name (node-inventory), so a row exists
       return { ok: false, refusal: {
@@ -1166,6 +1175,7 @@ export class SeatHandoverService {
     const status = this.statusService.getStatus(seatRef);
     if (!status.ok) return null; // the plan just resolved this seat, so this is not expected; the plan stands as before
     const node = this.facts.seat(status.status.rig_id, status.status.logical_id);
+    if (!node) return this.missingSeatRefusal(seatRef);
     const departing = this.lookupLatestSession(node.id)?.session_name ?? seatRef;
     // The successor launcher refuses a gone Claude home before the retiree is touched; the dry run says so too.
     const homeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir);

@@ -35,11 +35,11 @@ interface NodeRow {
 export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
   private readonly sessionNames: SqliteSessionNameLookup;
   constructor(private readonly db: Database.Database) { this.sessionNames = new SqliteSessionNameLookup(db); }
-  seat(rigId: RigId, logicalId: LogicalId): HandoverSeat {
+  seat(rigId: RigId, logicalId: LogicalId): HandoverSeat | null {
     const row = this.db.prepare(
       "SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?"
-    ).get(rigId, logicalId) as NodeRow;
-    if (!row) return row;
+    ).get(rigId, logicalId) as NodeRow | undefined;
+    if (!row) return null;
     // The seat's own Claude home (migration 129); a database without the column reads as the daemon's own home.
     const hasClaudeHome = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
     row.claude_config_dir = hasClaudeHome

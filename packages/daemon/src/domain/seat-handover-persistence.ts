@@ -25,7 +25,7 @@ export interface HandoverSeat {
   askInModal: boolean; codeMode: boolean; claudeConfigDir: string | null;
 }
 export interface SeatHandoverFacts {
-  seat(rigId: RigId, logicalId: LogicalId): HandoverSeat;
+  seat(rigId: RigId, logicalId: LogicalId): HandoverSeat | null;
   launchOverride(nodeId: NodeId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault">;
   effort(nodeId: NodeId): EffortResolution | null;
   discoverResumeToken(source: string): DiscoveryOutcome;
