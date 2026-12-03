@@ -14,8 +14,6 @@
 
 import type Database from "better-sqlite3";
 import type { SessionNameLookup } from "../session-name-lookup.js";
-import type { SessionRegistry } from "../session-registry.js";
-import type { RigRepository } from "../rig-repository.js";
 import {
   AgentImageError,
   type AgentImageManifest,
@@ -42,8 +40,6 @@ export interface CaptureSnapshotResult {
 export interface SnapshotCapturerDeps {
   db: Database.Database;
   sessionNames: SessionNameLookup;
-  rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
   agentImageLibrary: AgentImageLibraryService;
   /** Target install root — typically ~/.openrig/agent-images/. */
   targetRoot: string;

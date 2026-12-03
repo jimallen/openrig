@@ -38,8 +38,6 @@ import { podNamespaceSchema } from "../src/db/migrations/017_pod_namespace.js";
 import { contextUsageSchema } from "../src/db/migrations/018_context_usage.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { ulid } from "ulid";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
@@ -69,7 +67,7 @@ function writeImage(root: string, name: string, manifest: string): void {
 // ============================================================================
 
 describe("agent image source_cwd — snapshot capturer captures cwd", () => {
-  function setupDb(): { db: Database.Database; rigRepo: RigRepository; sessionRegistry: SessionRegistry } {
+  function setupDb(): { db: Database.Database; rigRepo: RigRepository } {
     const db = createDb();
     migrate(db, [
       coreSchema,
@@ -85,12 +83,11 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       externalCliAttachmentSchema,
     ]);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    return { db, rigRepo, sessionRegistry };
+    return { db, rigRepo };
   }
 
   it("captures source seat's cwd into manifest source_cwd", () => {
-    const { db, rigRepo, sessionRegistry } = setupDb();
+    const { db, rigRepo } = setupDb();
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
@@ -106,7 +103,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -127,7 +124,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   });
 
   it("captures Claude's live context session id instead of stale launch resume_token", () => {
-    const { db, rigRepo, sessionRegistry } = setupDb();
+    const { db, rigRepo } = setupDb();
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
@@ -148,7 +145,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -165,7 +162,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   });
 
   it("captures a managed Codex seat's persisted thread id into manifest", () => {
-    const { db, rigRepo, sessionRegistry } = setupDb();
+    const { db, rigRepo } = setupDb();
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), {
       runtime: "codex",
@@ -181,7 +178,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -199,7 +196,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   });
 
   it("omits source_cwd when source node has no recorded cwd (legacy fixture)", () => {
-    const { db, rigRepo, sessionRegistry } = setupDb();
+    const { db, rigRepo } = setupDb();
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
@@ -214,7 +211,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 

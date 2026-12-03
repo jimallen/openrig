@@ -1417,8 +1417,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const snapshotCapturer = new SnapshotCapturer({
     db,
     sessionNames: sessionRecords.sessionNameLookup,
-    rigRepo,
-    sessionRegistry,
     agentImageLibrary,
     targetRoot: getDefaultOpenRigPath("agent-images"),
   });
