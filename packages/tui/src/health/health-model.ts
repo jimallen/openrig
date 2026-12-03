@@ -193,11 +193,12 @@ function partialCoverage(snap: FleetSnapshot) {
 }
 
 function emptyLine(scope: HealthDisplayScope, width: number, snap: FleetSnapshot): ContentLine {
+  const hasNotice = (snap.health?.coverage ?? []).some((coverage) => coverage.status === "notice");
   return fitLine([
     { text: "HEALTH  ", token: "bright", bold: true },
-    { text: scopedEmptyLabel(scope), token: "dim", bold: true },
+    { text: hasNotice ? "NOTICE" : scopedEmptyLabel(scope), token: hasNotice ? "warn" : "dim", bold: true },
     ...(partialCoverage(snap).length ? [{ text: " · PARTIAL", token: "warn" as const, bold: true }] : []),
-    { text: " · no findings served; not a healthy verdict", token: "dim" },
+    { text: hasNotice ? " · no canonical findings; see notices" : " · no findings served; not a healthy verdict", token: "dim" },
   ], width);
 }
 

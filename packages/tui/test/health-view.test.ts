@@ -77,8 +77,16 @@ describe("fleet/system health TUI", () => {
     const scope = { kind: "instance" as const, local: true };
     const text = healthListLines(snap, scope, width).map((line) => line.text.trim()).join(" ");
     expect(text).toContain(reason);
+    expect(text).not.toContain("EMPTY");
     expect(text).not.toContain("PARTIAL");
+    expect(healthSummaryLine(snap, scope, 160).text).not.toContain("EMPTY");
     expect(healthSummaryLine(snap, scope, 160).text).not.toContain("PARTIAL");
+  });
+
+  it("does not label the summary EMPTY when a notice is present", () => {
+    const snap = healthSnapshot();
+    snap.health = { availability: "loaded", evaluatedAt: null, total: 0, truncated: false, records: [], coverage: [{ source: "seat-messaging", status: "notice", partial: false, reason: "Delivery could not be confirmed." }] };
+    expect(healthSummaryLine(snap, { kind: "instance", local: true }, 160).text).not.toContain("EMPTY");
   });
 
   it("retains notice and partial explanations beside health findings", () => {
