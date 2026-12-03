@@ -27,7 +27,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { Hono } from "hono";

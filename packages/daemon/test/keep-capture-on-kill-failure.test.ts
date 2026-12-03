@@ -8,7 +8,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";

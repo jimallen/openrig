@@ -20,7 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
@@ -330,6 +330,18 @@ describe("SnapshotCapture", () => {
     ]));
     expect(stored).toContain('"lastSyncAt":"2026-08-07 09:00:00","updatedAt":"2026-08-07T09:00:30Z"');
     expect(stored).not.toContain('{"at"');
+  });
+
+  it("copies every saved startup-context field and records missing context as null", () => {
+    const { rig, n1, n2 } = seedRig();
+    const projections = [{ target: "guide", source: "source-a" }];
+    const files = [{ path: "guide.md", content: "keep this" }];
+    const actions = [{ type: "launch", value: "hello" }];
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
+      .run(n1.id, JSON.stringify(projections), JSON.stringify(files), JSON.stringify(actions), "claude-code");
+    const snapshot = capture.captureSnapshot(rig.id, "manual");
+    expect(snapshot.data.nodeStartupContext?.[n1.id]).toEqual({ projectionEntries: projections, resolvedStartupFiles: files, startupActions: actions, runtime: "claude-code" });
+    expect(snapshot.data.nodeStartupContext?.[n2.id]).toBeNull();
   });
 
   it("emits snapshot.created with exact payload (persisted + subscriber)", () => {

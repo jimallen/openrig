@@ -15,7 +15,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";

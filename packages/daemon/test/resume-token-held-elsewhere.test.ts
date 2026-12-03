@@ -17,7 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { validatePreRestore } from "../src/domain/restore-preconditions.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

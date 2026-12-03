@@ -307,7 +307,7 @@ export class RestoreOrchestrator {
     if (!deps.checkpointStore.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
     }
-    if (deps.db !== deps.snapshotCapture.db) {
+    if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
     }
     if (deps.db !== deps.nodeLauncher.db) {

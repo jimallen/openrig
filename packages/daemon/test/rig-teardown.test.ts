@@ -9,7 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -49,7 +49,7 @@ function mockTmux(killResult?: { ok: boolean; code?: string; message?: string })
 function mockSnapshotCapture(db: Database.Database): SnapshotCapture {
   return {
     captureSnapshot: vi.fn(() => ({ id: "snap-1", rigId: "x", kind: "manual", status: "complete", data: "{}", createdAt: new Date().toISOString() })),
-    db,
+    sharesConnectionWith: (handle: unknown) => handle === db,
   } as unknown as SnapshotCapture;
 }
 
@@ -1128,7 +1128,7 @@ describe("RigTeardownOrchestrator", () => {
             });
             return { id: "snap-1", rigId, kind: "auto-pre-down", status: "complete", data: "{}", createdAt: new Date().toISOString() };
           }),
-          db,
+          sharesConnectionWith: (handle: unknown) => handle === db,
         } as unknown as SnapshotCapture;
         return { seen, td: new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
       }

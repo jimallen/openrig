@@ -7,7 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { assessRehydrateState, matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { logicalId } from "../src/domain/logical-id.js";

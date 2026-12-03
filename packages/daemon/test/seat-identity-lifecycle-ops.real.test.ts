@@ -28,7 +28,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";

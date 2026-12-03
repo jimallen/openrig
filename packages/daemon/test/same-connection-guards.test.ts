@@ -96,7 +96,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
@@ -443,11 +443,17 @@ const ROWS: Row[] = [
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
+  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
+    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
+      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
+  { site: "domain/rig-teardown.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
+    act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
+      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
     act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
   { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
-  ...(["rigRepo", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRegistry", "eventBus", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -474,7 +480,7 @@ const ROWS: Row[] = [
   ...(["rigRepo", "sessionRecords", "rigRecords"] as const).map((member): Row => ({
     site: "domain/rig-teardown.ts", text: `RigTeardownOrchestrator: ${member} must share the same db handle`,
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
-      ...on(db), snapshotCapture: partial<SnapshotCapture>({ db }), [member]: on(other)[member] })),
+      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] })),
   })),
   { site: "domain/rig-spec-source-service.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
     act: (db, other) => new RigSpecSourceService({ rigRepo: on(db).rigRepo, rigRecords: on(db).rigRecords, broadcast: broadcastOver(on(other).eventBus),

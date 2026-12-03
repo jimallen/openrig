@@ -11,7 +11,7 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import type { NodeId } from "../src/domain/node-id.js";

@@ -26,7 +26,7 @@ import { PodRigInstantiator } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
 import { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
-import { SnapshotCapture } from "../../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../../src/adapters/sqlite-snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../../src/domain/runtime-adapter.js";

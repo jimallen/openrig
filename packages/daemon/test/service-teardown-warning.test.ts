@@ -9,7 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";

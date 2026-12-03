@@ -173,7 +173,7 @@ export function captureSeatFromCurrentState(
   facts: RehydrateSnapshotFacts,
   events: RigEventLog,
   history: SeatSessionHistory,
-  capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
+  capture: Pick<SnapshotCapture, "captureSnapshot"> & Partial<Pick<SnapshotCapture, "logicalIdOf">>,
   rig: RigWithRelations,
   node: RigWithRelations["nodes"][number],
   occupants: Pick<SessionRecords, "currentGenerationsOfRig">): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {

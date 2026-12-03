@@ -19,7 +19,7 @@ import { SessionRegistry } from "../../daemon/src/domain/session-registry.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { SqliteSnapshotRepository } from "../../daemon/src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../../daemon/src/adapters/sqlite-checkpoint-store.js";
-import { SnapshotCapture } from "../../daemon/src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../../daemon/src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../../daemon/src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../../daemon/src/domain/restore-orchestrator.js";
 import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-reconciler.js";

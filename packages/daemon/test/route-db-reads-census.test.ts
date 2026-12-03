@@ -20,7 +20,7 @@ interface Pin extends Sites { owner: string }
 const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/rigs.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
   "routes/sessions.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
-  "server.ts": { member: 15, ctxGet: 0, typed: 0, owner: "the composition root: 13 transitional same-connection asserts (each member's handle, asked of rigRepo.sharesConnectionWith since workspaces-yn3o.1) fall with sharesConnectionWith on each port; the rig handle (from the event bus) and the outbox store's handle stay with it" },
+  "server.ts": { member: 14, ctxGet: 0, typed: 0, owner: "the composition root: 13 transitional same-connection asserts (each member's handle, asked of rigRepo.sharesConnectionWith since workspaces-yn3o.1) fall with sharesConnectionWith on each port; the rig handle (from the event bus) and the outbox store's handle stay with it" },
 };
 
 const DB_TYPE = /^(Database\.Database|Database|import\("better-sqlite3"\)\.Database)$/;

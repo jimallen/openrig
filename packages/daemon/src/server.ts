@@ -667,7 +667,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotRepo)) {
     throw new Error("createApp: snapshotRepo must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.snapshotCapture.db)) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotCapture)) {
     throw new Error("createApp: snapshotCapture must share the same db handle");
   }
   if (!deps.rigRepo.sharesConnectionWith(deps.restoreOrchestrator.db)) {

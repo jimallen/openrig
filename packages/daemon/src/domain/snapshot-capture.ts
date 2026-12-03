@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { SnapshotCaptureStore } from "./snapshot-capture-store.js";
 import {
   deriveActiveOccupantsByNode,
   deriveActiveSessionIdByNode,
@@ -10,34 +10,19 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
-import type { PersistedEvent } from "./types.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { ContinuityStates } from "./continuity-states.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { RigNotFoundError } from "./errors.js";
 
-/** A node's saved startup context (node_startup_context) exactly as a snapshot copies it; null when it has none.
- *  Throws when a column is not JSON. OF-32: restore reads a seat's own saved context through this too, so a seat it
- *  starts fresh replays its saved setup in the same shape a snapshot would have held it. */
-export function readNodeStartupSnapshot(db: Database.Database, nodeId: NodeId): import("./snapshot-repository.js").NodeStartupSnapshot | null {
-  const ctx = db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?")
-    .get(nodeId) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string } | undefined;
-  return ctx ? {
-    projectionEntries: JSON.parse(ctx.projection_entries_json),
-    resolvedStartupFiles: JSON.parse(ctx.resolved_files_json),
-    startupActions: JSON.parse(ctx.startup_actions_json),
-    runtime: ctx.runtime,
-  } : null;
-}
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
-import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 interface SnapshotCaptureDeps {
-  db: Database.Database;
+  store: SnapshotCaptureStore;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
@@ -51,7 +36,7 @@ interface SnapshotCaptureDeps {
 }
 
 export class SnapshotCapture {
-  readonly db: Database.Database;
+  private readonly store: SnapshotCaptureStore;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
@@ -62,30 +47,30 @@ export class SnapshotCapture {
   private podRepo: PodRepository;
 
   constructor(deps: SnapshotCaptureDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
+    if (!deps.store.isConnectionSharedBy(deps.rigRepo)) {
       throw new Error("SnapshotCapture: rigRepo must share the same db handle");
     }
-    if (deps.db !== deps.sessionRegistry.db) {
+    if (!deps.store.isConnectionSharedBy(deps.sessionRegistry.sessionRecords)) {
       throw new Error("SnapshotCapture: sessionRegistry must share the same db handle");
     }
-    if (deps.db !== deps.eventBus.db) {
+    if (!deps.store.isConnectionSharedBy(deps.eventBus.eventLog)) {
       throw new Error("SnapshotCapture: eventBus must share the same db handle");
     }
-    if (!deps.snapshotRepo.sharesConnectionWith(deps.db)) {
+    if (!deps.store.isConnectionSharedBy(deps.snapshotRepo)) {
       throw new Error("SnapshotCapture: snapshotRepo must share the same db handle");
     }
-    if (!deps.checkpointStore.sharesConnectionWith(deps.db)) {
+    if (!deps.store.isConnectionSharedBy(deps.checkpointStore)) {
       throw new Error("SnapshotCapture: checkpointStore must share the same db handle");
     }
-    if (!deps.continuityStates.sharesConnectionWith(deps.db)) {
+    if (!deps.store.isConnectionSharedBy(deps.continuityStates)) {
       throw new Error("SnapshotCapture: continuityStates must share the same db handle");
     }
-    if (!deps.podRepo.sharesConnectionWith(deps.db)) {
+    if (!deps.store.isConnectionSharedBy(deps.podRepo)) {
       throw new Error("SnapshotCapture: podRepo must share the same db handle");
     }
     // snapshotRepo and checkpointStore are ports (workspaces-pocg.9 U4a): the domain no longer reads their handle; startup.ts builds them on this db.
 
-    this.db = deps.db;
+    this.store = deps.store;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
@@ -95,6 +80,10 @@ export class SnapshotCapture {
     this.continuityStates = deps.continuityStates;
     this.podRepo = deps.podRepo;
   }
+
+  sharesConnectionWith(handle: unknown): boolean { return this.store.sharesConnectionWith(handle); }
+
+  logicalIdOf(nodeId: NodeId): string | undefined { return this.store.logicalIdOf(nodeId); }
 
   captureSnapshot(rigId: RigId, kind: string, opts?: {
     intendedNodeIds?: NodeId[];
@@ -175,11 +164,11 @@ export class SnapshotCapture {
     for (const node of rig.nodes) {
       const onUnreadable = opts?.onUnreadableStartupContext;
       if (!onUnreadable) {
-        nodeStartupContext[node.id] = readNodeStartupSnapshot(this.db, node.id);
+        nodeStartupContext[node.id] = this.store.nodeStartupSnapshot(node.id);
         continue;
       }
       try {
-        nodeStartupContext[node.id] = readNodeStartupSnapshot(this.db, node.id);
+        nodeStartupContext[node.id] = this.store.nodeStartupSnapshot(node.id);
       } catch (err) {
         nodeStartupContext[node.id] = null;
         onUnreadable(node.id, (err as Error).message);
@@ -220,18 +209,7 @@ export class SnapshotCapture {
     };
 
     // 5. Atomic: persist snapshot + event in one transaction
-    const txn = this.db.transaction(() => {
-      const snapshot = this.snapshotRepo.createSnapshot(rigId, kind, data);
-      const persistedEvent = this.eventBus.persistWithinTransaction({
-        type: "snapshot.created",
-        rigId,
-        snapshotId: snapshot.id,
-        kind,
-      });
-      return { snapshot, persistedEvent };
-    });
-
-    const { snapshot, persistedEvent } = txn();
+    const { snapshot, persistedEvent } = this.store.persistSnapshotAndEvent(this.snapshotRepo, this.eventBus, rigId, kind, data);
 
     // 6. Notify subscribers after commit (best-effort)
     this.eventBus.notifySubscribers(persistedEvent);
@@ -262,7 +240,7 @@ export class SnapshotCapture {
  * there is none (own-startup-replay.ts). A free function over `captureSnapshot`, so any capture seam works with it.
  */
 export function captureSkippingUnreadable(
-  capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
+  capture: Pick<SnapshotCapture, "captureSnapshot"> & Partial<Pick<SnapshotCapture, "logicalIdOf">>,
   rigId: RigId,
   kind: string,
   opts?: { intendedNodeIds?: NodeId[] },
@@ -276,14 +254,14 @@ export function captureSkippingUnreadable(
     onUnreadableCheckpoint: (nodeId, message) => {
       let logicalId: string = nodeId;
       try {
-        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
+        logicalId = capture.logicalIdOf?.(nodeId) ?? nodeId;
       } catch { /* the node id names it */ }
       warnings.push(`Snapshot (${kind}) holds ${logicalId}'s newest checkpoint with an empty key-artifact list: ${message}. The snapshot keeps the flag, not a quiet empty list.`);
     },
     onUnreadableStartupContext: (nodeId, message) => {
       let logicalId: string = nodeId;
       try {
-        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
+        logicalId = capture.logicalIdOf?.(nodeId) ?? nodeId;
       } catch { /* the node id names it */ }
       warnings.push(`Snapshot (${kind}) holds no copy of ${logicalId}'s saved startup context: a column of it is not JSON (${message}). The rest of the rig was captured.`);
     },

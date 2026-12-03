@@ -567,7 +567,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
 
  it("whole lifecycle refuses launch, teardown, stop, clean and delete before effects with typed HTTP refusal",async()=>{
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
-  const snapshot={db:f.db,capture:vi.fn()} as never;
+  const snapshot={sharesConnectionWith:(handle:unknown)=>handle===f.db,capture:vi.fn()} as never;
   const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db),eventBus:f.bus,tmuxAdapter:f.tmux});
   const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});

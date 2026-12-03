@@ -28,7 +28,7 @@ import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { claudeConflictTargetPath } from "../src/domain/projection-planner.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -459,7 +459,7 @@ describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db),
       db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
-      snapshotCapture: { db: f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
+      snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
     });
   }
 
