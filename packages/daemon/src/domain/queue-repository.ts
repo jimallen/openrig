@@ -2017,25 +2017,8 @@ export class QueueRepository {
       // handoff() is its own transaction and never passes through update().
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:handed-off");
 
-      if (this.hasTargetRepoColumn) {
-        this.db
-          .prepare(
-            `INSERT INTO queue_items (
-              qitem_id, ts_created, ts_updated, source_session, destination_session,
-              state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
-            ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(newId, ts, ts, input.fromSession, input.toSession, priority, tier, tags, source.qitemId, chain, body, targetRepo);
-      } else {
-        this.db
-          .prepare(
-            `INSERT INTO queue_items (
-              qitem_id, ts_created, ts_updated, source_session, destination_session,
-              state, priority, tier, tags, handed_off_from, chain_of_record, body
-            ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`
-          )
-          .run(newId, ts, ts, input.fromSession, input.toSession, priority, tier, tags, source.qitemId, chain, body);
-      }
+      this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);
@@ -2180,25 +2163,8 @@ export class QueueRepository {
       // never routes through update().
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:done");
 
-      if (this.hasTargetRepoColumn) {
-        this.db
-          .prepare(
-            `INSERT INTO queue_items (
-              qitem_id, ts_created, ts_updated, source_session, destination_session,
-              state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
-            ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(newId, ts, ts, input.fromSession, input.toSession, priority, tier, tags, source.qitemId, chain, body, targetRepo);
-      } else {
-        this.db
-          .prepare(
-            `INSERT INTO queue_items (
-              qitem_id, ts_created, ts_updated, source_session, destination_session,
-              state, priority, tier, tags, handed_off_from, chain_of_record, body
-            ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`
-          )
-          .run(newId, ts, ts, input.fromSession, input.toSession, priority, tier, tags, source.qitemId, chain, body);
-      }
+      this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);

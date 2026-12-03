@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { QueueItemCreation, QueueStateWrite } from "../domain/queue-items.js";
+import type { HandoffSuccessorWrite, QueueItemCreation, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
@@ -22,6 +22,22 @@ export class SqliteQueueItems implements QueueItems {
         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
         .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
           item.expiresAt, item.chain, item.handedOffFrom, item.body);
+    }
+  }
+
+  insertHandoffSuccessor(s: HandoffSuccessorWrite): void {
+    if (s.hasTargetRepo) {
+      this.db.prepare(`INSERT INTO queue_items (
+        qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
+      ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body, s.targetRepo);
+    } else {
+      this.db.prepare(`INSERT INTO queue_items (
+        qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, handed_off_from, chain_of_record, body
+      ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`)
+        .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body);
     }
   }
 

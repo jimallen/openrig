@@ -203,9 +203,16 @@ export interface HistoricalStuckException { qitemId: QitemId; destinationSession
 
 export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: string }
 
+export interface HandoffSuccessorWrite {
+  id: QitemId; at: Instant; source: string; destination: string; priority: string; tier: string | null;
+  tags: string | null; handedOffFrom: QitemId; chain: string; body: string; targetRepo: string | null; hasTargetRepo: boolean;
+}
+
 export interface QueueItems {
   /** Insert a validated new item inside the caller's transaction. */
   insertCreatedItem(item: QueueItemCreation): void;
+  /** Persist a validated handoff successor in the caller's transaction. */
+  insertHandoffSuccessor(successor: HandoffSuccessorWrite): void;
   /** Whether a local target has recorded lineage from this handoff source. */
   hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean;
   /** Whether the review Queue store currently exists. */

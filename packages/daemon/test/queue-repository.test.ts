@@ -158,6 +158,21 @@ describe("QueueRepository", () => {
     expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
   });
 
+  it.each(["handoff", "complete"] as const)("delegates the %s successor and rolls back a persisted failure", async (kind) => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const original = repo["items"].insertHandoffSuccessor.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "insertHandoffSuccessor").mockImplementation((...args) => { original(...args); throw new Error("successor failed"); });
+    const input = { qitemId: item.qitemId, fromSession: "bob@rig", toSession: "carol@rig", nudge: false };
+    await expect(kind === "handoff" ? repo.handoff({ ...input, qitemId: mintQitemId("missing") }) : repo.handoffAndComplete({ ...input, qitemId: mintQitemId("missing") })).rejects.toThrow();
+    expect(writer).not.toHaveBeenCalled();
+    await expect(kind === "handoff" ? repo.handoff(input) : repo.handoffAndComplete(input)).rejects.toThrow("successor failed");
+    expect(writer).toHaveBeenCalledWith(expect.objectContaining({ source: "bob@rig", destination: "carol@rig", handedOffFrom: item.qitemId, body: "work" }));
+    expect(repo.getById(item.qitemId)?.state).toBe("pending");
+    expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items").get()).toEqual({ n: 1 });
+  });
+
   it("does not write the source closure again on an absorbed cross-host handoff", async () => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
     const writer = vi.spyOn(repo["items"], "recordHandoff");
