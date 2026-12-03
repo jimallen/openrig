@@ -67,6 +67,12 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
     expect(store.resolve().retention.usageSamplesDays).toBe(30);
   });
 
+  it("resolves and updates the conversation threshold through the CLI store", () => {
+    expect(store.resolve().health.conversationSize.largeBytes).toBe(32 * 1024 * 1024);
+    store.set("health.conversation_size.large_bytes", "12345");
+    expect(store.resolve().health.conversationSize.largeBytes).toBe(12345);
+  });
+
   it("rig config --help names both keys", () => {
     const cmd = configCommand(join(dir, "config.json"));
     let help = "";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG_CATEGORIES, configCategory, configEntries, configDetailLines, configListLines,
+import { CONFIG_CATEGORIES, configCategory, configEntries, configDetailLines, configListLines, configLabel,
   configValue, configSourceLines, type ConfigRead, type ConfigEntry } from "../src/config/config-model.js";
 import { SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
 /** Element at an index, failing the test (not the type-checker) when the fixture is shorter than the test assumes. */
@@ -11,6 +11,10 @@ const at = <T,>(xs: readonly T[], i: number): T => {
 const entry = (key: string, overrides: Partial<ConfigEntry> = {}): ConfigEntry => ({
   key, group: "general", value: true, defaultValue: false, source: "file", visibility: "shown",
   reason: null, scope: "Displayed daemon instance", application: "Running application unverified.", ...overrides,
+});
+
+it("labels the conversation size threshold in bytes", () => {
+  expect(configLabel(entry("health.conversation_size.large_bytes"))).toBe("Large conversation threshold (bytes)");
 });
 const makeRead = (entries: ConfigEntry[]): ConfigRead => ({ observedAt: "2026-09-09T00:00:00Z", home: "/fixture",
   sources: [{ id: "general", state: "available", path: "/fixture/config.json", detail: "Environment > file > default." }],
