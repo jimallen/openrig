@@ -80,6 +80,42 @@ describe("QueueRepository", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("delegates claim and unclaim and rolls back persisted writer failures", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const claimOriginal = repo["items"].recordClaim.bind(repo["items"]);
+    const unclaimOriginal = repo["items"].recordUnclaim.bind(repo["items"]);
+    const claim = vi.spyOn(repo["items"], "recordClaim");
+    const unclaim = vi.spyOn(repo["items"], "recordUnclaim");
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    try {
+      expect(() => repo.claim({ qitemId: item.qitemId, destinationSession: "wrong@rig" })).toThrow();
+      expect(claim).not.toHaveBeenCalled();
+      claim.mockImplementation((...args) => { claimOriginal(...args); throw new Error("claim writer failed"); });
+      expect(() => repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" })).toThrow("claim writer failed");
+      expect(claim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", null, false, null);
+      expect(repo.getById(item.qitemId)?.state).toBe("pending");
+      expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+      claim.mockImplementation(claimOriginal);
+      repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
+      const afterClaim = repo.transitionLog.listForQitem(item.qitemId).length;
+      unclaim.mockImplementation((...args) => { unclaimOriginal(...args); throw new Error("unclaim writer failed"); });
+      expect(() => repo.unclaim(item.qitemId, "bob@rig", "why")).toThrow("unclaim writer failed");
+      expect(unclaim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", false);
+      expect(repo.getById(item.qitemId)?.state).toBe("in-progress");
+      expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(afterClaim);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("delegates a blocked claim and clears its blocker", async () => {
+    const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker", nudge: false });
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "blocked", blockedOn: blocker.qitemId });
+    const writer = vi.spyOn(repo["items"], "recordClaim");
+    expect(repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" }).blockedOn).toBeNull();
+    expect(writer).toHaveBeenCalledOnce();
+  });
+
   it.each(["handoff", "complete", "cross-host"] as const)("handoff closure %s delegates and rolls back a failing write", async (kind) => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
     const before = repo.transitionLog.listForQitem(item.qitemId).length;

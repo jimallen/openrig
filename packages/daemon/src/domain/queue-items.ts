@@ -215,6 +215,9 @@ export interface QueueItems {
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
   /** Persist one fallback route in the caller's transaction. */
   recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void;
+  /** Persist a validated claim or release inside the caller's transaction. */
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, hasGeneration: boolean, generation: string | null): void;
+  recordUnclaim(id: QitemId, at: Instant, hasGeneration: boolean): void;
   /** Persist a validated state and closure update in the caller's transaction. */
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void;
   /** Persisted state of a wake's item, or undefined when absent. */

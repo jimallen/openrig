@@ -2539,7 +2539,7 @@ export class QueueRepository {
       );
     }
 
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const closureRequiredAt = computeClosureRequiredAt(ts, qitem.tier);
 
     // GHOST-STAGE (e/Class-B): stamp the CLAIMANT's occupant generation. THIS is the ghost
@@ -2550,24 +2550,7 @@ export class QueueRepository {
       : null;
 
     const txn = this.db.transaction(() => {
-      if (this.hasClaimedGenColumn) {
-        this.db
-          .prepare(
-            `UPDATE queue_items
-               SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?,
-                   claimed_by_generation_uuid = ?, blocked_on = NULL
-             WHERE qitem_id = ?`
-          )
-          .run(ts, ts, closureRequiredAt, claimedByGeneration, input.qitemId);
-      } else {
-        this.db
-          .prepare(
-            `UPDATE queue_items
-               SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?, blocked_on = NULL
-             WHERE qitem_id = ?`
-          )
-          .run(ts, ts, closureRequiredAt, input.qitemId);
-      }
+      this.items.recordClaim(input.qitemId, ts, closureRequiredAt, this.hasClaimedGenColumn, claimedByGeneration);
 
       this.clearActiveClosure(input.qitemId, "in-progress");
       this.transitionLog.append({
@@ -2615,22 +2598,12 @@ export class QueueRepository {
         `qitem ${qitemId} is in state ${qitem.state}; only in-progress can be unclaimed`
       );
     }
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
 
     const txn = this.db.transaction(() => {
       // (e/Class-B): returning to pending releases the claim, so clear the claimant-generation stamp
       // (the item is now unclaimed; a fresh claimant will re-stamp its own generation).
-      const clearGen = this.hasClaimedGenColumn ? ", claimed_by_generation_uuid = NULL" : "";
-      this.db
-        .prepare(
-          `UPDATE queue_items
-             SET state = 'pending',
-                 ts_updated = ?,
-                 claimed_at = NULL,
-                 closure_required_at = NULL${clearGen}
-           WHERE qitem_id = ?`
-        )
-        .run(ts, qitemId);
+      this.items.recordUnclaim(qitemId, ts, this.hasClaimedGenColumn);
 
       this.clearActiveClosure(qitemId, "pending");
       this.transitionLog.append({

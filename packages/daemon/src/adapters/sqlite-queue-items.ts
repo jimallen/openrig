@@ -61,6 +61,22 @@ export class SqliteQueueItems implements QueueItems {
       .run(destination, updatedAt, chain, resolution, id);
   }
 
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, hasGeneration: boolean, generation: string | null): void {
+    if (hasGeneration) {
+      this.db.prepare(`UPDATE queue_items SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?,
+        claimed_by_generation_uuid = ?, blocked_on = NULL WHERE qitem_id = ?`).run(at, at, closureRequiredAt, generation, id);
+    } else {
+      this.db.prepare(`UPDATE queue_items SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?,
+        blocked_on = NULL WHERE qitem_id = ?`).run(at, at, closureRequiredAt, id);
+    }
+  }
+
+  recordUnclaim(id: QitemId, at: Instant, hasGeneration: boolean): void {
+    const clearGeneration = hasGeneration ? ", claimed_by_generation_uuid = NULL" : "";
+    this.db.prepare(`UPDATE queue_items SET state = 'pending', ts_updated = ?, claimed_at = NULL,
+      closure_required_at = NULL${clearGeneration} WHERE qitem_id = ?`).run(at, id);
+  }
+
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void {
     this.db.prepare(`UPDATE queue_items
            SET state = ?, ts_updated = ?,
