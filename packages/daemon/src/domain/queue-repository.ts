@@ -286,8 +286,8 @@ export interface QueueNudgeTransport {
     // (h): stampISO threads the nudge's compose time so the transport's delivered-latency calc can
     // measure the wait for a handoff nudge too (the real impl is SessionTransport, which accepts it).
     text: string,
-    opts?: { verify?: boolean; stampISO?: string; actorSession?: string; committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean }
-  ): Promise<{ ok: boolean; verified?: boolean; error?: string; reason?: string; outcome?: string; path?: "native" | "hc"; hcPending?: unknown }>;
+    opts?: { verify?: boolean; stampISO?: string; actorSession?: string; committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId }
+  ): Promise<{ ok: boolean; sent?: boolean; verified?: boolean; error?: string; reason?: string; outcome?: string; path?: "native" | "hc"; hcPending?: unknown }>;
 }
 
 export interface QueueCreateInput {
@@ -1357,7 +1357,12 @@ export class QueueRepository {
     // MF4: send the FROZEN envelope stored on the intent verbatim (no re-resolution).
     const outcome = await this.performWakeSend(
       qitemId, intent.destinationSession, intent.senderSession, undefined, group.map(entry => entry.body).join("\n"), group.map(entry => entry.outboxId),
+      intent.targetNode.kind === "node" ? intent.targetNode.nodeId : undefined,
     );
+    if (outcome.classified === "retry") {
+      for (const member of group) this.outbox.returnToPending(member.outboxId);
+      return "skipped";
+    }
     const finalState = outcome.classified === "verified" ? "delivered" : outcome.classified === "native-pending" ? "indeterminate" : outcome.classified;
     const settleHere = outcome.classified !== "native-pending";
     for (const member of group) {
@@ -1579,7 +1584,8 @@ export class QueueRepository {
     bodyOverride?: string,
     prebuiltText?: string,
     committedOutboxIds?: string[],
-  ): Promise<{ classified: "verified" | "indeterminate" | "failed" | "retained" | "native-pending"; nudgeResult: string; label: OutboxOutcomeLabel }> {
+    expectedNodeId?: import("./node-id.js").NodeId,
+  ): Promise<{ classified: "verified" | "indeterminate" | "failed" | "retained" | "native-pending" | "retry"; nudgeResult: string; label: OutboxOutcomeLabel }> {
     // DEFECT FIX qitem-20260827065907-b9ae334c (S1-class, 3 live specimens): a virtual
     // @external destination has NO pane — the queue row ITSELF is the gateway
     // subsystem's input (the Slack connector polls human-destined rows and its own
@@ -1650,7 +1656,10 @@ export class QueueRepository {
       text = held.body;
     }
     try {
-      const res = await this.transport!.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true });
+      const res = await this.transport!.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
+      if (committedOutboxIds && expectedNodeId && !res.ok && res.sent === false && (res.reason === "guard_target_unknown" || res.reason === "guard_unavailable")) {
+        return { classified: "retry", nudgeResult: "pending:target-unknown", label: { path: "none", evidence: "send_failed", detail: res.reason } };
+      }
       // OPR.0.3.2.21.FR-4(c) — wording rename: the prior literal
       // "sent-unverified" read as a failure even in the common case
       // (delivery confirmed but the synchronous ack window expired,

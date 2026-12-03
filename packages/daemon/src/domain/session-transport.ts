@@ -1923,6 +1923,7 @@ export class SessionTransport {
           sendOpts = { ...opts, preWaitedIdle: pre.evidence, preWaitBound: pre.bound };
         }
       }
+      let targetUnknown = false;
       const targetChanged = () => {
         const nodeId = guard.target(sessionName).nodeId;
         if (opts?.expectedNodeId !== undefined && nodeId !== opts.expectedNodeId) return true;
@@ -1933,7 +1934,8 @@ export class SessionTransport {
           const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
             acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
             guardNodeId: entry.guardBinding?.nodeId ?? null });
-          return fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
+          if (fate.kind === "unknown" || fate.kind === "vacant") { targetUnknown = true; return true; }
+          return fate.kind === "removed" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
         });
       };
       if (opts?.expectedNodeId !== undefined) {
@@ -1943,11 +1945,11 @@ export class SessionTransport {
         }
       }
       return await guard.operation(sessionName, () => {
-        if (targetChanged()) return Promise.resolve({ ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." });
+        if (targetChanged()) return Promise.resolve({ ok: false, sessionName, sent: false, reason: targetUnknown ? "guard_target_unknown" : "guard_target_changed", error: "The replay's destination node could not be verified; nothing was sent." });
         deliveryStarted = true;
         return this.sendUnguarded(sessionName, text, sendOpts);
       }, async target => {
-        if (targetChanged()) return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was retained." };
+        if (targetChanged()) return { ok: false, sessionName, sent: false, reason: targetUnknown ? "guard_target_unknown" : "guard_target_changed", error: "The replay's destination node could not be verified; nothing was retained." };
         if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
         outbox.atomically(() => {
           for (const id of ids) {

@@ -179,6 +179,15 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(result).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     f.db.close();
   });
+  it("reports an unreadable replay fate as unknown before any write", async () => {
+    const f = transportFixture();
+    f.outbox.record({ outboxId: "wake-intent-unknown", senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
+    vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "unknown" });
+    const result = await f.transport.send("a", "wake", { ownsOutboxRow: true, forceTmux: true, deliveryId: "wake-intent-unknown", expectedNodeId: mintNodeId("a") });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_unknown" });
+    expect(f.commands).toEqual([]);
+    f.db.close();
+  });
   it("workspaces-qat8 N1: the native fail-over sends with the node it checked, so a node replaced after that check is never typed into", async () => {
     // The fail-over's fate check sees node b behind seat "a"; by the send, the seat's guard target is node a (a replacement). The send
     // is wired exactly as startup.ts wires it, so the transport refuses at the guard for that reason. Q13 (never passing expectedNodeId)
