@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ulid } from "ulid";
 import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
@@ -51,7 +51,8 @@ describe("private duplicate-image fork probe", () => {
       expect(body).toContain("image_ambiguous");
       expect(body).toContain(userRoot);
       expect(body).toContain(workspaceImages);
-      expect(JSON.parse(body)).toMatchObject({ ok: false, error: "image_ambiguous", details: { roots: [userRoot, workspaceImages] } });
+      const parsed: unknown = JSON.parse(body);
+      expect(parsed).toMatchObject({ ok: false, error: "image_ambiguous", details: { roots: [userRoot, workspaceImages] } });
       expect(nodes).toEqual([]);
       expect(sessions).toEqual([]);
       expect(observation.userImage).toBe(false);

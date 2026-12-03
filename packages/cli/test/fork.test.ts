@@ -182,7 +182,8 @@ describe("rig fork", () => {
       expect(text.logs.join("\n")).toContain("/fixture/user");
       expect(text.logs.join("\n")).toContain("/fixture/workspace");
     }
-    expect(JSON.parse(json.logs.join("\n"))).toMatchObject({ ok: false });
+    const parsed: unknown = JSON.parse(json.logs.join("\n"));
+    expect(parsed).toMatchObject({ ok: false });
   });
 
   it("requires --rig, --pod, --member", async () => {
