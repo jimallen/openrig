@@ -404,7 +404,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         daemon(s, "fast_hop"); await hopSaw(s, "booted"); await wait(300);
         s.accept("m1");
         await state(s, "m1", "received");
-        await wait(1200);
+        await until(() => { failed(s); return agent(s, "m1"); }, (copies) => copies.length > 0, "the agent's copy", 20_000);
+        await wait(1200); // Keep the duplicate-observation window after the first copy arrives.
         expect(agent(s, "m1")).toHaveLength(1);
         expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
       }, 40_000 * MAX_LOAD_SCALE);
