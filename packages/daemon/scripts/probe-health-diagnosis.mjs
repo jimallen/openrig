@@ -22,6 +22,8 @@ const { EventBus } = await import("../dist/domain/event-bus.js");
 const { SqliteRigEventLog } = await import("../dist/adapters/sqlite-rig-event-log.js");
 const { QueueRepository } = await import("../dist/domain/queue-repository.js");
 const { sqliteQueuePorts } = await import("../dist/adapters/sqlite-queue-ports.js");
+const { SqliteSelfHostIdentityRecords } = await import("../dist/adapters/sqlite-self-host-identity-records.js");
+const { parseInstant } = await import("../dist/domain/time-values.js");
 const { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } = await import("../dist/adapters/node-health-files.js");
 const { HealthPolicyStore } = await import("../dist/domain/health/health-policy.js");
 const { HealthCheckpointSource } = await import("../dist/domain/health/health-checkpoints.js");
@@ -32,19 +34,24 @@ const { healthRoutes } = await import("../dist/routes/health.js");
 const { healthDiagnosisRoutes } = await import("../dist/routes/health-diagnosis.js");
 const db = createDb(process.env.OPENRIG_DB);
 migrate(db, ALL_MIGRATIONS);
+new SqliteSelfHostIdentityRecords(db).mint("fixture-host", parseInstant("2026-09-05T00:00:00.000Z"));
 const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
 const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
-const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy);
-const projection = new HealthProjectionService(checkpoints, () => policy.read());
+const evidenceFiles = nodeHealthEvidenceFiles({ files: [], folders: [] });
+const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy);
+const delegatedPosture = () => ({ posture: "delegated", source: "binding", context: { rigId: "fixture", phase: { value: "planning", source: "fixture" }, sources: ["fixture"] },
+  binding: { id: "rig:fixture", scope: "rig", setAt: "2026-09-05T00:00:00Z", evidence: "explicit isolated journey fixture" },
+  reason: "Explicit delegated journey fixture", grantsAuthority: false });
+const projection = new HealthProjectionService(checkpoints, () => policy.read(), delegatedPosture);
 let wakes = 0;
 queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
 const workspace = join(home, "workspace"); mkdirSync(workspace);
 writeFileSync(join(home, "outside.yaml"), "outside-authority-marker");
 symlinkSync(join(home, "outside.yaml"), join(workspace, "project.yaml"));
 writeFileSync(join(workspace, "SPEC.md"), "# Intent\nBuild a useful outcome; reserve judgment for the agent.\n");
-const diagnosis = new HealthDiagnosisService({ queue, projection, policy, authority: (finding) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, finding) });
+const diagnosis = new HealthDiagnosisService({ queue, projection, policy, authority: (finding) => healthAuthority(evidenceFiles, workspace, checkpoints, finding) });
 const app = new Hono();
-app.get("/healthz", (c) => c.json({ status: "ok" }));
+app.get("/healthz", (c) => c.json({ status: "ok", selfHostId: "fixture-host" }));
 app.use("*", async (c, next) => {
   c.set("healthProjection", projection); c.set("healthPolicy", policy);
   c.set("healthCheckpoints", checkpoints); c.set("healthDiagnosis", diagnosis); await next();
@@ -56,7 +63,8 @@ const port = server.address().port;
 writeFileSync(join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, db: process.env.OPENRIG_DB, startedAt: new Date().toISOString() }));
 const env = { ...process.env, OPENRIG_SESSION_NAME: "author@fixture", OPENRIG_URL: `http://127.0.0.1:${port}` };
 delete env.OPENRIG_NODE_ID; delete env.OPENRIG_RIG_NAME;
-const disk = () => readdirSync(home, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => {
+// SQLite readers update WAL-index read marks in -shm; compare the database, WAL and other persistent files.
+const disk = () => readdirSync(home, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name !== "openrig.sqlite-shm").map((e) => {
   const p = join(e.parentPath, e.name); return [p, createHash("sha256").update(readFileSync(p)).digest("hex")];
 }).sort(([a], [b]) => a.localeCompare(b));
 const run = async (...args) => {
@@ -99,7 +107,7 @@ try {
   assert.equal(wakes, 1);
   assert.equal(diagnosis.list().length, 1);
   assert.equal(findings.records[0].policyVersion, policy.read().version);
-  const detail = JSON.parse(await run("diagnosis", "show", id, "--json"));
+  const detail = JSON.parse(await run("diagnosis", "show", id, "--full", "--json"));
   assert.match(detail.packet.instructions, /not the whole story/);
   assert.equal(detail.authority.find((r) => r.path.endsWith("SPEC.md")).state, "available");
   const anonymous = await (await fetch(`http://127.0.0.1:${port}/api/health-diagnosis/${id}`)).json();
@@ -119,7 +127,7 @@ try {
   const humanView = await run("diagnosis", "show", id);
   assert.match(humanView, /Disposition: insufficient evidence/);
   assert.equal(queue.getById(row.qitemId).state, "pending");
-  console.log(JSON.stringify({ verdict: "PASS", missingEvidenceIndeterminate: true, authorityContained: true, ownerCustodyEnforced: true, identityProvenanceRetained: true, compiledCli: true, realHttp: true, readonlyPreview: true, diskBytesUnchangedByReads: true, diagnosticRows: 1, wakes,
+  console.log(JSON.stringify({ verdict: "PASS", missingEvidenceIndeterminate: true, authorityContained: true, ownerCustodyEnforced: true, identityProvenanceRetained: true, compiledCli: true, realHttp: true, readonlyPreview: true, persistentBytesUnchangedByReads: true, diagnosticRows: 1, wakes,
     policyVersion: policy.read().version, dispositionVisible: true, sourceWorkUnchanged: true, humanNotifications: 0 }));
 } finally {
   await diagnosis.stop(); await new Promise((done) => server.close(done)); db.close();
