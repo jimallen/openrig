@@ -2,7 +2,7 @@
 // temp folder: every fact the core judges is read from git as git states it, and the strays under .rig-worktrees are found. Real git, isolated
 // from the user's config (GIT_CONFIG_GLOBAL and the system config are /dev/null, hooks off), so no global hook runs on `worktree add`.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,9 +62,11 @@ describe("node worktree inventory: a real repo", () => {
       git(main, "worktree", "add", "-q", "--detach", path.join(root, "outside"));
       // nested: the shim's placement allows .rig-worktrees/<a>/<b>; its parent folder is not a stray (DDD review Q001)
       git(main, "worktree", "add", "-q", "--detach", wt("nest/inner"));
-      // strays: a log file and a directory git does not know
+      // Only directories git does not know are worktree strays; files remain untouched.
       writeFileSync(wt("stray.log"), "log");
+      writeFileSync(wt(".ui-run.lock"), "lock");
       mkdirSync(wt("not-a-tree"));
+      symlinkSync(wt("not-a-tree"), wt("stray-link"));
 
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(path.join(wt("safe")));
@@ -83,20 +85,24 @@ describe("node worktree inventory: a real repo", () => {
       expect(byName.merged).toMatchObject({ dirtyEntries: 0, branch: "done", factError: null });
       expect(byName.locked).toMatchObject({ locked: true });
       expect(byName.gone).toMatchObject({ prunable: true });
-      expect(listing.rigWorktreeEntries).toEqual(["dirty", "locked", "merged", "nest", "not-a-tree", "safe", "stray.log", "unique", "unmerged"].map(wt));
+      expect(listing.rigWorktreeEntries).toEqual(["dirty", "locked", "merged", "nest", "not-a-tree", "safe", "unique", "unmerged"].map(wt));
 
       const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
       const classes = Object.fromEntries(sweepRepo(repo!, listing, live, { ok: true, cwds: [] }).rows.map((r) => [path.basename(r.path), r.cls]));
       expect(classes).toEqual({
         safe: "OWNER_STOPPED", dirty: "DIRTY", unique: "UNKNOWN_OWNER", unmerged: "UNKNOWN_OWNER", merged: "UNKNOWN_OWNER", locked: "LOCKED", gone: "PRUNABLE",
-        inner: "UNKNOWN_OWNER", outside: "OUTSIDE", "not-a-tree": "STRAY", "stray.log": "STRAY",
+        inner: "UNKNOWN_OWNER", outside: "OUTSIDE", "not-a-tree": "STRAY",
       });
       // Read only: the sweep's reads left every tree as it was.
       expect(git(wt("dirty"), "status", "--porcelain").split("\n").filter(Boolean)).toHaveLength(2);
       expect(git(main, "worktree", "list", "--porcelain")).toContain("prunable");
-      // Report only for strays too (o2ic U2 review N1): the stray folder and the stray file are still on disk.
+      // The report remains read-only for both the stray directory and ignored files.
       expect(existsSync(wt("not-a-tree"))).toBe(true);
       expect(existsSync(wt("stray.log"))).toBe(true);
+      expect(existsSync(wt(".ui-run.lock"))).toBe(true);
+      expect(readFileSync(wt("stray.log"), "utf8")).toBe("log");
+      expect(readFileSync(wt(".ui-run.lock"), "utf8")).toBe("lock");
+      expect(existsSync(wt("stray-link"))).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

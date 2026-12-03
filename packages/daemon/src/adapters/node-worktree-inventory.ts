@@ -124,12 +124,13 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       const facts = [];
       for (const tree of trees) facts.push(await factsOf(tree));
       const root = path.join(repo.mainWorktree, RIG_WORKTREES_DIR);
-      const entries = await readdir(root).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === "ENOENT") return [] as string[];
+      const entries = await readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT") return [];
         throw err;
       });
-      // Which entries are strays is the core's call (sweepRepo); this reads them, canonical as the trees' paths are.
-      const rigWorktreeEntries = await Promise.all(entries.sort().map((name) => canonical(path.join(root, name))));
+      // Only directories can be stray worktree folders. Git-listed trees are read separately above.
+      const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      const rigWorktreeEntries = await Promise.all(names.map((name) => canonical(path.join(root, name))));
       return { trees: facts, rigWorktreeEntries } satisfies RepoListing;
     },
   };
