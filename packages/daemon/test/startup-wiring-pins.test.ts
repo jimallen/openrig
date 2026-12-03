@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createDaemon } from "../src/startup.js";
+import * as nativeSettlement from "../src/domain/native-inbox-settlement.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -94,6 +95,30 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
 });
 
 describe("P16 — domain-internal safety injections (the recurred class, pinned at the wire)", () => {
+  it("wires native settlement failures to the startup warning", async () => {
+    const failure = new Error("handler storage failed");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failover = vi.spyOn(nativeSettlement, "failOverToTmux").mockImplementation(async (_deps, io) => {
+      io.reportHandlerError("wake-intent-wiring", failure);
+    });
+    const savedHome = process.env.OPENRIG_HOME;
+    process.env.OPENRIG_HOME = path.join(scratch, "native-error-home");
+    try {
+      const daemon = await createDaemon({ tmuxExec: async () => "", dbPath: path.join(scratch, "native-error.sqlite") });
+      try {
+        expect(failover).toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith("[native-inbox] settlement handler failed for wake-intent-wiring", failure);
+      } finally {
+        daemon.contextMonitor.stop();
+        daemon.eventLoopMonitor.stop();
+        daemon.db.close();
+      }
+    } finally {
+      failover.mockRestore();
+      warn.mockRestore();
+      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+    }
+  }, 60000);
   it("routes a replaced native target through the real startup settlement wiring", async () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('lzzv-rig', 'lzzv')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('lzzv-new', 'lzzv-rig', 'dev.impl', 'claude-code')").run();
