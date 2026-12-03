@@ -85,8 +85,10 @@ describe("native write uncertainty across the sweep", () => {
       db.prepare("UPDATE outbox_entries SET ack_detail=NULL WHERE outbox_id=?").run("direct-race");
       expect(await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa", forceTmux: true })).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       db.prepare("UPDATE outbox_entries SET ack_detail='write_complete' WHERE outbox_id=?").run("direct-race");
+      const accept = vi.fn(() => ({ kind: "accepted" as const, id: "direct-race" }));
+      const adoptClaimed = vi.fn();
       const handOff: MessageHandOff = {
-        takes: () => true, targetAtAdmission: () => targetNode.node(node.id), accept: vi.fn(() => ({ kind: "accepted" as const, id: "direct-race" })), adoptClaimed: vi.fn(), awaitReceived: vi.fn(),
+        takes: () => true, targetAtAdmission: () => targetNode.node(node.id), accept, adoptClaimed, awaitReceived: vi.fn(),
         cancel: vi.fn(), drive: vi.fn(), stagedPaste: vi.fn(), holdContentLane: vi.fn(), handOverFromRetiringOccupant: vi.fn(), countHandOverSince: vi.fn(),
       };
       tmux.messageHandOff = handOff;
@@ -94,12 +96,12 @@ describe("native write uncertainty across the sweep", () => {
         const retry = await transport.send(seat, "body", { ...opts, actorSession: "sender@qa" });
         expect(retry).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       }
-      expect(handOff.accept).not.toHaveBeenCalled();
-      expect(handOff.adoptClaimed).not.toHaveBeenCalled();
+      expect(accept).not.toHaveBeenCalled();
+      expect(adoptClaimed).not.toHaveBeenCalled();
       vi.spyOn(ports.outbox, "getById").mockImplementationOnce(() => { throw new Error("transient read failure"); });
       const unreadable = await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa" });
       expect(unreadable).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
-      expect(handOff.accept).not.toHaveBeenCalled();
+      expect(accept).not.toHaveBeenCalled();
     } finally { db.close(); }
   });
 });
