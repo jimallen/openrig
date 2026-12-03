@@ -13,7 +13,7 @@
 //
 // Split across sibling `shell-paste-race*.real.test.ts` files for parallel Vitest worker execution (runner/runnerStaged + recovery here;
 // codex/managed in shell-paste-race-shapes.real.test.ts; classic/shells/repaint in shell-paste-race-shells.real.test.ts).
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
@@ -23,6 +23,11 @@ import { createShellPasteRaceHarness, SHAPES, until, wait } from "./helpers/shel
 
 describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a private hc core", () => {
   const h = createShellPasteRaceHarness("spr");
+  const { seat, hostFor, alive, teardown, readCount, root } = h;
+  let client: typeof h.client;
+  let input: typeof h.input;
+  let stubPath: string;
+  beforeAll(() => { client = h.client; input = h.input; stubPath = h.stubPath; });
 
   h.registerShapeSuite(["runner", "runnerStaged"]);
 
@@ -31,44 +36,44 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
   // that were waiting. Nothing is typed meanwhile, and the message arrives once.
   describe("recovery", () => {
     it("an agent that exits on its own ends its terminal: the seat reads absent, its record stays readable, and nothing is left to type into", async () => {
-      const t = await h.seat("runner");
+      const t = await seat("runner");
       try {
         process.kill(t.pid, "SIGKILL");
         await wait(1_000);
-        const terminal = await h.client.call<HcTerminal>("terminal.get", { terminal: t.address });
+        const terminal = await client.call<HcTerminal>("terminal.get", { terminal: t.address });
         expect(terminal).toMatchObject({ state: "finished" });
         expect(terminal.foreground ?? null).toBeNull();
-        expect(await h.hostFor(t.shell).probeSession(t.seat)).toEqual({ state: "absent" });
-        expect(h.alive(t.pid)).toBe(false);
+        expect(await hostFor(t.shell).probeSession(t.seat)).toEqual({ state: "absent" });
+        expect(alive(t.pid)).toBe(false);
       } finally {
-        await h.teardown(t);
+        await teardown(t);
       }
     }, 40_000 * MAX_LOAD_SCALE);
 
     it("the agent dies, a message waits, the seat is made again as a restore makes it, and the message arrives once and runs nowhere else", async () => {
-      const first = await h.seat("runner");
+      const first = await seat("runner");
       try {
         process.kill(first.pid, "SIGKILL");
         await wait(1_000);
         // While the seat is lost the message is refused, not held in a shell: this is what the pump pauses on (`seat_stopped`).
-        expect(await h.input.submitText(first.seat, first.body)).toMatchObject({ ok: false, code: "session_not_found" });
-        expect(await h.hostFor(first.shell).probeSession(first.seat)).toEqual({ state: "absent" });
+        expect(await input.submitText(first.seat, first.body)).toMatchObject({ ok: false, code: "session_not_found" });
+        expect(await hostFor(first.shell).probeSession(first.seat)).toEqual({ state: "absent" });
         // The same seat again: a new terminal under the same name (hc keeps the finished one's record), then the launch.
-        const ready = join(h.root, "again.ready");
-        expect(await h.hostFor(first.shell).createSession(first.seat, h.root)).toMatchObject({ ok: true });
-        expect(await h.input.sendShellCommand(first.seat, `python3 -I ${h.stubPath} ${ready} ${first.log}`, undefined, SHAPES.runner.options)).toMatchObject({ ok: true });
+        const ready = join(root, "again.ready");
+        expect(await hostFor(first.shell).createSession(first.seat, root)).toMatchObject({ ok: true });
+        expect(await input.sendShellCommand(first.seat, `python3 -I ${stubPath} ${ready} ${first.log}`, undefined, SHAPES.runner.options)).toMatchObject({ ok: true });
         await until(() => existsSync(ready), (ok) => ok, "the stub agent again");
         await wait(300);
-        expect(await h.hostFor(first.shell).probeSession(first.seat)).toEqual({ state: "present" });
-        expect(await h.input.submitText(first.seat, first.body)).toMatchObject({ ok: true });
-        await until(() => h.readCount(first), (c) => c === 1, "the agent's read of the waiting message");
+        expect(await hostFor(first.shell).probeSession(first.seat)).toEqual({ state: "present" });
+        expect(await input.submitText(first.seat, first.body)).toMatchObject({ ok: true });
+        await until(() => readCount(first), (c) => c === 1, "the agent's read of the waiting message");
         await wait(1_500);
-        expect({ reads: h.readCount(first), canary: existsSync(first.canary) }).toEqual({ reads: 1, canary: false });
+        expect({ reads: readCount(first), canary: existsSync(first.canary) }).toEqual({ reads: 1, canary: false });
         // The record the first terminal left is still there beside the live one (the respawn path prunes older ones; a create does not).
-        const records = await h.client.call<{ terminals: HcTerminal[] }>("terminal.list", { all: true });
+        const records = await client.call<{ terminals: HcTerminal[] }>("terminal.list", { all: true });
         expect(records.terminals.filter((x) => x.name === first.address).map((x) => x.state).sort()).toEqual(["finished", "live"]);
       } finally {
-        await h.teardown(first);
+        await teardown(first);
       }
     }, 60_000 * MAX_LOAD_SCALE);
   });

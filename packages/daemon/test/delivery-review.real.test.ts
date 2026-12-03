@@ -11,14 +11,17 @@ import { spawnSync, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { fakePi } from "./helpers/fake-pi.js";
 import { HC, until } from "./hc-private-core.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { codexSeatSocketPath } from "../src/domain/provider/codex/codex-seat-home.js";
-import { createDeliveryReviewHarness, DAEMON_DIR, RUNNER } from "./helpers/delivery-review-harness.js";
+import { createDeliveryReviewHarness, RUNNER } from "./helpers/delivery-review-harness.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   const { core, HOME, fixture, daemon, failed, hopSaw, healthSays, state, agent, wait, queueItems, http } = createDeliveryReviewHarness("dr");
@@ -76,7 +79,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         if (runtime === "pi") seedPiFixtureCredential(root, s.name, "openrouter");
         const flags = runtime === "omp" ? ["--runtime", "omp", "--approval-mode", "yolo"] : ["--no-approve", "--model", "openrouter/fixture"];
         const terminal = await core.client.call<{ address: string }>("terminal.run", {
-          argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: DAEMON_DIR,
+          argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: resolve(here, ".."),
           env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
         });
         s.bindTerminal(terminal.address);

@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { buildPendingRunnerState, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
@@ -11,7 +11,9 @@ import { fakePi } from "./helpers/fake-pi.js";
 import { HC, until } from "./hc-private-core.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
-import { createDeliveryReviewHarness, DAEMON_DIR, RELAY, RUNNER, TOKEN, type DeliveryReviewFixture as F } from "./helpers/delivery-review-harness.js";
+import { createDeliveryReviewHarness, RELAY, RUNNER, TOKEN, type DeliveryReviewFixture as F } from "./helpers/delivery-review-harness.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat safety and lost Enter)", () => {
   const harness = createDeliveryReviewHarness("drf");
@@ -46,7 +48,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
 
       await core.client.call("terminal.send", { terminal: s.address, // `env PATH=<fake pi>:$PATH`: a login shell rebuilds PATH from /etc/profile (macOS's path_helper puts the system dirs, and the
       // directory node lives in, ahead of the PATH the terminal was started with), so the runner would find a real `pi` before the fake.
-      text: `cd ${DAEMON_DIR} && exec env PATH=${pi.bin}:$PATH node --import tsx ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
+      text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner back", 30_000);
       await state(s, "m1", "received", 40_000);
       expect(readFileSync(pi.effects, "utf8").split("\n").filter(Boolean)).toHaveLength(1);
@@ -72,7 +74,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       daemon(s);
       await hopSaw(s, "paused:agent_absent m1");
       await core.client.call("terminal.send", { terminal: s.address,
-        text: `cd ${DAEMON_DIR} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
+        text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner up", 30_000);
       await state(s, "m1", "received", 40_000);
       await wait(1_500); // anything the pump typed during the held start has been read by now
@@ -97,7 +99,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       writeFileSync(slowStart, "await new Promise((resolve) => setTimeout(resolve, 4000));\n");
       daemon(s); await hopSaw(s, "booted");
       await core.client.call("terminal.send", { terminal: s.address,
-        text: `cd ${DAEMON_DIR} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
+        text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground?.name, (n) => n === "node", "the runner in the foreground", 10_000);
       expect(await screen(s)).not.toContain("[pi-runner] READY");
       const res = http(s, "/api/transport/send", { session: s.name, text: "hello via transport" });

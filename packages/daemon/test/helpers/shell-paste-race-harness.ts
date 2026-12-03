@@ -150,14 +150,12 @@ export function createShellPasteRaceHarness(tag: string) {
     }
   }
 
-  /** The offsets (ms after the call began) at which the shell ran the message, with what each send came to, for the log.
-   *  Each offset owns an independent seat and canary file inside the same Vitest test, so running the 2-4 offsets concurrently
-   *  overlaps their 2.5 s post-kill observation windows without crossing `TestRunner.getCurrentTest()` boundaries. */
+  /** The offsets (ms after the call began) at which the shell ran the message, with what each send came to, for the log. */
   async function sweep(offsets: number[], shape: Shape, shell: string, repaint = false): Promise<number[]> {
-    const outcomes = await Promise.all(offsets.map(async (offset) => ({ offset, outcome: await race(offset, shape, shell, repaint) })));
     const hits: number[] = [];
     const table: string[] = [];
-    for (const { offset, outcome } of outcomes) {
+    for (const offset of offsets) {
+      const outcome = await race(offset, shape, shell, repaint);
       table.push(`${shape}/${shell.split("/").pop()}${repaint ? "/repaint" : ""} kill+${offset}ms: send ${outcome.sent}, canary ${outcome.canary}, agent read ${outcome.reads}x`);
       if (outcome.canary) hits.push(offset);
     }
@@ -168,44 +166,44 @@ export function createShellPasteRaceHarness(tag: string) {
   function registerShapeSuite(shapes: readonly Shape[]): void {
     describe.each(shapes)("launch shape %s", (shape) => {
       it("control: with the agent alive the message is read by the agent once and no shell runs it", async () => {
-        const outcome = await race(null, shape);
-        expect(outcome).toMatchObject({ sent: "accepted", reads: 1, canary: false });
-      }, 40_000 * MAX_LOAD_SCALE);
+      const outcome = await race(null, shape);
+      expect(outcome).toMatchObject({ sent: "accepted", reads: 1, canary: false });
+    }, 40_000 * MAX_LOAD_SCALE);
 
       // These offsets are inside the core's hold on a seat 0.3 s after its agent started (measured 0.45 s here, finding section 1b). Before the fix every
       // one was a canary on the runner shape: the shell above the dead agent ran the message. This row was `it.fails` until the launch stopped leaving
       // a shell above the agent.
       it("OF-200 sweep: killing the agent while its message is in flight must not run the message in a shell", async () => {
-        const hits = await sweep(shape === "runner" ? [0, 100, 200, 300] : [0, 150, 300], shape, SHELLS[0]!);
-        expect(hits, `kill offsets (ms) at which the login shell ran the message (${SHAPES[shape].why})`).toEqual([]);
-      }, 120_000 * MAX_LOAD_SCALE);
+      const hits = await sweep(shape === "runner" ? [0, 100, 200, 300] : [0, 150, 300], shape, SHELLS[0]!);
+      expect(hits, `kill offsets (ms) at which the login shell ran the message (${SHAPES[shape].why})`).toEqual([]);
+    }, 120_000 * MAX_LOAD_SCALE);
 
       it("dead first: a message sent to a seat whose agent already died is refused as a stopped seat, types nothing, and no shell runs it", async () => {
-        const t = await seat(shape);
-        try {
-          process.kill(t.pid, "SIGKILL");
-          await wait(1_000);
-          const sent = await input.submitText(t.seat, t.body);
-          expect(sent).toMatchObject({ ok: false, code: "session_not_found" });
-          await wait(1_500);
-          expect({ canary: existsSync(t.canary), reads: readCount(t) }).toEqual({ canary: false, reads: 0 });
-        } finally {
-          await teardown(t);
-        }
-      }, 40_000 * MAX_LOAD_SCALE);
+      const t = await seat(shape);
+      try {
+        process.kill(t.pid, "SIGKILL");
+        await wait(1_000);
+        const sent = await input.submitText(t.seat, t.body);
+        expect(sent).toMatchObject({ ok: false, code: "session_not_found" });
+        await wait(1_500);
+        expect({ canary: existsSync(t.canary), reads: readCount(t) }).toEqual({ canary: false, reads: 0 });
+      } finally {
+        await teardown(t);
+      }
+    }, 40_000 * MAX_LOAD_SCALE);
 
       it("killed after the message was read: the agent read it once and no shell runs anything later", async () => {
-        const t = await seat(shape);
-        try {
-          expect(await input.submitText(t.seat, t.body)).toMatchObject({ ok: true });
-          await until(() => readCount(t), (c) => c === 1, "the agent's read");
-          process.kill(t.pid, "SIGKILL");
-          await wait(2_500);
-          expect({ canary: existsSync(t.canary), reads: readCount(t) }).toEqual({ canary: false, reads: 1 });
-        } finally {
-          await teardown(t);
-        }
-      }, 40_000 * MAX_LOAD_SCALE);
+      const t = await seat(shape);
+      try {
+        expect(await input.submitText(t.seat, t.body)).toMatchObject({ ok: true });
+        await until(() => readCount(t), (c) => c === 1, "the agent's read");
+        process.kill(t.pid, "SIGKILL");
+        await wait(2_500);
+        expect({ canary: existsSync(t.canary), reads: readCount(t) }).toEqual({ canary: false, reads: 1 });
+      } finally {
+        await teardown(t);
+      }
+    }, 40_000 * MAX_LOAD_SCALE);
     });
   }
 
