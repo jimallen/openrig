@@ -77,7 +77,7 @@ describe("rig refs and the rig advice names (OF-135)", () => {
       otherRepo.createRig("connected");
       otherRepo.createRig("connected");
       const receiver = { db, rigRepo, rigNames: { refs: dbRigLookup(other) }, adviceStartupFrom: () => undefined };
-      const command = Reflect.get(RestoreOrchestrator.prototype, "freshStartCommand") as unknown as (...args: unknown[]) => string;
+      const command = Reflect.get(RestoreOrchestrator.prototype, "freshStartCommand") as (...args: unknown[]) => string;
       expect(Reflect.apply(command, receiver, [target.id, { rig: { name: "connected" } }, mintLogicalId("dev.impl")]))
         .toBe(`rig seat launch 'dev.impl@connected' --fresh --reason "<why>"`);
     } finally { other.close(); }
