@@ -244,14 +244,14 @@ describe("the hops", () => {
       expect(sentTargets).toEqual([{ terminalAddress: "t1", guardIdentity: target.nodeId }]);
     });
 
-    it.each([["t1", "seat_stopped"], ["t2", "target_replaced"]] as const)("reports a finished recorded target at %s without writing", async (address, outcome) => {
+    it.each([["t1", "seat_stopped"], ["t2", "target_ambiguous"]] as const)("reports a finished recorded target at %s without writing", async (address, outcome) => {
       const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
       const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
       const hc = { call: <T,>(): Promise<T> => Promise.resolve({ address, state: "finished" } as T) };
       const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input });
       const result = await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true });
       if (outcome === "seat_stopped") expect(result).toEqual({ kind: "paused", reason: "seat_stopped" });
-      else expect(result.kind).toBe("target_replaced");
+      else expect(result).toEqual({ kind: "paused", reason: "target_ambiguous" });
       expect(calls).toEqual([]);
     });
 
@@ -268,9 +268,26 @@ describe("the hops", () => {
       const nodeInput = { submitText: () => { calls.push("write"); return Promise.resolve({ ok: true as const }); }, sendKeys: () => { calls.push("keys"); return Promise.resolve({ ok: true as const }); } };
       const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput });
       const result = await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true });
-      if (condition === "replaced") expect(result).toMatchObject({ kind: "target_replaced" });
-      else expect(result).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(result).toEqual({ kind: "paused", reason: "target_ambiguous" });
       expect(calls).toEqual([]);
+    });
+
+    it("pauses a recorded node while its restarted terminal binding catches up, then sends to it", async () => {
+      let address = "t-old";
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: address };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => ({ ...target, pane: address }), terminalAddressIsUnique: () => true };
+      const hc = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+        ? { address: "t-new", state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+        : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
+      const sent: unknown[] = [];
+      const nodeInput = { submitText: (_seat: string, _text: string, options?: { target?: unknown }) => { sent.push(options?.target); return Promise.resolve({ ok: true as const }); }, sendKeys: () => Promise.resolve({ ok: true as const }) };
+      const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput });
+      const recorded = { ...message, expectedNodeId: target.nodeId, nodeAddressed: true };
+      expect(await hop.attempt(recorded)).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(sent).toEqual([]);
+      address = "t-new";
+      expect(await hop.attempt(recorded)).toEqual({ kind: "sent" });
+      expect(sent).toEqual([{ terminalAddress: "t-new", guardIdentity: target.nodeId }]);
     });
 
     it("does not reach a replacement when the name changes after the address observation", async () => {

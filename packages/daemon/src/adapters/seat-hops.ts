@@ -177,7 +177,9 @@ async function deliveryTarget(guard: HopGuard, client: HopClient, seat: string, 
     if (!target || target.session !== seat || target.pane === null || !guard.terminalAddressIsUnique?.(id, target.pane)) return { kind: "paused", reason: "target_ambiguous" };
     const found = await client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
     if (!found.address) return { kind: "paused", reason: "target_ambiguous" };
-    if (found.address !== target.pane) return { kind: "target_replaced", reason: "the recorded terminal was replaced" };
+    // HC can expose the restarted terminal before its node binding is updated. A mismatch proves no safe write,
+    // not that the recorded node was replaced; leave the row pending until the two observations agree.
+    if (found.address !== target.pane) return { kind: "paused", reason: "target_ambiguous" };
     if (found.state !== "live") return { kind: "paused", reason: "seat_stopped" };
     return { terminalAddress: target.pane, guardIdentity: id };
   } catch {
