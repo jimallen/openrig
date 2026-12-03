@@ -132,7 +132,10 @@ export interface RunningTranscriptCapture {
 }
 
 export interface SessionRecords {
-  /** Running newest sessions attached to a tmux or hc binding, for transcript resumption. */
+  /**
+   * Running newest sessions attached to a tmux or hc binding, for transcript resumption.
+   * Results are unordered; callers must not rely on their order.
+   */
   runningTranscriptCaptures(): RunningTranscriptCapture[];
   /** Status of exactly this session row, or undefined when it no longer exists. */
   statusOfSession(id: string): string | undefined;
