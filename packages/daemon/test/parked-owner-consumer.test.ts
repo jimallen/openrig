@@ -36,7 +36,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
+import { pruneWatchdogHistory } from "../src/adapters/sqlite-storage-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

@@ -1,9 +1,12 @@
 import type Database from "better-sqlite3";
 import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import {
-  archiveAgedTerminalTransitions,
-  countArchivableTransitions,
+  archivableQitems, countArchivableTransitionRows, cutoffIso, DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS,
+  type ArchivableTransitionCount, type ArchiveBatchResult, type PruneBatchResult, type RetentionOptions,
+  type RetentionSweepSummary, type RetentionTransitions as DomainRetentionTransitions,
 } from "../domain/queue-retention.js";
+import type { QueueTransitions } from "../domain/queue-transition-log.js";
+import { timeTextOf } from "../domain/time-values.js";
 import {
   NON_ACTIVITY_EPHEMERAL_EVENT_TYPES,
   type RetentionCutoffPlan,
@@ -15,6 +18,195 @@ import type {
   StoragePrunableCounts,
   StorageRetentionPort,
 } from "../domain/retention/storage-retention-port.js";
+
+
+type RetentionTransitions = DomainRetentionTransitions & Pick<QueueTransitions, "sharesConnectionWith">;
+type ArchiveTransitions = RetentionTransitions & Pick<QueueTransitions, "archiveSelected">;
+
+function assertRetentionConnection(db: Database.Database, transitions: RetentionTransitions): void {
+  if (!transitions.sharesConnectionWith(db)) throw new Error("queue-retention: transition reader uses a different connection");
+}
+
+/** Count using a transition reader on the same connection as the archive writer. */
+export function countArchivableTransitions(db: Database.Database, opts: RetentionOptions, transitions: RetentionTransitions): ArchivableTransitionCount {
+  assertRetentionConnection(db, transitions);
+  return countArchivableTransitionRows(opts, transitions);
+}
+
+/** Cooperative yield between bounded batches so a large prune cannot starve the
+ *  event loop (better-sqlite3 is synchronous — each batch runs to completion,
+ *  the yield is what keeps the loop responsive across batches). */
+function yieldToLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * ONE bounded batch: move (archive-then-delete, single txn per qitem) the
+ * transitions of up to `batchSize` TERMINAL qitems whose LAST transition is
+ * older than the cutoff. Returns the counts so the orchestrator can loop until
+ * a batch is empty. Non-terminal qitems are never selected (active-frontier
+ * invariant, structural).
+ */
+export function archiveAgedTerminalTransitions(
+  db: Database.Database,
+  opts: RetentionOptions,
+  transitions: ArchiveTransitions,
+): ArchiveBatchResult {
+  assertRetentionConnection(db, transitions);
+  const terminalStates = opts.terminalStates ?? DEFAULT_TERMINAL_STATES;
+  const batchSize = opts.batchSize ?? RETENTION_DEFAULTS.batchSize;
+  const cutoff = cutoffIso(
+    opts.nowIso,
+    opts.transitionsRetentionDays ?? RETENTION_DEFAULTS.transitionsRetentionDays,
+  );
+
+  // Eligible = terminal qitems whose newest transition Instant predates the cutoff (archivableQitems: SQL candidates driven off
+  // queue_items with a correlated MAX(ts) on idx_queue_transitions_qitem, decided on the Instants, bounded by batchSize).
+  //
+  // P2 (arch, frontier-liveness exclusion): the AND NOT EXISTS below NEVER
+  // archives a terminal qitem still referenced by a LIVE (active/waiting)
+  // workflow instance's current frontier. It MIRRORS the queue-CLOSE-path
+  // sibling `createWorkflowFrontierPredicate` (workflow-frontier-guard.ts,
+  // WF3 FR-6) — same invariant (`status IN ('active','waiting')` +
+  // `current_frontier_json LIKE '%"<qitemId>"%'`), enforced here at the
+  // ARCHIVAL-SELECTION seam instead of the close seam (orch ruling: keep this
+  // maintenance module standalone/DB-scoped rather than threading the injected
+  // predicate). It now protects packet-addressed parallel frontiers as well as
+  // the legacy serial case. `workflow_instances` is a core
+  // migrated table (always present when the tick runs post-migration).
+  // workspaces-hxz2 S20: SQL selects the candidates; archivableQitems decides on the Instants and bounds the batch.
+  const eligible = archivableQitems(transitions, terminalStates, cutoff, batchSize);
+
+  if (eligible.length === 0) {
+    return { archivedQitems: 0, archivedRows: 0 };
+  }
+
+  const archivedRows = transitions.archiveSelected(eligible.map(({ qitemId }) => qitemId), timeTextOf(opts.nowIso));
+
+  return { archivedQitems: eligible.length, archivedRows };
+}
+
+/**
+ * ONE bounded batch: DELETE up to `batchSize` watchdog_history rows that are
+ * older than the cutoff AND outside the most-recent-K per job. The per-job
+ * recency rank rides idx_watchdog_history_job_recent (job_id, evaluated_at DESC).
+ * Count strictly newer rows so exact-timestamp ties at the keep boundary
+ * over-KEEP (never over-delete) — the safe direction.
+ */
+export function pruneWatchdogHistory(
+  db: Database.Database,
+  opts: RetentionOptions,
+): PruneBatchResult {
+  const batchSize = opts.batchSize ?? RETENTION_DEFAULTS.batchSize;
+  const keepPerJob = opts.watchdogKeepPerJob ?? RETENTION_DEFAULTS.watchdogKeepPerJob;
+  const cutoff = cutoffIso(
+    opts.nowIso,
+    opts.watchdogRetentionDays ?? RETENTION_DEFAULTS.watchdogRetentionDays,
+  );
+
+  const result = db
+    .prepare(
+      // "Rows strictly newer in the same job" is rank() - 1 over the job, newest first: ties share
+      // a rank, so a tie at the keep boundary is kept, exactly as the strict `>` count kept it.
+      // One ordered pass over the index per batch. The correlated count this replaces recounted
+      // every newer row for each candidate, and with a long retention-off backlog the planner
+      // scans oldest-first, so the first sweep after it took quadratic time (22 s for 50,000 rows).
+      // The RSI D15 source (rsi/retention-growth-source.ts) counts with the same predicate.
+      `DELETE FROM watchdog_history
+        WHERE history_id IN (
+          SELECT history_id
+            FROM (
+              SELECT history_id, evaluated_at,
+                     rank() OVER (PARTITION BY job_id ORDER BY evaluated_at DESC) - 1 AS newer
+                FROM watchdog_history
+            )
+           WHERE evaluated_at < ?
+             AND newer >= ?
+           LIMIT ?
+        )`,
+    )
+    .run(cutoff, keepPerJob, batchSize);
+
+  return { deletedRows: result.changes };
+}
+
+/**
+ * 51-08 A2 — ONE bounded batch: DELETE up to `batchSize` usage_samples rows
+ * whose captured_at predates the retention cutoff (PM-ruled default 14d,
+ * tunable). usage_samples is TELEMETRY under the watchdog_history contract —
+ * plain delete, no audit archive. A seat idle past the window loses its rows;
+ * the query surfaces render honest-unknown, never a preserved stale value.
+ * `<` semantics: an exact-cutoff row survives (over-keep, the safe direction).
+ */
+export function pruneUsageSamples(
+  db: Database.Database,
+  opts: RetentionOptions,
+): PruneBatchResult {
+  const batchSize = opts.batchSize ?? RETENTION_DEFAULTS.batchSize;
+  const cutoff = cutoffIso(
+    opts.nowIso,
+    opts.usageSamplesRetentionDays ?? RETENTION_DEFAULTS.usageSamplesRetentionDays,
+  );
+  const result = db
+    .prepare(
+      `DELETE FROM usage_samples
+        WHERE id IN (
+          SELECT id FROM usage_samples WHERE captured_at < ? LIMIT ?
+        )`,
+    )
+    .run(cutoff, batchSize);
+  return { deletedRows: result.changes };
+}
+
+/**
+ * The boot-sweep / daily-tick entry point: drain both retention passes in
+ * bounded batches, yielding to the event loop between batches so a large
+ * backlog can never wedge the daemon. Idempotent and safe to run on every boot.
+ * Each pass stops when a batch is empty or the safety batch-cap is hit.
+ */
+export async function runQueueRetentionSweep(
+  db: Database.Database,
+  opts: RetentionOptions,
+  transitions: ArchiveTransitions,
+): Promise<RetentionSweepSummary> {
+  const maxBatches = opts.maxBatchesPerTable ?? RETENTION_DEFAULTS.maxBatchesPerTable;
+  const summary: RetentionSweepSummary = {
+    archivedQitems: 0,
+    archivedRows: 0,
+    watchdogDeleted: 0,
+    usageSamplesDeleted: 0,
+    transitionBatches: 0,
+    watchdogBatches: 0,
+    usageSamplesBatches: 0,
+  };
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = archiveAgedTerminalTransitions(db, opts, transitions);
+    if (batch.archivedQitems === 0) break;
+    summary.archivedQitems += batch.archivedQitems;
+    summary.archivedRows += batch.archivedRows;
+    summary.transitionBatches++;
+    await yieldToLoop();
+  }
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = pruneWatchdogHistory(db, opts);
+    if (batch.deletedRows === 0) break;
+    summary.watchdogDeleted += batch.deletedRows;
+    summary.watchdogBatches++;
+    await yieldToLoop();
+  }
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = pruneUsageSamples(db, opts);
+    if (batch.deletedRows === 0) break;
+    summary.usageSamplesDeleted += batch.deletedRows;
+    summary.usageSamplesBatches++;
+    await yieldToLoop();
+  }
+
+  return summary;
+}
 
 const EMPTY_COUNT: LanePrunableCount = {
   total: 0,

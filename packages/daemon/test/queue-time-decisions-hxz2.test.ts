@@ -33,7 +33,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
-import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 
 const NOW = "2026-11-26T12:30:00.000Z";
 

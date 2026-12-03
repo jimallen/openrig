@@ -13,7 +13,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildOutboundMessage, escapeSlackText, reconcileToken } from "../src/domain/gateway/slack/message.js";

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
-import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 

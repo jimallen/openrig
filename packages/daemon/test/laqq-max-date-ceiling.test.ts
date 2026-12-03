@@ -24,7 +24,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countArchivableTransitions } from "../src/domain/queue-retention.js";
+import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 
 const LAST_DAY = instantOf(new Date("9999-12-31T00:00:00.000Z"));

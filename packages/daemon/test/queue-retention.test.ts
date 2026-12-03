@@ -2,13 +2,8 @@ import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions
 import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
-import {
-  archiveAgedTerminalTransitions,
-  pruneWatchdogHistory,
-  runQueueRetentionSweep,
-  DEFAULT_TERMINAL_STATES,
-  type RetentionOptions,
-} from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions, pruneWatchdogHistory, pruneUsageSamples, runQueueRetentionSweep } from "../src/adapters/sqlite-storage-retention.js";
+import { DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, type RetentionOptions } from "../src/domain/queue-retention.js";
 
 // OPR.0.4.6.FS-1 W2 — queue-retention unit tests. HAND-BUILT minimal schema:
 // only the columns the retention functions touch, NO FKs — an isolated unit test
@@ -230,7 +225,7 @@ describe("queue-retention — runQueueRetentionSweep", () => {
 // DELETE, no audit archive). A seat idle past the window loses its rows and the
 // query surfaces render honest-unknown — never a fabricated last value.
 // RED-first: written before pruneUsageSamples existed.
-import { pruneUsageSamples, RETENTION_DEFAULTS } from "../src/domain/queue-retention.js";
+
 
 function makeUsageDb(): Database.Database {
   return makeDb(); // makeDb installs the REAL 062 migration

@@ -4,7 +4,6 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { ACTIVITY_SCAN_ROWS } from "../src/domain/agent-activity-store.js";
-import { runQueueRetentionSweep } from "../src/domain/queue-retention.js";
 import {
   AUDITED_WATCHDOG_SKIP_REASONS,
   EPHEMERAL_EVENT_TYPES,
@@ -24,7 +23,7 @@ import type {
   StorageRetentionPort,
 } from "../src/domain/retention/storage-retention-port.js";
 import { QUIET_SKIP_REASONS } from "../src/domain/watchdog-policy-engine.js";
-import { SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
+import { runQueueRetentionSweep, SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { startQueueRetentionScheduler } from "../src/index.js";
 import { dbPruneRoutes } from "../src/routes/db-prune.js";

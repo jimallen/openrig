@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
-import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 
 function fixture(): Database.Database {
   const db = new Database(":memory:");

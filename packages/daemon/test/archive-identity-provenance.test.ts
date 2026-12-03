@@ -8,7 +8,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { queueRoutes } from "../src/routes/queue.js";
-import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { parseInstant } from "../src/domain/time-values.js";

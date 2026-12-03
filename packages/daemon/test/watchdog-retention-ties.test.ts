@@ -12,7 +12,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
-import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
+import { pruneWatchdogHistory } from "../src/adapters/sqlite-storage-retention.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";

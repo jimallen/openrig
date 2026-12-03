@@ -28,7 +28,7 @@ import { QueueRepository, deriveCrossHostSuccessorId, type QueueItem } from "../
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
+import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
