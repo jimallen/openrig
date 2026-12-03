@@ -1,3 +1,4 @@
+import { codexSocketSeatCommand, codexSocketSupervisorSh } from "./codex-socket-supervisor-sh.js";
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
@@ -13,7 +14,7 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { codexPostureArg, codexPostureDecision } from "./yolo-mode.js";
 import {
-  CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSeatProfileHolds, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
+  CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSeatProfileHolds, codexSocketPathFits, codexSocketSupervisorPlan,
   codexSocketServerLogFile, type CodexSeatSocketFiles, type CodexSocketRefusal,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
 import type {
@@ -774,11 +775,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     // `-c mcp_servers.<name>` never reaches the thread (measured, Codex 0.166.0). Model and effort do, so they stay on the TUI.
     const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational}${prepared.mcpArg} app-server --listen ${url}`;
     const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
-    const script = codexSocketWrapperScript({
-      seatHome: home, sock, log: codexSocketServerLogFile(home), cwd: binding.cwd, serverArgs, tuiArgs,
-      // workspaces-kox5 review F1: a restart never falls back to paste; the wrapper fails and the restart reports it unproven.
-      fallbackArgs: purpose === "restart" ? null : legacy.slice("codex".length),
-    });
+    const plan = codexSocketSupervisorPlan({ seatHome: home, socket: sock, log: codexSocketServerLogFile(home), cwd: binding.cwd, purpose });
+    const script = codexSocketSupervisorSh.render(plan, { serverArgs, tuiArgs, fallbackArgs: legacy.slice("codex".length) });
     return { ok: true, wrap: (entry) => codexSocketSeatCommand(entry, script), tui: `codex${tuiArgs}`, server: `codex${serverArgs}`, home };
   }
 

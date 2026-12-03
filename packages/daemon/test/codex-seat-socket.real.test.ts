@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
-import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 

@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { shellQuote } from "../src/domain/shell-quote.js";
 import { hostLoad, loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";

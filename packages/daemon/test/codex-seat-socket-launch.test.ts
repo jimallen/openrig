@@ -1,3 +1,4 @@
+import { codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 // workspaces-hfdb.3: the pure part of a Codex seat's socket launch (design workspaces-hfdb-design.md, Amendments 1 and 2).
 // The posture lives on BOTH processes (measured, Codex 0.166.0, evidence hfdb3/m33): the TUI reads it from the seat profile file
 // selected with -p, and the app-server, which refuses -p (m32), takes the same keys as -c.
@@ -6,7 +7,7 @@ import { parse as parseToml } from "smol-toml";
 import { codexPostureArg, codexPostureDecision } from "../src/domain/yolo-mode.js";
 import { codexCommandResumeToken } from "../src/domain/native-process-lineage.js";
 import {
-  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSeatProfileHolds, codexServerWritableRoots, codexSocketPathFits, codexSocketWrapperScript,
+  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSeatProfileHolds, codexServerWritableRoots, codexSocketPathFits,
 } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
 
 const FULL = { sandbox_mode: "danger-full-access", approval_policy: "never" };

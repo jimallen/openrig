@@ -25,7 +25,7 @@ import { accountLineNames, CodexInPlaceRestart, defaultInPlaceRestartIo, parseEf
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { execFileSync, spawnSync } from "node:child_process";
-import { codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
