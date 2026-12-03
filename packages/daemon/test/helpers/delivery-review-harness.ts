@@ -1,0 +1,218 @@
+// Shared real-daemon harness for the combined delivery-review real suites.
+// Each sibling `delivery-review*.real.test.ts` owns its own PrivateCore so Vitest workers run them in parallel
+// without sharing global `TestRunner.getCurrentTest()` state across concurrent `waitBound()` calls.
+import { targetNode } from "../../src/domain/seat-messaging/target-node.js";
+import { afterAll, afterEach, beforeAll, expect } from "vitest";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { hcTerminalName } from "../../src/adapters/hc-seat.js";
+import { seatGateFolder, seatGateRoot } from "../../src/adapters/hook-seen-store.js";
+import { createDb } from "../../src/db/connection.js";
+import { migrate } from "../../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../../src/db/all-migrations.js";
+import { MessageStore } from "../../src/adapters/sqlite-outbox-entries.js";
+import { RigRepository } from "../../src/domain/rig-repository.js";
+import { SessionRegistry } from "../../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
+import { messageId } from "../../src/domain/seat-messaging/ports.js";
+import { HC, PrivateCore, until } from "../hc-private-core.js";
+import { HC_SOCKET_PATH_LIMIT, hcCountedSocketBytes } from "./hc-scratch.js";
+import { claimTestPortSync } from "./test-ports.js";
+import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
+import { forceSessionStatus } from "./force-session-status.js";
+import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
+import { readOrCreateTerminalToken } from "../../src/adapters/terminal-token-file.js";
+import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
+
+const HELPERS_DIR = dirname(fileURLToPath(import.meta.url));
+export const TEST_DIR = resolve(HELPERS_DIR, "..");
+export const DAEMON_DIR = resolve(TEST_DIR, "..");
+export const CHILD = resolve(HELPERS_DIR, "delivery-daemon.ts");
+export const SEATPY = resolve(HELPERS_DIR, "delivery-seat.py");
+export const RELAY = resolve(DAEMON_DIR, "assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
+export const SHIM = resolve(HELPERS_DIR, "delivery-relay-delay.cjs");
+export const PAUSE_SHIM = resolve(HELPERS_DIR, "delivery-relay-pause.cjs");
+/** The relay as OF-229 shipped it (d05bcda2), byte for byte: gate version 2, which does not read a resend's label. */
+export const RELAY_OF229 = resolve(HELPERS_DIR, "relay-of229.cjs");
+export const RUNNER = resolve(DAEMON_DIR, "src/adapters/pi-runner.ts");
+export const TOKEN = "delivery-token";
+
+let serial = 0;
+
+/** A port the OS says is free, claimed for this test process (workspaces-o9o.81): another test process probing at the same moment could be
+ *  handed the same number before this file's daemon binds it, as two copies of this file once were. */
+const freePort = (): number => claimTestPortSync();
+
+export function createDeliveryReviewHarness(tag: string) {
+  const core = new PrivateCore(tag);
+  let children: ChildProcess[] = [];
+  const HOME = join(core.root, "h", "openrig");
+
+  /** workspaces-lxf5: every daemon here shares HOME and holds its terminal token (helpers/delivery-daemon.ts), and asks every loopback
+   *  write for it. The client sends it from a 0600 header file, never argv; made once, by the same adapter the daemon reads it with. */
+  const authHeader = (): string => {
+    const file = join(core.root, "auth.header");
+    if (!existsSync(file)) {
+      mkdirSync(HOME, { recursive: true });
+      writeFileSync(file, `authorization: Bearer ${readOrCreateTerminalToken(HOME)}\n`, { mode: 0o600 });
+    }
+    return file;
+  };
+
+  // The stub goes by the agent's name: the hop looks for the agent in the terminal, as it must on a real seat.
+  let codexSeat = "";
+  let claudeSeat = "";
+
+  beforeAll(() => {
+    codexSeat = join(core.root, "codex-seat.py");
+    claudeSeat = join(core.root, "claude-seat.py");
+    copyFileSync(SEATPY, codexSeat);
+    copyFileSync(SEATPY, claudeSeat);
+    // The hc socket rule (helpers/hc-scratch.ts): hc counts the socket plus HC_SOCKET_PATH_RESERVE against HC_SOCKET_PATH_LIMIT (OF-289 N3).
+    expect(hcCountedSocketBytes(core.socketPath)).toBeLessThanOrEqual(HC_SOCKET_PATH_LIMIT);
+    expect(core.socketPath.startsWith(`${core.root}/`)).toBe(true);
+    expect(Object.keys(core.env).filter((k) => k.startsWith("HC_") && k !== "HC_SESSION")).toEqual([]);
+    core.start();
+  });
+
+  afterEach(() => {
+    for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL");
+    children = [];
+  });
+
+  afterAll(() => core.stop());
+
+  function fixture(flags: string[] = [], runtime = "codex", relay = RELAY) {
+    const dir = mkdtempSync(join(core.root, "w-"));
+    for (const f of flags) writeFileSync(join(dir, f), "");
+    writeFileSync(join(dir, "seat.log"), "");
+    writeFileSync(join(dir, "hop.log"), "");
+    const id = ++serial;
+    const name = `cx${id}@dr${id}`;
+    const db = join(dir, "d.sqlite");
+    const h = createDb(db);
+    migrate(h, ALL_MIGRATIONS);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(h));
+    const rig = rigs.createRig(`dr${id}`);
+    const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
+    const leadRig = rigs.createRig(`lead${id}`);
+    rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
+    const sessions = new SessionRegistry(h, new SqliteSessionRecords(h));
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
+    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    h.close();
+    const lead = `lead@lead${id}`;
+    const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));
+    const seen = join(gateDir, "seen");
+    const address = hcTerminalName(name);
+    const qport = freePort();
+    const bindTerminal = (terminalAddress: string) => {
+      const c = createDb(db);
+      try { new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
+      finally { c.close(); }
+    };
+    const launch = async (ackDelay: number | null = null) => {
+      const env = [...(ackDelay !== null ? [`NODE_OPTIONS=--require ${SHIM}`, `DELIVERY_ACK_DELAY_MS=${ackDelay}`, `DELIVERY_ACK_LOG=${join(dir, "ack.log")}`] : []),
+        `OPENRIG_SESSION_NAME=${name}`, `OPENRIG_RUNTIME=${runtime}`, `OPENRIG_HOME=${HOME}`, `OPENRIG_NODE_ID=${node.id}`, `OPENRIG_URL=http://127.0.0.1:${qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
+      const launcher = join(dir, "openrig-tmux-send-stub");  // a real Codex seat's foreground: our launch script, with the agent its child
+      writeFileSync(launcher, `/usr/bin/python3 -I ${runtime === "codex" ? codexSeat : claudeSeat} "$@"\n:\n`);
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, dir, relay, process.execPath, runtime], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
+      bindTerminal(terminal.address);
+      await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes(flags.includes("no-composer") ? "Select a model" : runtime === "codex" ? "Ask Codex" : "❯"), "first paint");
+      await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
+    };
+    const lines = (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean);
+    const withDb = <T,>(fn: (c: ReturnType<typeof createDb>) => T): T => { const c = createDb(db); try { return fn(c); } finally { c.close(); } };
+    return {
+      dir, db, name, lead, seen, gateDir, address, qport, rigId: rig.id, nodeId: node.id, launch, bindTerminal, withDb,
+      log: () => lines("seat.log"),
+      hop: () => lines("hop.log"),
+      flag: (f: string, text = "") => writeFileSync(join(dir, f), text),
+      read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
+      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
+    };
+  }
+
+  type F = ReturnType<typeof fixture>;
+
+  function daemon(s: F, crash = "none", env: NodeJS.ProcessEnv = {}): ChildProcess {
+    const err: string[] = [];
+    const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: DAEMON_DIR, stdio: ["ignore", "ignore", "pipe"], env: {
+      ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: HOME, MPD_DB: s.db, MPD_DIR: s.dir, MPD_CRASH: crash,
+      CODEX_HOME: join(core.root, "h", "codex"), DELIVERY_PORT: String(s.qport), OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, ...env,
+    } });
+    child.stderr?.on("data", (b: Buffer) => { err.push(b.toString()); if (err.length > 40) err.shift(); writeFileSync(join(s.dir, "stderr.log"), err.join("")); });
+    child.on("exit", (code) => { if (code) writeFileSync(join(s.dir, "child-failed"), err.join("")); });
+    children.push(child);
+    return child;
+  }
+
+  const failed = (s: F) => { if (existsSync(join(s.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(s.dir, "child-failed"), "utf8").slice(-1800)}`); };
+  const hopSaw = async (s: F, line: string, ms = 20_000) => { await until(() => { failed(s); return s.hop(); }, (l) => l.includes(line), `hop ${line}`, ms); };
+
+  /** curl, a real client: the suite's guard refuses fetch to a port it did not register. */
+  const http = (s: F, path: string, body?: unknown, as: string | null = s.lead) => {
+    const bodyFile = join(s.dir, "req.json");
+    if (body !== undefined) writeFileSync(bodyFile, JSON.stringify(body));
+    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", "-H", `@${authHeader()}`, ...(as === null ? [] : ["-H", `x-openrig-session: ${as}`]), ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${s.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
+    const at = out.lastIndexOf("\n");
+    return { status: Number(out.slice(at + 1)), text: out.slice(0, at) };
+  };
+
+  // workspaces-o9o.92: /api/health is read from the store, and the hop's "paused:<reason>" line is written before the pump stores
+  // the reason (recordHopPause runs after the hop returns), so one read straight after the line raced the write and failed under a
+  // full suite's load. Each health check waits for its words instead, bounded like the hop and state waits.
+  const healthSays = async (s: F, ...words: string[]) => {
+    await until(() => { failed(s); return http(s, "/api/health").text; }, (t) => words.every((w) => t.includes(w)), `health names ${words.join(" + ")}`, 20_000);
+  };
+
+  const state = (s: F, id: string, want: string, ms = 20_000) => until(() => { failed(s); return s.read(id); }, (r) => r?.message_state === want, `${id} ${want}`, ms);
+  const agent = (s: F, id: string) => s.log().filter((l) => l.startsWith(`agent ${id} `));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const screen = async (s: F) => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text;
+  const queueItems = (s: F) => s.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as Array<{ d: string; body: string }>);
+
+  /** A Claude seat with an endpoint, so its prompts have a known transcript, as every registered seat has. */
+  const withEndpoint = async (s: F) => {
+    daemon(s);
+    await hopSaw(s, "booted");
+    s.flag("register-claude", JSON.stringify({ nodeId: s.nodeId, sessionName: s.name, transcriptPath: join(s.dir, "transcript.jsonl") }));
+    await hopSaw(s, "registered");
+  };
+
+  const recordSeen = (s: F, id: string, nonce: string, extra: Record<string, unknown>) => {
+    mkdirSync(s.seen, { recursive: true });
+    writeFileSync(join(s.seen, createHash("sha256").update(`${id}:${nonce}`).digest("hex")), JSON.stringify({ id, nonce, recordedAt: "1999-01-01T00:00:00.000Z", via: "hook", durable: false, ...extra }));
+  };
+
+  const deadPid = () => spawnSync("/usr/bin/true").pid;
+  const userRecord = (text: string) => JSON.stringify({ parentUuid: null, isSidechain: false, type: "user", message: { role: "user", content: [{ type: "text", text }] }, uuid: "u", timestamp: "1999-01-01T00:00:00.000Z", sessionId: "s" });
+
+  return {
+    core,
+    HOME,
+    get CODEX_SEAT() { return codexSeat; },
+    get CLAUDE_SEAT() { return claudeSeat; },
+    fixture,
+    daemon,
+    failed,
+    hopSaw,
+    healthSays,
+    state,
+    agent,
+    wait,
+    screen,
+    queueItems,
+    http,
+    withEndpoint,
+    recordSeen,
+    deadPid,
+    userRecord,
+  };
+}
+
+export type DeliveryReviewHarness = ReturnType<typeof createDeliveryReviewHarness>;
+export type DeliveryReviewFixture = ReturnType<DeliveryReviewHarness["fixture"]>;

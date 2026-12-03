@@ -342,6 +342,24 @@
   "when": "!HC"
  },
  {
+  "file": "packages/daemon/test/delivery-review-long.real.test.ts",
+  "kind": "skipIf",
+  "task": "the combined reviews' findings, on a real daemon (long messages)",
+  "when": "!HC"
+ },
+ {
+  "file": "packages/daemon/test/delivery-review-seat-safety.real.test.ts",
+  "kind": "skipIf",
+  "task": "the combined reviews' findings, on a real daemon (seat safety and lost Enter)",
+  "when": "!HC"
+ },
+ {
+  "file": "packages/daemon/test/delivery-review-security.real.test.ts",
+  "kind": "skipIf",
+  "task": "the combined reviews' findings, on a real daemon (security and reconcile)",
+  "when": "!HC"
+ },
+ {
   "file": "packages/daemon/test/exact-session-probe.test.ts",
   "kind": "skipIf",
   "task": "exact seat names on a private hc core",
@@ -1251,6 +1269,18 @@
   "file": "packages/daemon/test/shell-paste-race.real.test.ts",
   "kind": "skipIf",
   "task": "a message in flight when the agent dies (OF-200), on a private hc core",
+  "when": "!HC"
+ },
+ {
+  "file": "packages/daemon/test/shell-paste-race-shapes.real.test.ts",
+  "kind": "skipIf",
+  "task": "a message in flight when the agent dies (OF-200), codex and managed shapes, on a private hc core",
+  "when": "!HC"
+ },
+ {
+  "file": "packages/daemon/test/shell-paste-race-shells.real.test.ts",
+  "kind": "skipIf",
+  "task": "a message in flight when the agent dies (OF-200), classic shape, shells and repaint, on a private hc core",
   "when": "!HC"
  },
  {
