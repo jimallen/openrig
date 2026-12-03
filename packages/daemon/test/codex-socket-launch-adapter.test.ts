@@ -231,14 +231,56 @@ describe("the seat folders are this user's own (defining test 2: another owner)"
     expect(fs.readFileSync(f.profileFile, "utf8")).toBe("old = 1\n");
   });
 
-  it.each(["775", "757", "770"])("hfdb.3 review N2: a seat home at %s launches on paste (seat_home_unsafe) and writes nothing", async (mode) => {
+  // hfdb.3 umask fix (CoS ruling 2026-12-03: tighten, not refuse). A daemon under umask 002 made seat homes 0775, and the live Sparky
+  // unit runs UMask=0002, so refusing them would put every live socket seat on paste. A home this user owns, a real folder and not a
+  // link, is closed to 0700 before the check; anything else is still refused with seat_home_unsafe.
+  it.each(["775", "757", "770", "755"])("hfdb.3 umask fix: an existing own seat home at %s is closed to 0700 and launches on the socket", async (mode) => {
     const f = fixture();
     fs.chmodSync(f.seatHome, parseInt(mode, 8));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const rows = await f.run(await f.launch("resume", { on: true }));
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.argv.slice(rows[1]!.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
+    expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o700);
+    expect(warn.mock.calls.some(([m]) => /seat_home_unsafe/.test(String(m)))).toBe(false);
+  });
+
+  it("hfdb.3 umask fix: a seat home that is a link launches on paste (seat_home_unsafe); the folder it points at keeps its mode", async () => {
+    const f = fixture();
+    const target = path.join(f.root, "elsewhere-home");
+    fs.mkdirSync(target, { mode: 0o700 });
+    fs.chmodSync(target, 0o775);
+    fs.rmdirSync(f.seatHome);
+    fs.symlinkSync(target, f.seatHome);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await f.launch("resume", { on: true })).toBe(await f.launch("resume", null));
     expect(warn.mock.calls.some(([m]) => /Codex socket launch not used \(seat_home_unsafe\)/.test(String(m)))).toBe(true);
-    expect(fs.existsSync(f.profileFile)).toBe(false);
-    expect(fs.existsSync(path.join(f.seatHome, "run"))).toBe(false);
+    expect(fs.lstatSync(target).mode & 0o777).toBe(0o775);
+    expect(fs.existsSync(path.join(target, "openrig-seat.config.toml"))).toBe(false);
+  });
+
+  it("hfdb.3 umask fix: a 0775 seat home another user owns is refused and keeps its mode; the same home under this user is closed", () => {
+    const f = fixture();
+    const uid = process.getuid?.() ?? -1;
+    fs.chmodSync(f.seatHome, 0o775);
+    expect(new NodeCodexSeatSocketFiles(f.instance, uid + 1).secureSeatHome(f.seatHome)).toBe(false);
+    expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o775);
+    // Positive control: this user's uid closes it.
+    expect(new NodeCodexSeatSocketFiles(f.instance, uid).secureSeatHome(f.seatHome)).toBe(true);
+    expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o700);
+  });
+
+  it("hfdb.3 umask fix: a seat home swapped between the check and the close (another device/inode) is not closed, and is refused", () => {
+    const f = fixture();
+    const uid = process.getuid?.() ?? -1;
+    fs.chmodSync(f.seatHome, 0o775);
+    // The checked stat names another folder (inode + 1): what a swap after the lstat looks like to the descriptor's fstat.
+    const swapped = new NodeCodexSeatSocketFiles(f.instance, uid, (p) => {
+      const st = fs.lstatSync(p);
+      return p === f.seatHome ? Object.assign(Object.create(Object.getPrototypeOf(st) as object) as fs.Stats, st, { ino: st.ino + 1 }) : st;
+    });
+    expect(swapped.secureSeatHome(f.seatHome)).toBe(false);
+    expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o775);
   });
 
   it("hfdb.3 review H2: a run folder another user owns, under the user's own home, is refused", () => {

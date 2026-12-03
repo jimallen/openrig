@@ -17,8 +17,15 @@ export class NodeCodexSeatSocketFiles implements CodexSeatSocketFiles {
     private readonly lstat: (file: string) => fs.Stats = (file) => fs.lstatSync(file),
   ) {}
 
-  seatHomeSafe(home: string): boolean {
-    try { return this.ownedFolder(home); } catch { return false; }
+  secureSeatHome(home: string): boolean {
+    try {
+      const st = this.lstat(home);
+      if (!st.isDirectory() || st.uid !== this.uid) return false;
+      if ((st.mode & 0o077) !== 0) closeFolder(home, st, this.uid);
+      return this.ownedFolder(home);
+    } catch {
+      return false;
+    }
   }
 
   seatPaths(sessionName: string): { home: string; socket: string } {
@@ -71,5 +78,17 @@ export class NodeCodexSeatSocketFiles implements CodexSeatSocketFiles {
   private ownedFolder(dir: string): boolean {
     const st = this.lstat(dir);
     return st.isDirectory() && st.uid === this.uid && (st.mode & 0o022) === 0;
+  }
+}
+
+/** hfdb.3 umask fix: make `dir` 0700 through a descriptor opened without following a link, and only when the opened folder is the one
+ *  that was checked (same device and inode) and is this user's. A folder swapped in between is left alone (the check that follows refuses). */
+function closeFolder(dir: string, checked: fs.Stats, uid: number): void {
+  const fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+  try {
+    const st = fs.fstatSync(fd);
+    if (st.isDirectory() && st.dev === checked.dev && st.ino === checked.ino && st.uid === uid) fs.fchmodSync(fd, 0o700);
+  } finally {
+    fs.closeSync(fd);
   }
 }

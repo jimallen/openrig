@@ -112,6 +112,20 @@ describe("codex-seat-home", () => {
   });
 });
 
+// hfdb.3 umask fix: the live Sparky daemon runs under UMask=0002, which made new seat homes 0775; the socket launch's closed-home
+// check then sent every seat to paste. A new seat home is 0700 whatever the umask.
+describe("hfdb.3 umask fix: a new seat home is 0700 whatever the daemon's umask", () => {
+  it.each([0o002, 0o022, 0o077])("under umask %o", async (mask) => {
+    const old = process.umask(mask);
+    try {
+      const home = await ensureCodexSeatHome(mintSessionName("verify-qa@jims-team"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: shared });
+      expect((await fs.lstat(home.path)).mode & 0o777).toBe(0o700);
+    } finally {
+      process.umask(old);
+    }
+  });
+});
+
 describe("copied profiles never carry a seat identity (OF-43)", () => {
   const DIRTY = 'approval_policy = "never"\n[shell_environment_policy.set]\nOPENRIG_SESSION_NAME = "verify-ops@jims-team"\n';
   it("control: a clean shared profile is copied and nothing is refused", async () => {

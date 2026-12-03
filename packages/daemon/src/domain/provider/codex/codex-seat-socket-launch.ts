@@ -19,7 +19,8 @@ export type CodexSocketRefusal =
   /** hfdb.3 review U1 (CoS ruling: never less restricted than paste): the named profile holds a key that narrows what commands may do
    *  beyond the four permission keys the server receives (narrowsBeyondServer). On paste the TUI applies it; the server would not. */
   | "named_profile_narrows_beyond_server"
-  /** hfdb.3 review N2: the seat home is not this user's own folder closed to group and world writes. */
+  /** hfdb.3 review N2: the seat home is not this user's own folder closed to group and world writes, and could not be closed to 0700
+   *  (a link, another user's folder, not a folder, or a folder that changed between the check and the close). */
   | "seat_home_unsafe"
   | "socket_path_too_long" | "run_folder_unsafe"
   /** The daemon was started with CODEX_HOME set, and that home wins over the seat's own (#638). The seat profile file would land
@@ -48,8 +49,10 @@ function narrowsBeyondServer(table: TomlTable): boolean {
 export interface CodexSeatSocketFiles {
   /** The seat's own CODEX_HOME and its app-server socket path (codex-seat-home.ts). */
   seatPaths(sessionName: string): { home: string; socket: string };
-  /** Whether `<home>` is a folder, not a link, owned by this user and not writable by group or world (hfdb.3 review N2). */
-  seatHomeSafe(home: string): boolean;
+  /** Whether `<home>` is a folder, not a link, owned by this user and not writable by group or world (hfdb.3 review N2). Such a folder
+   *  that is open to group or world (made under a umask of 002, as on Sparky) is first closed to 0700 (CoS ruling 2026-12-03: tighten,
+   *  not refuse); a link, another user's folder or anything else is left as it is and refused. */
+  secureSeatHome(home: string): boolean;
   /** Make `<home>/run` a folder that is not a link, owned by this user and closed to others (0700). False when it cannot be. */
   prepareRunFolder(home: string): boolean;
   /** The named profile's text from `<home>/<name>.config.toml`: "" when the file is absent (Codex layers nothing then, as on
