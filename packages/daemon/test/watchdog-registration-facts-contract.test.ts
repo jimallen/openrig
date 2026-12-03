@@ -26,8 +26,9 @@ class FakeFacts implements WatchdogRegistrationFacts {
 const first = nodeId("node-a"), second = nodeId("node-b"), orphan = nodeId("node-orphan");
 const seeds: Seed[] = [
   { id: "s-a", created: "2026-01-01", candidate: { nodeId: first, sessionName: sessionName("dev-old@rig"), status: "stopped" } },
-  { id: "s-b", created: "2026-01-02", candidate: { nodeId: first, sessionName: sessionName("dev-new@rig"), status: "running" } },
-  { id: "s-c", created: "2026-01-02", candidate: { nodeId: second, sessionName: sessionName("qa-new@rig"), status: "running" } },
+  { id: "s-b", created: "2026-01-02 12:34:56", candidate: { nodeId: first, sessionName: sessionName("dev-new@rig"), status: "running" } },
+  { id: "s-c", created: "2026-01-02 12:34:56", candidate: { nodeId: second, sessionName: sessionName("qa-new@rig"), status: "running" } },
+  { id: "s-d", created: "2026-01-02 12:34:56", candidate: { nodeId: first, sessionName: sessionName("dev-tied@rig"), status: "running" } },
 ];
 
 describe.each(["sqlite", "fake"] as const)("watchdog registration facts: %s", kind => {
@@ -50,13 +51,37 @@ describe.each(["sqlite", "fake"] as const)("watchdog registration facts: %s", ki
     expect(facts.rigNameOfSeat(first)).toBe("rig");
     expect(facts.rigNameOfSeat(orphan)).toBeNull();
     expect(facts.rigNameOfSeat(nodeId("missing"))).toBeNull();
-    expect(facts.coverageCandidates()).toEqual([seeds[2]!.candidate, seeds[1]!.candidate, seeds[0]!.candidate]);
-    expect(facts.aliasCandidates(first)).toEqual([sessionName("dev-old@rig"), sessionName("dev-new@rig")]);
+    expect(facts.coverageCandidates()).toEqual([seeds[3]!.candidate, seeds[2]!.candidate, seeds[1]!.candidate, seeds[0]!.candidate]);
+    expect(facts.aliasCandidates(first)).toEqual([sessionName("dev-old@rig"), sessionName("dev-new@rig"), sessionName("dev-tied@rig")]);
     expect(facts.aliasCandidates(nodeId("missing"))).toEqual([]);
   });
 });
 
 describe("registration consumes injected facts", () => {
+  it.each(["sqlite", "fake"] as const)("audits the live node but not a distinct node whose latest session exited (%s)", kind => {
+    const db = createFullTestDb();
+    const fake = new FakeFacts();
+    const rows: Seed[] = [
+      { id: "old", created: "2026-01-01", candidate: { nodeId: first, sessionName: sessionName("dev-old@rig"), status: "running" } },
+      { id: "exited", created: "2026-01-02", candidate: { nodeId: first, sessionName: sessionName("dev-exited@rig"), status: "exited" } },
+      { id: "live", created: "2026-01-03", candidate: { nodeId: second, sessionName: sessionName("qa-live@rig"), status: "running" } },
+    ];
+    try {
+      db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-id', 'rig')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, 'rig-id', ?)").run(first, "a");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, 'rig-id', ?)").run(second, "b");
+      for (const row of rows) {
+        db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)")
+          .run(row.id, row.candidate.nodeId, row.candidate.sessionName, row.candidate.status, row.created);
+        fake.rows.push(row);
+      }
+      const facts = kind === "sqlite" ? new SqliteWatchdogRegistrationFacts(db) : fake;
+      const service = new WatchdogAutoRegistration({ facts, jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() });
+      const audit = vi.spyOn(service, "assertCoverage").mockReturnValue(null);
+      service.assertLiveSeatCoverage();
+      expect(audit).toHaveBeenCalledExactlyOnceWith(second, sessionName("qa-live@rig"));
+    } finally { db.close(); }
+  });
   it("refuses facts and jobs backed by different real database connections", () => {
     const db = createFullTestDb(); const other = createFullTestDb();
     try {
