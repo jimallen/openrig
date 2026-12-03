@@ -67,7 +67,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     h.db.prepare("UPDATE node_startup_context SET startup_actions_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    await new PeriodicSnapshotScheduler({ db: h.db, snapshotCapture: h.snapshotCapture, snapshotRepo: h.snapshotRepo }).tick();
+    await new PeriodicSnapshotScheduler({ snapshotTargets: new SqliteSessionRecords(h.db), snapshotCapture: h.snapshotCapture, snapshotRepo: h.snapshotRepo }).tick();
 
     const snaps = h.snapshotRepo.listSnapshots(mintRigId(seat.rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(1);

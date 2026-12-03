@@ -3450,7 +3450,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.5.3.10 — the snapshot tick shares ONE census across all rigs/seats.
   const snapshotProcessCensus = new ProcessCensus({ list: censusListerOf(processTable) });
   const periodicSnapshotScheduler = new PeriodicSnapshotScheduler({
-    db, snapshotCapture, snapshotRepo,
+    snapshotTargets: sessionRecords, snapshotCapture, snapshotRepo,
     // OPR.0.4.3.20 FR-4 — refresh live tokens before each periodic snapshot serializes.
     sessionRecords, resumeMetadataRefresher,
     processCensus: snapshotProcessCensus,

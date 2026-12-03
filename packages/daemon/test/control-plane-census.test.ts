@@ -91,7 +91,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       sleep,
     });
     const scheduler = new PeriodicSnapshotScheduler({
-      db,
+      snapshotTargets: new SqliteSessionRecords(db),
       snapshotCapture: { captureSnapshot: () => {} } as never,
       snapshotRepo: { pruneSnapshotsByKind: () => {} } as never,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),

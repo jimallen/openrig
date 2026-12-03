@@ -537,6 +537,17 @@ export class SqliteSessionRecords implements SessionRecords {
       .all(seat) as Array<{ id: string }>).map((row) => row.id);
   }
 
+  rigsWithLatestRunningSessions(): RigId[] {
+    const rows = this.db.prepare(
+      `SELECT DISTINCT r.id FROM rigs r
+       JOIN nodes n ON n.rig_id = r.id
+       WHERE r.archived_at IS NULL
+         AND (SELECT s.status FROM sessions s WHERE s.node_id = n.id
+              ORDER BY s.created_at DESC, s.id DESC LIMIT 1) = 'running'`
+    ).all() as Array<{ id: RigId }>;
+    return rows.map((row) => row.id);
+  }
+
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin

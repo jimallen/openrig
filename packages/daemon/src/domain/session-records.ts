@@ -177,6 +177,8 @@ export interface SessionRecords {
   unretiredSessionIdsOf(seat: NodeId): string[];
   /** Per seat of the rig, its newest session row (by creation time, then id) when that row is live (running, idle or unknown). */
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
+  /** Unarchived rigs with at least one node whose newest session (created time, then id) is running. */
+  rigsWithLatestRunningSessions(): RigId[];
   /** The live rows that are NOT their seat's newest row: an older occupant that outlived a newer row. Oldest first. */
   olderLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
   /** The live rows that have a LATER live row on the same seat: a seat's older duplicate occupants. A seat's only live row is never in it. Oldest first. */
@@ -288,6 +290,7 @@ export class SessionRecordsUnavailableError extends Error {
 /** The honest "no port" value: it answers nothing and writes nothing. It shares every connection only because it uses none. */
 export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   claimedSessions: () => { throw new SessionRecordsUnavailableError("claimedSessions"); },
+  rigsWithLatestRunningSessions: () => { throw new SessionRecordsUnavailableError("rigsWithLatestRunningSessions"); },
   latestSessionIdByCreation: () => { throw new SessionRecordsUnavailableError("latestSessionIdByCreation"); },
   hasOtherLiveSessionNamed: () => { throw new SessionRecordsUnavailableError("hasOtherLiveSessionNamed"); },
   claimedLiveNamesExcept: () => { throw new SessionRecordsUnavailableError("claimedLiveNamesExcept"); },

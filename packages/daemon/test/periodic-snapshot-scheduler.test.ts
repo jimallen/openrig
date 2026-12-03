@@ -39,7 +39,7 @@ describe("PeriodicSnapshotScheduler", () => {
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-    scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
+    scheduler = new PeriodicSnapshotScheduler({ snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo });
   });
 
   afterEach(() => {
@@ -54,6 +54,17 @@ describe("PeriodicSnapshotScheduler", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     return rig.id;
   }
+
+  it("tick uses the injected target question rather than discovering rigs itself", async () => {
+    const chosen = seedRunningRig("chosen");
+    const omitted = seedRunningRig("omitted");
+    const targets = { rigsWithLatestRunningSessions: vi.fn(() => [mintRigId(chosen)]) };
+    const underTest = new PeriodicSnapshotScheduler({ snapshotTargets: targets, snapshotCapture, snapshotRepo });
+    await underTest.tick();
+    expect(targets.rigsWithLatestRunningSessions).toHaveBeenCalledOnce();
+    expect(snapshotRepo.listSnapshots(mintRigId(chosen), { kind: "auto-periodic" })).toHaveLength(1);
+    expect(snapshotRepo.listSnapshots(mintRigId(omitted), { kind: "auto-periodic" })).toHaveLength(0);
+  });
 
   it("tick captures an auto-periodic snapshot for a running rig", async () => {
     const rigId = seedRunningRig("r1");
@@ -165,7 +176,7 @@ describe("PeriodicSnapshotScheduler", () => {
     const rigId = seedRunningRig("r-fr4");
     const refresh = vi.fn(async (...args: unknown[]) => {});
     const fr4 = new PeriodicSnapshotScheduler({
-      db, snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       resumeMetadataRefresher: { refresh } as unknown as Refresher,
     });
     await fr4.tick();
@@ -184,7 +195,7 @@ describe("PeriodicSnapshotScheduler", () => {
   it("FR-4: a refresh that THROWS does not skip the snapshot (best-effort, own try/catch)", async () => {
     const rigId = seedRunningRig("r-fr4-throw");
     const fr4 = new PeriodicSnapshotScheduler({
-      db, snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       resumeMetadataRefresher: { refresh: vi.fn(async () => { throw new Error("refresh boom"); }) } as unknown as Refresher,
     });
     await fr4.tick();

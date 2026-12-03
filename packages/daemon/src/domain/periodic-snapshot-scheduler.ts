@@ -3,17 +3,15 @@
 // setInterval().unref(), per-rig error isolation.
 
 import { captureSkippingUnreadable } from "./snapshot-capture.js";
-import type Database from "better-sqlite3";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { SessionRecords } from "./session-records.js";
 import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import type { ProcessCensus } from "./process-census.js";
-import { RigId } from "./rig-id.js";
 import { runTimerTask } from "./timer-edge.js";
 
 export interface PeriodicSnapshotSchedulerDeps {
-  db: Database.Database;
+  snapshotTargets: Pick<SessionRecords, "rigsWithLatestRunningSessions">;
   snapshotCapture: SnapshotCapture;
   snapshotRepo: SnapshotRepository;
   // OPR.0.4.3.20 FR-4 — refresh the live per-seat resume ledger before each
@@ -84,7 +82,7 @@ export class PeriodicSnapshotScheduler {
     if (this.running) return;
     this.running = true;
     try {
-      const runningRigs = this.getRunningNonArchivedRigs();
+      const runningRigs = this.deps.snapshotTargets.rigsWithLatestRunningSessions();
       // OPR.0.5.3.10 mini-req 2 — one CYCLE-SCOPED census for the whole tick:
       // every rig's refresh shares it, lazily (a tick with no codex discovery
       // spawns no `ps` at all).
@@ -117,18 +115,4 @@ export class PeriodicSnapshotScheduler {
     }
   }
 
-  private getRunningNonArchivedRigs(): RigId[] {
-    // Latest-session-per-node semantics: a node is running only when its
-    // NEWEST session (by created_at DESC, id DESC) has status='running'.
-    // Mirrors ps-projection.ts:116-118. An older running + newer exited
-    // session means the node is NOT running.
-    const rows = this.deps.db.prepare(
-      `SELECT DISTINCT r.id FROM rigs r
-       JOIN nodes n ON n.rig_id = r.id
-       WHERE r.archived_at IS NULL
-         AND (SELECT s.status FROM sessions s WHERE s.node_id = n.id
-              ORDER BY s.created_at DESC, s.id DESC LIMIT 1) = 'running'`
-    ).all() as Array<{ id: RigId }>;
-    return rows.map((r) => r.id);
-  }
 }
