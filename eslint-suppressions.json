@@ -5082,7 +5082,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 10
+      "count": 9
     },
     "@typescript-eslint/unbound-method": {
       "count": 2
