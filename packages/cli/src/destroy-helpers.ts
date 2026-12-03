@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
 import { listManagedSessionNames, type ManagedAttachmentType } from "@openrig/daemon/managed-sessions";
-import { createDatabaseOwnershipClaim, type DatabaseOwnership } from "@openrig/daemon/database-ownership";
+import { createDatabaseOwnershipClaim, databaseOwnershipRoot, type DatabaseOwnership } from "@openrig/daemon/database-ownership";
 // The shared OS-order resolver (workspaces-ijg2): the judge reads each target as the OS walks it, the same reading every
 // other configured judge-then-act site uses, so there is no second copy of the walk here (workspaces-68co).
 import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
@@ -543,12 +543,12 @@ export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "t
 
 /** workspaces-s4jl: the daemon's ownership claim over the CLI's lazy SQLite binding: better-sqlite3 loads on the first claim, never at
  *  import (sqlite-binding.ts, node-runtime-gate.test.ts). */
-const claimDatabaseOwnership = createDatabaseOwnershipClaim(sqlite);
-
 /** workspaces-s4jl: destroy's claim never waits: a held lock means another OpenRig process owns the database now. */
-export function claimDatabaseWithoutWaiting(dbPath: string): DatabaseOwnership {
-  return claimDatabaseOwnership(dbPath, { waitMs: 0 });
+export function createClaimDatabaseWithoutWaiting(root: () => string): (dbPath: string) => DatabaseOwnership {
+  const claim = createDatabaseOwnershipClaim(sqlite, root);
+  return (dbPath) => claim(dbPath, { waitMs: 0 });
 }
+export const claimDatabaseWithoutWaiting = createClaimDatabaseWithoutWaiting(databaseOwnershipRoot);
 
 export function findListeningPidWithLsof(port: number): number | null {
   try {

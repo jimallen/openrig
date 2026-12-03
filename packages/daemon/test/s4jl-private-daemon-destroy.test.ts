@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, mkdirSync, renameSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDaemon } from "../src/startup.js";
-import { buildDestroyPlan, claimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../../cli/src/destroy-helpers.js";
+import { buildDestroyPlan, createClaimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../../cli/src/destroy-helpers.js";
 
 describe("workspaces-s4jl: external database held by a private daemon", () => {
   it.each([true, false])("does not move or remove the running daemon database (backup=%s)", async (backup) => {
@@ -26,7 +26,7 @@ describe("workspaces-s4jl: external database held by a private daemon", () => {
         renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders: findOpenFileHoldersWithLsof,
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
       };
       const plan = buildDestroyPlan("state", backup, { stateRoot: otherHome, dbPath, transcriptsPath: join(otherHome, "transcripts"), daemonHost: "", daemonPort: 0, noDaemon: "other home has no daemon" }, deps);
       expect(plan.targets.some((target) => target.kind === "db_file" && target.path === dbPath)).toBe(true);

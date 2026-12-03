@@ -23,6 +23,14 @@ vi.mock("../src/startup.js", () => ({
 // workspaces-o9o.78: whether the default bind reaches the tailnet decides whether a terminal token is required, so the tailnet
 // detection is controlled here instead of read from the host running the suite (sparky has a tailnet address; a CI box does not).
 const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
+const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
+vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/daemon-database-claim.js")>();
+  const { createDatabaseOwnershipClaim } = await import("../src/adapters/sqlite-database-ownership.js");
+  const { default: Database } = await import("better-sqlite3");
+  const claim = createDatabaseOwnershipClaim(() => Database, () => ownershipTestRoot.value);
+  return { ...actual, claimDatabaseOwnership: claim, claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim) };
+});
 vi.mock("../src/middleware/auth-bearer-token.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/middleware/auth-bearer-token.js")>();
   return { ...actual, detectTailscaleInterface: vi.fn(() => tailnetIp.value) };
@@ -30,6 +38,7 @@ vi.mock("../src/middleware/auth-bearer-token.js", async (importOriginal) => {
 
 describe("daemon startServer", () => {
   beforeEach(() => {
+    ownershipTestRoot.value = `${process.env.OPENRIG_HOME}/test-db-owner`;
     signalListenersBefore = {
       SIGINT: process.listeners("SIGINT"),
       SIGTERM: process.listeners("SIGTERM"),

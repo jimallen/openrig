@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import Database from "better-sqlite3";
-import { buildDestroyPlan, claimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../src/destroy-helpers.js";
+import { buildDestroyPlan, createClaimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../src/destroy-helpers.js";
 
 describe("workspaces-n2rl: external live database during destroy", () => {
   it.each([[true, true], [true, false], [false, true], [false, false]])("preserves a database held by another process (inside=%s, backup=%s)", async (inside, backup) => {
@@ -24,7 +24,7 @@ describe("workspaces-n2rl: external live database during destroy", () => {
         renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders: findOpenFileHoldersWithLsof,
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
       };
       const plan = buildDestroyPlan("state", backup, { stateRoot, dbPath, transcriptsPath: join(stateRoot, "transcripts"), daemonHost: "", daemonPort: 0, noDaemon: "private home" }, deps);
       await executeDestroy(plan, deps);
@@ -51,7 +51,7 @@ describe("workspaces-n2rl: external live database during destroy", () => {
         renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders: findOpenFileHoldersWithLsof,
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
       };
       const plan = buildDestroyPlan("state", backup, { stateRoot, dbPath, transcriptsPath: join(stateRoot, "transcripts"), daemonHost: "", daemonPort: 0, noDaemon: "no daemon for this home" }, deps);
       expect(plan.targets.some((target) => target.kind === "db_file" && target.path === dbPath)).toBe(true);

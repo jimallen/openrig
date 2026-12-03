@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { buildDestroyPlan, claimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../src/destroy-helpers.js";
+import { buildDestroyPlan, createClaimDatabaseWithoutWaiting, executeDestroy, findOpenFileHoldersWithLsof, type DestroyDeps } from "../src/destroy-helpers.js";
 
 describe("destroy preserves another live database in its state root", () => {
   it.each([[true, "database"], [false, "database"], [true, "file"], [false, "file"]] as const)("leaves another process's open item in place (backup=%s, kind=%s)", async (backup, kind) => {
@@ -33,7 +33,7 @@ describe("destroy preserves another live database in its state root", () => {
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
         killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders: findOpenFileHoldersWithLsof,
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
       };
       const plan = buildDestroyPlan("state", backup, {
         stateRoot, dbPath: join(stateRoot, "configured.sqlite"), transcriptsPath: join(stateRoot, "transcripts"),
@@ -91,7 +91,7 @@ describe("destroy preserves another live database in its state root", () => {
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
         killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders,
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders,
       };
       const plan = buildDestroyPlan("state", false, {
         stateRoot, dbPath, transcriptsPath: join(stateRoot, "transcripts"), daemonHost: "", daemonPort: 0, noDaemon: "private test home",
@@ -100,7 +100,7 @@ describe("destroy preserves another live database in its state root", () => {
       expect(result.databaseRefused).toContain("417");
       expect(existsSync(dbPath)).toBe(true);
       expect(findOpenFileHolders).toHaveBeenCalledWith([stateRoot], "tree");
-      const claim = claimDatabaseWithoutWaiting(dbPath);
+      const claim = createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks"))(dbPath);
       expect(claim.kind).toBe("owned");
       if (claim.kind === "owned") claim.release();
     } finally {
@@ -141,7 +141,7 @@ describe("destroy preserves another live database in its state root", () => {
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
         killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
-        claimDatabase: claimDatabaseWithoutWaiting, findOpenFileHolders: () => ({ kind: "unavailable", reason: "scan unavailable" }),
+        claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: () => ({ kind: "unavailable", reason: "scan unavailable" }),
       };
       const plan = buildDestroyPlan("state", false, {
         stateRoot, dbPath: join(stateRoot, "configured.sqlite"), transcriptsPath: join(stateRoot, "transcripts"),

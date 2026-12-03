@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import Database from "better-sqlite3";
+import { createDatabaseOwnershipClaim } from "../src/adapters/sqlite-database-ownership.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files into the file routes", () => {
@@ -35,7 +37,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `home:${realpathSync(home)},data:${realpathSync(data)}`);
 
     // index.ts claims the database before createDaemon; take the same real claim, so the lock file is the one a daemon holds.
-    const { claimDatabaseOwnership } = await import("../src/daemon-database-claim.js");
+    const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, () => join(data, "owner-root"));
     const ownership = claimDatabaseOwnership(dbPath, { waitMs: 0 });
     expect(ownership.kind).toBe("owned");
     const lockJournal = `${dbPath}.owner-journal`;

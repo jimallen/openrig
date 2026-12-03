@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as helpers from "../src/destroy-helpers.js";
 import { buildDestroyPlan, executeDestroy, type DestroyDeps, type DestroyScope } from "../src/destroy-helpers.js";
 
@@ -17,6 +17,13 @@ const cliRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const roots: string[] = [];
 const children: ChildProcess[] = [];
+let ownershipRoot: string;
+let testClaim: ReturnType<typeof helpers.createClaimDatabaseWithoutWaiting>;
+beforeEach(() => {
+  ownershipRoot = mkdtempSync(join(tmpdir(), "s4jl-destroy-owner-"));
+  roots.push(ownershipRoot);
+  testClaim = helpers.createClaimDatabaseWithoutWaiting(() => ownershipRoot);
+});
 
 afterEach(async () => {
   for (const child of children.splice(0)) {
@@ -50,7 +57,7 @@ function layout(inside: boolean): { stateRoot: string; dbPath: string } {
  */
 function startDaemonLike(dbPath: string, waitMs: number, marker?: string, forceCollect = false): { child: ChildProcess; outcome: Promise<{ kind: string; at: number }> } {
   const script = `let claim = null;
-try { const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)}); const { default: Database } = await import("better-sqlite3"); claim = createDatabaseOwnershipClaim(() => Database); } catch {}
+try { const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)}); const { default: Database } = await import("better-sqlite3"); claim = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(ownershipRoot)}); } catch {}
 const { writeFileSync } = await import("node:fs");
 ${marker ? `writeFileSync(${JSON.stringify(marker)}, "");` : ""}
 const heldClaim = claim ? claim(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} }) : null;
@@ -102,7 +109,7 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
     mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
     listManagedHcSeats: () => ["seat-a@demo"], killHcSeat: vi.fn(() => Promise.resolve("killed" as const)), sleep: () => Promise.resolve(),
     now: () => new Date("2031-05-06T07:08:09Z"),
-    claimDatabase: helpers.claimDatabaseWithoutWaiting, findOpenFileHolders: helpers.findOpenFileHoldersWithLsof,
+    claimDatabase: testClaim, findOpenFileHolders: helpers.findOpenFileHoldersWithLsof,
     ...overrides,
   };
 }
@@ -143,7 +150,7 @@ describe("workspaces-s4jl: a daemon that starts while destroy moves its database
       expect(started.at).toBeGreaterThanOrEqual(destroyedAt - 5);
       expect(result.databaseRefused).toBeNull();
       // It holds the lock file now at the path, not one destroy moved or removed: the next destroy sees it.
-      expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned_elsewhere");
+      expect(testClaim(l.dbPath).kind).toBe("owned_elsewhere");
     },
     60_000,
   );
@@ -187,7 +194,7 @@ describe("workspaces-s4jl: destroy leaves a database another process owns or hol
       `The database ${l.dbPath} was left in place because it is open in process ${old.pid} (a daemon from before the ownership lock, or another program). `
       + "Nothing was moved or removed. Stop that process, then repeat.",
     );
-    expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned");
+    expect(testClaim(l.dbPath).kind).toBe("owned");
   });
 
   it("residual, pinned: with lsof unavailable, a daemon from before the lock is not seen; destroy says its lock was the only check", async () => {
@@ -210,7 +217,7 @@ describe("workspaces-xkce: fixture holders survive garbage collection", () => {
     const collected = once(holder.child.stdout, "data");
     holder.child.stdin.write("collect\n");
     expect(String((await collected)[0])).toContain("collected");
-    const result = helpers.claimDatabaseWithoutWaiting(l.dbPath);
+    const result = testClaim(l.dbPath);
     if (result.kind === "owned") result.release();
     expect(result.kind).toBe("owned_elsewhere");
   });
@@ -233,11 +240,11 @@ describe("workspaces-s4jl: destroy's own hold of the lock", () => {
     expect((await holder.outcome).kind).toBe("owned");
     // Warm first: the CLI loads its SQLite binding on the first claim, and that load is not the wait being pinned.
     const free = layout(false);
-    const warm = helpers.claimDatabaseWithoutWaiting(free.dbPath);
+    const warm = testClaim(free.dbPath);
     expect(warm.kind).toBe("owned");
     if (warm.kind === "owned") warm.release();
     const started = Date.now();
-    expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned_elsewhere");
+    expect(testClaim(l.dbPath).kind).toBe("owned_elsewhere");
     // A claim with any wait blocks until its timeout (the review's S13 mutant waits 3 s); 2.5 s leaves room for a loaded host.
     expect(Date.now() - started).toBeLessThan(2_500);
   });
@@ -250,14 +257,14 @@ describe("workspaces-s4jl: destroy's own hold of the lock", () => {
     expect(result.backupPaths.some((path) => path.startsWith(`${l.dbPath}.backup-`))).toBe(true);
     expect(existsSync(l.dbPath)).toBe(false);
     expect(existsSync(`${l.dbPath}.owner`)).toBe(true);
-    expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned");
+    expect(testClaim(l.dbPath).kind).toBe("owned");
   });
 
   it("is released when a move throws", async () => {
     const l = layout(false);
     const d = deps({ renamePath: () => { throw new Error("EXDEV: cross-device move"); } });
     await expect(executeDestroy(plan("state", true, l, d), d)).rejects.toThrow("EXDEV");
-    expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned");
+    expect(testClaim(l.dbPath).kind).toBe("owned");
   });
 
   it("is not taken when there is no database: nothing to claim, no lock file made", async () => {
@@ -266,7 +273,7 @@ describe("workspaces-s4jl: destroy's own hold of the lock", () => {
     const stateRoot = join(root, "state");
     mkdirSync(stateRoot);
     const dbPath = join(root, "elsewhere", "openrig.sqlite");
-    const claimDatabase = vi.fn(helpers.claimDatabaseWithoutWaiting);
+    const claimDatabase = vi.fn(testClaim);
     const d = deps({ claimDatabase });
     const result = await executeDestroy(plan("state", false, { stateRoot, dbPath }, d), d);
     expect(result.stateRecreated).toBe(true);

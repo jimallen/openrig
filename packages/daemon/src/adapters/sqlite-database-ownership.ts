@@ -1,89 +1,150 @@
-// workspaces-s4jl: the database-ownership lock, implemented with SQLite's own locks on the sibling lock file `<db>.owner`.
-// `locking_mode = EXCLUSIVE` plus an open `BEGIN EXCLUSIVE` takes SQLite's exclusive lock and keeps it. These are fcntl locks: the same on
-// Linux and macOS, released by the kernel when the holding process dies, and (through SQLite's own per-file table) refused to a second
-// connection in the same process as well as to another process. Measured on sparky at release-7 d0b9c8e77.
-//
-// The SQLite binding is passed in, never imported here: the CLI loads better-sqlite3 only on first use (cli/src/sqlite-binding.ts), so a
-// binding built for another Node reaches its runtime gate's fix instead of crashing every command at import (test/node-runtime-gate.test.ts).
+// Database ownership uses SQLite exclusive locks. The legacy path locks keep same-spelling older daemons compatible; the identity lock
+// makes every new claimer of one inode meet even when the database has hard-link, symlink, or bind-mount aliases.
+// The SQLite binding remains lazy: the CLI must pass its runtime gate before loading better-sqlite3.
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type DatabaseConstructor from "better-sqlite3";
-import { databaseOwnerLockPath, type ClaimDatabaseOwnership, type DatabaseOwnership } from "../domain/database-ownership.js";
+import { databaseOwnerLockPath, sameDatabaseIdentity, type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership } from "../domain/database-ownership.js";
 
-/** A lock file that changes under the claim this many times in a row is reported, not chased. */
 const MAX_CLAIM_ATTEMPTS = 3;
-
-/** The lock file's identity as it lies on disk, never through a symlink. */
-function fileIdentity(path: string): { dev: number; ino: number } | null {
-  try {
-    const stat = fs.lstatSync(path);
-    return stat.isFile() ? { dev: stat.dev, ino: stat.ino } : null;
-  } catch {
-    return null;
-  }
-}
+type Held = Extract<DatabaseOwnership, { kind: "owned" }>;
 
 function errorCode(err: unknown): string | undefined {
   if (typeof err !== "object" || err === null || !("code" in err)) return undefined;
   return String(err.code);
 }
-
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+function message(err: unknown): string { return err instanceof Error ? err.message : String(err); }
+function fileIdentity(file: string, follow: boolean): DatabaseIdentity | null {
+  try {
+    const st = follow ? fs.statSync(file, { bigint: true }) : fs.lstatSync(file, { bigint: true });
+    return st.isFile() ? { device: st.dev, inode: st.ino } : null;
+  } catch { return null; }
 }
 
-/**
- * The claim, over the SQLite binding `sqlite` returns (called on the first claim, not before). A claim takes the exclusive lock on
- * `<db>.owner`, creating that file (0600) if it is not there, and waits up to `waitMs` for a holder. The file is checked before and after
- * the lock is taken: one that was removed or replaced meanwhile (the lock taken is then on a file nobody else can find) is let go and the
- * claim is retried on the file now at the path.
- */
-export function createDatabaseOwnershipClaim(sqlite: () => typeof DatabaseConstructor): ClaimDatabaseOwnership {
-  return (dbPath, { waitMs }): DatabaseOwnership => {
-    const lockPath = databaseOwnerLockPath(dbPath);
-    for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
-      // Never open a descriptor of a lock file that exists: closing it would drop every lock this process holds on that file, a claim this
-      // process already holds included (sqlite.org/howtocorrupt.html, section 2.2). Only a new file is created, exclusively, so the one
-      // descriptor opened here is of an inode nobody can hold a lock on yet.
-      try {
-        fs.closeSync(fs.openSync(lockPath, fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600));
-      } catch (err) {
-        if (errorCode(err) !== "EEXIST") return { kind: "unknown", lockPath, reason: `the lock file could not be created: ${message(err)}` };
-      }
-      const before = fileIdentity(lockPath);
-      if (before === null) return { kind: "unknown", lockPath, reason: "the lock file is not a regular file" };
+/** The one host/user lock root. It comes from the account database, not HOME or any XDG/TMP environment setting. */
+export function databaseOwnershipRoot(root = path.join(os.userInfo().homedir, ".local", "state", "openrig", "db-owner")): string {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const st = fs.lstatSync(root);
+  if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== process.getuid?.() || (st.mode & 0o022) !== 0) {
+    throw new Error("database ownership root is not a private directory owned by this user");
+  }
+  return root;
+}
 
-      let lock: DatabaseConstructor.Database | undefined;
-      try {
-        const Database = sqlite();
-        lock = new Database(lockPath, { timeout: waitMs });
-        lock.pragma("locking_mode = EXCLUSIVE");
-        lock.exec("BEGIN EXCLUSIVE");
-      } catch (err) {
-        lock?.close();
-        if (errorCode(err) === "SQLITE_BUSY") return { kind: "owned_elsewhere", lockPath };
-        // A lock file moved or removed while the claim waited makes SQLite fail with an I/O error (measured: "disk I/O error" after
-        // `rig destroy` moved a state root holding it): claim the file now at the path instead.
-        const now = fileIdentity(lockPath);
-        if (now === null || now.dev !== before.dev || now.ino !== before.ino) continue;
-        return { kind: "unknown", lockPath, reason: `the lock could not be taken: ${message(err)}` };
-      }
+/** Prepare without ever opening an existing lock inode: closing such a descriptor would drop this process's SQLite locks. */
+function prepareLock(file: string): void {
+  try { fs.closeSync(fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600)); }
+  catch (err) { if (errorCode(err) !== "EEXIST") throw err; }
+  if (fileIdentity(file, false) === null) throw new Error("the lock file is not a regular file");
+}
 
-      const after = fileIdentity(lockPath);
-      if (after !== null && after.dev === before.dev && after.ino === before.ino) {
-        const held = lock;
-        let released = false;
-        return {
-          kind: "owned",
-          lockPath,
-          release: () => {
-            if (released) return;
-            released = true;
-            held.close();
-          },
-        };
-      }
-      lock.close();
+/** Take one lock, validating that the path still names the inode SQLite locked. */
+function takeLock(file: string, sqlite: () => typeof DatabaseConstructor, deadline: number, onAttempt?: (file: string, timeoutMs: number) => void): DatabaseOwnership {
+  for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
+    try { prepareLock(file); }
+    catch (err) { return { kind: "unknown", lockPath: file, reason: `the lock file could not be prepared: ${message(err)}` }; }
+    const before = fileIdentity(file, false);
+    if (!before) return { kind: "unknown", lockPath: file, reason: "the lock file is not a regular file" };
+    let lock: DatabaseConstructor.Database | undefined;
+    try {
+      const Database = sqlite();
+      const timeout = Math.max(0, deadline - Date.now());
+      onAttempt?.(file, timeout);
+      lock = new Database(file, { timeout });
+      lock.pragma("locking_mode = EXCLUSIVE");
+      lock.exec("BEGIN EXCLUSIVE");
+    } catch (err) {
+      lock?.close();
+      if (errorCode(err) === "SQLITE_BUSY") return { kind: "owned_elsewhere", lockPath: file };
+      const now = fileIdentity(file, false);
+      if (!now || !sameDatabaseIdentity(now, before)) continue;
+      return { kind: "unknown", lockPath: file, reason: `the lock could not be taken: ${message(err)}` };
     }
-    return { kind: "unknown", lockPath, reason: `the lock file changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
+    const after = fileIdentity(file, false);
+    if (after && sameDatabaseIdentity(before, after)) {
+      const held = lock;
+      let released = false;
+      return { kind: "owned", lockPath: file, release: () => { if (!released) { released = true; held.close(); } } };
+    }
+    lock.close();
+  }
+  return { kind: "unknown", lockPath: file, reason: `the lock file changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
+}
+
+/** The canonical file spelling when present; on ENOENT, canonicalize its parent without opening the database. */
+function canonicalDatabase(dbPath: string): string {
+  try { return fs.realpathSync(dbPath); }
+  catch (err) {
+    if (errorCode(err) !== "ENOENT") throw err;
+    return path.join(fs.realpathSync(path.dirname(dbPath)), path.basename(dbPath));
+  }
+}
+
+/** Claim canonical legacy, given legacy, then inode lock, sharing one deadline; the caller holds every acquired lock until release. */
+export function createDatabaseOwnershipClaim(
+  sqlite: () => typeof DatabaseConstructor,
+  root: () => string,
+  hooks: { afterIdentity?: (identity: DatabaseIdentity) => void; onLockAttempt?: (file: string, timeoutMs: number) => void } = {},
+): ClaimDatabaseOwnership {
+  return (dbPath, { waitMs, createIfMissing = false }): DatabaseOwnership => {
+    const deadline = Date.now() + Math.max(0, waitMs);
+    const givenLock = databaseOwnerLockPath(path.resolve(dbPath));
+    for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
+      const held: Held[] = [];
+      const release = () => { for (const lock of held.reverse()) lock.release(); };
+      let canonicalLock: string;
+      try {
+        canonicalLock = databaseOwnerLockPath(canonicalDatabase(dbPath));
+        prepareLock(canonicalLock);
+        prepareLock(givenLock);
+      } catch (err) {
+        return { kind: "unknown", lockPath: givenLock, reason: `the legacy lock could not be prepared: ${message(err)}` };
+      }
+      const canonical = takeLock(canonicalLock, sqlite, deadline, hooks.onLockAttempt);
+      if (canonical.kind !== "owned") return canonical;
+      held.push(canonical);
+      const canonicalId = fileIdentity(canonicalLock, false);
+      const givenId = fileIdentity(givenLock, false);
+      if (!canonicalId || !givenId) { release(); continue; }
+      if (!sameDatabaseIdentity(canonicalId, givenId)) {
+        const given = takeLock(givenLock, sqlite, deadline, hooks.onLockAttempt);
+        if (given.kind !== "owned") { release(); return given; }
+        held.push(given);
+      }
+      let identity: DatabaseIdentity | null = null;
+      try {
+        try {
+          const st = fs.statSync(dbPath, { bigint: true });
+          if (!st.isFile()) throw new Error("database is not a regular file");
+          identity = { device: st.dev, inode: st.ino };
+        } catch (err) {
+          if (errorCode(err) !== "ENOENT") throw err;
+          if (createIfMissing) {
+            try { fs.closeSync(fs.openSync(dbPath, fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600)); }
+            catch (createError) { if (errorCode(createError) !== "EEXIST") throw createError; }
+            const st = fs.statSync(dbPath, { bigint: true });
+            if (!st.isFile()) throw new Error("database is not a regular file");
+            identity = { device: st.dev, inode: st.ino };
+            if (databaseOwnerLockPath(canonicalDatabase(dbPath)) !== canonicalLock) { release(); continue; }
+          }
+        }
+        if (identity) {
+          hooks.afterIdentity?.(identity);
+          const lockPath = path.join(databaseOwnershipRoot(root()), `${identity.device}-${identity.inode}.owner`);
+          const inode = takeLock(lockPath, sqlite, deadline, hooks.onLockAttempt);
+          if (inode.kind !== "owned") { release(); return inode; }
+          held.push(inode);
+          const after = fileIdentity(dbPath, true);
+          if (!after || !sameDatabaseIdentity(identity, after)) { release(); continue; }
+        }
+        let released = false;
+        return { kind: "owned", lockPath: canonicalLock, ...(identity ? { identity } : {}), release: () => { if (!released) { released = true; release(); } } };
+      } catch (err) {
+        release();
+        return { kind: "unknown", lockPath: givenLock, reason: `the database identity could not be claimed: ${message(err)}` };
+      }
+    }
+    return { kind: "unknown", lockPath: givenLock, reason: `the database changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
   };
 }

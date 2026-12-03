@@ -1,14 +1,15 @@
 // workspaces-s4jl: the database-ownership lock. A daemon holds `<db>.owner` exclusively for its life; anything that would move or remove
 // the database claims the same lock first. These rows drive the real adapter, with a second process where the question is another process.
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, linkSync, readFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import Database from "better-sqlite3";
 import { createDatabaseOwnershipClaim } from "../src/adapters/sqlite-database-ownership.js";
-import { claimDaemonDatabase, claimDatabaseOwnership } from "../src/daemon-database-claim.js";
+import { claimDaemonDatabase } from "../src/daemon-database-claim.js";
 import { DATABASE_OWNER_LOCK_SIDECARS, databaseOwnerLockPath, type DatabaseOwnership } from "../src/domain/database-ownership.js";
 import { securePrivateDb } from "../src/domain/instance-privacy.js";
 import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
@@ -20,6 +21,12 @@ const daemonRoot = fileURLToPath(new URL("..", import.meta.url));
 const roots: string[] = [];
 const children: ChildProcess[] = [];
 const held: Array<Extract<DatabaseOwnership, { kind: "owned" }>> = [];
+let ownershipRoot: string | undefined;
+function testOwnershipRoot(): string {
+  if (!ownershipRoot) { ownershipRoot = mkdtempSync(join(tmpdir(), "s4jl-owner-root-")); roots.push(ownershipRoot); }
+  return ownershipRoot;
+}
+const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, testOwnershipRoot);
 
 afterEach(async () => {
   for (const ownership of held.splice(0)) ownership.release();
@@ -31,6 +38,7 @@ afterEach(async () => {
     }
   }
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  ownershipRoot = undefined;
 });
 
 function scratchDb(): string {
@@ -47,10 +55,10 @@ function owned(ownership: DatabaseOwnership): Extract<DatabaseOwnership, { kind:
 }
 
 /** A second process that runs the real adapter: it claims, prints the outcome's kind, and keeps what it holds until it is killed. */
-function claimInChild(dbPath: string, waitMs: number, marker?: string, forceCollect = false): { child: ChildProcess; kind: Promise<string> } {
+function claimInChild(dbPath: string, waitMs: number, marker?: string, forceCollect = false, environment: NodeJS.ProcessEnv = {}): { child: ChildProcess; kind: Promise<string> } {
   const script = `const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
 const { default: Database } = await import("better-sqlite3");
-const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database);
+const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(testOwnershipRoot())});
 ${marker ? `(await import("node:fs")).writeFileSync(${JSON.stringify(marker)}, "");` : ""}
 const outcome = claimDatabaseOwnership(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} });
 process.stdout.write(outcome.kind + "\\n");
@@ -59,7 +67,7 @@ ${forceCollect ? `process.stdin.on("data", async () => { for (let i = 0; i < 20;
 process.stdin.on("end", () => { if (outcome.kind === "owned") outcome.release(); process.stdout.write("released\\n"); });
 process.stdin.resume();
 setInterval(() => {}, 1 << 30);`;
-  const child = spawn(process.execPath, [...(forceCollect ? ["--expose-gc"] : []), "--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...(forceCollect ? ["--expose-gc"] : []), "--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...environment } });
   children.push(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
@@ -77,6 +85,117 @@ async function kill(child: ChildProcess): Promise<void> {
 }
 
 describe("workspaces-s4jl: the database-ownership lock", () => {
+  it.each(["symlink", "hard link"])("refuses a second process claiming the same database via a %s", async (kind) => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const alias = `${dbPath}.alias`;
+    if (kind === "symlink") symlinkSync(dbPath, alias);
+    else linkSync(dbPath, alias);
+    const holder = claimInChild(dbPath, 0);
+    expect(await holder.kind).toBe("owned");
+    const second = claimDatabaseOwnership(alias, { waitMs: 0 });
+    if (second.kind === "owned") second.release();
+    expect(second.kind).toBe("owned_elsewhere");
+  });
+  it("refuses the same database via a relative spelling", async () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const holder = claimInChild(dbPath, 0);
+    expect(await holder.kind).toBe("owned");
+    const result = claimDatabaseOwnership(relative(process.cwd(), dbPath), { waitMs: 0 });
+    if (result.kind === "owned") result.release();
+    expect(result.kind).toBe("owned_elsewhere");
+  });
+  it("coordinates different HOME and OPENRIG_HOME values through the shared identity root", async () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const dir = join(dbPath, "..");
+    const first = claimInChild(dbPath, 0, undefined, false, { HOME: join(dir, "home-a"), OPENRIG_HOME: join(dir, "rig-a") });
+    expect(await first.kind).toBe("owned");
+    const alias = `${dbPath}.hardlink`;
+    linkSync(dbPath, alias);
+    const second = claimInChild(alias, 0, undefined, false, { HOME: join(dir, "home-b"), OPENRIG_HOME: join(dir, "rig-b") });
+    expect(await second.kind).toBe("owned_elsewhere");
+  });
+  it("takes a directory-symlink spelling's shared legacy lock only once", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const root = join(dbPath, "..");
+    const parent = join(root, "actual");
+    mkdirSync(parent);
+    const target = join(parent, "db.sqlite");
+    writeFileSync(target, "");
+    const linked = join(root, "link");
+    symlinkSync(parent, linked);
+    const claim = claimDatabaseOwnership(join(linked, "db.sqlite"), { waitMs: 0 });
+    if (claim.kind === "owned") claim.release();
+    expect(claim.kind).toBe("owned");
+  });
+  it("honours an old canonical lock holder when the new claimant uses a database symlink", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const alias = `${dbPath}.alias`;
+    symlinkSync(dbPath, alias);
+    const old = new Database(`${dbPath}.owner`);
+    try {
+      old.pragma("locking_mode = EXCLUSIVE");
+      old.exec("BEGIN EXCLUSIVE");
+      const result = claimDatabaseOwnership(alias, { waitMs: 0 });
+      if (result.kind === "owned") result.release();
+      expect(result.kind).toBe("owned_elsewhere");
+    } finally { old.close(); }
+  });
+  it("creates a missing daemon database before another start can claim it", () => {
+    const dbPath = scratchDb();
+    let contender = "not run";
+    const script = `const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
+const { default: Database } = await import("better-sqlite3");
+const claim = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(testOwnershipRoot())});
+const result = claim(${JSON.stringify(dbPath)}, { waitMs: 0, createIfMissing: true });
+process.stdout.write(result.kind); if (result.kind === "owned") result.release();`;
+    const claim = createDatabaseOwnershipClaim(() => Database, testOwnershipRoot, { afterIdentity: () => {
+      expect(existsSync(dbPath)).toBe(true);
+      const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, encoding: "utf8", timeout: 20_000 });
+      expect(child.status, child.stderr).toBe(0);
+      contender = child.stdout;
+    } });
+    const first = claim(dbPath, { waitMs: 0, createIfMissing: true });
+    if (first.kind === "owned") first.release();
+    expect(first.kind).toBe("owned");
+    expect(contender).toBe("owned_elsewhere");
+  }, 30_000);
+  it("retries when the database changes after its identity was observed", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "first");
+    let swapped = false;
+    const claim = createDatabaseOwnershipClaim(() => Database, testOwnershipRoot, { afterIdentity: () => {
+      if (swapped) return;
+      swapped = true;
+      renameSync(dbPath, `${dbPath}.old`);
+      writeFileSync(dbPath, "second");
+    } });
+    const current = claim(dbPath, { waitMs: 0 });
+    expect(current.kind).toBe("owned");
+    if (current.kind !== "owned") throw new Error("current database was not claimed");
+    const st = statSync(dbPath, { bigint: true });
+    expect(current.identity).toEqual({ device: st.dev, inode: st.ino });
+    const old = claimDatabaseOwnership(`${dbPath}.old`, { waitMs: 0 });
+    if (old.kind === "owned") old.release();
+    current.release();
+    expect(old.kind, "the abandoned identity claim was released").toBe("owned");
+  });
+  it("never opens an existing database while finding its identity", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const open = vi.spyOn(fs, "openSync");
+    try {
+      const claim = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+      if (claim.kind === "owned") claim.release();
+      expect(claim.kind).toBe("owned");
+      expect(open.mock.calls.some(([file]) => file === dbPath)).toBe(false);
+      expect(open.mock.calls.some(([file]) => file === `${dbPath}.owner`)).toBe(true);
+    } finally { open.mockRestore(); }
+  });
   it("is held against another process, and a second claim in the holder's own process is refused too", async () => {
     const dbPath = scratchDb();
     owned(claimDatabaseOwnership(dbPath, { waitMs: 0 }));
@@ -201,6 +320,17 @@ describe("workspaces-s4jl: the daemon claims its database before it opens it", (
     const { kind } = claimInChild(dbPath, 0);
     expect(await kind).toBe("owned_elsewhere");
   });
+  it("a second in-process start through a hard link reuses the already held identity", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const alias = `${dbPath}.hardlink`;
+    linkSync(dbPath, alias);
+    const calls: string[] = [];
+    const counting = (file: string, opts: { waitMs: number; createIfMissing?: boolean }) => { calls.push(file); return claimDatabaseOwnership(file, opts); };
+    claimDaemonDatabase(dbPath, counting, 0);
+    claimDaemonDatabase(alias, counting, 0);
+    expect(calls).toEqual([dbPath]);
+  });
 });
 
 describe("workspaces-s4jl: the lock files are the database's own files to instance privacy", () => {
@@ -225,9 +355,9 @@ describe("workspaces-s4jl: the lock files are the database's own files to instan
 
 describe("@openrig/daemon/database-ownership surface", () => {
   it("carries exactly the adapter's claim factory, and loads no SQLite binding of its own", () => {
-    expect(Object.keys(surface).sort()).toEqual(["DAEMON_NOT_STARTED_DATABASE", "createDatabaseOwnershipClaim"]);
+    expect(Object.keys(surface).sort()).toEqual(["DAEMON_NOT_STARTED_DATABASE", "createDatabaseOwnershipClaim", "databaseOwnershipRoot"]);
     expect(surface.createDatabaseOwnershipClaim).toBe(createDatabaseOwnershipClaim);
     const valueImports = [...readFileSync(new URL("../src/adapters/sqlite-database-ownership.ts", import.meta.url), "utf8").matchAll(/^import (?!type )[^;]*from "([^"]+)"/gm)].map((m) => m[1]);
-    expect(valueImports).toEqual(["node:fs", "../domain/database-ownership.js"]);
+    expect(valueImports).toEqual(["node:fs", "node:os", "node:path", "../domain/database-ownership.js"]);
   });
 });

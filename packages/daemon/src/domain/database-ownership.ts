@@ -20,14 +20,25 @@ export function databaseOwnerLockPath(dbPath: string): string {
   return `${dbPath}${DATABASE_OWNER_LOCK_SUFFIX}`;
 }
 
+/** A database file's operating-system identity, independent of the path used to reach it. */
+export interface DatabaseIdentity {
+  readonly device: bigint;
+  readonly inode: bigint;
+}
+
+/** File identities are values: two separate observations can name the same database. */
+export function sameDatabaseIdentity(a: DatabaseIdentity, b: DatabaseIdentity): boolean {
+  return a.device === b.device && a.inode === b.inode;
+}
+
 /** The outcome of claiming a database. Only `owned` permits moving, removing or opening it as its owner. */
 export type DatabaseOwnership =
   /** This process holds the lock until `release` (or its exit, which the kernel turns into a release). */
-  | { kind: "owned"; lockPath: string; release: () => void }
+  | { kind: "owned"; lockPath: string; identity?: DatabaseIdentity; release: () => void }
   /** Another process holds the lock: an OpenRig process owns the database. */
   | { kind: "owned_elsewhere"; lockPath: string }
   /** The lock could not be checked (unreadable, not a regular file, not a lock database, or kept changing). Treated as not owned. */
   | { kind: "unknown"; lockPath: string; reason: string };
 
 /** The outbound port: claim a database's lock, waiting up to `waitMs` for a holder to let it go. */
-export type ClaimDatabaseOwnership = (dbPath: string, opts: { waitMs: number }) => DatabaseOwnership;
+export type ClaimDatabaseOwnership = (dbPath: string, opts: { waitMs: number; createIfMissing?: boolean }) => DatabaseOwnership;
