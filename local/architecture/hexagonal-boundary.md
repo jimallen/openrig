@@ -29,7 +29,7 @@ message names this page, which is how a contributor who trips the rule finds it.
 
 A file in `packages/daemon/src/domain/` must not import:
 
-1. **an adapter**: any module under `packages/daemon/src/adapters/` (rule `domain-imports-adapter`);
+1. **an adapter**: any module under `packages/daemon/src/adapters/` or `packages/daemon/src/middleware/` (rule `domain-imports-adapter`);
 2. **the database layer**: any module under `packages/daemon/src/db/` (rule `domain-imports-db`);
 3. **an infrastructure module** (rule `domain-imports-infrastructure`): `better-sqlite3` (and its subpaths),
    `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`. The bare names (`fs`, `os`, ...)

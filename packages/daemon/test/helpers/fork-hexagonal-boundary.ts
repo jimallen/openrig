@@ -184,7 +184,8 @@ export const isRoutesTarget = (target: string): boolean => target === "src/route
 export function classifyEdge(file: string, specifier: string): { target: string; rule: BoundaryRule } | null {
   if (specifier.startsWith(".")) {
     const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
-    if (target === "src/adapters" || target.startsWith("src/adapters/")) return { target, rule: "domain-imports-adapter" };
+    if (target === "src/adapters" || target.startsWith("src/adapters/")
+      || target === "src/middleware" || target.startsWith("src/middleware/")) return { target, rule: "domain-imports-adapter" };
     if (target === "src/db" || target.startsWith("src/db/")) return { target, rule: "domain-imports-db" };
     if (isRoutesTarget(target)) return { target, rule: "domain-imports-routes" };
     return null;
@@ -370,7 +371,7 @@ export function compareToBaseline(violations: readonly Violation[], baseline: re
 }
 
 const RULE_TEXT: Record<BoundaryRule, string> = {
-  "domain-imports-adapter": "the domain imports an adapter (src/adapters)",
+  "domain-imports-adapter": "the domain imports an adapter (src/adapters or src/middleware)",
   "domain-imports-db": "the domain imports src/db",
   "domain-imports-infrastructure": "the domain imports an infrastructure module",
   "domain-uses-global-fetch": "the domain does HTTP through the global fetch",

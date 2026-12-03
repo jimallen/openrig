@@ -221,6 +221,37 @@ describe("the parser: every import form, and nothing that only mentions a module
 });
 
 describe("the rule: which targets a domain file may not import", () => {
+  it.each([
+    ['import { gate } from "../../middleware/gate.js";', "value"],
+    ['export { gate } from "../../middleware/gate.js";', "value"],
+    ['const gate = import("../../middleware/gate.js");', "value"],
+    ['import type { Gate } from "../../middleware/gate.js";', "type"],
+  ] as const)("rejects a domain-to-middleware edge: %s", (source, kind) => {
+    const file = "src/domain/nested/probe.ts";
+    const violations = violationsInSource(file, source).violations;
+    expect(violations.map(violationKey)).toEqual([`${file} src/middleware/gate.js ${kind}`]);
+    expect(describeComparison(compareToBaseline(violations, []))).toContain("src/middleware/gate.js");
+  });
+
+  it("does not confuse a sibling with middleware", () => {
+    expect(classifyEdge("src/domain/a.ts", "../middleware-extra/gate.js")).toBeNull();
+    expect(classifyEdge("src/domain/a.ts", "../middleware")).toEqual({ target: "src/middleware", rule: "domain-imports-adapter" });
+  });
+
+  it("the domain census rejects a planted middleware import", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "middleware-boundary-"));
+    try {
+      const domain = path.join(root, "src/domain");
+      mkdirSync(domain, { recursive: true });
+      writeFileSync(path.join(domain, "probe.ts"), 'import "../middleware/gate.js";\n');
+      const scan = scanDomain(root);
+      expect(scan.files).toEqual(["src/domain/probe.ts"]);
+      expect(describeComparison(compareToBaseline(scan.violations, []))).toContain("src/middleware/gate.js");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("forbids adapters, src/db and the infrastructure modules, by position; allows the rest", () => {
     expect(classifyEdge("src/domain/a.ts", "../adapters/tmux.js")).toEqual({ target: "src/adapters/tmux.js", rule: "domain-imports-adapter" });
     expect(classifyEdge("src/domain/gateway/b.ts", "../../adapters/hc-client.js")).toEqual({ target: "src/adapters/hc-client.js", rule: "domain-imports-adapter" });
