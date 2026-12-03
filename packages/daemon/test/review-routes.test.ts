@@ -71,6 +71,7 @@ describe("GET /api/review/*", () => {
   let ws: FixtureWorkspace;
   let db: Database.Database;
   let app: Hono;
+  let gatherer: ReviewGatherer;
 
   beforeEach(() => {
     ws = makeFixtureWorkspace();
@@ -86,7 +87,7 @@ describe("GET /api/review/*", () => {
       queueItemSummarySchema,
     ]);
     const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -106,6 +107,36 @@ describe("GET /api/review/*", () => {
        VALUES (?, ?, ?, 'src@r', ?, ?, 'high', ?, ?, 'body', ?)`,
     ).run(opts.id, NOW, NOW, opts.dest, opts.state ?? "in-progress", opts.tier ?? null, JSON.stringify(opts.tags ?? []), opts.summary ?? null);
   }
+
+  it("qualifies review agents, attention and active work by the slice mission", async () => {
+    writeFixtureSlice(ws, "one", "shared", { title: "First mission" });
+    writeFixtureSlice(ws, "two", "shared", { title: "Second mission" });
+    const baseline = await (await app.request("/api/review/slice/shared?mission=one")).json() as { phase: string };
+    insertQitem({ id: "other-work", dest: "bob@rig", tags: ["mission:two", "slice:shared"] });
+    insertQitem({ id: "other-human", dest: "human@host", tags: ["mission:two", "slice:shared"] });
+    expect(gatherer.gatherSlice("shared", "one")?.activeQitemPresent).toBe(false);
+    const one = await (await app.request("/api/review/slice/shared?mission=one")).json() as { phase: string; agents: { rows: Array<{ sessionName: string }> }; needsYou: { items: Array<{ identity: string }> } };
+    expect(one.phase).toBe(baseline.phase);
+    expect(one.agents.rows.map((row) => row.sessionName)).not.toContain("bob@rig");
+    expect(one.needsYou.items.map((row) => row.identity)).not.toContain("other-human");
+    const two = await (await app.request("/api/review/slice/shared?mission=two")).json() as typeof one;
+    expect(two.agents.rows.map((row) => row.sessionName)).toContain("bob@rig");
+    expect(two.needsYou.items.map((row) => row.identity)).toContain("other-human");
+    insertQitem({ id: "one-work", dest: "alice@rig", tags: ["mission:one", "slice:shared"] });
+    insertQitem({ id: "both-work", dest: "both@rig", tags: ["mission:one", "mission:two", "slice:shared"] });
+    insertQitem({ id: "untagged-work", dest: "neutral@rig", tags: ["slice:shared"] });
+    insertQitem({ id: "both-human", dest: "human@host", tags: ["mission:one", "mission:two", "slice:shared"] });
+    insertQitem({ id: "untagged-human", dest: "human@host", tags: ["slice:shared"] });
+    insertQitem({ id: "direct-work", dest: "direct@rig", tags: ["mission:one"] });
+    const oneAgain = await (await app.request("/api/review/slice/shared?mission=one")).json() as typeof one;
+    expect(oneAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["alice@rig", "both@rig", "neutral@rig"]);
+    expect(oneAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "untagged-human"]);
+    const twoAgain = await (await app.request("/api/review/slice/shared?mission=two")).json() as typeof one;
+    expect(twoAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "other-human", "untagged-human"]);
+    expect(twoAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["bob@rig", "both@rig", "neutral@rig"]);
+    expect(gatherer.gatherSlice("shared", "one")?.activeQitemPresent).toBe(true);
+    expect(gatherer.composeAgents("mission:one")?.rows.map((row) => row.sessionName).sort()).toEqual(["alice@rig", "both@rig", "direct@rig", "neutral@rig"]);
+  });
 
   it("requires a mission for a duplicate slice review", async () => {
     writeFixtureSlice(ws, "one", "shared", { title: "First mission" });

@@ -15,7 +15,7 @@ import type Database from "better-sqlite3";
 import { sessionMemberLabel, type SessionName } from "../session-name.js";
 import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
 import type { SliceIndexer, SliceRecord } from "../slices/slice-indexer.js";
-import { parseScopeTags } from "../slices/qitem-membership.js";
+import { inMissionView, parseScopeTags } from "../slices/qitem-membership.js";
 import {
   composeMissionReview,
   composeRecordedGreenForSlice,
@@ -271,8 +271,8 @@ export class ReviewGatherer {
     const proofMd = this.readFile(path.join(slice.slicePath, "PROOF.md"));
 
     const artifacts = readProofArtifacts(this.files, slice.slicePath);
-    const attention = this.attentionForTag(`slice:${name}`);
-    const agents = this.agentsForSlices([name]);
+    const attention = this.attentionForTag(`slice:${name}`, undefined, slice.missionId);
+    const agents = this.agentsForSlices([name], { sliceMission: slice.missionId });
     const frontmatter = this.parseFrontmatter(readme);
     const approval = this.gatherApproval(slice, frontmatter);
     const candidateRef = deriveCandidateSha(artifacts);
@@ -296,7 +296,7 @@ export class ReviewGatherer {
       attention,
       agents,
       workflows: this.gatherWorkflowExceptions(this.now()),
-      activeQitemPresent: this.hasActiveQitem(name),
+      activeQitemPresent: this.hasActiveQitem(name, undefined, slice.missionId),
       git: this.gatherGitFacts(frontmatter, candidateRef),
       approval,
       nowIso: this.now(),
@@ -493,7 +493,7 @@ export class ReviewGatherer {
     }
   }
 
-  private attentionForTag(tag: string, excludeTagPrefix?: string): AttentionInput[] {
+  private attentionForTag(tag: string, excludeTagPrefix?: string, missionId?: string | null): AttentionInput[] {
     // Canonical membership: parse the queried tag once; the SQL LIKE is an
     // unquoted PREFILTER (now catches comma-legacy rows), and parseScopeTags
     // is the authoritative row-level confirm (rejects the prefilter's
@@ -512,6 +512,7 @@ export class ReviewGatherer {
       .filter((r) => {
         // Row-level canonical confirm (authoritative over the prefilter).
         const scopes = parseScopeTags(r.tags);
+        if (missionId != null && !inMissionView(scopes, missionId)) return false;
         if (tagIsSlice && !scopes.slices.has(tagName!)) return false;
         if (tagIsMission && !scopes.missions.has(tagName!)) return false;
         // d2: excludeTagPrefix aligned to the canonical set (its documented
@@ -554,7 +555,7 @@ export class ReviewGatherer {
    *  Runtime/idle telemetry is honest-unknown at v1 (queue-derived only). */
   private agentsForSlices(
     sliceNames: string[] | null,
-    opts: { missionName?: string | null } = {},
+    opts: { missionName?: string | null; sliceMission?: string | null } = {},
   ): AgentInput[] {
     const missionName = opts.missionName ?? null;
     if (!this.queueItems.reviewQueuePresent()) return [];
@@ -563,6 +564,8 @@ export class ReviewGatherer {
     for (const r of rows) {
       if (isHumanSeatSession(r.destination_session)) continue;
       const scopes = parseScopeTags(r.tags);
+      const activeMission = opts.sliceMission ?? missionName;
+      if (activeMission !== null && activeMission !== undefined && !inMissionView(scopes, activeMission)) continue;
       const rowSlices = [...scopes.slices];
       // Membership (canonical): a row belongs when it carries one of the
       // named slices OR — for the mission band (C3, pm ruling i) — the
@@ -782,7 +785,8 @@ export class ReviewGatherer {
     }
   }
 
-  private hasActiveQitem(name: string): boolean {
+  // The unused second slot keeps the historical slice-record regression probe meaningful; only typed tags decide activity.
+  private hasActiveQitem(name: string, _legacy?: unknown, missionId?: string | null): boolean {
     if (!this.queueItems.reviewQueuePresent()) return false;
     // TWO-TIER DOCTRINE: this is a SIGNAL-tier answer (phase / band /
     // attention) — it answers from canonical membership ONLY. The DISPLAY
@@ -805,7 +809,8 @@ export class ReviewGatherer {
     // could hide the true member and flip the phase signal); streaming + break
     // gives the same bounded cost with no truncation hole.
     for (const tags of this.queueItems.reviewSliceTagCandidates(name, ACTIVE_STATES)) {
-      if (parseScopeTags(tags).slices.has(name)) return true;
+      const scopes = parseScopeTags(tags);
+      if (scopes.slices.has(name) && (missionId == null || inMissionView(scopes, missionId))) return true;
     }
     return false;
   }
