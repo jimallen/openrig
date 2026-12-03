@@ -250,6 +250,8 @@ export interface RetentionTransitionCandidate {
 export interface TransitionConstructionCapabilities { present: boolean; provenance: boolean; ownerNotification: boolean }
 
 export interface QueueTransitions {
+  /** Whether the archive is currently available; failed lookup means absent. */
+  archivePresent(): boolean;
   /** Inspect the current live log capabilities; table lookup failure means absent. */
   constructionCapabilities(): TransitionConstructionCapabilities;
   /** Stream terminal items with old stored trails and no live workflow frontier. */

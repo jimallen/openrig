@@ -112,6 +112,12 @@ export class SqliteQueueTransitions implements QueueTransitions {
     this.historySource = `(${sources.join(" UNION ALL ")})`;
   }
 
+  archivePresent(): boolean {
+    try {
+      return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get("queue_transitions_archive");
+    } catch { return false; }
+  }
+
   constructionCapabilities(): TransitionConstructionCapabilities {
     let present: boolean;
     try {

@@ -348,6 +348,34 @@ describe("QueueRepository", () => {
     expect(() => repo.isReplyToThread("1.2")).toThrow("choice read failed");
   });
 
+  it("uses the archive presence port for delivered human updates", () => {
+    db.exec("ALTER TABLE queue_items ADD COLUMN human_intent TEXT; CREATE TABLE queue_transitions_archive (qitem_id TEXT, ts TEXT, transition_note TEXT)");
+    const subject = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const item = { qitemId: mintQitemId("archive-update") };
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, human_intent)
+      VALUES (?, ?, ?, 'alice@rig', 'human@kernel', 'pending', 'routine', 'archive', 'update')`).run(item.qitemId, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    db.prepare("INSERT INTO queue_transitions_archive VALUES (?, ?, ?)").run(item.qitemId, "2026-01-02T00:00:00.000Z", "slack-owner-notification-posted archived");
+    const present = vi.spyOn(subject.transitionLog, "archivePresent").mockReturnValue(false);
+    expect(subject.listDeliveredHumanUpdates()).toEqual([]);
+    present.mockReturnValue(true);
+    expect(subject.listDeliveredHumanUpdates()).toMatchObject([{ qitemId: item.qitemId, deliveryReceipt: "slack-owner-notification-posted archived" }]);
+    expect(present).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the archive presence port before closure-overdue deduplication", async () => {
+    db.exec("CREATE TABLE queue_transitions_archive (qitem_id TEXT, ts TEXT, transition_note TEXT)");
+    const row = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "bob@rig" });
+    db.prepare("UPDATE queue_items SET claimed_at = ?, closure_required_at = ? WHERE qitem_id = ?").run("2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z", row.qitemId);
+    db.prepare("INSERT INTO queue_transitions_archive VALUES (?, ?, ?)").run(row.qitemId, "2026-01-02T00:00:00Z", "closure-overdue");
+    const present = vi.spyOn(repo.transitionLog, "archivePresent").mockReturnValue(true);
+    expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toBeNull();
+    expect(present).toHaveBeenCalledOnce();
+    present.mockReturnValue(false);
+    expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).not.toBeNull();
+    expect(present).toHaveBeenCalledTimes(2);
+  });
+
   it("uses injected live and archive overdue history, fails closed on unreadable facts and propagates errors", async () => {
     db.exec("CREATE TABLE queue_transitions_archive (qitem_id TEXT, ts TEXT, transition_note TEXT)");
     const row = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });

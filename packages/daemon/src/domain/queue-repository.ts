@@ -545,14 +545,6 @@ export function matchesRecordedHandoffTarget(
   return foreign !== null && foreign[1] === deriveCrossHostSuccessorId(qitemId, handedOffTo, foreign[2]!);
 }
 
-function detectTable(db: Database.Database, tableName: string): boolean {
-  try {
-    return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * L3 — Queue repository. Owns CRUD over `queue_items` plus the wired-in
  * append-only transition log and hot-potato strict-rejection contract.
@@ -3632,7 +3624,7 @@ export class QueueRepository {
     if (!this.hasHumanIntentColumn) return [];
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
     const receipts = `SELECT qitem_id, ts, transition_note FROM queue_transitions` +
-      (detectTable(this.db, "queue_transitions_archive") ? ` UNION ALL SELECT qitem_id, ts, transition_note FROM queue_transitions_archive` : "");
+      (this.transitionLog.archivePresent() ? ` UNION ALL SELECT qitem_id, ts, transition_note FROM queue_transitions_archive` : "");
     const rows = this.db.prepare(`
       SELECT q.*, r.ts AS delivered_at, r.transition_note AS delivery_receipt
       FROM queue_items q JOIN (${receipts}) r ON r.qitem_id = q.qitem_id
@@ -3762,7 +3754,7 @@ export class QueueRepository {
         return false;
       };
       if (recordedSince("live")) return null;
-      if (detectTable(this.db, "queue_transitions_archive") && recordedSince("archive")) return null;
+      if (this.transitionLog.archivePresent() && recordedSince("archive")) return null;
     } else {
       // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
       if (!this.transitionLog.sharesConnectionWith(this.db)) throw new Error("legacy closure overdue history must use the same database connection");
