@@ -9,21 +9,14 @@
 // Honest failure mode: returns null when no token is available rather
 // than fabricating one (docs/as-built/architecture/adapters-and-runtimes.md § Resume honesty).
 
-import type Database from "better-sqlite3";
-import type { SessionNameLookup } from "../session-name-lookup.js";
 import type { NodeId } from "../node-id.js";
-import type { SessionName } from "../session-name.js";
-
+import type { ResumeTokenFacts } from "./resume-token-facts.js";
 
 import type { DiscoveryOutcome } from "./fork-sources.js";
 export type { DiscoveryResult, DiscoveryFailure, DiscoveryOutcome } from "./fork-sources.js";
 
-export function discoverResumeToken(db: Database.Database, sessionNames: SessionNameLookup, sourceSession: string): DiscoveryOutcome {
-  if (!sessionNames.sharesConnectionWith(db)) throw new Error("resume-token discovery: session names must share the same database connection");
-  const latest = sessionNames.latest(sourceSession);
-  const sessionRow = latest
-    ? db.prepare("SELECT id, node_id, resume_token FROM sessions WHERE id = ?").get(latest.id) as { id: string; node_id: NodeId; resume_token: string | null } | undefined
-    : undefined;
+export function discoverResumeToken(facts: ResumeTokenFacts, sourceSession: string): DiscoveryOutcome {
+  const sessionRow = facts.session(sourceSession);
   if (!sessionRow) {
     return {
       ok: false,
@@ -33,9 +26,7 @@ export function discoverResumeToken(db: Database.Database, sessionNames: Session
       },
     };
   }
-  const nodeRow = db
-    .prepare("SELECT runtime, cwd FROM nodes WHERE id = ?")
-    .get(sessionRow.node_id) as { runtime: string | null; cwd: string | null } | undefined;
+  const nodeRow = facts.node(sessionRow.nodeId);
   const runtime = nodeRow?.runtime ?? null;
   const nodeCwd = nodeRow?.cwd ?? null;
   if (runtime !== "claude-code" && runtime !== "codex") {
@@ -48,46 +39,36 @@ export function discoverResumeToken(db: Database.Database, sessionNames: Session
     };
   }
   if (runtime === "claude-code") {
-    const contextSessionId = discoverClaudeContextSessionId(db, sessionRow.node_id, sourceSession);
+    const contextSessionId = discoverClaudeContextSessionId(facts, sessionRow.nodeId, sourceSession);
     return {
       ok: true,
-      result: { runtime, nativeId: contextSessionId ?? sessionRow.resume_token ?? null, nodeCwd },
+      result: { runtime, nativeId: contextSessionId ?? sessionRow.resumeToken ?? null, nodeCwd },
     };
   }
   // Codex managed tmux seats persist the captured native thread id on the
   // sessions row after launch. Use it directly for image capture/fork.
-  if (sessionRow.resume_token) {
-    return { ok: true, result: { runtime, nativeId: sessionRow.resume_token, nodeCwd } };
+  if (sessionRow.resumeToken) {
+    return { ok: true, result: { runtime, nativeId: sessionRow.resumeToken, nodeCwd } };
   }
   // Codex external_cli seats may not have a sessions.resume_token; the
   // external_session_name on the binding row holds the native conversation id.
-  const bindingRow = db
-    .prepare("SELECT external_session_name, attachment_type FROM bindings WHERE node_id = ?")
-    .get(sessionRow.node_id) as { external_session_name: SessionName | null; attachment_type: string | null } | undefined;
-  if (bindingRow?.attachment_type === "external_cli" && bindingRow.external_session_name) {
-    return { ok: true, result: { runtime, nativeId: bindingRow.external_session_name, nodeCwd } };
+  const bindingRow = facts.binding(sessionRow.nodeId);
+  if (bindingRow?.attachmentType === "external_cli" && bindingRow.externalSessionName) {
+    return { ok: true, result: { runtime, nativeId: bindingRow.externalSessionName, nodeCwd } };
   }
   return { ok: true, result: { runtime, nativeId: null, nodeCwd } };
 }
 
 function discoverClaudeContextSessionId(
-  db: Database.Database,
+  facts: ResumeTokenFacts,
   nodeId: NodeId,
   sourceSession: string,
 ): string | null {
   try {
-    const row = db
-      .prepare(`
-        SELECT session_id, session_name
-        FROM context_usage
-        WHERE node_id = ?
-        LIMIT 1
-      `)
-      .get(nodeId) as { session_id: string | null; session_name: SessionName | null } | undefined;
-
+    const row = facts.claudeContext(nodeId);
     if (!row) return null;
-    if (row.session_name && row.session_name !== sourceSession) return null;
-    const nativeId = row.session_id?.trim();
+    if (row.sessionName && row.sessionName !== sourceSession) return null;
+    const nativeId = row.sessionId?.trim();
     return nativeId ? nativeId : null;
   } catch {
     // Back-compat for minimal test DBs or older stores: fall back to the

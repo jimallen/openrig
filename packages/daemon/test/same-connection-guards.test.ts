@@ -1,3 +1,4 @@
+import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
@@ -224,8 +225,10 @@ const ROWS: Row[] = [
     act: (db, other) => makePromptStateReader({ db, sessionNames: new SqliteSessionNameLookup(other) }) },
   { site: "domain/agent-images/snapshot-capturer.ts", text: "SnapshotCapturer: session names must share the same database connection",
     act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
-  { site: "domain/agent-images/resume-token-discovery.ts", text: "resume-token discovery: session names must share the same database connection",
-    act: (db, other) => discoverResumeToken(db, new SqliteSessionNameLookup(other), "source@rig") },
+  { site: "domain/agent-images/snapshot-capturer.ts", text: "SnapshotCapturer: resume facts must share the same database connection",
+    act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(other, new SqliteSessionNameLookup(other)) })) },
+  { site: "adapters/sqlite-resume-token-facts.ts", text: "resume-token discovery: session names must share the same database connection",
+    act: (db, other) => discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)), "source@rig") },
   { site: "domain/agent-activity-store.ts", text: "AgentActivityStore: session names must share the same database connection",
     act: (db, other) => new AgentActivityStore(partial<ConstructorParameters<typeof AgentActivityStore>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
   // ---- adapters ----

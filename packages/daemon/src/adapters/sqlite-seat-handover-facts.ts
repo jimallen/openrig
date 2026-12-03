@@ -1,3 +1,4 @@
+import { SqliteResumeTokenFacts } from "./sqlite-resume-token-facts.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
@@ -34,7 +35,8 @@ interface NodeRow {
 
 export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
   private readonly sessionNames: SqliteSessionNameLookup;
-  constructor(private readonly db: Database.Database) { this.sessionNames = new SqliteSessionNameLookup(db); }
+  private readonly resumeFacts: SqliteResumeTokenFacts;
+  constructor(private readonly db: Database.Database) { this.sessionNames = new SqliteSessionNameLookup(db); this.resumeFacts = new SqliteResumeTokenFacts(db, this.sessionNames); }
   seat(rigId: RigId, logicalId: LogicalId): HandoverSeat | null {
     const row = this.db.prepare(
       "SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?"
@@ -59,6 +61,6 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
 
   launchOverride(nodeId: NodeId, runtime: string) { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
   effort(nodeId: NodeId) { return readSeatEffort(this.db, nodeId); }
-  discoverResumeToken(source: string) { return discoverResumeToken(this.db, this.sessionNames, source); }
+  discoverResumeToken(source: string) { return discoverResumeToken(this.resumeFacts, source); }
   invalidateLaunchObservation(generation: string): void { new AppliedLaunchObservationStore(this.db).invalidateGeneration(generation); }
 }

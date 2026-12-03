@@ -1,3 +1,5 @@
+import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
+import { nodeId } from "../src/domain/node-id.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // PL-016 source-cwd roundtrip tests.
 //
@@ -86,6 +88,25 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     return { db, rigRepo };
   }
 
+  it("captures the injected discovery facts", () => {
+    const { db } = setupDb();
+    const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const capturer = new SnapshotCapturer({
+      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
+      resumeFacts: {
+        sharesConnectionWith: (handle) => handle === db,
+        session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
+        node: () => ({ runtime: "codex", cwd: "/injected" }),
+        claudeContext: () => null,
+        binding: () => null,
+      },
+    });
+    const { manifest } = capturer.capture({ sourceSession: "fake@rig", name: "injected-image" });
+    expect(manifest.sourceResumeToken).toBe("INJECTED");
+    expect(manifest.sourceCwd).toBe("/injected");
+    db.close();
+  });
+
   it("captures source seat's cwd into manifest source_cwd", () => {
     const { db, rigRepo } = setupDb();
     const rig = rigRepo.createRig("test-rig");
@@ -103,7 +124,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -145,7 +166,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -178,7 +199,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -211,7 +232,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
 

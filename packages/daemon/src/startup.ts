@@ -1,4 +1,5 @@
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
+import { SqliteResumeTokenFacts } from "./adapters/sqlite-resume-token-facts.js";
 import { timeTextOf } from "./domain/time-values.js";
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { nodeReviewFiles } from "./adapters/node-review-files.js";
@@ -1420,6 +1421,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const snapshotCapturer = new SnapshotCapturer({
     db,
     sessionNames: sessionRecords.sessionNameLookup,
+    resumeFacts: new SqliteResumeTokenFacts(db, sessionRecords.sessionNameLookup),
     agentImageLibrary,
     targetRoot: getDefaultOpenRigPath("agent-images"),
   });

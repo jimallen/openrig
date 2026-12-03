@@ -14,6 +14,7 @@
 
 import type Database from "better-sqlite3";
 import type { SessionNameLookup } from "../session-name-lookup.js";
+import type { ResumeTokenFacts } from "./resume-token-facts.js";
 import {
   AgentImageError,
   type AgentImageManifest,
@@ -40,6 +41,7 @@ export interface CaptureSnapshotResult {
 export interface SnapshotCapturerDeps {
   db: Database.Database;
   sessionNames: SessionNameLookup;
+  resumeFacts: ResumeTokenFacts;
   agentImageLibrary: AgentImageLibraryService;
   /** Target install root — typically ~/.openrig/agent-images/. */
   targetRoot: string;
@@ -53,6 +55,7 @@ export class SnapshotCapturer {
 
   constructor(deps: SnapshotCapturerDeps) {
     if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SnapshotCapturer: session names must share the same database connection");
+    if (!deps.resumeFacts.sharesConnectionWith(deps.db)) throw new Error("SnapshotCapturer: resume facts must share the same database connection");
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
   }
@@ -61,7 +64,7 @@ export class SnapshotCapturer {
     const { sourceSession, name } = opts;
     const version = opts.version ?? "1";
 
-    const discovery = discoverResumeToken(this.deps.db, this.deps.sessionNames, sourceSession);
+    const discovery = discoverResumeToken(this.deps.resumeFacts, sourceSession);
     if (!discovery.ok) {
       throw new AgentImageError(
         discovery.failure.code === "session_not_found" ? "image_not_found" : "runtime_mismatch",

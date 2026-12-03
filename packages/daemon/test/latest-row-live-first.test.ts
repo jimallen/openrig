@@ -1,3 +1,4 @@
+import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
@@ -126,13 +127,13 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("resume-token discovery refuses a lookup on another connection", () => {
     const other = createDb();
     try {
-      expect(() => discoverResumeToken(db, new SqliteSessionNameLookup(other), NAME))
+      expect(() => discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)), NAME))
         .toThrow("resume-token discovery: session names must share the same database connection");
     } finally { other.close(); }
   });
 
   it("resume-token-discovery returns the live seat's native thread id", () => {
-    const outcome = discoverResumeToken(db, new SqliteSessionNameLookup(db), NAME);
+    const outcome = discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), NAME);
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
       expect(outcome.result.runtime).toBe("codex");
@@ -145,11 +146,11 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const names = new SqliteSessionNameLookup(db);
     expect(() => db.transaction(() => {
       db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("TX-TOKEN", live.sessionId);
-      const result = discoverResumeToken(db, names, NAME);
+      const result = discoverResumeToken(new SqliteResumeTokenFacts(db, names), NAME);
       expect(result.ok && result.result.nativeId).toBe("TX-TOKEN");
       throw new Error("rollback control");
     })()).toThrow("rollback control");
-    const result = discoverResumeToken(db, names, NAME);
+    const result = discoverResumeToken(new SqliteResumeTokenFacts(db, names), NAME);
     expect(result.ok && result.result.nativeId).toBe("LIVE-TOKEN");
   });
 
@@ -195,7 +196,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("resume-token discovery reports a missing source", () => {
-    const result = discoverResumeToken(db, new SqliteSessionNameLookup(db), "missing@alpha");
+    const result = discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), "missing@alpha");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure.code).toBe("session_not_found");
   });
