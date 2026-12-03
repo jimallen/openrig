@@ -107,6 +107,8 @@ interface WorldOptions {
   causeNotCleared?: string;
   causeAttemptFailure?: string;
   causeHome?: string;
+  /** Deliberately impossible production combination used only to pin the cause gate. */
+  syntheticSocketRelaunch?: boolean;
   onRespawn?: () => void;
 }
 
@@ -290,6 +292,9 @@ function world(options: WorldOptions = {}) {
         + `${binding.effort ? ` -c 'model_reasoning_effort="${binding.effort}"'` : ""} -s workspace-write`
         + `${running?.networkOverride ? " -c 'sandbox_workspace_write.network_access=true'" : ""} resume`
         + `${(running?.addDirs ?? []).map((dir) => ` --add-dir '${dir}'`).join("")} '${opts.resumeToken}'`;
+      if (options.syntheticSocketRelaunch) {
+        return { ok: true as const, core, command: `env CODEX_HOME='${HOME}' ${core}`, socket: { tui: core, server: core, home: HOME } };
+      }
       if ((running as { transport?: string } | undefined)?.transport === "socket") {
         const roots = `[${(running?.addDirs ?? []).map((dir) => JSON.stringify(dir)).join(",")}]`;
         const tui = `codex -p openrig-seat -c 'tui.terminal_title=[]'${binding.model ? ` -m '${binding.model}'` : ""} --remote 'unix://${SOCK}' resume '${opts.resumeToken}'`;
@@ -968,6 +973,21 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
       const cleared = world({ shape: "socket_backed", hc: {}, restartCause: "app_server_failed", launch: FAILED });
       expect(await cleared.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ restartCause: { cause: "app_server_failed" } });
       expect(cleared.calls).toContain("readRestartCause /seat");
+    });
+
+    it("R7: a script pane with a synthetic socket relaunch does not consume a socket cause", async () => {
+      // The production adapter never returns this combination: this intentionally impossible fake tests the branch itself.
+      const w = world({ shape: "script_backed", hc: {}, syntheticSocketRelaunch: true, restartCause: "cwd_failed", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).toMatchObject({ ok: true, paneShape: "script_backed", outcome: "incomplete" });
+      expect(result).not.toHaveProperty("restartCause");
+      expect(w.calls.filter((c) => c.includes("RestartCause"))).toEqual([]);
+      expect(w.builds).toEqual([{ running: { networkOverride: false, daemonOptOut: false, addDirs: [] } }]);
+      // Control: a real socket-shaped fixture does consume and report its wrapper's cause.
+      const socket = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
+      expect(await socket.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ restartCause: { cause: "cwd_failed" } });
+      expect(socket.calls).toContain("clearRestartCause /seat");
+      expect(socket.calls).toContain("readRestartCause /seat");
     });
 
     it("a paste-shaped (script) seat never clears or reads a socket cause", async () => {
