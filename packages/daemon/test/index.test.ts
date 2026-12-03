@@ -17,6 +17,7 @@ vi.mock("../src/domain/simulator-lifecycle.js", async (importOriginal) => {
 
 vi.mock("../src/startup.js", () => ({
   createDaemon: createDaemonMock,
+  logStartupPhase: vi.fn(),
 }));
 
 // workspaces-o9o.78: whether the default bind reaches the tailnet decides whether a terminal token is required, so the tailnet

@@ -982,13 +982,13 @@ describe("Up CLI", () => {
   });
 
   // The child stays up and never answers /healthz, so startDaemon spends all of its polls, then reports what the
-  // daemon log says. The poll's pause is the injected no-op sleep: before it went through deps.sleep this row waited
-  // the production 80 × 250 ms and was skipped for running past its budget (D12-F1).
+  // daemon log says. An injected monotonic clock advances with each sleep so this exercises the production deadline quickly.
   it("up surfaces the real daemon auto-start failure instead of a generic hint", async () => {
     const savedPort = process.env["OPENRIG_PORT"];
     process.env["OPENRIG_PORT"] = "7463";
     const child = Object.assign(new EventEmitter(), { pid: 4242, exitCode: null as number | null, signalCode: null as string | null, unref: vi.fn() });
-    const sleep = vi.fn(async (_ms: number) => {});
+    let now = 0;
+    const sleep = vi.fn((ms: number) => { now += ms; return Promise.resolve(); });
     const deps: StatusDeps = {
       lifecycleDeps: {
         ...mockLifecycleDeps(),
@@ -1014,6 +1014,7 @@ describe("Up CLI", () => {
         }),
         fetch: vi.fn(async () => { throw new Error("refused"); }),
         sleep,
+        startupNow: () => now,
       },
       clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     };
@@ -1033,8 +1034,8 @@ describe("Up CLI", () => {
     expect(output).toContain("Node");
     expect(output).not.toContain("Failed to auto-start daemon. Start manually with: rig daemon start");
     expect(exitCode).toBe(2);
-    // Every poll's pause went through the injected sleep, at the production 250 ms, 80 times; then the child was stopped.
-    expect(sleep.mock.calls.filter(([ms]) => ms === 250)).toHaveLength(80);
+    // Every poll pauses for 250 ms until the 180-second ceiling, then the child is stopped.
+    expect(sleep.mock.calls.filter(([ms]) => ms === 250)).toHaveLength(720);
     expect(deps.lifecycleDeps.kill).toHaveBeenCalledWith(4242, "SIGTERM");
   }, 15000);
 
