@@ -36,23 +36,15 @@ import { withoutSeatPath } from "../scripts/seat-path.mjs";
 // run from a seat equals one from a plain shell (scripts/seat-path.mjs).
 if (process.env["PATH"] !== undefined) process.env["PATH"] = withoutSeatPath(process.env["PATH"]);
 
-// Scrub inherited instance selectors before product modules capture their defaults.
-// Tests can still set explicit overrides after setup; test/provider opt-in flags
-// are not instance selectors and remain untouched.
-for (const key of [
-  "URL", "PORT", "HOST", "BIND_HOST", "HOST_SELECTED", "DB",
-  "TRANSCRIPTS_PATH", "WORKSPACE_ROOT", "WORKSPACE_SLICES_ROOT",
-  "WORKSPACE_STEERING_PATH", "WORKSPACE_SPECS_ROOT", "WORKSPACE_PROJECTS_ROOT",
-  "WORKSPACE_CATALOG_PATH", "TOPOLOGY_ROOT", "CONTEXT_ROOT", "CONTEXT_PACKS_ROOT",
-  "SKILLS_ROOT", "SHARED_DOCS_ROOT", "FILES_ALLOWLIST", "PROGRESS_SCAN_ROOTS",
-  "SESSION_NAME", "NODE_ID", "RIG_ID", "AUTH_BEARER_TOKEN", "TERMINAL_BEARER_TOKEN",
-  // Slice 15: a seat with compact output on must not change what the suite prints.
-  "OUTPUT_COMPACT",
-  // Slice 01: a seat with usage windows on must not change what the suite reads.
-  "PROVIDER_USAGE_WINDOWS",
-]) {
-  delete process.env[`OPENRIG_${key}`];
-  delete process.env[`RIGGED_${key}`];
+// Remember a fixture home for nested runners before scrubbing the seat environment.
+const existingHome = process.env["OPENRIG_HOME"];
+// Drop all inherited instance and identity values before product modules load. Test
+// harness controls and the explicit real-Codex opt-in remain available to the setup.
+// Tests may set their own instance overrides after setup.
+for (const key of Object.keys(process.env)) {
+  if ((key.startsWith("OPENRIG_") && !key.startsWith("OPENRIG_TEST_") && key !== "OPENRIG_E2E_REAL_CODEX") || key.startsWith("RIGGED_")) {
+    delete process.env[key];
+  }
 }
 
 // (1b) hc cutover W8: scrub the herdr-core (`hc`) selectors. After the cutover the suites run inside seats whose env
@@ -81,7 +73,6 @@ for (const key of Object.keys(process.env)) {
 // 1), which flakes any test reading one vs the other under suite ordering. So reuse a
 // fixture home already established in this worker. Named as a realistic `.openrig`-style
 // home (still fixture-scoped via the marker) so path-shape assertions hold against it.
-const existingHome = process.env["OPENRIG_HOME"];
 const fixtureHome =
   existingHome && fs.existsSync(path.join(existingHome, ".openrig-fixture"))
     ? existingHome

@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { teardown as globalTeardown } from "../../../test/hermetic-env.global.js";
 
 const SETUP = path.resolve(__dirname, "../../../test/hermetic-env.setup.ts");
+const CLI_SETUP = path.resolve(__dirname, "../../cli/test/hermetic-env.setup.ts");
 const GLOBAL_SETUP = path.resolve(__dirname, "../../../test/hermetic-env.global.ts");
 const VITEST_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
 const PREFIX = ".openrig-test-fixture-home-";
@@ -28,18 +29,18 @@ const probe = (outcome: "pass" | "fail") =>
 // `skippedFile` adds a second file whose tests are all skipped: vitest never runs hooks for it, so the
 // setup's own afterAll cannot remove the fixture home that file's worker created (OF-82).
 // `globalSetup` wires the run the way the package vitest configs do.
-function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; globalSetup?: boolean; outerRegistry?: string } = {}): { leftovers: string[]; homeSeen: string; status: number | null } {
+function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; globalSetup?: boolean; outerRegistry?: string; setup?: string; identityProbe?: boolean } = {}): { leftovers: string[]; homeSeen: string; status: number | null; identitySeen: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "of80-nested-"));
   const nestedTmp = path.join(root, "tmp");
   fs.mkdirSync(nestedTmp);
   try {
     fs.writeFileSync(path.join(root, "vitest.config.mjs"),
-      `export default { test: { globals: true, ${opts.globalSetup ? `globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], ` : ""}setupFiles: [${JSON.stringify(SETUP)}], include: ["*.test.mjs"] } };\n`);
-    fs.writeFileSync(path.join(root, "probe.test.mjs"), probe(outcome));
+      `export default { test: { globals: true, ${opts.globalSetup ? `globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], ` : ""}setupFiles: [${JSON.stringify(opts.setup ?? SETUP)}], include: ["*.test.mjs"] } };\n`);
+    fs.writeFileSync(path.join(root, "probe.test.mjs"), probe(outcome) + (opts.identityProbe ? `test("identity", () => { fs.writeFileSync("identity-seen", JSON.stringify([process.env.OPENRIG_SEAT_CREDENTIAL ?? null, process.env.OPENRIG_IDENTITY_FUTURE ?? null, process.env.RIGGED_IDENTITY_FUTURE ?? null, process.env.UNRELATED_SENTINEL, process.env.OPENRIG_TEST_SENTINEL])); });\n` : ""));
     if (opts.skippedFile) fs.writeFileSync(path.join(root, "skipped.test.mjs"), `describe.skip("all skipped", () => { test("never runs", () => {}); });\n`);
     const r = spawnSync(process.execPath, [VITEST_BIN, "run", "--root", root, "--config", path.join(root, "vitest.config.mjs")], {
       cwd: root,
-      env: { ...process.env, TMPDIR: nestedTmp, OPENRIG_HOME: "", OPENRIG_TEST_FIXTURE_REGISTRY: opts.outerRegistry ?? "", OPENRIG_TEST_FIXTURE_REGISTRY_OWNER: opts.outerRegistry ? "1" : "" },
+      env: { ...process.env, TMPDIR: nestedTmp, OPENRIG_HOME: "", OPENRIG_TEST_FIXTURE_REGISTRY: opts.outerRegistry ?? "", OPENRIG_TEST_FIXTURE_REGISTRY_OWNER: opts.outerRegistry ? "1" : "", ...(opts.identityProbe ? { OPENRIG_SEAT_CREDENTIAL: "synthetic", OPENRIG_IDENTITY_FUTURE: "synthetic", RIGGED_IDENTITY_FUTURE: "synthetic", UNRELATED_SENTINEL: "kept", OPENRIG_TEST_SENTINEL: "kept" } : {}) },
       encoding: "utf8",
     });
     const seenPath = path.join(root, "home-seen");
@@ -47,6 +48,7 @@ function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; glob
       leftovers: fs.readdirSync(nestedTmp).filter((n) => n.startsWith(".openrig-test-fixture-")),
       homeSeen: fs.existsSync(seenPath) ? fs.readFileSync(seenPath, "utf8") : "",
       status: r.status,
+      identitySeen: fs.existsSync(path.join(root, "identity-seen")) ? fs.readFileSync(path.join(root, "identity-seen"), "utf8") : "",
     };
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -57,6 +59,11 @@ function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; glob
 // has taken longer than the 20 s default on a heavily loaded host. The nested run ends by itself; the
 // ceiling only bounds a genuine hang.
 describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, () => {
+  it.each([["shared", SETUP], ["CLI", CLI_SETUP]])("%s setup clears inherited identity before tests", (_name, setup) => {
+    const r = nestedRun("pass", { setup, identityProbe: true });
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.identitySeen)).toEqual([null, null, null, "kept", "kept"]);
+  });
   it("leaves no fixture home behind after a passing run", () => {
     const r = nestedRun("pass");
     expect(r.homeSeen, "positive control: the nested run was given a fixture home").toContain(PREFIX);
