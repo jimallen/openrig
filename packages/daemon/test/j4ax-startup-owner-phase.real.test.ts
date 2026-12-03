@@ -45,7 +45,7 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
     const result = await settled;
     if (result.error) {
       if (result.error instanceof Error) throw result.error;
-      throw new Error(String(result.error));
+      throw new Error("Daemon startup rejected with a non-Error value", { cause: result.error });
     }
     expect(result.daemon?.stdout()).toMatch(/\[startup\] \S+ database ownership claim complete/);
   } finally {
