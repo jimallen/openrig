@@ -15,11 +15,11 @@ const hang = () => new Promise<never>(() => undefined);
 
 const noted = (hop: LastHop): LastHop => ({
   forget: (seat) => hop.forget?.(seat),
-  attempt: async (message) => {
+  attempt: async (message, custody) => {
     const id = message.ids[0];
     note(`claimed ${id}`);
     if (crash === "before_bytes") return hang();
-    const result = await hop.attempt(message);
+    const result = await hop.attempt(message, custody);
     note(`${result.kind === "paused" ? `paused:${result.reason}` : result.kind} ${id}`);
     if (crash === "after_bytes" && result.kind === "sent") return hang();
     return result;

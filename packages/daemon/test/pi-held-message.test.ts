@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-214: a Pi seat in one long turn. verify-sec@eztrack (2026-11-03): exec-cos's message went in at 13:58:58Z, the runner steered it into Pi, and
@@ -171,7 +172,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     rmSync(log);
     mkdirSync(log);
     gate = SeatGateStore.open(join(home, "elsewhere.log"));  // the simulated runner keeps its own log; the daemon's path is the directory
-    await expect(ports.hopFor(SEAT)!.attempt(heldBy("m-dir"))).resolves.toEqual({ kind: "sent" });
+    await expect(ports.hopFor(SEAT)!.attempt(heldBy("m-dir"), testPumpCustody([messageId("m-dir")]))).resolves.toEqual({ kind: "sent" });
     expect(typed).toHaveLength(1);
   });
   it("a gate log that exists but cannot be read (mode 000) is not held: the hop types", async () => {
@@ -180,7 +181,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     gate.admit([{ id: "m-000", nonce: store.nonceOf(message.ids[0])! }], "x", null);  // the intent is in the file: only the unreadable mode hides it
     chmodSync(log, 0o000);
     try {
-      await expect(ports.hopFor(SEAT)!.attempt(message)).resolves.toEqual({ kind: "sent" });
+      await expect(ports.hopFor(SEAT)!.attempt(message, testPumpCustody(message.ids))).resolves.toEqual({ kind: "sent" });
       expect(typed).toHaveLength(1);
     } finally { chmodSync(log, 0o600); }
   });

@@ -738,6 +738,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Not a startup gate only: every later call, attach and size watch to this core passes the same pin.
   if (hcClient && hcCoreWatch) pinCallsToCore(hcClient.socketPath, hcCoreWatch);
   const hcDelivery = hcAdapter ? new HcDelivery(hcAdapter.client, hcAdapter) : undefined;
+  // In-process delivery custody cannot survive a daemon restart. Preserve the uncertainty before any sender can run.
+  outboxHandlerInstance.reconcileAbandonedDirect(hcDelivery ? "hc" : "tmux");
   // OF-267 (B): the busy report reads a Pi seat's terminal status from the same core the seats run on.
   const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient) : undefined;
   const tmuxAdapter: TmuxAdapter = hcAdapter ?? new TmuxAdapter(opts?.tmuxExec ?? execCommand, undefined, argvExec);
@@ -2996,8 +2998,22 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         nativeSweepRunning = false;
       }
     };
-    opts?.onClaudeInboxReady?.(claudeNativeInbox);
     claudeNativeInbox.reconcileAtBoot();
+    // Wire the pump without starting it. Recovery owns every abandoned wake
+    // before the pump, native sweep or any other sender is allowed to run.
+    let messagePump: MessagePump | undefined;
+    if (messagePumpEnabled) {
+      messagePump = new MessagePump({
+        store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
+        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
+      });
+      tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
+      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb, new DeliveryAttributionLedger()));
+    }
+    // Fail startup if this cannot complete: starting senders would leave
+    // abandoned claims ambiguous while other work is already in flight.
+    const reconciledWakeClaims = queueRepoInstance.reconcileAbandonedWakeIntents(hcDelivery ? "hc" : "tmux", { deferPump: true });
+    opts?.onClaudeInboxReady?.(claudeNativeInbox);
     nativeNotice.send = (to, text) => sessionTransport.send(to, text, { forceTmux: true, actorSession: "daemon@kernel" }).catch(() => undefined);
     void nativeSweep();
     const nativeSweepTimer = setInterval(() => { void nativeSweep(); }, 15_000);
@@ -3013,14 +3029,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }
     nativeSweepTimer.unref?.();
     // Started at boot and driven by the database. It serves seats with a gate; SessionTransport hands it their messages.
-    if (messagePumpEnabled) {
-      const messagePump = new MessagePump({
-        store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
-        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
-      });
-      // Before the first pass and before any route: from here no SessionTransport sends a message to a gated seat itself.
-      tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
-      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb, new DeliveryAttributionLedger()));
+    if (messagePump) {
       messagePump.start();
       // workspaces-7w59 (c): a seat held by a pause only someone can end is pushed to its senders and the human inbox, once per head.
       const blockedSeatNotices = new BlockedSeatNotices({
@@ -3412,14 +3421,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // No periodic timer (ruled out of scope): a transient failure lands the row
     // in a VISIBLE state and is retried on the next start.
     try {
-      // BLOCKING 1: reconcile abandoned `sending` claims (a prior crash) FIRST,
-      // then drain committed `pending` intents. Reconcile is a one-time boundary
-      // step, separate from the drain.
-      const reconciled = queueRepoInstance.reconcileAbandonedWakeIntents(hcDelivery ? "hc" : "tmux");
+      // Abandoned claims were reconciled before any sender started; this later
+      // step drains the committed pending intents without reconciling live claims.
       const drained = await queueRepoInstance.drainPendingWakeIntents();
-      if (drained.delivered || drained.indeterminate || drained.failed || reconciled) {
+      if (drained.delivered || drained.indeterminate || drained.failed || reconciledWakeClaims) {
         console.log(
-          `wake-intent recovery sweep: delivered=${drained.delivered} indeterminate=${drained.indeterminate} failed=${drained.failed} reconciled=${reconciled}`,
+          `wake-intent recovery sweep: delivered=${drained.delivered} indeterminate=${drained.indeterminate} failed=${drained.failed} reconciled=${reconciledWakeClaims}`,
         );
       }
     } catch (err) {

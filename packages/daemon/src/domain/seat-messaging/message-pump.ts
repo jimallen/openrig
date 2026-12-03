@@ -431,10 +431,11 @@ export class MessagePump {
     if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
-    if (!this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs))) return "stop";
+    const custody = this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));
+    if (!custody) return "stop";
     let result: LastHopResult;
     try {
-      result = await hop.attempt({ ...this.seatMessage(rows), ...(expectedNodeId === undefined ? {} : { expectedNodeId }), ...(message.targetNode.kind === "node" ? { nodeAddressed: true } : {}), ...(part === undefined ? {} : { part }) });
+      result = await hop.attempt({ ...this.seatMessage(rows), ...(expectedNodeId === undefined ? {} : { expectedNodeId }), ...(message.targetNode.kind === "node" ? { nodeAddressed: true } : {}), ...(part === undefined ? {} : { part }) }, custody);
     } catch (error) {
       result = { kind: "refused", reason: `the hop threw: ${(error as Error).message}` };
     }

@@ -1,7 +1,7 @@
 
 import type Database from "better-sqlite3";
 import type { OutboxRecordInput } from "../outbox-handler.js";
-import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency } from "./ports.js";
+import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency, type PumpCustody } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
 import type { Instant, StoredTime } from "../time-values.js";
 import type { TargetNode } from "./target-node.js";
@@ -205,7 +205,7 @@ export interface SeatMessages {
    *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
   claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean;
   /** One attempt of one text: every row claims it, or none does. */
-  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): boolean;
+  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): PumpCustody | null;
   /** The nonce every attempt of this message carries, or null before its first. A gate's record is this message's only under it. */
   nonceOf(id: MessageId): string | null;
   /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`, by the provenance only the carry path writes

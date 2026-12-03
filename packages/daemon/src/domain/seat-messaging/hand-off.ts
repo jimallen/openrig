@@ -27,7 +27,7 @@ export interface MessageHandOff {
   accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): HandOffResult;
   /** Rows a drain claimed: they become the pump's, so the drain's send stops here and its final write finds nothing to move. Several rows are one
    *  wake group, and go out as one text. */
-  adoptClaimed(ids: readonly string[]): void;
+  adoptClaimed(ids: readonly string[], options?: { deferPump?: boolean }): void;
   /** Waits up to `waitMs`. `open` is not a failure: the pump goes on until someone calls `cancel`. */
   awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome>;
   /** Ends a row nobody should still deliver, with no notice. False when it was not open. */
@@ -85,10 +85,10 @@ export class PumpHandOff implements MessageHandOff {
     }
   }
 
-  adoptClaimed(ids: readonly string[]): void {
+  adoptClaimed(ids: readonly string[], options?: { deferPump?: boolean }): void {
     this.store.adoptClaimed(ids.map(messageId));
     const seat = ids[0] === undefined ? null : this.store.seatOf(messageId(ids[0]));
-    if (seat !== null) void this.pump.ask(seat);
+    if (seat !== null && !options?.deferPump) void this.pump.ask(seat);
   }
 
   awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome> {

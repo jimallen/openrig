@@ -61,6 +61,7 @@ describe("a wake on a seat the pump serves", () => {
   let nowMs: number;
   let gone: boolean;
   let pumpHandOff: PumpHandOff;
+  let transport: SessionTransport;
 
   beforeEach(() => {
     nowMs = Date.parse("2026-11-01T12:00:00.000Z");
@@ -101,7 +102,7 @@ describe("a wake on a seat the pump serves", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
     });
     tmuxAdapter.messageHandOff = handOff;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport(transport);
@@ -109,6 +110,17 @@ describe("a wake on a seat the pump serves", () => {
     pumpHandOff = handOff;
   });
   afterEach(() => { pump.stop(); db.close(); });
+
+  it("does not hand another attempt's claimed wake to the pump", async () => {
+    const outbox = new OutboxHandler(db);
+    const id = "wake-intent-custody";
+    outbox.record({ outboxId: id, senderSession: LEAD, destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    expect(outbox.claimDelivery([id], "wake")).not.toBeNull();
+    const result = await transport.send(SEAT, "wake", { committedOutboxIds: [id], actorSession: LEAD });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "delivery_in_flight" });
+    expect(outbox.getById(id)?.deliveryState).toBe("sending");
+    expect(hopTexts).toEqual([]);
+  });
 
   const settle = async () => { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); };
   const ladder = (extra: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) => runWakeLadderTick({
@@ -400,6 +412,31 @@ describe("a wake on a seat the pump serves", () => {
   });
 
   describe("a crash between the claim and the hand-over", () => {
+    it("the early direct recovery leaves wakes for gated or ungated recovery before any pump send", async () => {
+      const outbox = new OutboxHandler(db);
+      const gated = await baton();
+      db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
+      outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      expect(outbox.claimForDelivery(gated.wakeId)).toBe(true);
+      const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
+      const plainWake = `wake-intent-${plain.qitemId}`;
+      outbox.record({ outboxId: plainWake, senderSession: "relay@hr", destinationSession: PLAIN, body: "wake", auditPointer: plain.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
+      expect(outbox.claimForDelivery(plainWake)).toBe(true);
+      hopTexts = [];
+
+      outbox.reconcileAbandonedDirect("tmux");
+      expect(outbox.claimDelivery([gated.wakeId])).toBeNull();
+      expect(row(gated.wakeId).delivery_state).toBe("sending");
+      expect(row(plainWake).delivery_state).toBe("sending");
+      expect(repo.reconcileAbandonedWakeIntents("tmux", { deferPump: true })).toBe(1);
+      await settle();
+      expect(hopTexts).toEqual([]);
+      expect(row(plainWake).delivery_state).toBe("indeterminate");
+      expect(row(gated.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "accepted", message_pump_owned: 1 });
+      await pump.tick();
+      expect(hopTexts.flat()).toContain(gated.wakeId);
+    });
+
     it("the boundary gives the claim to the pump, and an ungated seat's stays closed as ever", async () => {
       const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       const gated = await baton();

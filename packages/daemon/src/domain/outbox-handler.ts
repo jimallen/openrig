@@ -261,6 +261,18 @@ export interface HeldMessagesPage {
   unreadableHeld: string[];
 }
 
+/** A delivery attempt's in-process authority over the named rows. Issued only after the row claim succeeds.
+ * This relies on one daemon owning each database file; the alias-owner hole is tracked as workspaces-ipzz. */
+declare const deliveryCustodyBrand: unique symbol;
+export interface DeliveryCustody {
+  readonly ids: readonly string[];
+  readonly previous: readonly { readonly id: string; readonly state: Exclude<OutboxDeliveryState, "sending">;
+    readonly path: string | null; readonly evidence: string | null; readonly detail: string | null;
+    readonly messageState: string | null }[];
+  nativeFallback?: boolean;
+  readonly [deliveryCustodyBrand]: true;
+}
+
 /**
  * workspaces-pocg.9 U11a-1: what the daemon asks of the outbox's custody lifecycle (`delivery_state`), in the domain's words. Consumers that can
  * hold a port hold THIS, not the class: the class below is its SQLite implementation until the unit that moves it into an adapter (U11a-3, after the
@@ -277,6 +289,12 @@ export interface OutboxCustody {
   /** A fresh ledger on this custody connection, constructed at send time. */
   messageLedger(): MessageLedger;
   record(input: OutboxRecordInput, target: TargetNode): OutboxEntry;
+  /** Atomically take every row for one delivery attempt; no holder means no write. */
+  claimDelivery(ids: readonly string[], mode?: "direct" | "wake"): DeliveryCustody | null;
+  /** Release only when the holder has proved no input was written. */
+  releaseDelivery(custody: DeliveryCustody, keepAttempting?: boolean): void;
+  /** At boot, no in-process holder survives for a direct non-native, non-pump claim. */
+  reconcileAbandonedDirect(path: "tmux" | "hc"): number;
   /**
    * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so
    * this attempt's outcome can settle it. A row a native sweep failed over is not reopened: its tmux copy is in flight and
@@ -301,9 +319,9 @@ export interface OutboxCustody {
   retire(outboxId: string, actor: string, reason: string): OutboxEntry;
   heldForNode(nodeId: string, limit?: number, offset?: number): HeldMessagesPage;
   markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
-  /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
+  /** Adopts a row already held in `sending` for a native write. False when the custody does not cover it, the row
    *  is in any other state, already native, or the database lacks migration 118. */
-  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath?: string | null): boolean;
+  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null, custody: DeliveryCustody): boolean;
   /** Marks an in-flight native claim as completely written, without overwriting an acknowledgement. */
   completeNativeWrite(outboxId: string): boolean;
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
@@ -384,6 +402,7 @@ export interface OutboxCustody {
    * confirmed delivery.
    */
   finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry;
+  finalizeClaimed(custody: DeliveryCustody, outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry;
   getById(outboxId: string): OutboxEntry | null;
   listForSender(senderSession: string, limit?: number): OutboxEntry[];
   /**

@@ -10,7 +10,7 @@ import type { PersistedEvent } from "./types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import { assertQueuePortsShare, type QueuePorts } from "./queue-ports.js";
-import { WAKE_INTENT_PREFIX, labelForTmuxSend, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -286,7 +286,7 @@ export interface QueueNudgeTransport {
     // (h): stampISO threads the nudge's compose time so the transport's delivered-latency calc can
     // measure the wait for a handoff nudge too (the real impl is SessionTransport, which accepts it).
     text: string,
-    opts?: { verify?: boolean; stampISO?: string; actorSession?: string; committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId }
+    opts?: { verify?: boolean; stampISO?: string; actorSession?: string; committedOutboxIds?: string[]; deliveryCustody?: DeliveryCustody; deliveryId?: string; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId }
   ): Promise<{ ok: boolean; sent?: boolean; verified?: boolean; error?: string; reason?: string; outcome?: string; path?: "native" | "hc"; hcPending?: unknown }>;
 }
 
@@ -1296,9 +1296,8 @@ export class QueueRepository {
     const isPumped = (id: string) => notPumped !== "" && this.outbox!.isCarriedByPump(id);
     const group = this.db.transaction(() => {
       const candidate = this.outbox!.getById(outboxId);
-      if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return [];
-      if (!this.outbox!.claimForDelivery(outboxId)) return [];
-      const first = this.outbox!.getById(outboxId)!;
+      if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return null;
+      const first = candidate;
       const intents = [first];
       const correlation = first.tags?.find(tag => tag.startsWith("queue:return:"));
       if (correlation) {
@@ -1309,40 +1308,45 @@ export class QueueRepository {
           console.error(`[queue] wake group ${JSON.stringify(correlation)}: ${namedRows(due, total)} not grouped with ${first.outboxId}: saved tags are not readable JSON (each is delivered on its own; repair or remove the row)`);
         });
         for (const peer of peers) {
+          if (peer === outboxId) continue;
           const entry = this.outbox!.getById(peer)!;
           const sameTarget = entry.targetNode.kind === first.targetNode.kind && (entry.targetNode.kind !== "node" || (first.targetNode.kind === "node" && entry.targetNode.nodeId === first.targetNode.nodeId));
-          if (actionable(entry) && sameTarget && this.outbox!.claimForDelivery(peer)) intents.push(this.outbox!.getById(peer)!);
+          if (actionable(entry) && sameTarget) intents.push(entry);
         }
       }
       // OF-190: one text, written in staging order whichever row started the delivery; the tmux resend of a failed-over
       // native write is rebuilt from the rows in the same order (nothing else of the order is stored).
-      return this.outbox!.inStagingOrder(intents);
+      const entries = this.outbox!.inStagingOrder(intents);
+      const custody = this.outbox!.claimDelivery(entries.map(entry => entry.outboxId), "wake");
+      return custody ? { entries, custody } : null;
     })();
     for (const event of returnedEvents) this.eventBus.notifySubscribers(event);
+    if (!group) return superseded ? "failed" : "skipped";
+    const { entries, custody } = group;
     // The row that started this delivery names the destination, sender and qitem, as before; only the text order is staging order.
-    const intent = group.find((entry) => entry.outboxId === outboxId) ?? group[0];
+    const intent = entries.find((entry) => entry.outboxId === outboxId) ?? entries[0];
     if (!intent) return superseded ? "failed" : "skipped";
     // Only deliver a wake for a qitem that actually exists. A wake intent whose
     // target qitem is missing — a caller-recorded id under this prefix (the route
     // no longer refuses those), or a successor already swept — is finalized
     // `failed`, never sent as a real wake.
     if (!intent.auditPointer || !this.getById(mintQitemId(intent.auditPointer))) {
-      this.outbox.finalizeDelivery(outboxId, "failed", { path: "none", evidence: "no_qitem" });
+      this.outbox.finalizeClaimed(custody, outboxId, "failed", { path: "none", evidence: "no_qitem" });
       return "failed";
     }
     const qitemId = mintQitemId(intent.auditPointer ?? outboxId);
     // MF4: send the FROZEN envelope stored on the intent verbatim (no re-resolution).
     const outcome = await this.performWakeSend(
-      qitemId, intent.destinationSession, intent.senderSession, undefined, group.map(entry => entry.body).join("\n"), group.map(entry => entry.outboxId),
-      intent.targetNode.kind === "node" ? intent.targetNode.nodeId : undefined,
+      qitemId, intent.destinationSession, intent.senderSession, undefined, entries.map(entry => entry.body).join("\n"), entries.map(entry => entry.outboxId),
+      intent.targetNode.kind === "node" ? intent.targetNode.nodeId : undefined, custody,
     );
     if (outcome.classified === "retry") {
-      for (const member of group) this.outbox.returnToPending(member.outboxId);
+      this.outbox.releaseDelivery(custody);
       return "skipped";
     }
     const finalState = outcome.classified === "verified" ? "delivered" : outcome.classified === "native-pending" ? "indeterminate" : outcome.classified;
     const settleHere = outcome.classified !== "native-pending";
-    for (const member of group) {
+    for (const member of entries) {
       const intent = member;
       const qitemId = mintQitemId(intent.auditPointer!);
       const blockerRef = intent.tags?.includes(AUTO_UNPARK_WAKE_TAG)
@@ -1352,7 +1356,7 @@ export class QueueRepository {
         : undefined;
       const wakeEvent = this.db.transaction(() => {
         this.recordNudgeAttempt(qitemId, outcome.nudgeResult);
-        if (settleHere) this.outbox!.finalizeDelivery(intent.outboxId, finalState, outcome.label);
+        if (settleHere) this.outbox!.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
         if (!blockerRef) return null;
 
         const item = this.getByIdOrThrow(qitemId);
@@ -1452,18 +1456,18 @@ export class QueueRepository {
    * an overlapping drain can never reconcile another drain's in-flight claim.
    * Returns the count reconciled.
    */
-  reconcileAbandonedWakeIntents(path: "tmux" | "hc" = "tmux"): number {
+  reconcileAbandonedWakeIntents(path: "tmux" | "hc" = "tmux", options?: { deferPump?: boolean }): number {
     if (!this.outbox) return 0;
-    this.adoptAbandonedWakeIntents();
+    this.adoptAbandonedWakeIntents(options);
     return this.outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX, path);
   }
 
   /** A crash between a claim and its hand-over: on a seat the pump serves a repeat is free, so what would be `indeterminate` goes on instead. */
-  private adoptAbandonedWakeIntents(): void {
+  private adoptAbandonedWakeIntents(options?: { deferPump?: boolean }): void {
     const handOff = this.messageHandOff;
     if (!handOff || !this.outbox) return;
     const claimed = this.outbox.abandonedWakeClaims(WAKE_INTENT_PREFIX);
-    for (const { id, seat } of claimed) if (handOff.takes(seat)) handOff.adoptClaimed([id]);
+    for (const { id, seat } of claimed) if (handOff.takes(seat)) handOff.adoptClaimed([id], options);
   }
 
   async drainPendingWakeIntents(): Promise<{ delivered: number; indeterminate: number; failed: number; retained: number; unreadable?: string[] }> {
@@ -1562,6 +1566,7 @@ export class QueueRepository {
     prebuiltText?: string,
     committedOutboxIds?: string[],
     expectedNodeId?: import("./node-id.js").NodeId,
+    deliveryCustody?: DeliveryCustody,
   ): Promise<{ classified: "verified" | "indeterminate" | "failed" | "retained" | "native-pending" | "retry"; nudgeResult: string; label: OutboxOutcomeLabel }> {
     // DEFECT FIX qitem-20260827065907-b9ae334c (S1-class, 3 live specimens): a virtual
     // @external destination has NO pane — the queue row ITSELF is the gateway
@@ -1633,7 +1638,7 @@ export class QueueRepository {
       text = held.body;
     }
     try {
-      const res = await this.transport!.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
+      const res = await this.transport!.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryCustody, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
       if (committedOutboxIds && expectedNodeId && !res.ok && res.sent === false && (res.reason === "guard_target_unknown" || res.reason === "guard_target_changed" || res.reason === "guard_unavailable")) {
         return { classified: "retry", nudgeResult: "pending:target-unknown", label: { path: "none", evidence: "send_failed", detail: res.reason } };
       }

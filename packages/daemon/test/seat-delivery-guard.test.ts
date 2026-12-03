@@ -166,6 +166,21 @@ function transportFixture() {
 }
 
 describe("real adapter/transport guard boundaries with no external effects", () => {
+  it.each(["delivered", "indeterminate"] as const)("a guard hold does not replace a %s retry's prior outcome", async (state) => {
+    const f = transportFixture();
+    f.outbox.record({ outboxId: "settled-guard", senderSession: "sender", destinationSession: "a", body: "body" }, targetNode.node(mintNodeId("a")));
+    if (state === "delivered") f.outbox.markDelivered("settled-guard");
+    else f.outbox.markIndeterminate("settled-guard");
+    const before = f.outbox.getById("settled-guard")!;
+    await f.guard.set(mintNodeId("a"), true, "person", "draft");
+    const result = await f.transport.send("a", "body", { deliveryId: "settled-guard", actorSession: "sender" });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "delivery_already_attempted" });
+    const after = f.outbox.getById("settled-guard")!;
+    expect(after).toMatchObject({ deliveryState: state, deliveredAtText: before.deliveredAtText });
+    expect([after.deliveryPath, after.ackEvidence]).toEqual([before.deliveryPath, before.ackEvidence]);
+    expect(f.commands).toEqual([]);
+    f.db.close();
+  });
   it("refuses a replay if the node behind the name changed before the guard was acquired", async () => {
     const f = transportFixture();
     const result = await f.transport.send("a", "old text", { ownsOutboxRow: true, expectedNodeId: mintNodeId("b") });
@@ -248,6 +263,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     for (const id of ["wake-first", "wake-second"]) {
       f.outbox.record({ outboxId: id, senderSession: "s", destinationSession: "a", body: id }, targetNode.node(mintNodeId("a")));
     }
+    const deliveryCustody = f.outbox.claimDelivery(["wake-first", "wake-second"], "wake")!;
     const before = f.outbox.getById("wake-first");
     const ports = Reflect.get(f.transport, "outboxPorts") as ReturnType<typeof testOutboxPorts>;
     const retain = ports.outbox.retain.bind(ports.outbox);
@@ -256,7 +272,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
       if (++calls === 2) throw new Error("second retain failed");
       return retain(...args);
     });
-    const result = await f.transport.send("a", "coalesced", { committedOutboxIds: ["wake-first", "wake-second"] });
+    const result = await f.transport.send("a", "coalesced", { committedOutboxIds: ["wake-first", "wake-second"], deliveryCustody });
     expect(spy).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({ ok: false, sent: false, error: "second retain failed" });
     expect(f.outbox.getById("wake-first")).toEqual(before);
@@ -270,8 +286,9 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     await f.transport.send("a","body",opts);await f.transport.send("a","body",opts);
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);
     expect(await f.transport.send("a","changed",opts)).toMatchObject({ok:false,reason:"delivery_identity_conflict"});
-    for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery(id); }
-    expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"]})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
+    for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`}, targetNode.node(mintNodeId("a"))); }
+    const deliveryCustody = f.outbox.claimDelivery(["wake1", "wake2"], "wake")!;
+    expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"],deliveryCustody})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
     await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
     expect(await f.transport.send("a","body",opts)).toMatchObject({ok:false,reason:"delivery_outcome_unknown"});

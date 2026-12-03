@@ -18,7 +18,7 @@
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-host.js";
 import { HcComposerScreen } from "./hc-composer-screen.js";
-import type { LastHop, LastHopResult, SeatMessage } from "../domain/seat-messaging/ports.js";
+import type { LastHop, LastHopResult, PumpCustody, SeatMessage } from "../domain/seat-messaging/ports.js";
 import { MIN_READABLE_COLUMNS, decideStagedAttempt, readComposer, type ComposerScreen } from "../domain/seat-messaging/codex-composer.js";
 import type { NodeId } from "../domain/node-id.js";
 
@@ -45,7 +45,8 @@ export class CodexPasteHop implements LastHop {
   /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
   goesWithoutSpool(): boolean { return true; }
 
-  async attempt(message: SeatMessage, target?: HcDeliveryTarget, onPaste?: () => void): Promise<LastHopResult> {
+  async attempt(message: SeatMessage, targetOrCustody?: HcDeliveryTarget | PumpCustody, onPaste?: () => void): Promise<LastHopResult> {
+    const target = targetOrCustody && "terminalAddress" in targetOrCustody ? targetOrCustody : undefined;
     const terminal = target?.terminalAddress ?? hcTerminalName(message.seat);
     let seat: HcTerminal;
     try {

@@ -9,11 +9,12 @@ import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupan
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
-import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
+import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, type DeliveryCustody } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
+import type { PumpCustody } from "../domain/seat-messaging/ports.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
@@ -110,6 +111,54 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
   atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
   messageLedger(): MessageLedger { return new MessageLedger(this.db, this); }
+
+  claimDelivery(ids: readonly string[], mode: "direct" | "wake" = "direct"): DeliveryCustody | null {
+    if (ids.length === 0 || new Set(ids).size !== ids.length) return null;
+    const pump = this.hasColumn("message_pump_owned") ? " AND coalesce(message_pump_owned, 0) = 0" : "";
+    const native = this.hasOutcomeLabelColumns ? " AND NOT (delivery_state = 'failed' AND ack_evidence IS 'native_unconfirmed')" : "";
+    const details = mode === "direct" && this.hasSeatMessageColumns
+      ? ", attempts = attempts + 1, message_state = CASE WHEN class IS 'command' THEN NULL WHEN delivery_state IN ('pending', 'sending', 'retained') OR (delivery_state = 'failed' AND ack_evidence IS NOT 'native_unconfirmed') THEN 'attempting' ELSE message_state END"
+      : "";
+    const clearLabel = mode === "direct" && this.hasOutcomeLabelColumns ? ", delivery_path = NULL, ack_evidence = NULL, ack_detail = NULL" : "";
+    const allowed = mode === "wake" ? "delivery_state = 'pending'" : "delivery_state IS NOT 'sending'";
+    const claim = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending'${details}${clearLabel}
+      WHERE outbox_id = ? AND ${allowed}${native}${pump}`);
+    const rejected = new Error("delivery custody unavailable");
+    const previous: Array<DeliveryCustody["previous"][number]> = [];
+    try {
+      this.db.transaction(() => {
+        for (const id of ids) {
+          const row = this.getByIdRaw(id);
+          const state = row ? parseDeliveryState(row.delivery_state) : null;
+          if (!row || !state || state === "sending" || claim.run(id).changes !== 1) throw rejected;
+          previous.push({ id, state, path: row.delivery_path ?? null, evidence: row.ack_evidence ?? null,
+            detail: row.ack_detail ?? null, messageState: row.message_state ?? null });
+        }
+      })();
+    } catch (error) {
+      if (error === rejected) return null;
+      throw error;
+    }
+    // The port issues this opaque value only after the transaction claims every row.
+    return { ids: [...ids], previous } as unknown as DeliveryCustody;
+  }
+
+  releaseDelivery(custody: DeliveryCustody, keepAttempting = false): void {
+    const unlabelled = this.hasOutcomeLabelColumns ? " AND ack_evidence IS NULL" : "";
+    const labels = this.hasOutcomeLabelColumns ? ", delivery_path = ?, ack_evidence = ?, ack_detail = ?" : "";
+    const message = this.hasSeatMessageColumns ? ", message_state = ?" : "";
+    const release = this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?${labels}${message} WHERE outbox_id = ? AND delivery_state = 'sending'${unlabelled}`);
+    this.db.transaction(() => { for (const row of custody.previous) release.run(keepAttempting && row.state === "failed" ? "pending" : row.state,
+      ...(this.hasOutcomeLabelColumns ? [row.path, row.evidence, row.detail] : []), ...(this.hasSeatMessageColumns ? [keepAttempting ? "attempting" : row.messageState] : []), row.id); })();
+  }
+
+  reconcileAbandonedDirect(path: "tmux" | "hc"): number {
+    const set = this.labelSet({ path, evidence: "crash_reconciled" });
+    const native = this.hasOutcomeLabelColumns ? " AND delivery_path IS NOT 'native'" : "";
+    const pump = this.hasColumn("message_pump_owned") ? " AND coalesce(message_pump_owned, 0) = 0" : "";
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'indeterminate'${set.sql}${this.closedMessage()}
+      WHERE delivery_state = 'sending' AND substr(outbox_id, 1, ?) <> ?${native}${pump}`).run(...set.values, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX).changes;
+  }
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */
@@ -368,13 +417,13 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   // A native claim begins indeterminate before the socket write. A completed write may enter the native sweep;
   // an interrupted claim remains visible and ackable without a fallback that could duplicate delivery.
 
-  /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
+  /** Adopts a row already held in `sending` for a native write. False when the custody does not cover it, the row
    *  is in any other state, already native, or the database lacks migration 118. */
-  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null = null): boolean {
-    if (!this.hasNativeColumns()) return false;
+  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null, custody: DeliveryCustody): boolean {
+    if (!this.hasNativeColumns() || !custody.ids.includes(outboxId)) return false;
     return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'indeterminate', delivery_path = 'native', ack_evidence = 'native_unconfirmed',
         ack_detail = 'write_in_flight', native_nonce = ?, native_written_at = ?, native_transcript_path = ?
-      WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND delivery_path IS NOT 'native'`).run(nonce, writtenAt, transcriptPath, outboxId).changes === 1;
+      WHERE outbox_id = ? AND delivery_state = 'sending' AND delivery_path IS NOT 'native'`).run(nonce, writtenAt, transcriptPath, outboxId).changes === 1;
   }
 
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
@@ -652,6 +701,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    * finalizes a row this drainer claimed. `delivered_at` is stamped only for a
    * confirmed delivery.
    */
+  finalizeClaimed(custody: DeliveryCustody, outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry {
+    if (!custody.ids.includes(outboxId)) throw new Error("delivery custody does not include this row");
+    return this.finalizeDelivery(outboxId, state, label);
+  }
+
   finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry {
     const deliveredAt = state === "delivered" ? new Date().toISOString() : null;
     const set = this.labelSet(label, state === "delivered", outboxId);
@@ -1051,7 +1105,8 @@ export class MessageStore implements SeatMessages {
   private claimAttemptRow(message: StoredMessage, nextAttemptAtMs: number): boolean {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
-      WHERE outbox_id = ? AND attempts = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
+      WHERE outbox_id = ? AND attempts = ? AND ${OPEN} AND (delivery_state IS NOT 'sending' OR message_pump_owned = 1)`)
+      .run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
   }
 
   private invalidateClaimProof(id: MessageId): void {
@@ -1066,7 +1121,7 @@ export class MessageStore implements SeatMessages {
   }
 
   /** One attempt of one text: every row claims it, or none does. */
-  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): boolean {
+  claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): PumpCustody | null {
     const claimAll = this.db.transaction(() => {
       for (const message of messages) if (!this.claimAttemptRow(message, nextAttemptAtMs)) throw new LostClaim();
     });
@@ -1074,9 +1129,9 @@ export class MessageStore implements SeatMessages {
       claimAll();
       // The pump calls this outside another transaction. An outer rollback after a savepoint remains conservative (workspaces-vsxw).
       for (const message of messages) this.invalidateClaimProof(message.id);
-      return true;
+      return { ids: messages.map(message => message.id) } as unknown as PumpCustody;
     } catch (error) {
-      if (error instanceof LostClaim) return false;
+      if (error instanceof LostClaim) return null;
       throw error;
     }
   }

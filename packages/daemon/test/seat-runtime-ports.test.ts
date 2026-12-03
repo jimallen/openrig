@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { testPumpCustody } from "./helpers/pump-custody.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // Which seats the pump serves: those that declared a gate at launch. fixture, terminal and stub seats have none, and a seat of a gated runtime
 // on an older relay or runner stays as it was.
@@ -94,7 +95,7 @@ describe("the seats the pump serves", () => {
     const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
     ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, guard: { ...portsDeps.guard, target: (session) => ({ nodeId: mintNodeId("n"), session, occupant: "generation-1", pane: null }) },
       input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
-    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent", delivery: { path: "native" } });
+    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m1")]))).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();
   });

@@ -22,13 +22,13 @@ const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`)
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({
   forget: (seat) => hop.forget?.(seat),
-  attempt: async (message) => {
+  attempt: async (message, custody) => {
     const id = message.ids[0];
     note(`claimed ${id}`);
     if (crash === "before_bytes") return hang();
     // The socket hop's shape: the write returns in ms and the prompt lands later. Real paste underneath, the pump just isn't kept waiting.
-    if (crash === "fast_hop") { void hop.attempt(message).catch(() => undefined); return { kind: "sent" as const }; }
-    const result = await hop.attempt(message);
+    if (crash === "fast_hop") { void hop.attempt(message, custody).catch(() => undefined); return { kind: "sent" as const }; }
+    const result = await hop.attempt(message, custody);
     note(`${result.kind === "paused" ? `paused:${result.reason}` : result.kind} ${id}`);
     if (crash === "after_bytes" && result.kind === "sent") return hang();
     return result;

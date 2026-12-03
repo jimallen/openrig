@@ -21,7 +21,7 @@ import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/h
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { partId } from "../src/domain/seat-messaging/long-message.js";
-import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type PumpCustody, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type HeldMessages, type HoldStatus, type SeatDirectory, type SeatFate, type SenderReturn, type SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -47,11 +47,13 @@ class StubGate implements SeatGate {
 
 class StubHop implements LastHop {
   readonly calls: SeatMessage[] = [];
+  readonly custody: PumpCustody[] = [];
   afterReceived?: (message: SeatMessage) => Promise<void>;
   forget?: (seat: string) => void;
   result: LastHopResult | "throw" | Promise<LastHopResult> = { kind: "sent" };
-  async attempt(message: SeatMessage): Promise<LastHopResult> {
+  async attempt(message: SeatMessage, custody: PumpCustody): Promise<LastHopResult> {
     this.calls.push(message);
+    this.custody.push(custody);
     if (this.result === "throw") throw new Error("hop blew up");
     return this.result;
   }
@@ -528,6 +530,7 @@ describe("the message pump", () => {
     it("goes out as one attempt: one text, every id, each row counted once", async () => {
       await pair();
       expect(w.hop.calls.map((c) => [c.ids, c.body])).toEqual([[["w1", "w2"], "wake w1\nwake w2"]]);
+      expect(w.hop.custody.map((claim) => claim.ids)).toEqual([["w1", "w2"]]);
       expect([row(db, "w1").attempts, row(db, "w2").attempts]).toEqual([1, 1]);
       expect(store.nonceOf(messageId("w2"))).not.toBeNull();
     });
@@ -616,7 +619,7 @@ describe("the message pump", () => {
       const rows = store.groupOf(store.headOf(SEAT)!);
       expect(rows).toHaveLength(2);
       await settle();
-      expect(store.claimAttempts([{ ...rows[0]!, attempts: 1 }, rows[1]!], T0 + MIN)).toBe(false);
+      expect(store.claimAttempts([{ ...rows[0]!, attempts: 1 }, rows[1]!], T0 + MIN)).toBeNull();
       expect([row(db, "w1").attempts, row(db, "w2").attempts]).toEqual([1, 1]);
     });
 
@@ -916,7 +919,7 @@ describe("the message pump", () => {
     it("the same goes for a row the old ack path delivered", () => {
       const outbox = new OutboxHandler(db, store.deliveryAttribution);
       outbox.record({ outboxId: "n1", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
-      outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z");
+      outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z", null, outbox.claimDelivery(["n1"], "wake")!);
       outbox.ackNative("n1", "a".repeat(32), SEAT);
       expect(store.reopenCleared(messageId("n1"), "a".repeat(32))).toBe(true);
       expect(row(db, "n1")).toMatchObject({ message_state: "attempting", delivery_state: "pending" });

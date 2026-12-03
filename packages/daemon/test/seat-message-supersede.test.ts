@@ -238,7 +238,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
       const group = [store.headOf(SEAT)!, store.headOf("qa@rig")!];
       expect(group.map((m) => m.id)).toEqual(["old", "other"]);
       accept("new", { key: KEY });
-      expect(store.claimAttempts(group, T)).toBe(false);
+      expect(store.claimAttempts(group, T)).toBeNull();
       expect(row("other")).toMatchObject({ message_state: "accepted", attempts: 0 });
     });
   });

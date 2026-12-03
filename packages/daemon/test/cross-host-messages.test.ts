@@ -1,5 +1,6 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -740,8 +741,8 @@ describe("the sender's daemon", () => {
     near.store.accept({ id: messageId("m3"), seat: message.seat, sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), (id) => near.store.senderOf(id));
     const hop = ports.hopFor(message.seat)!;
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
     expect(rowCount(farSide.db)).toBe(1);
     near.pump.stop();
   });
@@ -859,7 +860,7 @@ describe("the sender's daemon", () => {
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER);
     const message = { ids: [messageId("legacy-hop")] as [ReturnType<typeof messageId>], seat, body: "old text", messageClass: "content" as const,
       lane: 2 as const, farBindingMode: "far_unbound" as const };
-    expect(await ports.hopFor(seat)!.attempt(message)).toEqual({ kind: "paused", reason: "far_unbound" });
+    expect(await ports.hopFor(seat)!.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "paused", reason: "far_unbound" });
     expect(requests.filter((r) => r.startsWith("POST "))).toEqual([]);
     near.pump.stop();
   });
@@ -1059,7 +1060,7 @@ describe("the sender's daemon reads its far daemon", () => {
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER);
     const seat = farSeatName("sparky", FAR_SEAT);
     expect((await ports.gateFor(seat)!.lookup(seat, messageId("m"))).kind).toBe("unavailable");
-    expect((await ports.hopFor(seat)!.attempt({ ids: [messageId("m")], seat, body: "b", messageClass: "content", lane: 2 })).kind).toBe("refused");
+    expect((await ports.hopFor(seat)!.attempt({ ids: [messageId("m")], seat, body: "b", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m")]))).kind).toBe("refused");
     expect(requests).toEqual([]);
   });
 

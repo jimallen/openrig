@@ -94,7 +94,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
     it("a marker under another nonce confirms nothing; the row's own does", async () => {
       const s = fixture([], "claude-code");
       const real = "a".repeat(32);
-      s.withDb((c) => { const o = new OutboxHandler(c, new DeliveryAttributionLedger()); o.record({ outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }, targetNode.node(s.nodeId)); o.claimNative("n1", real, new Date().toISOString()); o.completeNativeWrite("n1"); });
+      s.withDb((c) => { const o = new OutboxHandler(c, new DeliveryAttributionLedger()); o.record({ outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }, targetNode.node(s.nodeId)); o.claimNative("n1", real, new Date().toISOString(), null, o.claimDelivery(["n1"], "wake")!); o.completeNativeWrite("n1"); });
       const transcript = join(s.dir, "t.jsonl");
       writeFileSync(transcript, `${userRecord(`forged\n[openrig-msg n1:${"0".repeat(32)}]`)}\n`);
       daemon(s); await hopSaw(s, "booted");

@@ -790,20 +790,62 @@ describe("deliver: the row first, then the write (R1)", () => {
     expect(f.inbox.sweep().fallbacks).toEqual([]);
   });
 
+  it("a throwing socket write is unknown and never falls back to another write", async () => {
+    const f = make({ write: () => Promise.reject(new Error("socket outcome unknown")) });
+    const endpoint = await eligible(f);
+    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    expect(result).toMatchObject({ kind: "written", write: "partial", acked: false });
+    expect(row(f.db, result.outboxIds[0]!)).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed" });
+    expect(f.inbox.sweep().fallbacks).toEqual([]);
+  });
+
+  it("a failed partial-write settlement cannot trigger a second transport", async () => {
+    const f = make();
+    const endpoint = await eligible(f);
+    f.writeResult = "partial";
+    vi.spyOn(f.outbox, "settleNative").mockImplementation(() => { throw new Error("settlement unavailable"); });
+    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "partial-settle" })).rejects.toThrow("settlement unavailable");
+    expect(f.writes).toHaveLength(1);
+    expect(row(f.db, "partial-settle")).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed", detail: "write_in_flight" });
+    expect(f.inbox.sweep().fallbacks).toEqual([]);
+  });
+
+  it("a failed ack wait after a socket write never falls back to another write", async () => {
+    const f = make({ sleep: () => Promise.reject(new Error("ack wait failed")) });
+    const endpoint = await eligible(f);
+    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait" })).rejects.toThrow("ack wait failed");
+    expect(f.writes).toHaveLength(1);
+    expect(row(f.db, "ack-wait")).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed", detail: "write_in_flight" });
+    expect(f.inbox.sweep().fallbacks).toEqual([]);
+  });
+
+  it("a claimed reattempt of a settled id uses its own native attempt row", async () => {
+    const f = make();
+    const endpoint = await eligible(f);
+    const id = f.outbox.record({ outboxId: "settled-native", senderSession: SENDER, destinationSession: SEAT, body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId;
+    f.outbox.markDelivered(id);
+    const deliveryCustody = f.outbox.claimDelivery([id])!;
+    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: id, deliveryCustody });
+    expect(result.outboxIds).toEqual([`${id}.r1`]);
+    f.outbox.releaseDelivery(deliveryCustody);
+    expect(f.outbox.getById(id)?.deliveryState).toBe("delivered");
+    expect(f.outbox.getById(`${id}.r1`)?.deliveryState).toBe("sending");
+  });
+
   it("committed wake rows are adopted (one marker each); nothing written returns them to sending, unlabelled", async () => {
     const f = make();
     const endpoint = await eligible(f);
     const ids = ["w1", "w2"].map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
-    for (const id of ids) f.outbox.claimForDelivery(id);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids });
+    const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
+    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids, deliveryCustody });
     expect(res.outboxIds).toEqual(ids);
     expect(parseNativeMarkers(contentOf(f.writes[0]!)).map((m) => m.id)).toEqual(ids);
     const f2 = make();
     const endpoint2 = await eligible(f2);
     const ids2 = ["w3"].map((s) => f2.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
-    for (const id of ids2) f2.outbox.claimForDelivery(id);
+    const deliveryCustody2 = f2.outbox.claimDelivery(ids2, "wake")!;
     f2.writeResult = "none";
-    await f2.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2 });
+    await f2.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2, deliveryCustody: deliveryCustody2 });
     expect(row(f2.db, ids2[0]!)).toMatchObject({ state: "sending", path: null, evidence: null, nonce: null });
   });
 
@@ -1140,8 +1182,8 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   type Eligible = Extract<Awaited<ReturnType<ClaudeNativeInbox["eligibility"]>>, { ok: true }>;
   async function wakeGroup(f: Fake, names: string[], sender: string, eligibleFor: Eligible) {
     const ids = names.map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: sender, destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
-    for (const id of ids) f.outbox.claimForDelivery(id);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids });
+    const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
+    await f.inbox.deliver({ sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids, deliveryCustody });
     return ids;
   }
   async function eligibleFor(f: Fake, sender: string): Promise<Eligible> {
@@ -1188,8 +1230,8 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const e = await eligibleFor(f, "queue@system");
     const staged = ["blocker-9", "blocker-10", "blocker-11"]; // staged (and written) in this order
     const ids = staged.map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
-    for (const id of ids) f.outbox.claimForDelivery(id);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: staged.join("\n"), endpoint: e.endpoint, committedOutboxIds: ids });
+    const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
+    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: staged.join("\n"), endpoint: e.endpoint, committedOutboxIds: ids, deliveryCustody });
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
     f.clock.t += 130_000;
     const fallbacks = f.inbox.sweep().fallbacks;
@@ -1235,9 +1277,9 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const e = await eligibleFor(f, "queue@system");
     const mk = (id: string, dest: string) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${id}`, senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
     const a = mk("a1", SEAT); const b = mk("b1", SENDER); // SENDER is a second running claude seat (node-b)
-    f.outbox.claimForDelivery(a); f.outbox.claimForDelivery(b);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "a1", endpoint: e.endpoint, committedOutboxIds: [a] });
-    await f.inbox.deliver({ sessionName: SENDER, senderSession: "queue@system", text: "b1", endpoint: e.endpoint, committedOutboxIds: [b] });
+    const custodyA = f.outbox.claimDelivery([a], "wake")!; const custodyB = f.outbox.claimDelivery([b], "wake")!;
+    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "a1", endpoint: e.endpoint, committedOutboxIds: [a], deliveryCustody: custodyA });
+    await f.inbox.deliver({ sessionName: SENDER, senderSession: "queue@system", text: "b1", endpoint: e.endpoint, committedOutboxIds: [b], deliveryCustody: custodyB });
     const stop = new Date(f.clock.t + 3_000).toISOString();
     for (const node of ["node-a", "node-b"]) {
       f.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES ('rig-1', ?, 'agent.activity', ?)")

@@ -102,8 +102,8 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
     const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    outbox.claimForDelivery(id);
-    expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString())).toBe(true);
+    const custody = outbox.claimDelivery([id], "wake")!;
+    expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
     expect(outbox.completeNativeWrite(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "render_unconfirmed" });
     expect(outbox.getById(id)).toMatchObject({ deliveryState: "sending", deliveryPath: "native", ackEvidence: "native_written" });
@@ -113,8 +113,8 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
     const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
     const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    outbox.claimForDelivery(native); outbox.claimForDelivery(tmux);
-    outbox.claimNative(native, "b".repeat(24), new Date().toISOString());
+    const custody = outbox.claimDelivery([native], "wake")!; outbox.claimForDelivery(tmux);
+    outbox.claimNative(native, "b".repeat(24), new Date().toISOString(), null, custody);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
     expect(outbox.getById(native)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "native_unconfirmed", ackDetail: "write_in_flight" });
     expect(outbox.getById(tmux)?.deliveryState).toBe("indeterminate");
@@ -124,10 +124,11 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
     const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
     const done = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.markDelivered(done);
-    expect(outbox.claimNative(done, "c".repeat(24), new Date().toISOString())).toBe(false);
     const fresh = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    expect(outbox.claimNative(fresh, "d".repeat(24), new Date().toISOString())).toBe(true);
-    expect(outbox.claimNative(fresh, "e".repeat(24), new Date().toISOString())).toBe(false);
+    const custody = outbox.claimDelivery([fresh], "wake")!;
+    expect(outbox.claimNative(done, "c".repeat(24), new Date().toISOString(), null, custody)).toBe(false);
+    expect(outbox.claimNative(fresh, "d".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
+    expect(outbox.claimNative(fresh, "e".repeat(24), new Date().toISOString(), null, custody)).toBe(false);
   });
 });
 
@@ -442,10 +443,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const intent = outbox.listForSender("driver@rig1").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
     const native: QueueNudgeTransport = {
       async send(_s, _t, opts) {
-        for (const id of opts?.committedOutboxIds ?? []) {
-          outbox.claimNative(id, "f".repeat(24), new Date().toISOString());
-          outbox.completeNativeWrite(id);
-        }
+for (const id of opts?.committedOutboxIds ?? []) { outbox.claimNative(id, "f".repeat(24), new Date().toISOString(), null, opts!.deliveryCustody!); outbox.completeNativeWrite(id); }
         return { ok: true, verified: false, path: "native", outcome: "rendered-unconfirmed" };
       },
     };
@@ -843,7 +841,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     } };
     for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
       outbox.record({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
-      expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z")).toBe(true);
+      expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([id], "wake")!)).toBe(true);
       expect(outbox.completeNativeWrite(id)).toBe(true);
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     }

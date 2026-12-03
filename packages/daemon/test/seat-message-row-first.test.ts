@@ -40,7 +40,7 @@ const view = <T,>(fake: object): T => Object.assign(fake);
 
 const SEAT = "dev@rig";
 
-interface Row { delivery_path?: string | null; outbox_id: string; delivery_state: string; message_state: string | null; attempts: number; body: string; class: string | null; lane: number | null; message_id: string | null }
+interface Row { delivery_path?: string | null; delivered_at: string | null; ack_evidence: string | null; outbox_id: string; delivery_state: string; message_state: string | null; attempts: number; body: string; class: string | null; lane: number | null; message_id: string | null }
 
 describe("a seat message's row", () => {
   let db: Database.Database;
@@ -82,7 +82,7 @@ describe("a seat message's row", () => {
       await transport().send(SEAT, "hello", { actorSession: "a@rig", deliveryId: "m1" });
       expect(atWrite).toHaveLength(1);
       expect(atWrite[0]).toHaveLength(1);
-      expect(atWrite[0]![0]).toMatchObject({ outbox_id: "m1", delivery_state: "pending", message_state: "attempting", attempts: 1, body: "hello", class: "content", lane: 2, message_id: "m1" });
+      expect(atWrite[0]![0]).toMatchObject({ outbox_id: "m1", delivery_state: "sending", message_state: "attempting", attempts: 1, body: "hello", class: "content", lane: 2, message_id: "m1" });
       const node = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
       expect(atWrite[0]![0]).toMatchObject({ target_node_id: node.id, target_node_recorded: 1 });
     });
@@ -154,6 +154,16 @@ describe("a seat message's row", () => {
   });
 
   describe("invariant 2: one id, one body, across attempts", () => {
+    it("a settled retry preserves the prior outcome and delivery time", async () => {
+      const t = transport();
+      await t.send(SEAT, "hello", { deliveryId: "settled" });
+      db.prepare("UPDATE outbox_entries SET delivered_at='2000-01-01T00:00:00.000Z' WHERE outbox_id='settled'").run();
+      const before = rows()[0]!;
+      sendTextResult = { ok: false, code: "send_failed", message: "no" };
+      await t.send(SEAT, "hello", { deliveryId: "settled" });
+      expect(rows()[0]).toMatchObject({ delivery_state: before.delivery_state, delivered_at: before.delivered_at,
+        delivery_path: before.delivery_path, ack_evidence: before.ack_evidence, attempts: 1 });
+    });
     it("a repeat under an id is one more attempt at the same row, which the next outcome can settle", async () => {
       const t = transport();
       sendTextResult = { ok: false, code: "send_failed", message: "no" };
@@ -163,7 +173,7 @@ describe("a seat message's row", () => {
       await t.send(SEAT, "hello", { deliveryId: "m1" });
       expect(rows()).toHaveLength(1);
       expect(rows()[0]).toMatchObject({ delivery_state: "delivered", attempts: 2, message_state: null });
-      expect(atWrite[1]![0]).toMatchObject({ delivery_state: "pending", message_state: "attempting", attempts: 2 });
+      expect(atWrite[1]![0]).toMatchObject({ delivery_state: "sending", message_state: "attempting", attempts: 2 });
     });
 
     it.each([
@@ -191,8 +201,9 @@ describe("a seat message's row", () => {
 
     it("a committed wake row is counted, and the drain keeps it: no message state", async () => {
       outbox.record({ outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      expect(outbox.claimForDelivery("wake-intent-q1")).toBe(true);
-      await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], actorSession: "a@rig" });
+      const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake");
+      expect(deliveryCustody).not.toBeNull();
+      await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], deliveryCustody: deliveryCustody!, actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", attempts: 1, message_state: null });
     });
 
@@ -207,8 +218,8 @@ describe("a seat message's row", () => {
     const fallingBack = (t: SessionTransport) => {
       Object.assign(t, { nativeInbox: {
         eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
-        deliver: async (input: { deliveryId: string }) => {
-          outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString());
+        deliver: async (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => {
+          outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString(), null, input.deliveryCustody);
           outbox.releaseNativeClaim(input.deliveryId, false);
           return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
         },
@@ -218,7 +229,7 @@ describe("a seat message's row", () => {
 
     it("that wrote nothing leaves the row open for the tmux attempt, never in a claim nobody owns", async () => {
       await fallingBack(transport()).send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
-      expect(atWrite[0]![0]).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
+      expect(atWrite[0]![0]).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
       expect(rows()[0]).toMatchObject({ delivery_state: "delivered", message_state: null });
     });
 
@@ -226,7 +237,7 @@ describe("a seat message's row", () => {
       const t = transport();
       Object.assign(t, { nativeInbox: {
         eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
-        deliver: async (input: { deliveryId: string }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString()); outbox.completeNativeWrite(input.deliveryId); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
+        deliver: async (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString(), null, input.deliveryCustody); outbox.completeNativeWrite(input.deliveryId); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
       } });
       await t.send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", message_state: null, delivery_path: "native" });

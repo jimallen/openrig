@@ -11,6 +11,13 @@ import type { Instant } from "../time-values.js";
 /** A message's identity: it never changes across attempts, and every attempt carries it (invariant 2). */
 export type MessageId = string & { readonly __messageId: unique symbol };
 
+/** Issued after every row of a pump attempt has been claimed. */
+declare const pumpCustodyBrand: unique symbol;
+export interface PumpCustody {
+  readonly ids: readonly MessageId[];
+  readonly [pumpCustodyBrand]: true;
+}
+
 /** Mints the brand. Validity of the id's shape is the caller's rule, not this function's. */
 export function messageId(id: string): MessageId {
   return id as MessageId;
@@ -122,7 +129,7 @@ export type LastHopResult =
 
 /** How bytes reach a seat: the socket, a paste, a runner. Safe to repeat, because the gate drops a repeat. */
 export interface LastHop {
-  attempt(message: SeatMessage): Promise<LastHopResult>;
+  attempt(message: SeatMessage, custody: PumpCustody): Promise<LastHopResult>;
   /** Whether a legacy unbound remote receiver now requires a captured node. */
   legacyReceiverNowBound?(seat: string): Promise<boolean>;
   /** The gate recorded the id after more than one attempt: a blocked repeat may sit in a composer. Best effort, and it changes no row. */

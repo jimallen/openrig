@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, SEAT_MESSAGE_ID_PREFIX,
   type OutboxDeliveryPath, type SeatMessageClass, type SeatMessageLane,
+  type DeliveryCustody,
 } from "../outbox-handler.js";
 import { defaultLane } from "./message-store.js";
 import type { TargetNode } from "./target-node.js";
@@ -105,6 +106,37 @@ export class MessageLedger {
   /** Separate from `accept`, so a crash between them leaves `accepted` with 0 attempts: a message that certainly never went out. */
   beginAttempt(id: string): void {
     if (this.hasTable) this.outbox.beginAttempt(id);
+  }
+
+  /** Take the message row before any attempt waits or writes. */
+  claim(id: string): DeliveryCustody | null {
+    return this.hasTable ? this.outbox.claimDelivery([id]) : null;
+  }
+
+  /** Settle only the attempt that holds custody. */
+  settleClaimed(custody: DeliveryCustody, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean }): void {
+    const id = custody.ids[0]!;
+    // At base, a sequential reattempt can write again, but a terminal row's
+    // recorded outcome does not move. The claim is temporary in that case.
+    const prior = custody.previous.find(row => row.id === id);
+    if (prior && ["delivered", "indeterminate", "retained", "retired"].includes(prior.state)) {
+      this.outbox.releaseDelivery(custody);
+      return;
+    }
+    if (result.outcome === "retained") return;
+    if (result.path === "native") { this.outbox.closeMessageState(id); return; }
+    if (result.ok) {
+      this.outbox.finalizeClaimed(custody, id, "delivered", labelForTmuxSend(result));
+      this.outbox.closeMessageState(id);
+    } else if (isUnconfirmedHcSend(result) || result.sent === true || result.reason === "submit_failed") {
+      this.outbox.finalizeClaimed(custody, id, "indeterminate", labelForTmuxSend(result));
+      this.outbox.closeMessageState(id);
+    } else if (opts?.keepOpenOnRefusal || custody.nativeFallback) {
+      this.outbox.releaseDelivery(custody, true);
+    } else {
+      this.outbox.finalizeClaimed(custody, id, "failed", labelForTmuxSend(result));
+      this.outbox.closeMessageState(id);
+    }
   }
 
   /** The outcome of one attempt. Only a row still open moves, so a retained, native or already settled row is left as it is. */

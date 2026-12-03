@@ -151,7 +151,7 @@ describe("mn5k: which message of a seat goes next", () => {
   });
   it("S3: a routine message already typed to the seat stays first: nothing goes over text that may be on its screen", () => {
     const r1 = accept("r1"); accept("u1", "urgent");
-    expect(store.claimAttempts([r1], Date.now() + 60_000)).toBe(true);
+    expect(store.claimAttempts([r1], Date.now() + 60_000)).not.toBeNull();
     expect(store.headOf(SEAT)?.id).toBe("r1");
   });
   it("S4: urgent never goes ahead of the startup lane", () => {

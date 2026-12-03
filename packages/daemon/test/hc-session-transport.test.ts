@@ -251,8 +251,11 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       outbox.record({ outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "wake", { deliveryId: "wake-intent-q1", actorSession: "planner@my-rig" });
-      expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'wake-intent-q1'").get()).toEqual({ s: "pending" });  // untouched
+      const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake")!;
+      const hc = hcDelivery(waiting);
+      await transport(mockTmux().tmux, hc).send(SEAT, "wake", { deliveryId: "wake-intent-q1", deliveryCustody, actorSession: "planner@my-rig" });
+      expect(hc.deliver.mock.calls.length).toBeGreaterThan(0);
+      expect(db.prepare("SELECT delivery_state AS s FROM outbox_entries WHERE outbox_id = 'wake-intent-q1'").get()).toEqual({ s: "sending" });
       expect(count()).toBe(1);
     });
 
@@ -260,7 +263,10 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       outbox.record({ outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], actorSession: "planner@my-rig" });
+      const deliveryCustody = outbox.claimDelivery(["wake-intent-q2"], "wake")!;
+      const hc = hcDelivery(waiting);
+      await transport(mockTmux().tmux, hc).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], deliveryCustody, actorSession: "planner@my-rig" });
+      expect(hc.deliver.mock.calls.length).toBeGreaterThan(0);
       expect(count()).toBe(1);
       expect(rows()).toEqual([]);
     });

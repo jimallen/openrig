@@ -20,7 +20,7 @@ import { targetNode } from "./seat-messaging/target-node.js";
 import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { storedInstantOf } from "./time-values.js";
 import type Database from "better-sqlite3";
-import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
 import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
@@ -147,6 +147,8 @@ export interface NativeDeliverResult {
   acked: boolean;
   /** `partial`: the write may or may not have landed; the rows are indeterminate and are never re-sent. */
   write?: "all" | "partial";
+  /** The write finished but the acknowledgement wait failed. */
+  unconfirmed?: boolean;
 }
 
 /** One tmux resend after a proven non-take. `outboxIds` are the rows it settles: one, or (`wake`) every row of a wake
@@ -429,9 +431,12 @@ export class ClaudeNativeInbox {
    *  BEFORE the write (R1). Nothing written: the claim is released and the caller uses tmux. */
   async deliver(input: {
     sessionName: string; senderSession: string; text: string; endpoint: NativeEndpointRow;
-    committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string | null; identityProvenance?: string | null;
+    committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string | null; identityProvenance?: string | null; deliveryCustody?: DeliveryCustody;
     beforeWrite?: () => void;
   }): Promise<NativeDeliverResult> {
+    if (input.committedOutboxIds && (!input.deliveryCustody || input.committedOutboxIds.some(id => !input.deliveryCustody!.ids.includes(id)))) {
+      throw new Error("native: committed wake group has no delivery custody");
+    }
     const writtenAt = this.now().toISOString();
     const transcript = input.endpoint.transcript_path ?? null;
     // Review F2: a caller's fixed id (a queue nudge, a watchdog occurrence) repeated while its native write still awaits
@@ -445,26 +450,31 @@ export class ClaudeNativeInbox {
       for (const given of ids) {
         const nonce = newNonce();
         if (given && this.deps.outbox.getById(given)) {
-          if (this.deps.outbox.claimNative(given, nonce, writtenAt, transcript)) {
+          const former = input.deliveryCustody?.previous.find(row => row.id === given)?.state;
+          const custody = former && ["delivered", "indeterminate", "retained", "retired"].includes(former)
+            ? null : input.deliveryCustody ?? this.deps.outbox.claimDelivery([given], "wake");
+          if (custody && this.deps.outbox.claimNative(given, nonce, writtenAt, transcript, custody)) {
             claimed.push({ id: given, nonce, created: false });
             continue;
           }
           // A committed wake row must be claimable: the drain claimed it for this send. A held (retained) or retired id
           // keeps today's path, whose readback answers "retained" without sending.
-          const prior = this.deps.outbox.getById(given)!.deliveryState;
+          const prior = former ?? this.deps.outbox.getById(given)!.deliveryState;
           if (input.committedOutboxIds || !["delivered", "failed", "indeterminate"].includes(prior)) throw new Error(`native: row ${given} is not claimable`);
           // Review F2: a repeat of an id that already settled is a new attempt, with its own row.
           const attempt = this.deps.outbox.nextAttemptId(given);
           // The attempt has its own row until the marker is unified (S2), and the message keeps its id: `messageId` names it.
           const entry = this.deps.outbox.record({ outboxId: attempt, senderSession: input.senderSession, destinationSession: input.sessionName,
             body: input.text, auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null, messageId: given }, targetNode.node(input.endpoint.node_id));
-          if (!this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
+          const newCustody = this.deps.outbox.claimDelivery([entry.outboxId], "wake");
+          if (!newCustody || !this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript, newCustody)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
           claimed.push({ id: entry.outboxId, nonce, created: true });
         } else {
           const entry = this.deps.outbox.record({ ...(given ? { outboxId: given } : {}), senderSession: input.senderSession,
             destinationSession: input.sessionName, body: input.text, auditPointer: input.auditPointer ?? undefined,
             identityProvenance: input.identityProvenance ?? null }, targetNode.node(input.endpoint.node_id));
-          if (!this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
+          const custody = this.deps.outbox.claimDelivery([entry.outboxId], "wake");
+          if (!custody || !this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript, custody)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
           claimed.push({ id: entry.outboxId, nonce, created: true });
         }
       }
@@ -476,23 +486,40 @@ export class ClaudeNativeInbox {
     const acks = claimed.map((c) => new Promise<void>((resolve) => this.waiters.set(c.id, resolve)));
     try {
       input.beforeWrite?.();
-      const written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
+      let written: "none" | "all" | "partial";
+      let partialDetail = "write_partial";
+      try {
+        written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
+      } catch {
+        written = "partial";
+        partialDetail = "write_unknown";
+      }
       if (written === "none") {
         this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.releaseNativeClaim(c.id, c.created); })();
         return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
       }
       if (written === "partial") {
         for (const c of claimed) {
-          if (this.deps.outbox.settleNative(c.id, "indeterminate", { path: "native", evidence: "native_unconfirmed", detail: "write_partial" })) {
-            this.notify(c.id, { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "write_partial" });
+          try {
+            if (this.deps.outbox.settleNative(c.id, "indeterminate", { path: "native", evidence: "native_unconfirmed", detail: partialDetail })) {
+              this.notify(c.id, { kind: "unconfirmed", evidence: "native_unconfirmed", detail: partialDetail });
+            }
+          } catch (error) {
+            console.warn(`[native-inbox] cannot record unconfirmed delivery ${c.id}: ${String(error)}`);
+            throw error;
           }
         }
         return { kind: "written", write: "partial", outboxIds: claimed.map((c) => c.id), acked: false };
       }
       const all = Promise.all(acks).then(() => true);
-      const acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
+      let acked: boolean;
+      try {
+        acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
+      } catch (error) {
+        // The persisted write_in_flight marker remains indeterminate and ackable.
+        throw error;
+      }
       // Publish completion only after all fallible work, atomically for a group.
-      // Until then even a fully written socket remains unsafe to retry after a crash.
       this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.completeNativeWrite(c.id); })();
       return { kind: "written", write: "all", outboxIds: claimed.map((c) => c.id), acked };
     } finally {
