@@ -189,6 +189,20 @@ describe("workspaces-3akt: a socket seat's switched-on MCP servers go to its app
     expect(mcpWords(rows[1]!.argv)).toHaveLength(1);
   });
 
+  // Measured on the same probe (bead note 04:10Z): a remote TUI's -m and model_reasoning_effort reach the thread (turn_context), so they stay
+  // on the TUI and the server carries neither.
+  it.each(["fresh", "resume"] as const)("%s: model and effort stay on the remote TUI; the server carries neither", async (kind) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture();
+    const rows = await f.run(await f.launch(kind, { on: true }, { mcp: AKT_ON, binding: { model: "gpt-probe", effort: "low" } }));
+    const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
+    expect(tui.argv[tui.argv.indexOf("-m") + 1]).toBe("gpt-probe");
+    expect(tui.argv.filter((w) => w === 'model_reasoning_effort="low"')).toHaveLength(1);
+    expect(tui.argv[tui.argv.indexOf('model_reasoning_effort="low"') - 1]).toBe("-c");
+    expect(server.argv).not.toContain("-m");
+    expect(server.argv.some((w) => w.includes("model_reasoning_effort"))).toBe(false);
+  });
+
   it("control: a seat with none switched on gives the server no override", async () => {
     const f = fixture();
     const rows = await f.run(await f.launch("resume", { on: true }, { mcp: { ok: true, servers: [] } }));
