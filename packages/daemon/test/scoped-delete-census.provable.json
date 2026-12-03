@@ -868,6 +868,7 @@
     "daemon/test/y4-paste-input.test.ts": 2,
     "daemon/test/z4-damaged-rows-4.test.ts": 1,
     "daemon/test/zylv-codex-socket-race.test.ts": 1,
+    "daemon/test/zylv-socket-guard-races.test.ts": 1,
     "tui/test/cli-home-token-transport.real.test.ts": 1,
     "tui/test/config-journey.test.ts": 1,
     "tui/test/connections-journey.test.ts": 1,
