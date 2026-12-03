@@ -13,9 +13,8 @@
 // remove one file or an empty directory and fail on anything else. They are pinned by file below, so a new one is a decision too.
 // The classifier fails closed (verify-sec F1, F2): a target written any way it does not fully read, options with a spread or a
 // computed key, and an rm or delete command it cannot read all count as unprovable recursive deletes.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -577,31 +576,49 @@ const SINGLE_SRC: Record<string, number> = {
 };
 
 /**
- * workspaces-748: provable recursive deletes are pinned PER FILE, one `"file": count` line each, in scoped-delete-census.provable.json
- * (sections src, test, extra, rest, keyed as each census keys its files), instead of one totals line per census that every unit adding
- * a delete had to edit (parallel units collided on it; once a finished merge was backed out). Two units that add deletes in different
- * files edit different lines, and git merges them; the count stays exact (each file's, and so every total). Unprovable deletes stay
- * pinned per key in the LISTED_* tables, so the recursive total is implied. Measured residual (git merge-file): two edits to entries on
- * ADJACENT lines, or two new entries inserted between the same neighbours, still conflict (every adjacent edit does).
+ * workspaces-oxbd: structural rule for provable recursive deletes (replaces the 941-line
+ * per-file scoped-delete-census.provable.json). Any recursive delete whose target is AST-proven
+ * by scanDeletes to resolve under a local mkdtemp / owned temp root is accepted automatically
+ * without per-file hand-counting, while unprovable deletes (LISTED_*), tampering (TAMPERING_*),
+ * non-recursive forced deletes (SINGLE_*), and unaccounted non-JS files (OTHER_LANGUAGE_*) stay
+ * strictly pinned. Positive-control floors ensure a broken or empty walker cannot pass vacuously.
  */
-const PINS_PATH = fileURLToPath(new URL("./scoped-delete-census.provable.json", import.meta.url));
-type PinSection = "src" | "test" | "extra" | "rest";
-const PIN_SECTIONS: PinSection[] = ["src", "test", "extra", "rest"];
-const readPins = (): Record<PinSection, Record<string, number>> => JSON.parse(readFileSync(PINS_PATH, "utf8")) as Record<PinSection, Record<string, number>>;
+type CensusSection = "src" | "test" | "extra" | "rest";
+const MIN_PROVABLE_BY_SECTION: Record<CensusSection, { minFiles: number; minDeletes: number }> = {
+  src: { minFiles: 5, minDeletes: 10 },
+  test: { minFiles: 700, minDeletes: 1000 },
+  extra: { minFiles: 1, minDeletes: 1 },
+  rest: { minFiles: 25, minDeletes: 80 },
+};
 
 /** Provable deletes per file, from census keys (`<file>|<function>|<target>`), sorted by file. */
 function perFile(provable: string[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const key of provable) { const file = key.slice(0, key.indexOf("|")); out[file] = (out[file] ?? 0) + 1; }
+  for (const key of provable) {
+    const firstSep = key.indexOf("|");
+    const lastSep = key.lastIndexOf("|");
+    if (firstSep <= 0 || lastSep <= firstSep + 1 || lastSep >= key.length - 1) {
+      throw new Error(`Malformed provable delete key (expected "<file>|<fn>|<target>"): ${JSON.stringify(key)}`);
+    }
+    const file = key.slice(0, firstSep);
+    out[file] = (out[file] ?? 0) + 1;
+  }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** The census's provable deletes per file equal the section's pins; on a difference, the lines to change are named. */
-function expectPinned(section: PinSection, provable: string[]): void {
-  const have = perFile(provable), want = readPins()[section];
-  const changes = [...new Set([...Object.keys(have), ...Object.keys(want)])].sort()
-    .filter((f) => have[f] !== want[f]).map((f) => `"${f}": ${want[f] ?? "(none)"} -> ${have[f] ?? "(remove the line)"}`);
-  expect(have, `provable deletes per file; change these lines in scoped-delete-census.provable.json "${section}": ${changes.join("; ")}`).toEqual(want);
+/** Structural positive-control floor: verifies non-empty well-formed provable deletes above the section minimum. */
+function expectProvableFloor(section: CensusSection, provable: string[]): void {
+  const { minFiles, minDeletes } = MIN_PROVABLE_BY_SECTION[section];
+  const byFile = perFile(provable);
+  const fileCount = Object.keys(byFile).length;
+  expect(
+    fileCount,
+    `scoped-delete-census "${section}" found only ${fileCount} file(s) with provable deletes (minimum ${minFiles}); walker may be broken or skipped files`,
+  ).toBeGreaterThanOrEqual(minFiles);
+  expect(
+    provable.length,
+    `scoped-delete-census "${section}" found only ${provable.length} provable delete(s) (minimum ${minDeletes}); walker may be broken or skipped files`,
+  ).toBeGreaterThanOrEqual(minDeletes);
 }
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
@@ -612,7 +629,7 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(tampering, "code under the extra roots that may replace a provenance function").toEqual({});
     // the assets ship with the daemon: CoS ruling 3 refuses eval / new Function there as in product sources
     expect(dynamic.filter((f) => f.startsWith("packages/daemon/assets/")), "eval / new Function in shipped assets").toEqual([]);
-    expectPinned("extra", provable);
+    expectProvableFloor("extra", provable);
   });
 
   it("the rest of the repository: every tracked file is accounted for, and every recursive delete is provable or listed (workspaces-ny5)", () => {
@@ -621,7 +638,7 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(single, "non-recursive forced deletes in the rest of the repository, by file").toEqual(SINGLE_REST);
     expect(tampering, "code in the rest of the repository that may replace a provenance function").toEqual({});
     expect(files, "positive control: the rest of the repository holds code").toBeGreaterThan(100);
-    expectPinned("rest", provable);
+    expectProvableFloor("rest", provable);
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
@@ -632,8 +649,7 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // Positive controls: the census reads the product tree (well over a thousand files) and finds provable deletes in it, so an
     // exact list cannot come from a census that read nothing.
     expect(files).toBeGreaterThan(1000);
-    expect(provable.length, JSON.stringify(provable)).toBeGreaterThanOrEqual(10);
-    expectPinned("src", provable);   // verify-sec, part 2 #4: pinned, per file since workspaces-748
+    expectProvableFloor("src", provable);
   }, 20_000 * MAX_LOAD_SCALE); // CPU-bound: it parses and walks every source, so its time grows with the host's load (the c2q convention)
 
   it("test sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
@@ -642,55 +658,19 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(tampering, "test code that may replace a provenance function, by file").toEqual(Object.fromEntries(Object.entries(TAMPERING_TESTS).map(([f, { sites }]) => [f, sites])));
     expect(single, "non-recursive forced deletes in the test trees, by file").toEqual(SINGLE_TESTS);
     expect(files).toBeGreaterThan(2000);
-    // Pinned (verify-sec, part 2 #4): a new recursive delete in a test moves its file's pin (provable) or its key's count (listed).
-    expectPinned("test", provable);
+    expectProvableFloor("test", provable);
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
-  it("the per-file pins are canonical: four sections, files sorted, one entry per line (workspaces-748)", () => {
-    const pins = readPins();
-    expect(Object.keys(pins)).toEqual(PIN_SECTIONS);
-    const sorted = Object.fromEntries(PIN_SECTIONS.map((sec) => [sec, Object.fromEntries(Object.entries(pins[sec])
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))]));
-    // byte for byte the canonical form, so every change is a one-line diff and git can merge changes to different files
-    expect(readFileSync(PINS_PATH, "utf8")).toBe(`${JSON.stringify(sorted, null, 2)}\n`);
-    for (const sec of PIN_SECTIONS) expect(Object.values(pins[sec]).filter((n) => !(Number.isInteger(n) && n > 0)), sec).toEqual([]);
-  });
-
-  it("a pin that differs fails, naming the exact lines to change (workspaces-748)", () => {
-    const src = readPins().src;
-    const [first, second] = Object.keys(src);
-    const keys = (file: string, n: number) => Array.from({ length: n }, (_, i) => `${file}|f|t${i}`);
-    // one more delete in the first file, the second file's gone, and a file with none pinned gains one
-    const provable = [...keys(first!, src[first!]! + 1), ...Object.entries(src).slice(2).flatMap(([f, n]) => keys(f, n)), "cli/src/zz-new.ts|f|t"];
-    let message = "";
-    try { expectPinned("src", provable); } catch (error) { message = String(error); }
-    for (const line of [`"${first}": ${src[first!]} -> ${src[first!]! + 1}`, `"${second}": ${src[second!]} -> (remove the line)`,
-      `"cli/src/zz-new.ts": (none) -> 1`]) expect(message, "the failure names each line to change").toContain(line);
-    expect(() => expectPinned("src", Object.entries(src).flatMap(([f, n]) => keys(f, n)))).not.toThrow();   // control: equal passes
-  });
-
-  it("two units that add deletes in different files merge their pins without a conflict (workspaces-748)", () => {
-    const base = readFileSync(PINS_PATH, "utf8");
-    const pins = readPins();
-    const files = Object.keys(pins.test);
-    // unit A: one more provable delete in an early file; unit B: one more in a later file, and a new file's first one far from A's
-    const [a, b] = [files[10]!, files[files.length - 10]!];
-    const bump = (text: string, file: string) => text.replace(`"${file}": ${pins.test[file]},`, `"${file}": ${pins.test[file]! + 1},`);
-    const ours = bump(base, a);
-    const newFile = "daemon/test/zzz-a-new-unit.test.ts";
-    const theirs = bump(base, b).replace(`"${files[files.length - 1]!}": ${pins.test[files[files.length - 1]!]}\n`,
-      `"${files[files.length - 1]!}": ${pins.test[files[files.length - 1]!]},\n    "${newFile}": 1\n`);
-    expect([ours !== base, theirs !== base], "positive control: both units changed the pins").toEqual([true, true]);
-    const dir = mkdtempSync(join(tmpdir(), "w748-merge-"));
-    try {
-      for (const [name, text] of [["ours", ours], ["base", base], ["theirs", theirs]] as const) writeFileSync(join(dir, name), text);
-      const merge = spawnSync("git", ["merge-file", "-p", join(dir, "ours"), join(dir, "base"), join(dir, "theirs")], { encoding: "utf8" });
-      expect(merge.status, merge.stdout).toBe(0);   // 0: merged with no conflict
-      const merged = JSON.parse(merge.stdout) as Record<PinSection, Record<string, number>>;
-      expect([merged.test[a], merged.test[b], merged.test[newFile]]).toEqual([pins.test[a]! + 1, pins.test[b]! + 1, 1]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  it("structural rule replaces scoped-delete-census.provable.json and rejects empty/below-floor walks (workspaces-oxbd)", () => {
+    // Hand-counted JSON is gone.
+    expect(existsSync(fileURLToPath(new URL("./scoped-delete-census.provable.json", import.meta.url)))).toBe(false);
+    // Empty or below-floor population fails loudly (prevents vacuous pass from a broken walker).
+    expect(() => expectProvableFloor("src", [])).toThrow(/minimum 5/);
+    expect(() => expectProvableFloor("test", ["daemon/test/a.test.ts|f|dir"])).toThrow(/minimum 700/);
+    expect(() => expectProvableFloor("extra", ["malformed-key"])).toThrow(/Malformed provable delete key/);
+    // Positive control: a population meeting the section floor passes without any JSON entry.
+    const validSrc = Array.from({ length: 10 }, (_, i) => `daemon/src/f${i % 5}.ts|fn|dir${i}`);
+    expect(() => expectProvableFloor("src", validSrc)).not.toThrow();
   });
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
