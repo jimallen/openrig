@@ -86,6 +86,9 @@ export interface RepoListing {
   rigWorktreeEntries: readonly string[];
 }
 
+/** The file, in a linked worktree's own git dir (<git-common-dir>/worktrees/<id>), where the shim records its owner (U1). */
+export const OWNER_MARKER_FILE = "openrig-owner";
+
 /** The owner recorded by the shim at `worktree add` (U1): `session=<name>`, `node=<id>`, `created=<UTC>`, one per line. */
 export interface WorktreeOwner {
   session: string | null;

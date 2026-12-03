@@ -31,7 +31,9 @@ export type KeepCode =
   | "merge-check-failed"
   | "too-recent"
   | "age-unreadable"
-  | "remove-refused";
+  | "remove-refused"
+  /** `--owner` (workspaces-2kk9 U3): the tree's owner marker could not be read, so it is kept and never judged. */
+  | "owner-unreadable";
 
 export interface KeepReason {
   code: KeepCode;

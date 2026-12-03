@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
+import { OWNER_MARKER_FILE, RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
 import type { WorktreeInventory } from "../domain/worktree-sweep-service.js";
 
 const execFileAsync = promisify(execFile);
@@ -14,8 +14,6 @@ const execFileAsync = promisify(execFile);
 /** The longest one git read may take. */
 export const WORKTREE_GIT_TIMEOUT_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
-/** The marker the git shim writes into a worktree's admin dir at `worktree add` (U1, git-worktree-shim.ts). */
-export const OWNER_MARKER_FILE = "openrig-owner";
 
 async function git(dir: string, args: readonly string[]): Promise<string> {
   const { stdout } = await execFileAsync("git", ["-C", dir, ...args], {

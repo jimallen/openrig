@@ -15,8 +15,8 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
-  OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, surelyWithin,
-  type KeepReason, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
+  OPERATION_MARKERS, OWNER_MARKER_FILE, assessWorktreeRemoval, seatOwnsTree, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, surelyWithin,
+  type KeepReason, type PresentTreeFacts, type Read, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
 } from "@openrig/daemon/worktree-removal";
 import { formatWorktreeProcess, hostProcessCwds, type WorktreeProcess } from "@openrig/daemon/worktree-processes";
 
@@ -49,6 +49,8 @@ export interface RepoReport {
 export interface SweepReport {
   apply: boolean;
   olderThanMs: number;
+  /** `--owner`: only this seat's trees were judged (workspaces-2kk9 U3); null for every tree. */
+  owner: string | null;
   /** Processes whose cwd could not be read; some may belong to other users. */
   unreadableProcesses: number;
   processDetailsError?: string;
@@ -67,6 +69,8 @@ export interface SweepOptions {
   into?: string;
   olderThanMs: number;
   apply: boolean;
+  /** Only the trees this seat owns: its session name (e.g. build-arch@openrig) or node id, as its owner marker records them (U3). */
+  owner?: string;
   /** Injectable for tests. Default reads every process's cwd (/proc on Linux, lsof elsewhere). */
   cwdProbe?: () => Promise<CwdProbeResult>;
   now?: () => number;
@@ -317,6 +321,45 @@ export async function resolveTarget(repo: string, into: string | undefined): Pro
 }
 
 /** The facts port's adapter for one linked worktree: git and the process table, read the way z3 read them. `rig worktree gc` reads through it too. */
+/** workspaces-2kk9 U3: every linked tree's owner marker, by the tree path git lists, read from <git-common-dir>/worktrees/<id>: its `gitdir`
+ *  file names the tree (`<tree>/.git`, as `git worktree list` prints it) and the shim's marker sits beside it. Reading the admin dirs, not the
+ *  trees, finds the marker of a tree whose directory is gone. A marker that could not be read is that tree's error; a failed listing is every
+ *  tree's (ownerMarkerOf). */
+export async function readOwnerMarkers(commonDir: string): Promise<Read<Map<string, Read<string | null>>>> {
+  const admin = path.join(commonDir, "worktrees");
+  let ids: string[];
+  try {
+    ids = await fs.readdir(admin);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, value: new Map() };
+    return { ok: false, error: `${admin} could not be listed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const markers = new Map<string, Read<string | null>>();
+  for (const id of ids) {
+    const dir = path.join(admin, id);
+    let tree: string;
+    try {
+      tree = path.dirname(path.resolve(dir, (await fs.readFile(path.join(dir, "gitdir"), "utf8")).trim()));
+    } catch {
+      continue; // not a worktree admin dir git lists: git worktree list names no tree from it
+    }
+    try {
+      markers.set(tree, { ok: true, value: await fs.readFile(path.join(dir, OWNER_MARKER_FILE), "utf8") });
+    } catch (err) {
+      markers.set(tree, (err as NodeJS.ErrnoException).code === "ENOENT"
+        ? { ok: true, value: null }
+        : { ok: false, error: `${path.join(dir, OWNER_MARKER_FILE)}: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  }
+  return { ok: true, value: markers };
+}
+
+/** One tree's owner marker from readOwnerMarkers: a tree no admin dir names is unreadable, never "unmarked". */
+export function ownerMarkerOf(markers: Read<Map<string, Read<string | null>>>, treePath: string): Read<string | null> {
+  if (!markers.ok) return markers;
+  return markers.value.get(treePath) ?? { ok: false, error: "no worktree admin dir names this tree" };
+}
+
 export async function readTreeFacts(
   wt: ListedWorktree,
   real: string,
@@ -428,9 +471,19 @@ async function sweepRepo(
     },
   };
   const policy = { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: now };
+  const markers = opts.owner === undefined ? null : await readOwnerMarkers(commonDir);
 
   for (let i = 0; i < linked.length; i++) {
     const wt = linked[i]!;
+    if (opts.owner !== undefined && markers !== null) {
+      const ownership = seatOwnsTree(ownerMarkerOf(markers, wt.path), opts.owner);
+      if ("unreadable" in ownership) {
+        report.worktrees.push({ path: wt.path, branch: wt.branch, head: wt.head, outcome: "kept", sizeKiB: null,
+          reasons: [{ code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${opts.owner} owns it is unknown: ${ownership.unreadable}` }] });
+        continue;
+      }
+      if (!ownership.owned) continue;
+    }
     const reasons: KeepReason[] = await assessWorktreeRemoval(reader, wt.path, policy);
     const dirExists = wt.prunable === null;
 
@@ -472,12 +525,17 @@ export async function sweepWorktrees(opts: SweepOptions): Promise<SweepReport> {
     const rep = await sweepRepo(r, opts, probe, seen);
     if (rep) repos.push(rep);
   }
-  return { apply: opts.apply, olderThanMs: opts.olderThanMs, unreadableProcesses: result?.unreadable ?? 0, ...(result?.processDetailsError ? { processDetailsError: result.processDetailsError } : {}), repos };
+  return { apply: opts.apply, olderThanMs: opts.olderThanMs, owner: opts.owner ?? null, unreadableProcesses: result?.unreadable ?? 0, ...(result?.processDetailsError ? { processDetailsError: result.processDetailsError } : {}), repos };
+}
+
+/** The header's note when `--owner` narrowed the run (U3): every other tree is left out of the report and out of any removal. */
+export function ownerScope(owner: string | null): string {
+  return owner === null ? "" : `, only trees whose owner marker names ${owner}`;
 }
 
 export function renderSweepReport(report: SweepReport): string {
   const lines: string[] = [];
-  lines.push(report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)");
+  lines.push((report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)") + ownerScope(report.owner));
   if (report.processDetailsError) lines.push(`warning: process identities could not be inspected: ${report.processDetailsError}`);
   if (report.unreadableProcesses > 0) {
     lines.push(`note: ${report.unreadableProcesses} process working directories were unreadable (including other users); in-use is judged from the rest.`);
@@ -493,7 +551,7 @@ export function renderSweepReport(report: SweepReport): string {
       for (const p of repo.unassessedProcesses ?? []) lines.push(`         - ${formatWorktreeProcess(p)} (check start time and parent before stopping)`);
       continue;
     }
-    if (repo.worktrees.length === 0) lines.push("  no linked worktrees");
+    if (repo.worktrees.length === 0) lines.push(report.owner === null ? "  no linked worktrees" : `  no linked worktrees owned by ${report.owner}`);
     for (const w of repo.worktrees) {
       const size = w.sizeKiB === null ? "" : ` [${(w.sizeKiB / 1024).toFixed(0)} MiB]`;
       const label = w.outcome === "kept" ? "KEEP  " : w.outcome === "removed" ? "REMOVED" : "REMOVE ";

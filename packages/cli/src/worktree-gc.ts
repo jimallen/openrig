@@ -13,7 +13,7 @@ import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { collectMergedWorktrees, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
 import {
-  defaultCwdProbe, git, parseWorktreeList, readTreeFacts, realpathOr, resolveTarget,
+  defaultCwdProbe, git, ownerMarkerOf, ownerScope, parseWorktreeList, readOwnerMarkers, readTreeFacts, realpathOr, resolveTarget,
   type CwdProbeResult, type ListedWorktree, type SweepOptions,
 } from "./worktree-sweep.js";
 
@@ -23,6 +23,8 @@ export interface GcOptions {
   into?: string;
   olderThanMs: number;
   apply: boolean;
+  /** Only the trees this seat owns: its session name or node id, as its owner marker records them (workspaces-2kk9 U3). */
+  owner?: string;
   /** Injectable for tests; the default reads every process's cwd. */
   cwdProbe?: () => Promise<CwdProbeResult>;
   now?: () => number;
@@ -41,6 +43,8 @@ export interface GcRepoReport {
 export interface GcRunReport {
   apply: boolean;
   olderThanMs: number;
+  /** `--owner`: only this seat's trees were judged; null for every tree. */
+  owner: string | null;
   repos: GcRepoReport[];
 }
 
@@ -124,7 +128,11 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
     inventory: {
       list: async () => {
         const trees: GcListedTree[] = [];
-        for (const wt of first.value.slice(1)) trees.push({ registeredPath: wt.path, realPath: await realpathRead(wt.path), branch: wt.branch, head: wt.head });
+        const markers = opts.owner === undefined ? null : await readOwnerMarkers(commonDir);
+        for (const wt of first.value.slice(1)) {
+          trees.push({ registeredPath: wt.path, realPath: await realpathRead(wt.path), branch: wt.branch, head: wt.head,
+            ...(markers === null ? {} : { ownerMarker: ownerMarkerOf(markers, wt.path) }) });
+        }
         const rig = path.join(home, ".rig-worktrees");
         const inventory: GcInventory = { mainRealPath: mainReal, rigWorktrees: { registeredPath: rig, realPath: await realpathRead(rig) }, trees };
         return { ok: true, value: inventory };
@@ -157,7 +165,8 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
     },
   };
 
-  const result = await collectMergedWorktrees(ports, { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: (opts.now ?? Date.now)(), apply: opts.apply });
+  const result = await collectMergedWorktrees(ports, { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: (opts.now ?? Date.now)(), apply: opts.apply,
+    ...(opts.owner === undefined ? {} : { owner: opts.owner }) });
   report.error = result.error;
   report.worktrees = result.worktrees;
   return report;
@@ -170,11 +179,11 @@ export async function gcWorktrees(opts: GcOptions): Promise<GcRunReport> {
     const rep = await gcRepo(r, opts, seen);
     if (rep) repos.push(rep);
   }
-  return { apply: opts.apply, olderThanMs: opts.olderThanMs, repos };
+  return { apply: opts.apply, olderThanMs: opts.olderThanMs, owner: opts.owner ?? null, repos };
 }
 
 export function renderGcReport(report: GcRunReport): string {
-  const lines: string[] = [report.apply ? "rig worktree gc: APPLY" : "rig worktree gc: DRY RUN (nothing removed)"];
+  const lines: string[] = [(report.apply ? "rig worktree gc: APPLY" : "rig worktree gc: DRY RUN (nothing removed)") + ownerScope(report.owner)];
   let removed = 0;
   let removable = 0;
   let kept = 0;
@@ -184,7 +193,7 @@ export function renderGcReport(report: GcRunReport): string {
       lines.push(`  SKIPPED: ${repo.error}`);
       continue;
     }
-    if (repo.worktrees.length === 0) lines.push("  no linked worktrees");
+    if (repo.worktrees.length === 0) lines.push(report.owner === null ? "  no linked worktrees" : `  no linked worktrees owned by ${report.owner}`);
     for (const w of repo.worktrees) {
       const label = w.outcome === "kept" ? "KEEP   " : w.outcome === "removed" ? "REMOVED" : "REMOVE ";
       lines.push(`  ${label} ${w.path}${w.branch ? ` (${w.branch})` : " (detached)"}`);

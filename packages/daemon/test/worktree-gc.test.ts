@@ -5,7 +5,7 @@
 // and judged again just before the remove; a tree that changed is kept. Without apply the remover is never asked.
 import { describe, expect, it } from "vitest";
 import {
-  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons,
+  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, seatOwnsTree,
   type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type WorktreeGcPorts,
 } from "../src/domain/worktree-gc.js";
 import type { WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
@@ -155,5 +155,64 @@ describe("workspaces-hcp4: collectMergedWorktrees", () => {
     expect(report.worktrees).toEqual([]);
     expect(calls.read).toEqual([]);
     expect(calls.remove).toEqual([]);
+  });
+});
+
+// workspaces-2kk9 U3: `--owner <seat>` narrows gc to the trees whose owner marker (the shim's: session=, node=, created=) names the seat by its
+// session name or node id. Every other tree is out of the report and is never read or removed; a marker that could not be read keeps its tree,
+// with the reason, so a failed read never reads as "not mine".
+describe("workspaces-2kk9 U3: the owner filter", () => {
+  const SEAT = "build-arch@openrig";
+  const NODE = "01NODEARCH";
+  const marker = (session: string, node: string): { ok: true; value: string } => ({ ok: true, value: `session=${session}\nnode=${node}\ncreated=2026-12-01T00:00:00Z\n` });
+
+  it("a tree is the seat's when its marker names the seat's session or its node id; no marker, another seat or an empty marker is not", () => {
+    expect(seatOwnsTree(marker(SEAT, "01OTHER"), SEAT)).toEqual({ owned: true });
+    expect(seatOwnsTree(marker("build-impl@openrig", NODE), NODE)).toEqual({ owned: true });
+    expect(seatOwnsTree(marker("build-impl@openrig", "01OTHER"), SEAT)).toEqual({ owned: false });
+    expect(seatOwnsTree({ ok: true, value: null }, SEAT)).toEqual({ owned: false });
+    expect(seatOwnsTree({ ok: true, value: "created=2026-12-01T00:00:00Z\n" }, SEAT)).toEqual({ owned: false });
+    // A prefix or the seat's rig-less name is another seat.
+    expect(seatOwnsTree(marker("build-arch@openrig2", "01OTHER"), SEAT)).toEqual({ owned: false });
+    expect(seatOwnsTree(marker(SEAT, "01OTHER"), "build-arch")).toEqual({ owned: false });
+    expect(seatOwnsTree({ ok: false, error: "EACCES" }, SEAT)).toEqual({ unreadable: "EACCES" });
+  });
+
+  it("with apply, judges and removes only the seat's trees; another seat's and an unmarked tree are neither reported, read nor removed", async () => {
+    const inv = inventory([
+      tree("mine", { ownerMarker: marker(SEAT, "01OTHER") }),
+      tree("mine-by-node", { ownerMarker: marker("old-name@openrig", NODE) }),
+      tree("theirs", { ownerMarker: marker("build-impl@openrig", "01IMPL") }),
+      tree("unmarked", { ownerMarker: { ok: true, value: null } }),
+    ]);
+    const all = Object.fromEntries(["mine", "mine-by-node", "theirs", "unmarked"].map((n) => [`${RIG}/${n}`, [facts(`${RIG}/${n}`)]]));
+    const { p, calls } = ports(inv, all);
+    const r = await collectMergedWorktrees(p, { ...POLICY, owner: SEAT });
+    expect(r.worktrees.map((w) => [w.path, w.outcome])).toEqual([[`${RIG}/mine`, "removed"]]);
+    expect(calls.remove).toEqual([`${RIG}/mine`]);
+    expect(calls.read.filter((x) => !x.endsWith("/mine"))).toEqual([]);
+    const byNode = await collectMergedWorktrees(ports(inv, all).p, { ...POLICY, owner: NODE, apply: false });
+    expect(byNode.worktrees.map((w) => [w.path, w.outcome])).toEqual([[`${RIG}/mine-by-node`, "would-remove"]]);
+  });
+
+  it("a marker that could not be read, or was not read at all, keeps its tree with the reason: never judged, never removed", async () => {
+    const inv = inventory([tree("locked-out", { ownerMarker: { ok: false, error: "EACCES: permission denied" } }), tree("unread")]);
+    const { p, calls } = ports(inv, {});
+    const r = await collectMergedWorktrees(p, { ...POLICY, owner: SEAT });
+    expect(r.worktrees.map((w) => [w.path, w.outcome, codes(w.reasons)])).toEqual([
+      [`${RIG}/locked-out`, "kept", ["owner-unreadable"]],
+      [`${RIG}/unread`, "kept", ["owner-unreadable"]],
+    ]);
+    expect(r.worktrees[0]!.reasons[0]!.detail).toContain(`whether ${SEAT} owns it is unknown: EACCES: permission denied`);
+    expect(r.worktrees[1]!.reasons[0]!.detail).toContain("the inventory read no owner marker");
+    expect(calls).toMatchObject({ read: [], remove: [] });
+  });
+
+  it("control: without an owner, every listed tree is judged whatever its marker says", async () => {
+    const inv = inventory([tree("theirs", { ownerMarker: marker("build-impl@openrig", "01IMPL") }), tree("unmarked")]);
+    const { p, calls } = ports(inv, { [`${RIG}/theirs`]: [facts(`${RIG}/theirs`)], [`${RIG}/unmarked`]: [facts(`${RIG}/unmarked`)] });
+    const r = await collectMergedWorktrees(p, POLICY);
+    expect(r.worktrees.map((w) => w.outcome)).toEqual(["removed", "removed"]);
+    expect(calls.remove).toEqual([`${RIG}/theirs`, `${RIG}/unmarked`]);
   });
 });

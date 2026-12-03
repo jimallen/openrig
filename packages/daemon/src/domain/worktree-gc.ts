@@ -16,6 +16,7 @@
 // Every fact that could not be read keeps the tree, with its reason.
 
 import { removalKeepReasons, surelyWithin, type KeepCode, type Read, type RemovalPolicy, type WorktreeRemovalFacts } from "./worktree-removal.js";
+import { parseOwnerMarker } from "./worktree-sweep.js";
 
 export type GcKeepCode =
   | KeepCode
@@ -40,6 +41,8 @@ export interface GcListedTree {
   /** The branch checked out there, or null when HEAD is detached. */
   branch: string | null;
   head: string | null;
+  /** The text of the tree's owner marker, null when it has none, or why it could not be read. Read only when the policy names an owner. */
+  ownerMarker?: Read<string | null>;
 }
 
 /** One repo's linked worktrees and where its .rig-worktrees directory is. */
@@ -63,6 +66,20 @@ export interface GcTreeFacts {
 export interface GcPolicy extends RemovalPolicy {
   /** Remove the trees judged removable; without it nothing is removed and the remover is never asked. */
   apply: boolean;
+  /** Only the trees this seat owns (workspaces-2kk9 U3, `--owner`): its session name or node id, as seatOwnsTree matches it. */
+  owner?: string;
+}
+
+/** Whether a tree belongs to a seat (workspaces-2kk9 U3). */
+export type TreeOwnership = { owned: true } | { owned: false } | { unreadable: string };
+
+/** The owner filter: a tree is the seat's when its owner marker (the shim's, U1) names the seat's session name or its node id. A tree with no
+ *  marker, or one naming someone else, is not. A marker that could not be read is neither: the caller keeps such a tree in its report with the
+ *  reason, so a failed read never reads as "not mine". */
+export function seatOwnsTree(marker: Read<string | null>, seat: string): TreeOwnership {
+  if (!marker.ok) return { unreadable: marker.error };
+  const owner = marker.value === null ? null : parseOwnerMarker(marker.value);
+  return { owned: owner !== null && (owner.session === seat || owner.node === seat) };
 }
 
 /** The outbound ports. */
@@ -123,12 +140,22 @@ export function gcKeepReasons(facts: GcTreeFacts, policy: RemovalPolicy): GcKeep
   return reasons;
 }
 
-/** The inbound use case: judge every listed tree, and with apply remove each one that is still removable when read again. */
+/** The inbound use case: judge every listed tree, and with apply remove each one that is still removable when read again. With an owner, only
+ *  that seat's trees are judged, reported or removed; one whose marker could not be read is reported KEPT with the reason, and never removed. */
 export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcPolicy): Promise<GcReport> {
   const listed = await ports.inventory.list();
   if (!listed.ok) return { error: listed.error, worktrees: [] };
   const report: GcReport = { error: null, worktrees: [] };
   for (const tree of listed.value.trees) {
+    if (policy.owner !== undefined) {
+      const ownership = seatOwnsTree(tree.ownerMarker ?? { ok: false, error: "the inventory read no owner marker" }, policy.owner);
+      if ("unreadable" in ownership) {
+        report.worktrees.push({ path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept",
+          reasons: [{ code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${policy.owner} owns it is unknown: ${ownership.unreadable}` }] });
+        continue;
+      }
+      if (!ownership.owned) continue;
+    }
     const verdict: GcVerdict = { path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept", reasons: scopeKeepReasons(tree, listed.value) };
     report.worktrees.push(verdict);
     if (verdict.reasons.length > 0) continue;

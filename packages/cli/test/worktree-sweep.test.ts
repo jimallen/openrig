@@ -917,3 +917,53 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
     expect(calls).toBe(1);
   });
 });
+
+// workspaces-2kk9 U3: `rig worktree sweep --owner <seat>` narrows the sweep the same way gc's --owner does (seatOwnsTree, one rule).
+describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
+  const mark = (tree: string, text: string): void => {
+    fs.writeFileSync(path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"), text);
+  };
+  it("judges and removes only the seat's trees, says so in the header, and leaves another seat's tree alone", async () => {
+    const f = makeFixture();
+    const mine = f.addWorktree("mine");
+    f.commitAndMerge("mine");
+    const theirs = f.addWorktree("theirs");
+    f.commitAndMerge("theirs");
+    mark(mine, "session=build-arch@openrig\nnode=01ARCH\n");
+    mark(theirs, "session=build-impl@openrig\nnode=01IMPL\n");
+    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "01ARCH", cwdProbe: noProbe, now: TEN_DAYS_LATER });
+    expect(report.repos[0]!.worktrees.map((w) => [w.path, w.outcome])).toEqual([[mine, "removed"]]);
+    expect([fs.existsSync(mine), fs.existsSync(theirs)]).toEqual([false, true]);
+    expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: APPLY, only trees whose owner marker names 01ARCH");
+  });
+
+  it("control: without --owner every tree is judged, and the header names no scope", async () => {
+    const f = makeFixture();
+    const mine = f.addWorktree("mine");
+    const theirs = f.addWorktree("theirs");
+    mark(mine, "session=build-arch@openrig\n");
+    mark(theirs, "session=build-impl@openrig\n");
+    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: false, cwdProbe: noProbe, now: TEN_DAYS_LATER });
+    expect(report.repos[0]!.worktrees.map((w) => w.path).sort()).toEqual([mine, theirs].sort());
+    expect(report.owner).toBeNull();
+    expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: DRY RUN (nothing removed)");
+  });
+
+  it("--owner with no seat is refused: exit 2", async () => {
+    const f = makeFixture();
+    const p = createProgram();
+    p.exitOverride();
+    const errs: string[] = [];
+    const errl = console.error;
+    const prev = process.exitCode;
+    console.error = (...a: unknown[]) => void errs.push(a.join(" "));
+    try {
+      await p.parseAsync(["node", "rig", "worktree", "sweep", "--repo", f.repo, "--owner", ""]);
+      expect(process.exitCode).toBe(2);
+      expect(errs.join("\n")).toContain("--owner needs a seat");
+    } finally {
+      console.error = errl;
+      process.exitCode = prev;
+    }
+  });
+});

@@ -101,7 +101,7 @@ function makeFixture(): Fixture {
 }
 
 interface Verdict { path: string; branch: string | null; outcome: "would-remove" | "removed" | "kept"; reasons: { code: string; detail: string }[] }
-interface Report { apply: boolean; repos: { repo: string; error: string | null; worktrees: Verdict[] }[] }
+interface Report { apply: boolean; owner?: string | null; repos: { repo: string; error: string | null; worktrees: Verdict[] }[] }
 
 async function gc(args: string[]): Promise<{ out: string; exitCode: number | undefined; report: Report | null }> {
   const p: Command = createProgram();
@@ -345,5 +345,106 @@ describe("workspaces-hcp4: gc deletes only through git worktree remove, never wi
     expect(lines.length).toBeGreaterThan(200);
     expect(lines.filter((l) => l.text.includes('["worktree", "remove", tree.registeredPath]'))).toHaveLength(1);
     expect(hits).toEqual([]);
+  });
+});
+
+// workspaces-2kk9 U3: `--owner <seat>` narrows gc to the trees whose owner marker names the seat (session name or node id). Each marker is
+// written here, over whatever a PATH git shim wrote at `worktree add`, so the test owns every tree's ownership.
+describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
+  const SEAT = "build-arch@openrig";
+  const NODE = "01NODEARCH";
+  const mark = (tree: string, text: string): string => {
+    const file = path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    fs.writeFileSync(file, text);
+    return file;
+  };
+  /** No marker file at all, as for a tree made before the shim or by a shell it does not wrap (one file, never a tree). */
+  const unmark = (tree: string): void => {
+    const file = path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    expect(fs.existsSync(file)).toBe(false);
+  };
+  const owned = (session: string, node: string): string => `session=${session}\nnode=${node}\ncreated=2026-12-01T00:00:00Z\n`;
+  /** Three merged, old trees: the seat's, another seat's, and one with no owner marker file. Each is added after the last merge, so each fast-forwards. */
+  function three(f: Fixture): { mine: string; theirs: string; unmarked: string } {
+    const made = (name: string): string => {
+      const tree = f.add(name);
+      f.commit(tree, `${name}.txt`);
+      f.mergeToMain(name);
+      return tree;
+    };
+    const t = { mine: made("mine"), theirs: made("theirs"), unmarked: made("unmarked") };
+    mark(t.mine, owned(SEAT, "01OTHER"));
+    mark(t.theirs, owned("build-impl@openrig", NODE));
+    unmark(t.unmarked);
+    for (const tree of Object.values(t)) f.age(tree);
+    return t;
+  }
+
+  it("removes only the seat's merged tree; another seat's and an unmarked tree stay on disk and out of the report", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", SEAT, "--json"]);
+    expect(res.exitCode ?? 0).toBe(0);
+    expect(res.report?.repos[0]?.worktrees.map((w) => [w.path, w.outcome])).toEqual([[t.mine, "removed"]]);
+    expect(res.report?.owner).toBe(SEAT);
+    expect([fs.existsSync(t.mine), fs.existsSync(t.theirs), fs.existsSync(t.unmarked)]).toEqual([false, true, true]);
+    expect(branchExists(f.repo, "mine")).toBe(true);
+  });
+
+  it("--dry-run by node id names the header's scope and lists only that seat's tree", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--dry-run", "--owner", NODE]);
+    expect(res.out.split("\n")[0]).toBe(`rig worktree gc: DRY RUN (nothing removed), only trees whose owner marker names ${NODE}`);
+    expect(res.out).toContain(`REMOVE  ${t.theirs} (theirs)`);
+    expect(res.out).not.toContain(t.mine);
+    expect(res.out).not.toContain(t.unmarked);
+    expect(fs.existsSync(t.theirs)).toBe(true);
+  });
+
+  it("a seat that owns nothing gets 'no linked worktrees owned by' it, and nothing is removed", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", "verify-qa@openrig"]);
+    expect(res.out).toContain("  no linked worktrees owned by verify-qa@openrig");
+    expect(Object.values(t).every((tree) => fs.existsSync(tree))).toBe(true);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("a marker that cannot be read keeps its tree, with the reason (skipped as root, which reads any mode)", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    const file = mark(t.unmarked, owned(SEAT, "01OTHER"));
+    fs.chmodSync(file, 0o000);
+    try {
+      const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", SEAT, "--json"]);
+      expect(verdictOf(res.report, t.unmarked)).toMatchObject({ outcome: "kept" });
+      expect(codes(verdictOf(res.report, t.unmarked))).toEqual(["owner-unreadable"]);
+      expect(verdictOf(res.report, t.unmarked)?.reasons[0]?.detail).toContain("EACCES");
+      expect(fs.existsSync(t.unmarked)).toBe(true);
+      expect(verdictOf(res.report, t.mine)?.outcome).toBe("removed");
+    } finally {
+      fs.chmodSync(file, 0o600);
+    }
+  });
+
+  it("a tree whose directory is gone is still found by its marker in the admin dir, and is kept", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    fs.renameSync(t.mine, `${t.mine}-moved`);
+    const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", SEAT, "--json"]);
+    const v = verdictOf(res.report, t.mine);
+    expect(v?.outcome).toBe("kept");
+    expect(codes(v)).not.toContain("owner-unreadable");
+    expect(res.report?.repos[0]?.worktrees.map((w) => w.path)).toEqual([t.mine]);
+  });
+
+  it("--owner with no seat is refused before anything is read: exit 2, nothing removed", async () => {
+    const f = makeFixture();
+    const t = three(f);
+    const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", " "]);
+    expect(res.exitCode).toBe(2);
+    expect(res.out).toContain("--owner needs a seat");
+    expect(Object.values(t).every((tree) => fs.existsSync(tree))).toBe(true);
   });
 });
