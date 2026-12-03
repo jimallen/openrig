@@ -33,6 +33,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
+import { nativeInboxSchema } from "../src/db/migrations/118_native_inbox.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
@@ -163,7 +164,7 @@ describe("transport routes", () => {
   function sendApp() {
     // createFullTestDb excludes 027 (outbox is not on the shared core edge — P24); migrate it inline,
     // plus the 067 identity_provenance column (outbox part), so the auto-record can stamp the era.
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     const hasProv = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>)
       .some((c) => c.name === "identity_provenance");
     if (!hasProv) db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
@@ -245,7 +246,7 @@ describe("transport routes", () => {
     const envelope = (from: string | undefined) => wrapPaneEnvelope(from, "dev-impl@my-rig", "hello", { stampISO: SENT });
     const lines = (from: string, reply: string) => [`From: ${from}`, "To: dev-impl@my-rig", "Sent: 11-16 09:44Z", "---", "hello", "---", reply].join("\n");
     function arrivalApp(pasted: string[], hosts: HostDirectory | null = named) {
-      migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+      migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
       if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
         db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
       }
@@ -325,7 +326,7 @@ describe("transport routes", () => {
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: mockTmux({ hasSession: async () => false }),
     });
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
@@ -348,7 +349,7 @@ describe("transport routes", () => {
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: mockTmux({ capturePaneContent: async () => "staged draft text\n❯ staged draft text" }),
     });
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
@@ -487,7 +488,7 @@ describe("transport routes", () => {
       // dev-qa's pane is missing ⇒ its send fails; dev-impl lands. A partial fan-out.
       tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
     });
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
@@ -505,7 +506,7 @@ describe("transport routes", () => {
 
   it("native comms step 1 — a partial fan-out labels each row: the landed one send_ok, the failed one send_failed with its reason", async () => {
     seedRig();
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
@@ -1319,7 +1320,7 @@ describe("transport routes", () => {
   // seat identity; the label is the configured operator seat, and only the label: the actor stays null and the body claim is still never rendered.
   async function noIdentityFanOut(operatorSeatName: string | undefined): Promise<{ delivered: string[]; json: Record<string, unknown> }> {
     seedRig();
-    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]); // createFullTestDb excludes 027, as for the A3 tests above
+    migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]); // createFullTestDb excludes 027, as for the A3 tests above
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
     const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });

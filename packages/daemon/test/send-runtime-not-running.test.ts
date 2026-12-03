@@ -14,6 +14,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { migrate } from "../src/db/migrate.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
+import { nativeInboxSchema } from "../src/db/migrations/118_native_inbox.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import {
@@ -69,7 +71,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   beforeEach(() => {
     db = createFullTestDb();
-    migrate(db, [outboxEntriesSchema, seatDeliveryGuardSchema, outboxTargetNodeSchema]);
+    migrate(db, [outboxEntriesSchema, seatDeliveryGuardSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
