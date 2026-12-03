@@ -87,6 +87,19 @@ describe("QueueRepository", () => {
     expect(() => new QueueRepository(db, bus, ports)).toThrow();
   });
 
+  it("reads transition capabilities from the injected same-connection port", () => {
+    const ports = sqliteQueuePorts(db);
+    const read = vi.spyOn(ports.transitions, "constructionCapabilities");
+    for (const [present, provenance, ownerNotification] of [[false, false, false], [true, true, false], [true, false, true]] as const) {
+      read.mockReset().mockReturnValue({ present, provenance, ownerNotification });
+      const subject = new QueueRepository(db, bus, ports);
+      expect(read).toHaveBeenCalledOnce();
+      expect([subject["hasQueueTransitionsTable"], subject["hasTransitionProvenanceColumn"], subject["hasOwnerNotificationColumns"]]).toEqual([present, provenance, ownerNotification]);
+    }
+    vi.spyOn(ports.transitions, "sharesConnectionWith").mockReturnValue(false);
+    expect(() => new QueueRepository(db, bus, ports)).toThrow();
+  });
+
   it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
     const first = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "first", nudge: false });
     const second = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "second", nudge: false });

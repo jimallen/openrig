@@ -21,6 +21,7 @@ import {
   type QueueTransitionInput,
   type ReviewSettledCandidate,
   type QueueTransitions,
+  type TransitionConstructionCapabilities,
   type RetentionTransitionCandidate,
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
@@ -109,6 +110,17 @@ export class SqliteQueueTransitions implements QueueTransitions {
       return [`SELECT ${fields.map((field) => available.has(field) ? field : `NULL AS ${field}`).join(", ")} FROM ${table}`];
     });
     this.historySource = `(${sources.join(" UNION ALL ")})`;
+  }
+
+  constructionCapabilities(): TransitionConstructionCapabilities {
+    let present: boolean;
+    try {
+      present = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get("queue_transitions");
+    } catch { present = false; }
+    const columns = present
+      ? new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(column => column.name))
+      : new Set<string>();
+    return { present, provenance: columns.has("identity_provenance"), ownerNotification: columns.has("owner_notification_kind") && columns.has("owner_notification_level") };
   }
 
   sharesConnectionWith(handle: unknown): boolean {

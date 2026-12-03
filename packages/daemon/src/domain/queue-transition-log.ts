@@ -246,7 +246,12 @@ export interface RetentionTransitionCandidate {
   trail: Array<[number, string]>;
 }
 
+/** Transition log capabilities observed when a Queue repository is constructed. */
+export interface TransitionConstructionCapabilities { present: boolean; provenance: boolean; ownerNotification: boolean }
+
 export interface QueueTransitions {
+  /** Inspect the current live log capabilities; table lookup failure means absent. */
+  constructionCapabilities(): TransitionConstructionCapabilities;
   /** Stream terminal items with old stored trails and no live workflow frontier. */
   retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate>;
   /** Number of transitions in the live history. */

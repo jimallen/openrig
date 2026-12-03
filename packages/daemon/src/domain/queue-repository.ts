@@ -885,13 +885,10 @@ export class QueueRepository {
     this.hasReplyToColumn = this.items.supportsOptionalField("replyTo");
     this.hasHumanQuestionsColumn = this.items.supportsOptionalField("humanQuestions");
     this.hasEvidenceRefColumn = this.items.supportsOptionalField("evidenceRef");
-    this.hasQueueTransitionsTable = detectTable(db, "queue_transitions");
-    const transitionColumns = this.hasQueueTransitionsTable
-      ? new Set((db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((column) => column.name))
-      : new Set<string>();
-    this.hasTransitionProvenanceColumn = transitionColumns.has("identity_provenance");
-    this.hasOwnerNotificationColumns = transitionColumns.has("owner_notification_kind")
-      && transitionColumns.has("owner_notification_level");
+    const transitionCapabilities = this.transitionLog.constructionCapabilities();
+    this.hasQueueTransitionsTable = transitionCapabilities.present;
+    this.hasTransitionProvenanceColumn = transitionCapabilities.provenance;
+    this.hasOwnerNotificationColumns = transitionCapabilities.ownerNotification;
     // GHOST-STAGE (e/Class-B): generation stamps (migration 063). Defensive detect so a pre-063
     // harness degrades (writers skip the columns; the release predicate never matches unstamped rows).
     this.hasMintingGenColumn = this.items.supportsOptionalField("mintingGeneration");
