@@ -1,3 +1,4 @@
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
@@ -180,7 +181,7 @@ it("health evidence adapter reports file kinds without following proof links", (
   writeFileSync(join(directory, "notes.txt"), "not proof");
   mkdirSync(join(directory, "folder.md"));
   symlinkSync(join(directory, "receipt.md"), join(directory, "link.md"));
-  expect(nodeHealthEvidenceFiles.proofEntries(directory).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+  expect(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS).proofEntries(directory).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
     { name: "folder.md", isFile: false }, { name: "link.md", isFile: false },
     { name: "notes.txt", isFile: true }, { name: "receipt.md", isFile: true },
   ]);
@@ -204,7 +205,7 @@ async function checkpointSetup() {
     productOutcomes: [{ id: "closure", observedAt: now, evidenceRef: evidencePath }],
     productCensusRef: evidencePath, sdlc: { expectation: "Keep the graph moving; wait on named live boundaries", evidenceRef: evidencePath }, boundedAuthority: { applies: false, evidenceRef: evidencePath },
     authorityPaths: { project: [], mission: [], slice: [] } };
-  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy, () => now);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, () => now);
   const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);
   const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: () => [] });
   return { ...t, source, projection, service, cp, time: (value: string) => { now = value; } };
@@ -425,7 +426,7 @@ it("embeds only canonical authority files with contained real paths", async () =
   symlinkSync(outside, join(mission, "SPEC.md"));
   t.source.submit({ ...t.cp, authorityPaths: { project: [outside, arbitrary, spec], mission: [join(mission, "SPEC.md")], slice: [] } }, "author@rig");
   const record = t.projection.list().records[0]!;
-  const authority = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, record);
+  const authority = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, record);
   expect(authority.find((a) => a.path === spec)).toMatchObject({ state: "available", content: "# Project authority" });
   for (const path of [outside, arbitrary, join(workspace, "project.yaml"), join(mission, "SPEC.md")]) {
     expect(authority.find((a) => a.path === path)).toMatchObject({ state: "unavailable" });
@@ -469,7 +470,7 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
     authorityPaths: { project: [project, mission], mission: [mission, otherMission, spec], slice: [spec, yaml, mission, otherMission, sibling, missingId, malformed] } };
   t.source.submit(cp, "author@rig");
   const finding = t.projection.list().records[0]!;
-  const results = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, finding);
+  const results = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, finding);
   expect(results.find((a) => a.path === otherMission)).toMatchObject({ state: "unavailable" });
   // Scope category stays observable when a path is submitted at two different levels.
   const entry = (level: string, path: string) => results.find((a) => (a as { level?: string }).level === level && a.path === path);
@@ -477,9 +478,9 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
   for (const [level, path] of [["project", mission], ["mission", spec], ["mission", otherMission], ["slice", mission], ["slice", otherMission], ["slice", sibling], ["slice", missingId], ["slice", malformed]]) expect(entry(level!, path!)).toMatchObject({ state: "unavailable" });
   for (const marker of ["Unrelated mission marker", "Sibling marker", "declared ID marker", "Malformed marker"]) expect(JSON.stringify(results)).not.toContain(marker);
   write(spec, "---\nid: OPR.8\nmission: current\n---\n# Changed identity marker");
-  const changed = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, finding);
+  const changed = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, finding);
   expect(changed.find((a) => a.path === yaml)).toMatchObject({ state: "unavailable" });
   expect(JSON.stringify(changed)).not.toContain("Changed identity marker");
-  const unscoped = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, { ...finding, scope: { type: "rig", rigId: mintRigId("rig") } });
+  const unscoped = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, { ...finding, scope: { type: "rig", rigId: mintRigId("rig") } });
   expect(unscoped.filter((a) => (a as { level?: string }).level !== "project").every((a) => a.state === "unavailable")).toBe(true);
 });

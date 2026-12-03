@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FilePathSafetyError, PathSafety, resolveAllowedPath, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { FilePathSafetyError, PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { FileWriteError, FileWriteService } from "../src/domain/files/file-write-service.js";
 
@@ -35,7 +35,7 @@ describe("a missing path is judged by its nearest existing ancestor's realpath",
   afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
 
   const escape = (relative: string): FilePathSafetyError | undefined => {
-    try { resolveAllowedPath(allowlist, io.reader, "ws", relative); } catch (e) { return e instanceof FilePathSafetyError ? e : undefined; }
+    try { new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", relative); } catch (e) { return e instanceof FilePathSafetyError ? e : undefined; }
     return undefined;
   };
 
@@ -50,22 +50,22 @@ describe("a missing path is judged by its nearest existing ancestor's realpath",
   });
 
   it("answers a missing leaf under a real directory with that directory's realpath plus the missing tail", () => {
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "inner/new-leaf.md")).toBe(join(allowed, "inner", "new-leaf.md"));
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "inner/a/b/new-leaf.md")).toBe(join(allowed, "inner", "a", "b", "new-leaf.md"));
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "inner/new-leaf.md")).toBe(join(allowed, "inner", "new-leaf.md"));
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "inner/a/b/new-leaf.md")).toBe(join(allowed, "inner", "a", "b", "new-leaf.md"));
   });
 
   it("answers a missing leaf under a symlink that points inside the root with the symlink's target, not the link", () => {
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "inner-link/new-leaf.md")).toBe(join(allowed, "inner", "new-leaf.md"));
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "inner-link/new-leaf.md")).toBe(join(allowed, "inner", "new-leaf.md"));
   });
 
   it("still answers the root itself and an existing file by their realpaths", () => {
     writeFileSync(join(allowed, "inner", "present.md"), "x");
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "")).toBe(allowed);
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "inner/present.md")).toBe(join(allowed, "inner", "present.md"));
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "")).toBe(allowed);
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "inner/present.md")).toBe(join(allowed, "inner", "present.md"));
   });
 
   it("a missing leaf in the root itself is allowed", () => {
-    expect(resolveAllowedPath(allowlist, io.reader, "ws", "new-leaf.md")).toBe(join(allowed, "new-leaf.md"));
+    expect(new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS).resolvePath("ws", "new-leaf.md")).toBe(join(allowed, "new-leaf.md"));
   });
 
   describe("through the real FileWriteService", () => {

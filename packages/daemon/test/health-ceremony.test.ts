@@ -1,3 +1,4 @@
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,7 +52,7 @@ async function setup() {
   let now = new Date().toISOString();
   writeFileSync(join(workspace, "outcome.md"), "One delivered outcome, all review corrections belong to it.");
   writeFileSync(join(workspace, "expectation.md"), "One whole-outcome review at completion; no per-increment gates.");
-  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now);
   const projection = new HealthProjectionService(source, () => policy.read());
   const cp = { schema: "openrig.health-checkpoint/v0alpha1", lineageQitemId: root.qitemId, includeHandoffs: true,
     scope: { type: "rig", rigId: "rig" }, startedAt: transitions[0]!.tsText, observedAt: now,
@@ -118,7 +119,7 @@ it("resolves diagnosis authority by episode when the root has no transition insi
     transitionIds: t.cp.transitionIds.slice(1), authorityPaths: { project: [], mission: [], slice: ["missions/mission/slices/work/SPEC.md"] } }, "author@rig");
   const finding = t.projection.list().records[0]!;
   expect(finding.evidence.some((e) => e.type === "queue-transition" && e.qitemId === t.cp.lineageQitemId)).toBe(false);
-  expect(healthAuthority(nodeHealthEvidenceFiles, t.workspace, t.source, finding)).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
+  expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.workspace, t.source, finding)).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
 });
 
 it("bounds recursive traversal even when the handoff family exceeds the admitted size", async () => {

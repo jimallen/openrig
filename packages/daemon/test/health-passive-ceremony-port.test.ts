@@ -1,8 +1,10 @@
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { expect, it, vi } from "vitest";
 import { PassiveCeremonySource } from "../src/domain/health/health-passive-ceremony.js";
 import type { HealthEvidenceFiles } from "../src/domain/health/health-files.js";
 
 const unavailable: HealthEvidenceFiles = {
+  protectedPaths: NO_PROTECTED_PATHS,
   resolution: { realPath: () => undefined, facts: () => ({ kind: "unreadable", message: "fixture", absent: true }) },
   realPath: () => { throw new Error("fixture unavailable"); },
   size: () => { throw new Error("fixture unavailable"); },

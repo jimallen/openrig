@@ -387,7 +387,7 @@
     "daemon/test/health-ceremony.test.ts": 1,
     "daemon/test/health-correction.test.ts": 1,
     "daemon/test/health-diagnosis.test.ts": 1,
-    "daemon/test/health-files-ports.test.ts": 1,
+    "daemon/test/health-files-ports.test.ts": 2,
     "daemon/test/health-human-readiness-env.test.ts": 1,
     "daemon/test/health-passive-ceremony.test.ts": 1,
     "daemon/test/helpers/codex-shared-config-fixture.ts": 1,

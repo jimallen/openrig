@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HealthCheckpointFiles, HealthEvidenceFiles, HealthPolicyFiles } from "../domain/health/health-files.js";
+import type { ProtectedPathsInput } from "../domain/files/path-safety.js";
 
-export const nodeHealthEvidenceFiles: HealthEvidenceFiles = {
+export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): HealthEvidenceFiles => ({
+  protectedPaths,
   resolution: {
     realPath: (p) => { try { return realpathSync(p); } catch { return undefined; } },
     facts: (p) => {
@@ -16,7 +18,7 @@ export const nodeHealthEvidenceFiles: HealthEvidenceFiles = {
   size: (p) => statSync(p).size,
   read: (p) => readFileSync(p),
   proofEntries: (p) => readdirSync(p, { withFileTypes: true }).map((f) => ({ name: f.name, isFile: f.isFile() })),
-};
+});
 
 export function nodeHealthPolicyFiles(home: string): HealthPolicyFiles {
   const dir = join(home, "health"), file = join(dir, "policy.json");

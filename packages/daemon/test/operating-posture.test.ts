@@ -1,3 +1,4 @@
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
@@ -251,10 +252,10 @@ it("discovers simultaneous catalog projects through the automatic source and sup
   for (const id of ["alpha", "beta", "unlinked"]) for (let n = 0; n < 22; n++) {
     t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,'in-progress','owner@demo')").run(id, now);
   }
-  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
   const projection = new HealthProjectionService(source, () => t.policy.read(), r => t.service.forHealth(r));
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy);
-  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: r => healthAuthority(nodeHealthEvidenceFiles, t.home, checkpoints, r) });
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy);
+  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, checkpoints, r) });
   expect(projection.list().records.map(r => r.operatingPosture?.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const result = await diagnosis.evaluate("system:health", true);
   expect(result.actions.filter(a => a.action === "create")).toHaveLength(1);

@@ -1,7 +1,7 @@
 import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
-import { resolveAllowedFile } from "../files/path-safety.js";
+import { PathSafety } from "../files/path-safety.js";
 import { decodeUtf8 } from "../files/files-ports.js";
 import type { HealthEvidenceFiles } from "./health-files.js";
 import type { HealthRecord } from "./health-projection.js";
@@ -21,7 +21,8 @@ import type { SlackTransport } from "../gateway/slack/slack-api.js";
 export function readHealthArtifact(files: HealthEvidenceFiles, workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference {
   try {
     const root = files.realPath(workspace);
-    const canonical = resolveAllowedFile([{ name: "workspace", canonicalPath: root }], files.resolution, "workspace", relative(resolve(workspace), resolve(workspace, path)));
+    const safety = new PathSafety([{ name: "workspace", canonicalPath: root }], files.resolution, files.protectedPaths);
+    const canonical = safety.resolveFile("workspace", relative(resolve(workspace), resolve(workspace, path)));
     const size = files.size(canonical);
     if (size === 0 || size > maxBytes) return { path, state: "unavailable" };
     const bytes = files.read(canonical);

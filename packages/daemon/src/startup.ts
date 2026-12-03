@@ -1576,14 +1576,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
   });
   const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME));
-  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), nodeHealthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
+  const healthEvidenceFiles = nodeHealthEvidenceFiles(instancePaths);
+  const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
   const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
     configuredCatalogPath(healthSettingsStore));
-  const passiveCeremony = new PassiveCeremonySource(nodeHealthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
+  const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
   const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
   const { SqliteStorageRetentionAdapter } = await import("./adapters/sqlite-storage-retention.js");
@@ -1673,8 +1674,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(db, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(db, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
-    authority: (record) => healthAuthority(nodeHealthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
-    resolveEvidence: (path, finding) => readHealthArtifact(nodeHealthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
+    authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
+    resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
     humanReadiness: (address) => healthHumanReadiness(nodeHumanRegistryFiles, nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport, nodeSlackConfigFiles),
   });
   // OPR.0.4.3.20 FR-4 — inject contextUsageStore so refresh() can null-fill a

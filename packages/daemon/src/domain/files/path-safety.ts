@@ -106,7 +106,7 @@ function realpathOfNearestAncestor(resolution: Pick<PathResolution, "realPath">,
  *   5. The base case `path = ""` resolves to the root itself (allowed
  *      so callers can list the root directory).
  */
-export function resolveAllowedPath(
+function resolveAllowedPath(
   allowlist: AllowlistRoot[],
   resolution: PathResolution,
   rootName: string,
@@ -162,7 +162,7 @@ export function resolveAllowedPath(
 }
 
 /** Convenience: resolve + assert the result is an existing regular file. */
-export function resolveAllowedFile(
+function resolveAllowedFile(
   allowlist: AllowlistRoot[],
   resolution: PathResolution,
   rootName: string,
@@ -188,7 +188,7 @@ export function resolveAllowedFile(
 }
 
 /** Convenience: resolve + assert the result is an existing directory. */
-export function resolveAllowedDirectory(
+function resolveAllowedDirectory(
   allowlist: AllowlistRoot[],
   resolution: PathResolution,
   rootName: string,

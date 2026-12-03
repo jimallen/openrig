@@ -1,8 +1,10 @@
 import type { PathResolution } from "../files/files-ports.js";
+import type { ProtectedPathsInput } from "../files/path-safety.js";
 
 /** Local evidence used by health diagnosis; filesystem failures remain visible to the caller. */
 export interface HealthEvidenceFiles {
   readonly resolution: PathResolution;
+  readonly protectedPaths: ProtectedPathsInput;
   realPath(path: string): string;
   size(path: string): number;
   read(path: string): Uint8Array;

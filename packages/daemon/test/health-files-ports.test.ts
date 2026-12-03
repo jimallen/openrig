@@ -1,13 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeHealthCheckpointFiles } from "../src/adapters/node-health-files.js";
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles } from "../src/adapters/node-health-files.js";
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { DEFAULT_HEALTH_POLICY, HealthPolicyStore } from "../src/domain/health/health-policy.js";
-import { readHealthArtifact } from "../src/domain/health/health-context.js";
+import { healthSelectedContext, readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { HealthEvidenceFiles, HealthPolicyFiles } from "../src/domain/health/health-files.js";
 
 describe("health file ports", () => {
+  it("wires the instance protected paths into every production health evidence consumer", () => {
+    const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+    expect(startup).toContain("const healthEvidenceFiles = nodeHealthEvidenceFiles(instancePaths)");
+    expect(startup).toContain("nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles");
+    expect(startup).toContain("new PassiveCeremonySource(healthEvidenceFiles,");
+    expect(startup).toContain("healthAuthority(healthEvidenceFiles,");
+    expect(startup).toContain("readHealthArtifact(healthEvidenceFiles,");
+    const safety = readFileSync(new URL("../src/domain/files/path-safety.ts", import.meta.url), "utf8");
+    expect(safety).not.toMatch(/export function resolveAllowed(?:Path|File|Directory)\s*\(/);
+  });
+  it("refuses instance credentials for embedded and hash-only evidence", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "health-protected-"));
+    try {
+      const home = join(workspace, "instance");
+      mkdirSync(home);
+      writeFileSync(join(home, "terminal-token"), "private fixture credential");
+      mkdirSync(join(home, "secrets"));
+      writeFileSync(join(home, "secrets", "host-fixture.token"), "host fixture credential");
+      symlinkSync(join(home, "terminal-token"), join(workspace, "credential-alias"));
+      writeFileSync(join(workspace, "ordinary.md"), "ordinary evidence");
+      writeFileSync(join(workspace, "project.yaml"), "install:\n  context:\n    - instance/terminal-token\n");
+      const files = nodeHealthEvidenceFiles(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(workspace, "legacy") }));
+      expect(readHealthArtifact(files, workspace, "ordinary.md", 100, true)).toMatchObject({ state: "available", content: "ordinary evidence" });
+      expect.soft(readHealthArtifact(files, workspace, "instance/terminal-token", 100, true)).toEqual({ path: "instance/terminal-token", state: "unavailable" });
+      expect.soft(readHealthArtifact(files, workspace, "instance/terminal-token")).toEqual({ path: "instance/terminal-token", state: "unavailable" });
+      expect.soft(readHealthArtifact(files, home, "terminal-token", 100, true)).toEqual({ path: "terminal-token", state: "unavailable" });
+      expect.soft(readHealthArtifact(files, workspace, "credential-alias", 100, true)).toEqual({ path: "credential-alias", state: "unavailable" });
+      expect.soft(readHealthArtifact(files, workspace, "instance/secrets/host-fixture.token", 100, true)).toEqual({ path: "instance/secrets/host-fixture.token", state: "unavailable" });
+      expect(healthSelectedContext(files, workspace)).toContainEqual(expect.objectContaining({ state: "unavailable", role: "selected context" }));
+    } finally { rmSync(workspace, { recursive: true, force: true }); }
+  });
   it("resolves checkpoint names inside the adapter's own home", () => {
     const home = mkdtempSync(join(tmpdir(), "health-checkpoint-port-"));
     try {
@@ -42,6 +75,7 @@ describe("health file ports", () => {
   it("refuses an evidence path resolved outside the workspace without reading its bytes", () => {
     let reads = 0;
     const files: HealthEvidenceFiles = {
+      protectedPaths: NO_PROTECTED_PATHS,
       resolution: {
         realPath: (p) => p === "/workspace/link" ? "/outside/secret" : p,
         facts: () => ({ kind: "file", size: 6, mode: 0o600, mtime: "2026-01-01T00:00:00.000Z" }),
@@ -74,6 +108,7 @@ describe("health file ports", () => {
   it("decodes evidence bytes without discarding a leading UTF-8 byte order mark", () => {
     const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x78]);
     const files: HealthEvidenceFiles = {
+      protectedPaths: NO_PROTECTED_PATHS,
       resolution: {
         realPath: (p) => p,
         facts: () => ({ kind: "file", size: bytes.length, mode: 0o600, mtime: "2026-01-01T00:00:00.000Z" }),

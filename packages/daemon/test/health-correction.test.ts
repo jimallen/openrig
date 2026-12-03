@@ -1,3 +1,4 @@
+import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
@@ -47,11 +48,11 @@ async function setup() {
   for (let i = 0; i < 23; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('plan',?,'in-progress',?)").run(now, i % 2 ? "system:watchdog" : "owner@rig");
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db));
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
-  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now, home);
-  const passive = new PassiveCeremonySource(nodeHealthEvidenceFiles, home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now, home);
+  const passive = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });
   const projection = new HealthProjectionService(passive, () => policy.read(), r => posture.forHealth(r));
   const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now,
-    authority: r => healthAuthority(nodeHealthEvidenceFiles, home, checkpoints, r), resolveEvidence: path => readHealthArtifact(nodeHealthEvidenceFiles, home, path) });
+    authority: r => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, checkpoints, r), resolveEvidence: path => readHealthArtifact(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, path) });
   const admit = async () => {
     modes.setBinding("project", "demo", "delegated", { ...RECOMMENDED_MODE_DEFAULTS.delegated, scope: "project", expiry_or_stale_rule: "none", evidence_citation: "isolated explicit choice" });
     const p = policy.read().policy; policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "owner@rig");
@@ -67,7 +68,7 @@ it("reads selected project planning without inventing a mission or interrupting 
   expect(t.posture.resolve({ qitemId: "plan" }).context?.missionId).toBeUndefined();
   const finding = t.projection.records()[0]!;
   expect(finding.ceremony?.context).toContainEqual(expect.objectContaining({ path: join(t.home, "PREFLIGHT.md") + "#current", state: "available", selectedBy: join(t.home, "project.yaml") + "#install.context" }));
-  expect(healthAuthority(nodeHealthEvidenceFiles, t.home, new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy), finding)).toContainEqual(expect.objectContaining({ content: "## Current\nNormal interactive planning is not pathology.\n" }));
+  expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy), finding)).toContainEqual(expect.objectContaining({ content: "## Current\nNormal interactive planning is not pathology.\n" }));
   expect((await t.service.evaluate("owner@rig", false)).actions).toEqual([]);
   expect(t.sends).toEqual([]); expect(t.db.prepare("SELECT total_changes() n").get()).toEqual(before);
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at,bound_rig,lifecycle_binding_json) VALUES('planning','fixture','1','owner@rig',?,'rig',?)")
@@ -124,9 +125,9 @@ it("refuses selected context escapes, aliases, ambiguous spans and oversized sel
   const t = await setup(); symlinkSync(join(t.home, "trace.md"), join(t.home, "alias.md"));
   t.write("PREFLIGHT.md", "## Same\nOne\n## Same\nTwo\n");
   t.write("project.yaml", "metadata: {id: demo}\ninstall:\n  context: [../outside.md, alias.md, PREFLIGHT.md#same, 'https://example.com/context']\n");
-  expect(healthSelectedContext(nodeHealthEvidenceFiles, t.home).every(r => r.state === "unavailable")).toBe(true);
+  expect(healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home).every(r => r.state === "unavailable")).toBe(true);
   t.write("project.yaml", "metadata: {id: demo}\ninstall:\n  context: " + JSON.stringify(Array(33).fill("trace.md")) + "\n");
-  expect(healthSelectedContext(nodeHealthEvidenceFiles, t.home)).toEqual([expect.objectContaining({ state: "unavailable", reason: expect.stringContaining("32") })]);
+  expect(healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home)).toEqual([expect.objectContaining({ state: "unavailable", reason: expect.stringContaining("32") })]);
 });
 
 it("reads only the selected profile and mission context refs, with manifest-relative provenance", async () => {
@@ -134,7 +135,7 @@ it("reads only the selected profile and mission context refs, with manifest-rela
   t.write("project.yaml", "metadata: {id: demo}\nlifecycle:\n  profile: chosen\n  profiles:\n    chosen:\n      workflow:\n        context_refs: [trace.md]\n    other:\n      workflow:\n        context_refs: [not-selected.md]\n");
   // Same root is sufficient for this reference-reader check; work-node identity is tested above.
   t.write("mission.yaml", "lifecycle:\n  workflow:\n    context_refs: [PREFLIGHT.md#current]\n");
-  const refs = healthSelectedContext(nodeHealthEvidenceFiles, t.home, t.home);
+  const refs = healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.home);
   expect(refs).toHaveLength(2);
   expect(refs.map(r => r.selectedBy)).toEqual([join(t.home, "project.yaml") + "#lifecycle.profiles.chosen.workflow.context_refs", join(t.home, "mission.yaml") + "#lifecycle.workflow.context_refs"]);
   expect(refs.every(r => r.state === "available")).toBe(true);
