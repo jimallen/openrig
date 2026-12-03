@@ -47,6 +47,27 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("delegates closure clearing only for active states", () => {
+    const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
+    const id = mintQitemId("fixture");
+    repo["clearActiveClosure"](id, "pending");
+    repo["clearActiveClosure"](id, "in-progress");
+    repo["clearActiveClosure"](id, "blocked");
+    repo["clearActiveClosure"](id, "done");
+    expect(clear.mock.calls).toEqual([[id], [id]]);
+  });
+
+  it("rolls a claim back if closure clearing persists and then fails", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    db.prepare("UPDATE queue_items SET closure_reason = ?, closure_target = ? WHERE qitem_id = ?").run("old", "target", item.qitemId);
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const original = repo["items"].clearActiveClosure.bind(repo["items"]);
+    vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation((id) => { original(id); throw new Error("closure write failed"); });
+    expect(() => repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" })).toThrow("closure write failed");
+    expect(repo.getById(item.qitemId)).toMatchObject({ state: "pending", closureReason: "old", closureTarget: "target" });
+    expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+  });
+
   it("does not write human creation metadata on a legacy schema", async () => {
     const ports = sqliteQueuePorts(db);
     const intent = vi.spyOn(ports.items, "setHumanIntent");

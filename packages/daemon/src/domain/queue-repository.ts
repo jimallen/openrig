@@ -2549,7 +2549,7 @@ export class QueueRepository {
    * Call inside the same transaction as each state write; transition history is retained. */
   private clearActiveClosure(qitemId: QitemId, state: QueueState): void {
     if (state !== "pending" && state !== "in-progress") return;
-    this.db.prepare("UPDATE queue_items SET closure_reason = NULL, closure_target = NULL WHERE qitem_id = ?").run(qitemId);
+    this.items.clearActiveClosure(qitemId);
   }
 
   /**

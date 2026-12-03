@@ -46,6 +46,10 @@ export class SqliteQueueItems implements QueueItems {
     this.db.prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?").run(updatedAt, id);
   }
 
+  clearActiveClosure(id: QitemId): void {
+    this.db.prepare("UPDATE queue_items SET closure_reason = NULL, closure_target = NULL WHERE qitem_id = ?").run(id);
+  }
+
   wakeItemStateOf(id: QitemId): string | undefined {
     return (this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(id) as { state: string } | undefined)?.state;
   }

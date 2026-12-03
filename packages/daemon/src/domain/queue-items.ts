@@ -196,6 +196,8 @@ export interface QueueItems {
   retargetBlocker(id: QitemId, successor: QitemId, updatedAt: string): void;
   /** Resume a blocked waiter after its blocker reaches a terminal state. */
   resumeBlockedItem(id: QitemId, updatedAt: string): void;
+  /** Clear closure metadata when an item enters an active state. */
+  clearActiveClosure(id: QitemId): void;
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */
