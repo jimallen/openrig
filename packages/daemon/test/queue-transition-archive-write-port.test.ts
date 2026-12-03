@@ -31,9 +31,12 @@ const rows = (db: Database.Database, table: string) => {
 const complete = ", identity_provenance TEXT, owner_notification_kind TEXT, owner_notification_level TEXT";
 describe("Queue transition archive writer", () => {
   it("keeps archive writes behind QueueTransitions", () => {
-    const source = readFileSync(new URL("../src/domain/queue-retention.ts", import.meta.url), "utf8");
-    expect(source).not.toMatch(/(?:INSERT\s+INTO\s+queue_transitions_archive|DELETE\s+FROM\s+queue_transitions|PRAGMA\s+table_info\(queue_transitions)/i);
-    expect(source).toContain("transitions.archiveSelected(");
+    const domain = readFileSync(new URL("../src/domain/queue-retention.ts", import.meta.url), "utf8");
+    const adapter = readFileSync(new URL("../src/adapters/sqlite-storage-retention.ts", import.meta.url), "utf8");
+    for (const source of [domain, adapter]) {
+      expect(source).not.toMatch(/(?:INSERT\s+INTO\s+queue_transitions_archive|DELETE\s+FROM\s+queue_transitions|PRAGMA\s+table_info\(queue_transitions)/i);
+    }
+    expect(adapter).toContain("transitions.archiveSelected(");
   });
   it("matches the base mixed-batch archived and live row bytes", () => {
     const { db, transitions } = fixture(complete, complete); seed(db, "a", 1); seed(db, "b", 2); seed(db, "active", 3, "in-progress"); seed(db, "recent", 4, "done", "2026-07-07T00:00:00.000Z");
