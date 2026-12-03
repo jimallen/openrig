@@ -11,11 +11,14 @@ type Fixture = {
   sessions: Array<{ id: string; node: string; status: string; created: string }>;
 };
 
+// SQLite's BINARY collation compares UTF-8 bytes, not locale or UTF-16 code units.
+const binaryTextOrder = (a: string, b: string): number => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+
 function fake(f: Fixture): Targets {
   return { rigsWithLatestRunningSessions: () => f.rigs.filter((rig) => !rig.archived && f.nodes.some((node) => {
     if (node.rig !== rig.id) return false;
     const latest = f.sessions.filter((session) => session.node === node.id)
-      .sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id))[0];
+      .sort((a, b) => binaryTextOrder(b.created, a.created) || binaryTextOrder(b.id, a.id))[0];
     return latest?.status === "running";
   })).map((rig) => rigId(rig.id)) };
 }
@@ -52,6 +55,15 @@ describe.each(["fake", "sqlite"] as const)("latest-running rig contract: %s", (k
   it("returns each unarchived rig once based on each node's newest session", () => {
     const store = kind === "fake" ? { targets: fake(fixture), close: () => {} } : sqlite(fixture);
     try { expect(store.targets.rigsWithLatestRunningSessions().sort()).toEqual(["a", "d"]); }
+    finally { store.close(); }
+  });
+  it.each([["A", "a"], ["\uE000", "\u{10000}"]])("uses SQLite binary order for tied IDs %s and %s", (olderId, newerId) => {
+    const tied: Fixture = {
+      rigs: [{ id: "r", archived: false }], nodes: [{ id: "n", rig: "r" }],
+      sessions: [{ id: olderId, node: "n", status: "exited", created: "2026-01-01" }, { id: newerId, node: "n", status: "running", created: "2026-01-01" }],
+    };
+    const store = kind === "fake" ? { targets: fake(tied), close: () => {} } : sqlite(tied);
+    try { expect(store.targets.rigsWithLatestRunningSessions()).toEqual(["r"]); }
     finally { store.close(); }
   });
   it("returns no rigs for an empty inventory", () => {
