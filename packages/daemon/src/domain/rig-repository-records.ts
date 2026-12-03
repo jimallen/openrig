@@ -1,3 +1,4 @@
+import type { RigRefLookup } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
 import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
@@ -37,6 +38,8 @@ export interface ServicesRecordWrite {
  * rig-creation hook, the services defaults); an adapter holds the statements. Rows come back as domain records.
  */
 export interface RigRepositoryRecords {
+  /** Reference lookup bound to this records adapter's connection. */
+  readonly rigRefs: RigRefLookup;
   /** Whether `handle` is this port's own connection (the same-connection guards). */
   sharesConnectionWith(handle: unknown): boolean;
   /** Asks a collaborator whether it writes through this port's connection, handing it the connection from inside. */

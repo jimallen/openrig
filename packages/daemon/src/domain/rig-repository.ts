@@ -125,6 +125,9 @@ export class RigRepository {
   onRigCreated?: (rig: Rig) => void;
   constructor(private readonly records: RigRepositoryRecords) {}
 
+  /** Advice lookup carried by the records adapter on its guarded connection. */
+  get rigRefs() { return this.records.rigRefs; }
+
   /** The same-connection question every holder of the repository asks of it (workspaces-yn3o.1), answered by its records. */
   sharesConnectionWith(handle: unknown): boolean {
     return this.records.sharesConnectionWith(handle);

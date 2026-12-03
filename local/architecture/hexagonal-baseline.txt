@@ -79,7 +79,6 @@ src/domain/rig-edge-service.ts better-sqlite3 type fork
 src/domain/rig-lifecycle-service.ts better-sqlite3 type upstream
 src/domain/rig-mode/operating-posture.ts better-sqlite3 type upstream
 src/domain/rig-mode/operating-posture.ts node:fs value upstream
-src/domain/rig-ref.ts better-sqlite3 type fork
 src/domain/rig-teardown.ts better-sqlite3 type upstream
 src/domain/rig-teardown.ts node:fs value upstream
 src/domain/rigspec-exporter.ts better-sqlite3 type upstream

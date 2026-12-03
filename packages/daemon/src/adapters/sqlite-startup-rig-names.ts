@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
-import { dbRigLookup, type StartupRigNames } from "../domain/rig-ref.js";
+import type { StartupRigNames } from "../domain/rig-ref.js";
+import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
 import type { RigId } from "../domain/rig-id.js";
 
 export class SqliteStartupRigNames implements StartupRigNames {

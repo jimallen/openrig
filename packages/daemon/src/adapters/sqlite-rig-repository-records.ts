@@ -1,3 +1,4 @@
+import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
 import { storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
@@ -64,7 +65,8 @@ function decodeStoredJson(text: string | null): StoredJson {
 }
 
 export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
-  constructor(private readonly db: Database.Database) {}
+  readonly rigRefs;
+  constructor(private readonly db: Database.Database) { this.rigRefs = dbRigLookup(db); }
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
