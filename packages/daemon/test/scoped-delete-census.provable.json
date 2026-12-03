@@ -657,7 +657,7 @@
     "daemon/test/seat-recap-store.test.ts": 1,
     "daemon/test/seat-restart-env.test.ts": 1,
     "daemon/test/seat-restart-in-place-native.test.ts": 1,
-    "daemon/test/seat-restart-in-place.test.ts": 1,
+    "daemon/test/seat-restart-in-place.test.ts": 2,
     "daemon/test/seat-runtime-ports.test.ts": 1,
     "daemon/test/seat-runtime-probe.test.ts": 1,
     "daemon/test/seat-skill-drift.test.ts": 2,
