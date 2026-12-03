@@ -409,6 +409,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(res.status).toBe(409);
         const body = await res.json() as { ok: boolean; error: string; message: string; image?: unknown };
         expect(body).toMatchObject({ ok: false, error: "image_ambiguous" });
+        expect(body.message).toContain("image_ambiguous");
         expect(body.message).toContain(libRoot);
         expect(body.message).toContain(workspace);
         expect(body.image).toBeUndefined();

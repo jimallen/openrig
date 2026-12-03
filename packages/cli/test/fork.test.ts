@@ -178,6 +178,10 @@ describe("rig fork", () => {
     expect(text.exitCode).toBe(1);
     expect(json.exitCode).toBe(1);
     expect(text.logs.join("\n")).toContain(member === "ambiguous" ? "image_ambiguous" : "seat remains for inspection");
+    if (member === "ambiguous") {
+      expect(text.logs.join("\n")).toContain("/fixture/user");
+      expect(text.logs.join("\n")).toContain("/fixture/workspace");
+    }
     expect(JSON.parse(json.logs.join("\n"))).toMatchObject({ ok: false });
   });
 

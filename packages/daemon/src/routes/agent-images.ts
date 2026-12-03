@@ -359,7 +359,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     try {
       lib.assertCaptureUnambiguous(imageName, version, capturer.targetRoot);
     } catch (err) {
-      if (isAmbiguous(err)) return c.json({ ok: false, error: err.code, message: err.message, details: err.details ?? null }, 409);
+      if (isAmbiguous(err)) return c.json({ ok: false, error: err.code, message: `${err.code}: ${err.message}`, details: err.details ?? null }, 409);
       return c.json({ ok: false, error: "fork_snapshot_failed", message: errorMessage(err) }, 500);
     }
 
