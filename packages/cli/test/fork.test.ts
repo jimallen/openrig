@@ -63,7 +63,7 @@ describe("rig fork", () => {
         let body = "";
         req.on("data", (c) => { body += c; });
         req.on("end", () => {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { member?: string; keepImage?: boolean };
           capturedBody = parsed;
           if (parsed.member === "notoken") {
             res.writeHead(409, { "Content-Type": "application/json" });

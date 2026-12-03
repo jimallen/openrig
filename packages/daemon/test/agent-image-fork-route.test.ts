@@ -630,7 +630,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
     expect(res.status).toBe(500);
     const body: unknown = await res.json();
-    expect(body).toMatchObject({ ok: false, code: "fork_launch_failed", message: expect.stringContaining("fixture launch failure"), result: { node: { status: "failed" } } });
+    expect(body).toMatchObject({ ok: false, code: "fork_launch_failed", message: "Fork created seat dev.forked, but launch failed: fixture launch failure. The seat remains for inspection.", result: { node: { status: "failed" } } });
   });
 
   it("missing required fields → 400", async () => {
