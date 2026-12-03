@@ -43,7 +43,10 @@ describe("Codex socket hop", () => {
     expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent" });
     expect(server.look).not.toHaveBeenCalled();
     expect(server.enqueue).not.toHaveBeenCalled();
-    expect(calls).toContainEqual({ method: "terminal.read", params: { terminal: "terminal-a", lines: 200 } });
+    expect(calls.filter(call => call.method === "terminal.read")).toEqual([
+      { method: "terminal.read", params: { terminal: "terminal-a", lines: 200 } },
+      { method: "terminal.read", params: { terminal: "terminal-a", lines: 200 } },
+    ]);
     expect(paste).toHaveBeenCalledWith(message.seat, expect.any(String), { target: { terminalAddress: "terminal-a", guardIdentity: recorded } });
   });
   it("uses the socket when its seat name uniquely resolves to the recorded node", async () => {
