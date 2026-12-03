@@ -34,8 +34,8 @@ try {
  assert.equal(resolveGuardTarget(db,seat),null);
  db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2020-01-01T00:00:00.000Z",a.id); db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2010-01-01T00:00:00.000Z",b.id); assert.equal(records.sessionNameLookup.newestRunningSeat(seat)?.nodeId,a.id);
 
- const writes:string[]=[]; const tmux=new TmuxAdapter(async command=>{writes.push(command);return "";},{writeFile:async()=>{},unlink:async()=>{},tmpName:()=>"/inert/x",bufferName:()=>"inert"}); tmux.deliveryGuard=guard;
- const transport=new SessionTransport({seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:async()=>{}});
+ const writes:string[]=[]; const tmux=new TmuxAdapter(command=>{writes.push(command);return Promise.resolve("");},{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>"/inert/x",bufferName:()=>"inert"}); tmux.deliveryGuard=guard;
+ const transport=new SessionTransport({seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
  const send = vi.spyOn(transport, "send");
  if (reason !== "actual") send.mockResolvedValue({ ok: false, sent: false, sessionName: seat, reason });
  const repo=new QueueRepository(db,new EventBus(db,new SqliteRigEventLog(db)),sqliteQueuePorts(db),{validateRig:()=>true});
