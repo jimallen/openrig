@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { claimDatabaseOwnership } from "../src/daemon-database-claim.js";
 import { spawnDaemonEntrypoint, type EntrypointDaemon } from "./helpers/daemon-entrypoint.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 it.skipIf(process.platform !== "linux")("logs the database claim boundary while a private daemon is waiting on the held lock", async () => {
   const root = mkdtempSync(join(tmpdir(), "j4ax-owner-"));
@@ -18,13 +19,13 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
   // Attach a rejection handler immediately, including when a failed assertion terminates the child.
   const settled = pending.then((daemon) => ({ daemon, error: null }), (error: unknown) => ({ daemon: null, error }));
   const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    const deadline = Date.now() + 120_000;
+    const bound = waitBound(80_000);
     while (!predicate()) {
       if (spawned && (spawned.child.exitCode !== null || spawned.child.signalCode !== null)) {
         const result = await settled;
         throw new Error(`child exited while waiting for ${what}: ${String(result.error)} stdout=${spawned.stdout()} stderr=${spawned.stderr()}`);
       }
-      if (Date.now() >= deadline) throw new Error(`timed out waiting for ${what}: ${spawned?.stderr() ?? "not spawned"}`);
+      if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, spawned?.stderr() ?? "not spawned");
       await new Promise((done) => setTimeout(done, 25));
     }
   };
