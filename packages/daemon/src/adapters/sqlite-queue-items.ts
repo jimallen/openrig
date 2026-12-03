@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { HandoffSuccessorWrite, QueueItemCreation, QueueStateWrite } from "../domain/queue-items.js";
+import type { HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
@@ -8,6 +8,17 @@ import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
   constructor(private readonly db: Database.Database) {}
+
+  supportsOptionalField(field: QueueOptionalField): boolean {
+    const columns: Record<QueueOptionalField, string> = {
+      targetRepo: "target_repo", summary: "summary", humanIntent: "human_intent", replyTo: "reply_to",
+      humanQuestions: "human_questions", evidenceRef: "evidence_ref", mintingGeneration: "minting_generation_uuid", claimedGeneration: "claimed_by_generation_uuid",
+    };
+    try {
+      return this.db.prepare("PRAGMA table_info(queue_items)").all()
+        .some(row => (row as { name?: string }).name === columns[field]);
+    } catch { return false; }
+  }
 
   insertCreatedItem(item: QueueItemCreation): void {
     if (item.hasTargetRepo) {

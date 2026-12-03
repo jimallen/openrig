@@ -545,18 +545,6 @@ export function matchesRecordedHandoffTarget(
   return foreign !== null && foreign[1] === deriveCrossHostSuccessorId(qitemId, handedOffTo, foreign[2]!);
 }
 
-/** PL-007 — defensive column probe. Older test fixtures bypass the
- *  canonical migration list, so target_repo may be absent. Mirrors
- *  the `hasNodeColumn` pattern in rig-repository.ts. */
-function detectQueueColumn(db: Database.Database, columnName: string): boolean {
-  try {
-    return db.prepare("PRAGMA table_info(queue_items)").all()
-      .some((row) => (row as { name?: string }).name === columnName);
-  } catch {
-    return false;
-  }
-}
-
 function detectTable(db: Database.Database, tableName: string): boolean {
   try {
     return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
@@ -890,13 +878,13 @@ export class QueueRepository {
     this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? noHumanRegistry;
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.wakeSuspendOverride = opts?.wakeSuspendOverride;
-    this.hasTargetRepoColumn = detectQueueColumn(db, "target_repo");
-    this.hasSummaryColumn = detectQueueColumn(db, "summary");
-    this.hasHumanIntentColumn = detectQueueColumn(db, "human_intent");
+    this.hasTargetRepoColumn = this.items.supportsOptionalField("targetRepo");
+    this.hasSummaryColumn = this.items.supportsOptionalField("summary");
+    this.hasHumanIntentColumn = this.items.supportsOptionalField("humanIntent");
     this.hasCreatedIndex = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
-    this.hasReplyToColumn = detectQueueColumn(db, "reply_to");
-    this.hasHumanQuestionsColumn = detectQueueColumn(db, "human_questions");
-    this.hasEvidenceRefColumn = detectQueueColumn(db, "evidence_ref");
+    this.hasReplyToColumn = this.items.supportsOptionalField("replyTo");
+    this.hasHumanQuestionsColumn = this.items.supportsOptionalField("humanQuestions");
+    this.hasEvidenceRefColumn = this.items.supportsOptionalField("evidenceRef");
     this.hasQueueTransitionsTable = detectTable(db, "queue_transitions");
     const transitionColumns = this.hasQueueTransitionsTable
       ? new Set((db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((column) => column.name))
@@ -906,8 +894,8 @@ export class QueueRepository {
       && transitionColumns.has("owner_notification_level");
     // GHOST-STAGE (e/Class-B): generation stamps (migration 063). Defensive detect so a pre-063
     // harness degrades (writers skip the columns; the release predicate never matches unstamped rows).
-    this.hasMintingGenColumn = detectQueueColumn(db, "minting_generation_uuid");
-    this.hasClaimedGenColumn = detectQueueColumn(db, "claimed_by_generation_uuid");
+    this.hasMintingGenColumn = this.items.supportsOptionalField("mintingGeneration");
+    this.hasClaimedGenColumn = this.items.supportsOptionalField("claimedGeneration");
 
     // OPR.0.3.2.20 — register the EXACT human-seat regex predicate as
     // a SQLite function so the attention query can apply the strict
@@ -4069,7 +4057,7 @@ export class QueueRepository {
   }
 
   /** OPR.0.4.1.18 — persist the optional human-readable summary additively.
-   *  Guarded by detectQueueColumn so fixtures on a pre-044 schema (no summary
+   *  Guarded by the QueueItems optional-field probe so fixtures on a pre-044 schema (no summary
    *  column) are unaffected; only writes when a value is present (NULL is the
    *  default and degrades in the Story consumer). Runs inside the caller's
    *  transaction (create / handoff / handoff-and-complete). */

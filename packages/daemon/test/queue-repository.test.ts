@@ -73,6 +73,20 @@ describe("QueueRepository", () => {
     await expect(repo.create({ ...input, destinationSession: "other@rig" })).rejects.toMatchObject({ code: "qitem_id_reuse" });
   });
 
+  it("reads each optional Queue item capability from the injected same-connection port", () => {
+    const ports = sqliteQueuePorts(db);
+    const fields = ["targetRepo", "summary", "humanIntent", "replyTo", "humanQuestions", "evidenceRef", "mintingGeneration", "claimedGeneration"] as const;
+    const reader = vi.spyOn(ports.items, "supportsOptionalField");
+    for (const [index, field] of fields.entries()) {
+      reader.mockReset().mockImplementation(candidate => candidate === field);
+      const subject = new QueueRepository(db, bus, ports);
+      expect(reader.mock.calls).toEqual(fields.map(value => [value]));
+      expect([subject["hasTargetRepoColumn"], subject["hasSummaryColumn"], subject["hasHumanIntentColumn"], subject["hasReplyToColumn"], subject["hasHumanQuestionsColumn"], subject["hasEvidenceRefColumn"], subject["hasMintingGenColumn"], subject["hasClaimedGenColumn"]]).toEqual(fields.map((_, other) => other === index));
+    }
+    vi.spyOn(ports.items, "sharesConnectionWith").mockReturnValue(false);
+    expect(() => new QueueRepository(db, bus, ports)).toThrow();
+  });
+
   it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
     const first = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "first", nudge: false });
     const second = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "second", nudge: false });

@@ -208,7 +208,12 @@ export interface HandoffSuccessorWrite {
   tags: string | null; handedOffFrom: QitemId; chain: string; body: string; targetRepo: string | null; hasTargetRepo: boolean;
 }
 
+/** Optional Queue item capabilities on older stores. */
+export type QueueOptionalField = "targetRepo" | "summary" | "humanIntent" | "replyTo" | "humanQuestions" | "evidenceRef" | "mintingGeneration" | "claimedGeneration";
+
 export interface QueueItems {
+  /** Whether this store supports one optional Queue item field. */
+  supportsOptionalField(field: QueueOptionalField): boolean;
   /** Insert a validated new item inside the caller's transaction. */
   insertCreatedItem(item: QueueItemCreation): void;
   /** Persist a validated handoff successor in the caller's transaction. */
