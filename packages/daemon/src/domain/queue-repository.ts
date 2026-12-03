@@ -4085,14 +4085,7 @@ export class QueueRepository {
   static readonly NEVER_POSTED_WINDOW_MS = 120_000;
 
   recordNudgeAttempt(qitemId: QitemId, result: string): void {
-    const ts = new Date().toISOString();
-    this.db
-      .prepare(
-        `UPDATE queue_items
-           SET last_nudge_attempt = ?, last_nudge_result = ?
-         WHERE qitem_id = ?`
-      )
-      .run(ts, result, qitemId);
+    this.items.recordNudgeAttempt(qitemId, instantOf(new Date()), result);
   }
 
   /**

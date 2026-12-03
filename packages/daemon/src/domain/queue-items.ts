@@ -209,6 +209,8 @@ export interface QueueItems {
   resumeBlockedItem(id: QitemId, updatedAt: string): void;
   /** Clear closure metadata when an item enters an active state. */
   clearActiveClosure(id: QitemId): void;
+  /** Persist one delivery nudge attempt and its raw result. */
+  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
   /** Persist a validated state and closure update in the caller's transaction. */

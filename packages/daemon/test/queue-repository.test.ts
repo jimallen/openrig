@@ -91,6 +91,21 @@ describe("QueueRepository", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("delegates the nudge attempt with the clock value and rolls back a failing write", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const original = repo["items"].recordNudgeAttempt.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "recordNudgeAttempt");
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    try {
+      repo.recordNudgeAttempt(item.qitemId, "");
+      expect(writer).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", "");
+      expect(repo.getById(item.qitemId)).toMatchObject({ lastNudgeAttempt: "2026-01-01T00:00:00.000Z", lastNudgeWireResult: "" });
+      writer.mockImplementation((...args) => { original(...args); throw new Error("nudge writer failed"); });
+      expect(() => db.transaction(() => repo.recordNudgeAttempt(item.qitemId, "changed"))()).toThrow("nudge writer failed");
+      expect(repo.getById(item.qitemId)!.lastNudgeWireResult).toBe("");
+    } finally { vi.useRealTimers(); }
+  });
+
   it("delegates closure clearing only for active states", () => {
     const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
     const id = mintQitemId("fixture");

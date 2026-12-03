@@ -63,6 +63,10 @@ export class SqliteQueueItems implements QueueItems {
         change.reopen ? 1 : 0, change.closureTarget, change.closureTarget, change.handedOffTo, change.blockedOn, id);
   }
 
+  recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void {
+    this.db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = ? WHERE qitem_id = ?").run(attemptedAt, result, id);
+  }
+
   clearActiveClosure(id: QitemId): void {
     this.db.prepare("UPDATE queue_items SET closure_reason = NULL, closure_target = NULL WHERE qitem_id = ?").run(id);
   }
