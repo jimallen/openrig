@@ -47,7 +47,6 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     readLayer = new MissionControlReadLayer({
-      db,
       queueRepo,
       viewProjector,
       streamStore,

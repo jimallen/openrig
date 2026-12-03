@@ -2489,7 +2489,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // env var first, then ~/.openrig/config.json, then the derived
     // default — same cascade as every other typed setting.
     const mcReadLayer = new MissionControlReadLayer({
-      db,
       queueRepo: deps.queueRepo,
       viewProjector: deps.viewProjector,
       streamStore: deps.streamStore,

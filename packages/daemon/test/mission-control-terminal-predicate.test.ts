@@ -65,7 +65,6 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     readLayer = new MissionControlReadLayer({
-      db,
       queueRepo,
       viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
       streamStore: new StreamStore(db, bus),

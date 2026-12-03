@@ -23,7 +23,6 @@
 
 import { compareStoredInstants } from "../time-values.js";
 import { noHumanRegistry, type LoadResult } from "../gateway/human-registry.js";
-import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
 import type { ViewProjector } from "../view-projector.js";
 import type { StreamStore, StreamItem } from "../stream-store.js";
@@ -96,7 +95,6 @@ export interface MissionControlReadResult {
 }
 
 interface ReadLayerDeps {
-  db: Database.Database;
   queueRepo: QueueRepository;
   viewProjector: ViewProjector;
   streamStore?: StreamStore;

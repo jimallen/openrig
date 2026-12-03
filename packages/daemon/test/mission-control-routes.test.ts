@@ -74,7 +74,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     const readLayer = new MissionControlReadLayer({
-      db, queueRepo, viewProjector, streamStore, fleetCliCapability: fleetCli,
+      queueRepo, viewProjector, streamStore, fleetCliCapability: fleetCli,
     });
     app = buildApp({ eventBus: bus, readLayer, writeContract, fleetCli });
   });
@@ -282,7 +282,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       probeRig: testCase.probe,
     });
     const readLayer = new MissionControlReadLayer({
-      db, queueRepo, viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
+      queueRepo, viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
       fleetCliCapability: fleetCli,
     });
     const capabilityApp = buildApp({

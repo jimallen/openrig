@@ -40,7 +40,6 @@ src/domain/install-repository.ts better-sqlite3 type upstream
 src/domain/kernel-boot.ts node:fs value upstream
 src/domain/lifecycle-manifest.ts node:fs value upstream
 src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite3 type upstream
-src/domain/mission-control/mission-control-read-layer.ts better-sqlite3 type upstream
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
 src/domain/node-launcher.ts better-sqlite3 type upstream
 src/domain/package-install-service.ts better-sqlite3 type upstream

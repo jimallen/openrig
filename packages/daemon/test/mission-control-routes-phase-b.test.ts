@@ -67,7 +67,6 @@ function buildApp(opts: {
     actionLog,
   }), queueRepo: opts.queueRepo });
   const readLayer = new MissionControlReadLayer({
-    db,
     queueRepo: opts.queueRepo,
     viewProjector,
     streamStore,
