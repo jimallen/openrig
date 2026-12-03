@@ -180,7 +180,7 @@ export const CODEX_SOCKET_RESTART_SERVER_FAILED = 69;
 /** A restart's wrapper status when the seat's working directory could not be entered. */
 export const CODEX_SOCKET_RESTART_CWD_FAILED = 70;
 
-/** kox5 F1 re-review: why a restart's wrapper ended without a running TUI, as it records it (one word) for the restart to read. */
+/** Why a restart's wrapper ended without a running TUI. */
 export type CodexSocketRestartCause = "cwd_failed" | "app_server_failed";
 
 /** Where a restart's wrapper records its cause: the seat home's run folder, beside the app-server's log. The restart clears it before the
@@ -189,14 +189,20 @@ export function codexSocketRestartCauseFile(seatHome: string): string {
   return `${seatHome.replace(/\/+$/, "")}/run/restart-cause`;
 }
 
+/** Private rendezvous for the attempt whose wrapper is about to start. */
+export function codexSocketRestartAttemptFile(seatHome: string): string {
+  return `${seatHome.replace(/\/+$/, "")}/run/restart-attempt`;
+}
+
 /** Where a socket seat's app-server writes its output: the seat home's run folder. */
 export function codexSocketServerLogFile(seatHome: string): string {
   return `${seatHome.replace(/\/+$/, "")}/run/app-server.log`;
 }
 
-/** The cause a record names, or null when its text is not one of the words a wrapper writes. */
-export function parseCodexSocketRestartCause(text: string): CodexSocketRestartCause | null {
-  const word = text.trim();
+/** The cause bound to this attempt, or null when the record is malformed or belongs to another attempt. */
+export function parseCodexSocketRestartCause(text: string, attempt: string): CodexSocketRestartCause | null {
+  const [recorded, word, extra] = text.trim().split(/\s+/);
+  if (!attempt || recorded !== attempt || extra !== undefined) return null;
   return word === "cwd_failed" || word === "app_server_failed" ? word : null;
 }
 
@@ -232,10 +238,15 @@ export function codexSocketWrapperScript(input: {
 }): string {
   const q = shQuote;
   const noPaste = (status: number, cause: CodexSocketRestartCause, why: string, tail = "") =>
-    `{ printf '%s\\n' ${cause} >"$cause" 2>/dev/null; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
+    `{ current=; { IFS= read -r current < "$attempt_file"; } 2>/dev/null || current=; if [ -n "$attempt" ] && [ "$current" = "$attempt" ]; then printf '%s %s\\n' "$attempt" ${cause} >"$cause" 2>/dev/null; fi; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
   return [
     `CODEX_HOME=${q(input.seatHome)}; export CODEX_HOME`,
-    ...(input.fallbackArgs === null ? [`cause=${q(codexSocketRestartCauseFile(input.seatHome))}`] : []),
+    ...(input.fallbackArgs === null ? [
+      `cause=${q(codexSocketRestartCauseFile(input.seatHome))}; attempt_file=${q(codexSocketRestartAttemptFile(input.seatHome))}`,
+      // The old wrapper that has not read its ID before the new file is written can still capture the new ID until respawn kills it.
+      // That interval is the accepted lb6v residual; after the read, compare again immediately before writing any cause.
+      'attempt=; { IFS= read -r attempt < "$attempt_file"; } 2>/dev/null || attempt=',
+    ] : []),
     input.fallbackArgs === null
       ? `cd -- ${q(input.cwd)} || ${noPaste(CODEX_SOCKET_RESTART_CWD_FAILED, "cwd_failed", `the seat's working directory ${input.cwd} could not be entered`)}`
       : `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,

@@ -24,7 +24,8 @@ import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-
 import { accountLineNames, CodexInPlaceRestart, defaultInPlaceRestartIo, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
@@ -104,6 +105,9 @@ interface WorldOptions {
   restartCause?: "cwd_failed" | "app_server_failed";
   /** kox5 F1 round 3: the earlier record could not be cleared before the respawn, for this reason. */
   causeNotCleared?: string;
+  causeAttemptFailure?: string;
+  causeHome?: string;
+  onRespawn?: () => void;
 }
 
 const dbs: Database.Database[] = [];
@@ -270,7 +274,7 @@ function world(options: WorldOptions = {}) {
     restorePaneOption: async (_pane: string, _option: string, value: string | null): Promise<TmuxResult> => {
       calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneOption"); remainOnExit = value; return { ok: true };
     },
-    respawnPane: async (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); relaunch(); if (options.hc) livePane = "t2"; return { ok: true }; },
+    respawnPane: async (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return { ok: true }; },
     capturePaneHistory: async () => paneLines.join("\n"),
   } as unknown as TmuxAdapter;
 
@@ -326,9 +330,12 @@ function world(options: WorldOptions = {}) {
     seatCwdFault: (cwd) => options.cwdFault?.(cwd) ?? null, // "/work" is a fake path: the folder check is a fake, never the disk
     clearRestartCause: (home) => {
       calls.push(`clearRestartCause ${home}`);
+      if (options.causeHome) return codexSocketRestartCauseIo.clearRestartCause(options.causeHome);
       return options.causeNotCleared ? { cleared: false, reason: options.causeNotCleared } : { cleared: true };
     },
-    readRestartCause: (home) => { calls.push(`readRestartCause ${home}`); return options.restartCause ?? null; },
+    prepareRestartCause: () => options.causeHome ? codexSocketRestartCauseIo.prepareRestartCause(options.causeHome)
+      : options.causeAttemptFailure ? ({ ok: false, reason: options.causeAttemptFailure }) : ({ ok: true, id: "fixture-attempt" }),
+    readRestartCause: (home, id) => { calls.push(`readRestartCause ${home}`); return options.causeHome ? codexSocketRestartCauseIo.readRestartCause(options.causeHome, id) : options.restartCause ?? null; },
   };
 
   // The no-probe row below shows a build from the running choices asks none of the adapter's optional probes.
@@ -357,8 +364,8 @@ function world(options: WorldOptions = {}) {
     inPlaceRestartTiming: { pollMs: 1, timeoutMs: 2, sleep: async () => {} },
     inPlaceRestartDaemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"),
   }));
-  const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
-    .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
+  const events = (): Array<{ type: string } & Record<string, unknown>> => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
+    .map((row) => ({ type: row.type, ...JSON.parse(row.payload) as Record<string, unknown> }));
   const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), db, sessionRecords: new SqliteSessionRecords(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: runtimeCodex });
   return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
@@ -896,13 +903,22 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
       expect(finished(w)).toMatchObject({ cause: "app_server_failed", causeDetail: detail });
     });
 
-    it("no recorded cause: said so, and the event stores none", async () => {
+    it("no recorded cause: reported unknown", async () => {
       const w = world({ shape: "socket_backed", hc: {}, launch: FAILED });
       const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-      expect(result).not.toHaveProperty("restartCause");
-      expect(step(result)).toContain("recorded no cause");
+      expect(result).toMatchObject({ restartCause: { cause: "unknown" } });
+      expect(step(result)).toContain("no matching wrapper record");
       expect(step(result)).not.toContain("app-server did not start");
-      expect(finished(w)).toMatchObject({ cause: null, causeDetail: null });
+      expect(finished(w)).toMatchObject({ cause: "unknown" });
+    });
+
+    it("an attempt file that cannot be prepared stays unknown and reads no cause", async () => {
+      const w = world({ shape: "socket_backed", hc: {}, causeAttemptFailure: "EACCES", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).toMatchObject({ restartCause: { cause: "unknown" } });
+      expect(step(result)).toContain("EACCES");
+      expect(w.calls.filter((c) => c.startsWith("readRestartCause"))).toEqual([]);
+      expect(finished(w)).toMatchObject({ cause: "unknown" });
     });
 
     it("--plan's lastRestart carries the cause the failed restart stored", async () => {
@@ -1075,6 +1091,7 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
       const w = world({ rollout: undefined, screen: undefined });
       expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
       const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
+      if (typeof finished.newPid !== "number") throw new Error("restart event has no pid");
       w.setRows(rowsFor(finished.newPid));
       expect(finished.newStartedAt).toBe(LATER); // the record the rows below are one and two seconds from
       return await w.service.verifyRestartInPlace({ seatRef: SEAT });
@@ -1094,6 +1111,7 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
     const w = world({ rollout: undefined, screen: undefined });
     expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
     const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
+    if (typeof finished.newPid !== "number") throw new Error("restart event has no pid");
     w.setRows(at(finished.newPid, LATER_PLUS_1S));
     expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({ ok: false, code: "seat_restarted_since" });
   });
@@ -1342,6 +1360,7 @@ describe("#1196 round 2: account evidence only from lines produced after the res
     const w = world({ screenBefore: "Account: me@example.com" });
     await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     const finished = w.events().at(-1)!;
+    if (typeof finished.accountLinesAtRestart !== "object" || finished.accountLinesAtRestart === null) throw new Error("restart event has no account lines");
     expect(Object.values(finished.accountLinesAtRestart)).toEqual([1]);
     expect(JSON.stringify(finished)).not.toContain("example.com");
   });
@@ -1414,7 +1433,7 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
     const h = home();
     fs.writeFileSync(record(h), "cwd_failed\n");
     const domain = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
-    expect(domain.readRestartCause(h)).toBeNull();
+    expect(domain.readRestartCause(h, "attempt")).toBeNull();
     expect(domain.clearRestartCause(h)).toEqual({ cleared: true });
     expect(fs.readFileSync(record(h), "utf8")).toBe("cwd_failed\n");
   });
@@ -1423,15 +1442,62 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
   const home = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), "kox5-cause-")); homes.push(h); fs.mkdirSync(path.join(h, "run")); return h; };
   const record = (h: string) => path.join(h, "run", "restart-cause");
 
+  it("a foreign record after the clear is unknown, while this wrapper's own cause is accepted", async () => {
+    const h = home();
+    let foreign = true;
+    const runWrapper = () => {
+      const script = codexSocketWrapperScript({ seatHome: h, sock: path.join(h, "run/app.sock"), log: path.join(h, "run/app.log"),
+        cwd: path.join(h, "missing"), serverArgs: " app-server", tuiArgs: "", fallbackArgs: null });
+      const child = spawnSync("/bin/sh", ["-c", script, "openrig-codex-seat", "/bin/true"], { encoding: "utf8" });
+      expect(child.status).toBe(70);
+      if (foreign) fs.writeFileSync(record(h), "app_server_failed\n");
+    };
+    const failed = { ok: false as const, error: "pane ended", recovery: "attention_required" as const };
+    const w = world({ shape: "socket_backed", hc: {}, causeHome: h, onRespawn: runWrapper, launch: failed });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "foreign cause" });
+    expect(result).toMatchObject({ restartCause: { cause: "unknown" } });
+    expect(w.events().find((e) => e.type === "seat.restart_in_place_finished")).toMatchObject({ cause: "unknown" });
+    const attempt = fs.readFileSync(path.join(h, "run", "restart-attempt"), "utf8").trim();
+    expect(attempt).not.toBe("");
+    expect(JSON.stringify({ result, events: w.events(), calls: w.calls })).not.toContain(attempt);
+    foreign = false;
+    const control = world({ shape: "socket_backed", hc: {}, causeHome: h, onRespawn: runWrapper, launch: failed });
+    expect(await control.service.restartInPlace({ seatRef: SEAT, reason: "own cause" })).toMatchObject({ restartCause: { cause: "cwd_failed" } });
+  });
+
   it("reads each known cause, and nothing for an absent record or an unknown word", () => {
     const h = home();
-    expect(io().readRestartCause(h)).toBeNull();
-    fs.writeFileSync(record(h), "cwd_failed\n");
-    expect(io().readRestartCause(h)).toBe("cwd_failed");
+    expect(io().readRestartCause(h, "attempt")).toBeNull();
+    fs.writeFileSync(record(h), "attempt cwd_failed\n");
+    expect(io().readRestartCause(h, "attempt")).toBe("cwd_failed");
+    fs.writeFileSync(record(h), "attempt app_server_failed\n");
+    expect(io().readRestartCause(h, "attempt")).toBe("app_server_failed");
+    expect(io().readRestartCause(h, "another-attempt")).toBeNull();
     fs.writeFileSync(record(h), "app_server_failed\n");
-    expect(io().readRestartCause(h)).toBe("app_server_failed");
+    expect(io().readRestartCause(h, "attempt")).toBeNull();
     fs.writeFileSync(record(h), "something_else\n");
-    expect(io().readRestartCause(h)).toBeNull();
+    expect(io().readRestartCause(h, "attempt")).toBeNull();
+  });
+
+  it("creates a private fresh attempt and clears both files before the next", () => {
+    const h = home();
+    const first = io().prepareRestartCause(h);
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error("attempt preparation failed");
+    const attemptFile = path.join(h, "run", "restart-attempt");
+    expect(fs.statSync(attemptFile).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(attemptFile, "utf8")).toBe(`${first.id}\n`);
+    expect(io().prepareRestartCause(h)).toMatchObject({ ok: false });
+    fs.writeFileSync(record(h), `${first.id} cwd_failed\n`);
+    expect(io().clearRestartCause(h)).toEqual({ cleared: true });
+    expect(fs.existsSync(attemptFile)).toBe(false);
+    expect(fs.existsSync(record(h))).toBe(false);
+    const next = io().prepareRestartCause(h);
+    expect(next.ok).toBe(true);
+    if (!next.ok) throw new Error("attempt preparation failed");
+    expect(next.id).not.toBe(first.id);
+    fs.writeFileSync(record(h), `${first.id} app_server_failed\n`);
+    expect(io().readRestartCause(h, next.id)).toBeNull();
   });
 
   it("does not follow a linked record, and does not block on a FIFO", () => {
@@ -1439,10 +1505,10 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
     const target = path.join(h, "elsewhere");
     fs.writeFileSync(target, "cwd_failed\n");
     fs.symlinkSync(target, record(h));
-    expect(io().readRestartCause(h)).toBeNull();
+    expect(io().readRestartCause(h, "attempt")).toBeNull();
     fs.unlinkSync(record(h));
     execFileSync("mkfifo", [record(h)]);
-    expect(io().readRestartCause(h)).toBeNull();
+    expect(io().readRestartCause(h, "attempt")).toBeNull();
   });
 
   it("clears the record, removes a link without touching its target, and is quiet when there is none", () => {

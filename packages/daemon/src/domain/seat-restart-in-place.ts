@@ -85,6 +85,7 @@ export interface ProcessFacts {
 
 /** kox5 F1 round 3: whether an earlier restart's cause record is gone before this restart's respawn. */
 export type RestartCauseClear = { cleared: true } | { cleared: false; reason: string };
+export type RestartCauseAttempt = { ok: true; id: string } | { ok: false; reason: string };
 
 export interface InPlaceRestartIo {
   readProcess(pid: number): Promise<ProcessFacts | null>;
@@ -103,8 +104,10 @@ export interface InPlaceRestartIo {
    *  so an earlier restart's record is never read as this one's. Absent is fine; a link is removed, never followed. Round 3: says when
    *  a record is still there because it could not be removed, and why; the restart then never reads it. */
   clearRestartCause(seatHome: string): RestartCauseClear;
+  /** Create this attempt's private rendezvous after the previous state was cleared. */
+  prepareRestartCause(seatHome: string): RestartCauseAttempt;
   /** The cause the wrapper recorded in `seatHome`, or null when there is none, it is not a regular file, or it names no known cause. */
-  readRestartCause(seatHome: string): CodexSocketRestartCause | null;
+  readRestartCause(seatHome: string, attempt: string): CodexSocketRestartCause | null;
 }
 
 export interface InPlaceRestartDeps {
@@ -349,6 +352,7 @@ export class CodexInPlaceRestart {
       // kox5 F1 re-review: the cause file is this restart's from here on; a record an earlier failed restart left is removed first.
       const socketHome = report.paneShape === "socket_backed" ? relaunch.socket?.home ?? null : null;
       const causeClear = socketHome !== null ? this.io.clearRestartCause(socketHome) : null;
+      const causeAttempt = socketHome !== null && causeClear?.cleared ? this.io.prepareRestartCause(socketHome) : null;
       // `exec`: the respawn runs the command under `/bin/sh -c`, and a sh that does not exec a lone command (dash) would stay the terminal's root with
       // Codex as its child, a pane the next restart cannot tell from a shell (measured on Sparky: the second restart stopped Codex and reported
       // it still running). The resume command is a simple command, so the replacement is the terminal's own process, the direct_native shape.
@@ -365,7 +369,7 @@ export class CodexInPlaceRestart {
         const unproven = this.incomplete(report, launch, recoveryCommand);
         // kox5 review F1: a socket seat's relaunch has no paste fallback; when its cd or its app-server fails, the wrapper ends and records
         // which (the F1 re-review), and the restart names it.
-        return socketHome !== null ? this.socketRestartFailed(unproven, socketHome, cwd, causeClear) : unproven;
+        return socketHome !== null ? this.socketRestartFailed(unproven, socketHome, cwd, causeClear, causeAttempt) : unproven;
       }
       progress.stage = "identity check";
       return this.verifyReplacement(target, report, oldExe);
@@ -818,7 +822,7 @@ export class CodexInPlaceRestart {
   }
 
   /** kox5 F1 re-review: a socket seat's unproven resume, with the cause its wrapper recorded (or that it recorded none). */
-  private socketRestartFailed(unproven: InPlaceRestartReport, seatHome: string, cwd: string, causeClear: RestartCauseClear | null): InPlaceRestartReport {
+  private socketRestartFailed(unproven: InPlaceRestartReport, seatHome: string, cwd: string, causeClear: RestartCauseClear | null, attempt: RestartCauseAttempt | null): InPlaceRestartReport {
     const rest = unproven.remainingStep ?? "";
     // Round 3 (verify-qa2): a record this restart could not clear may be an earlier restart's; it is never read as this one's.
     if (causeClear && !causeClear.cleared) {
@@ -827,9 +831,16 @@ export class CodexInPlaceRestart {
         remainingStep: `The seat did not fall back to paste, and ${detail}. ${rest}`.trim(),
         message: `The original Codex exited, but the restart failed, and ${detail}.` };
     }
-    const cause = this.io.readRestartCause(seatHome);
+    if (!attempt?.ok) {
+      const detail = `the cause is unknown: the restart attempt could not be prepared (${attempt?.reason ?? "unavailable"})`;
+      return { ...unproven, restartCause: { cause: "unknown", detail },
+        remainingStep: `The seat did not fall back to paste, and ${detail}. ${rest}`.trim(),
+        message: `The original Codex exited, but the restart failed, and ${detail}.` };
+    }
+    const cause = this.io.readRestartCause(seatHome, attempt.id);
     if (cause === null) {
-      return { ...unproven, remainingStep: `The seat did not fall back to paste, and its wrapper recorded no cause (${codexSocketRestartCauseFile(seatHome)}). ${rest}`.trim() };
+      const detail = `the cause is unknown: no matching wrapper record was found (${codexSocketRestartCauseFile(seatHome)})`;
+      return { ...unproven, restartCause: { cause: "unknown", detail }, remainingStep: `The seat did not fall back to paste, and ${detail}. ${rest}`.trim() };
     }
     const detail = cause === "cwd_failed"
       ? `the seat's working directory ${cwd} could not be entered`
@@ -1236,6 +1247,7 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
     // kox5 F1 re-review: the cause record is a socket seat's file, read and cleared by the socket-files adapter
     // (codexSocketRestartCauseIo), which the seat route wires in. Here, without it, there is no record.
     clearRestartCause: () => ({ cleared: true }),
+    prepareRestartCause: () => ({ ok: false, reason: "adapter unavailable" }),
     readRestartCause: () => null,
     readRolloutTail(path) {
       const maxBytes = 4 * 1024 * 1024;

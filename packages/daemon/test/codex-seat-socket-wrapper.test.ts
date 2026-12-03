@@ -73,6 +73,7 @@ function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
   roots.push(root);
   const seatHome = path.join(root, "seat"), run = path.join(seatHome, "run");
   mkdirSync(run, { recursive: true, mode: 0o700 });
+  if (opts.restart) writeFileSync(path.join(run, "restart-attempt"), "fixture-attempt\n", { mode: 0o600 });
   const work = path.join(root, "work");
   if (!opts.cwdMissing) mkdirSync(work);
   const fake = path.join(root, "fake-codex.mjs");
@@ -154,7 +155,7 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(f.records().map((r) => r.who)).toEqual(["server"]);
     expect(out.stderr).toContain("did not start; this restart does not fall back to paste");
     // kox5 F1 re-review: the cause is recorded where the restart reads it.
-    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("app_server_failed\n");
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("fixture-attempt app_server_failed\n");
   });
 
   it("a restart whose working directory is gone: no legacy command, no server, a non-zero status, and why", async () => {
@@ -163,7 +164,7 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(out.code).toBe(70);
     expect(f.records()).toEqual([]);
     expect(out.stderr).toContain("this restart does not fall back to paste");
-    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("cwd_failed\n");
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("fixture-attempt cwd_failed\n");
   });
 
   // kox5 F1 round 3 (verify-qa2's stale-record case): a run folder the seat cannot write (0500, which the launch's preflight accepts)
@@ -181,21 +182,34 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
       expect(out.code).toBe(70);
       expect(out.stderr).toContain("this restart does not fall back to paste");
       // The record still names the earlier failure, which is why it must not be read for this restart.
-      expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome)).toBe("app_server_failed");
+      expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome, "fixture-attempt")).toBeNull();
     } finally {
       chmodSync(run, 0o700);
     }
     // Control: the same folder, writable, is cleared, and this restart's wrapper then records its own cause.
     expect(codexSocketRestartCauseIo.clearRestartCause(f.seatHome)).toEqual({ cleared: true });
+    writeFileSync(path.join(run, "restart-attempt"), "fixture-attempt\n", { mode: 0o600 });
     expect((await f.run({ FAKE_TUI_RC: "4" })).code).toBe(70);
-    expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome)).toBe("cwd_failed");
+    expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome, "fixture-attempt")).toBe("cwd_failed");
   });
 
   it("kox5 F1 re-review: a restart whose server never makes its socket records app_server_failed", async () => {
     const f = fixture({ restart: true });
     const out = await f.run({ FAKE_SERVER: "hang" });
     expect(out.code).toBe(69);
-    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("app_server_failed\n");
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("fixture-attempt app_server_failed\n");
+  });
+
+  it("a late wrapper that already read its attempt cannot overwrite the next attempt's cause", async () => {
+    const f = fixture({ restart: true });
+    const done = f.run({ FAKE_SERVER: "hang" });
+    await until(() => f.records().some((r) => r.who === "server"), "the server to start", 10000);
+    writeFileSync(path.join(f.seatHome, "run", "restart-attempt"), "next-attempt\n");
+    writeFileSync(causeFile(f.seatHome), "next-attempt cwd_failed\n");
+    const server = f.records().find((r) => r.who === "server")!;
+    process.kill(server.pid!, "SIGTERM");
+    expect((await done).code).toBe(69);
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("next-attempt cwd_failed\n");
   });
 
   it("kox5 F1 re-review: a restart that comes up records no cause; a fresh launch that falls back records none either", async () => {

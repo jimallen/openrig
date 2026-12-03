@@ -1,9 +1,10 @@
 // workspaces-hfdb.3: the seat-home files a Codex socket launch reads and writes (port: CodexSeatSocketFiles). Every check fails
 // closed to `false` or `null`, which the launch reads as "launch on paste"; nothing here can fail a launch.
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { codexSeatHomePath, codexSeatSocketPath } from "../domain/provider/codex/codex-seat-home.js";
-import { CODEX_SEAT_PROFILE_NAME, codexSocketRestartCauseFile, parseCodexSocketRestartCause, type CodexSeatSocketFiles }
+import { CODEX_SEAT_PROFILE_NAME, codexSocketRestartAttemptFile, codexSocketRestartCauseFile, parseCodexSocketRestartCause, type CodexSeatSocketFiles }
   from "../domain/provider/codex/codex-seat-socket-launch.js";
 import type { InPlaceRestartIo } from "../domain/seat-restart-in-place.js";
 import { writeFileNoFollow } from "./no-follow-write.js";
@@ -88,20 +89,29 @@ function closeFolder(dir: string, checked: fs.Stats, uid: number): void {
 /** kox5 F1 re-review: the cause record a socket seat's wrapper leaves when a restart ends without paste (codexSocketRestartCauseFile).
  *  Cleared before a respawn (unlink removes a link itself, never its target; absent is the usual case) and read after an unproven
  *  resume, never through a link and never from anything but a regular file. */
-export const codexSocketRestartCauseIo: Pick<InPlaceRestartIo, "clearRestartCause" | "readRestartCause"> = {
+export const codexSocketRestartCauseIo: Pick<InPlaceRestartIo, "clearRestartCause" | "prepareRestartCause" | "readRestartCause"> = {
   clearRestartCause(seatHome) {
-    try {
-      fs.unlinkSync(codexSocketRestartCauseFile(seatHome));
-    } catch (err) {
-      // Absent is the usual case. Anything else leaves an earlier record in place (round 3): the restart is told, and never reads it.
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== "ENOENT") return { cleared: false, reason: code ?? (err instanceof Error ? err.message : String(err)) };
+    for (const file of [codexSocketRestartCauseFile(seatHome), codexSocketRestartAttemptFile(seatHome)]) {
+      try { fs.unlinkSync(file); } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== "ENOENT") return { cleared: false, reason: code ?? "unlink failed" };
+      }
     }
     return { cleared: true };
   },
-  readRestartCause(seatHome) {
+  prepareRestartCause(seatHome) {
+    try {
+      const id = randomBytes(16).toString("hex");
+      const fd = fs.openSync(codexSocketRestartAttemptFile(seatHome), fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+      try { fs.writeFileSync(fd, `${id}\n`); } finally { fs.closeSync(fd); }
+      return { ok: true, id };
+    } catch (err) {
+      return { ok: false, reason: (err as NodeJS.ErrnoException).code ?? "attempt file could not be written" };
+    }
+  },
+  readRestartCause(seatHome, attempt) {
     const text = readRegularFile(codexSocketRestartCauseFile(seatHome), null);
-    return text === null ? null : parseCodexSocketRestartCause(text);
+    return text === null ? null : parseCodexSocketRestartCause(text, attempt);
   },
 };
 
