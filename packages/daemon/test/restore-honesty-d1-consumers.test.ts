@@ -34,6 +34,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -121,7 +122,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   }
 
   function makeSnapshot(rigId: string, data: SnapshotData): Snapshot {
-    return { id: "snap-test-1", rigId: mintRigId(rigId), kind: "manual", status: "ok", data, createdAt: "2026-08-29 00:00:00" };
+    return { id: "snap-test-1", rigId: mintRigId(rigId), kind: "manual", status: "ok", data, createdAt: timeTextOf("2026-08-29 00:00:00") };
   }
 
   function previewNode(rigW: ReturnType<RigRepository["getRig"]> & object, snapshot: Snapshot | null, freshLogicalIds?: string[]) {

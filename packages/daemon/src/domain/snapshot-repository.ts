@@ -4,7 +4,7 @@ import type { StartupAction } from "./startup-block.js";
 import type { NodeId } from "./node-id.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import type { RigId } from "./rig-id.js";
-import type { StoredTime } from "./time-values.js";
+import type { StoredTime, TimeText } from "./time-values.js";
 
 /** OF-51: one row of a snapshot listing whose saved data cannot be read: named, flagged, never hidden and never a 500. */
 export interface UnreadableSnapshot {
@@ -175,7 +175,9 @@ export interface Snapshot {
   kind: string;
   status: string;
   data: SnapshotData;
-  createdAt: string;
+  /** When the store wrote the snapshot (the column's DEFAULT datetime('now')), as the store holds it, verbatim (workspaces-pocg.15). A decision
+   *  reads it as it always has (parseSqliteUtcMs: a listing's ageMs, restore's strictly-newer fallback). */
+  createdAt: TimeText;
 }
 
 export interface SnapshotData {

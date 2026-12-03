@@ -31,7 +31,7 @@ function snapshotFromRow(row: SnapshotRow): Snapshot | null {
     kind: row.kind,
     status: row.status,
     data,
-    createdAt: row.created_at,
+    createdAt: timeTextOf(row.created_at),
   };
 }
 
