@@ -19,7 +19,7 @@ import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome, getDefaultOpenRigPath } f
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { makeOperatorDeliveryEngine } from "./domain/gateway/operator-delivery-engine.js";
 import { resolveDaemonDbPath } from "./daemon-db-path.js";
-import { createDaemon } from "./startup.js";
+import { createDaemon, logStartupPhase } from "./startup.js";
 import { installProcessStartClock } from "./domain/process-start-clock.js";
 import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
@@ -379,6 +379,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   let currentBindPlan: BindPlan = bindPlan;
   // workspaces-s4jl: own the database before createDaemon opens it, so nothing moves or removes it while this daemon runs.
   claimDaemonDatabase(dbPath);
+  logStartupPhase("daemon assembly begin");
   const { app, contextMonitor, db, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
     bearerToken,
@@ -436,6 +437,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         console.error(listenProblem);
         process.exit(1);
       }
+      logStartupPhase("listener ready");
       console.log(`OpenRig daemon listening on http://${host}:${info.port}`);
       if (!monitorsStarted) {
         monitorsStarted = true;
@@ -497,6 +499,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     servers.push(srv);
     return srv;
   };
+  logStartupPhase("listener bind begin");
   for (const host of bindHosts) listen(host);
 
   // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener

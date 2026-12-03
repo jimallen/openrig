@@ -1074,6 +1074,24 @@ describe("createDaemon startup composition", () => {
     db.close();
   });
 
+  it("logs timestamped startup phase boundaries in order", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const { db } = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+      const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith("[startup] "));
+      const phases = lines.map((line) => {
+        const match = /^\[startup\] (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) (.+)$/.exec(line);
+        expect(match).not.toBeNull();
+        return match![2];
+      });
+      expect(phases).toEqual(expect.arrayContaining(["create begin", "reconcile begin", "reconcile end", "transcript resume complete", "context pack assembly", "files context assembly", "spec roots assembly", "runtime map assembly", "watchdog assembly", "context monitor assembly", "app creation begin", "create complete"]));
+      expect(phases.indexOf("reconcile begin")).toBeLessThan(phases.indexOf("reconcile end"));
+      expect(phases.indexOf("reconcile end")).toBeLessThan(phases.indexOf("transcript resume complete"));
+      expect(phases.indexOf("watchdog assembly")).toBeLessThan(phases.indexOf("create complete"));
+      db.close();
+    } finally { log.mockRestore(); }
+  });
+
   // L1 cold-start tmux truth repair: startup must surface a compact reconcile
   // summary so silent reconciliation drift is visible in daemon output.
   it("startup logs compact reconcile summary line", async () => {

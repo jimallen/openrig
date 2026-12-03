@@ -493,7 +493,12 @@ export function collectAllowlistedProviderAuthEnv(
 }
 
 /** Assemble the daemon services and runtime adapters using the selected installation assets. */
+export function logStartupPhase(phase: string): void {
+  console.log(`[startup] ${new Date().toISOString()} ${phase}`);
+}
+
 export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> {
+  logStartupPhase("create begin");
   const daemonHome = os.homedir();
   const configuredCodexHome = process.env.CODEX_HOME || undefined;
   const defaultCodexHome = resolveSharedCodexHome(undefined, daemonHome);
@@ -1100,6 +1105,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Reconcile all managed rigs — marks stale sessions as detached.
   // Capture aggregate counts and log a compact summary so cold-start truth
   // repair is visible in daemon output instead of silently swallowed.
+  logStartupPhase("reconcile begin");
   const reconciler = new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter });
   const rigs = rigRepo.listRigs();
   let reconcileChecked = 0;
@@ -1144,6 +1150,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     console.log(`startup reconcile: rigs=${rigs.length} checked=${reconcileChecked} detached=${reconcileDetached} errors=${reconcileErrors}`);
   } catch { /* logging must never throw */ }
 
+  logStartupPhase("reconcile end");
   // Transcript rotators are process-local. Reattach them after lifecycle
   // reconciliation so surviving tmux sessions keep ingesting across daemon
   // restarts while genuinely detached sessions stay excluded.
@@ -1167,6 +1174,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
   });
 
+  logStartupPhase("transcript resume complete");
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
   const installRepo = new InstallRepository(db);
@@ -1285,10 +1293,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       codexVersion = codexVersionRow.version;
     } else {
       try {
+        logStartupPhase("codex version probe begin");
         const verifyResult = await runtimeVerifier.verifyCodex();
         codexVersion = verifyResult.version ?? undefined;
       } catch { /* codex not available — skip feature flag */ }
     }
+    logStartupPhase("codex version resolved");
     codexAdapter.ensureCodexFeatureFlag(enabled, { codexVersion });
     // OPR.0.4.1.10 FR-A — project the OpenRig activity hooks into the Codex config
     // layer so Codex seats are hook-PRIMARY for the rig-send prompt guard (and gain
@@ -1363,6 +1373,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // delivery-free /api/context-packs list/sync/compose/read/delete/preview/pieces
   // routes. Startup context-pack expansion is intentionally unsupported;
   // dedicated send/broadcast/walk/queue verbs own delivery.
+  logStartupPhase("context pack assembly");
   // One context-pack shelf: the library service and the profile composer's library source read the same store (egy6.1 S3b N1).
   const contextPackShelf = createNodeContextPackShelf();
   const contextPackLibrary = (() => {
@@ -1597,6 +1608,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);
   const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
+  logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
   const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
@@ -1961,6 +1973,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // same roots judge a rig's recorded spec source at every read (OF-103).
   // The running install's bundled specs, and (o9o.91) its daemon folder: an enclosing git tree (Homebrew's prefix is one) does
   // not make the install's own specs untrusted, since it encloses the code this daemon runs too.
+  logStartupPhase("spec roots assembly");
   // One definition of the running install, shared with shipped: refs and re-anchoring (builtin-startup-files.ts).
   const runningSpecs = runningShippedSpecsRoot();
   const mcpTrust = {
@@ -1994,6 +2007,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   });
 
+  logStartupPhase("runtime map assembly");
   // The runtime adapter map the routes see, and the one map used for runner send readiness.
   // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
@@ -2374,6 +2388,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   } catch { /* best-effort — inspection copies are not critical to daemon operation */ }
 
+  logStartupPhase("watchdog assembly");
   // PL-004 Phase C — watchdog policy engine + scheduler. Wired here
   // (after deps construction) so the engine can dispatch deliveries
   // through the live SessionTransport. Scheduler is started by
@@ -3390,6 +3405,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }
   }
 
+  logStartupPhase("context monitor assembly");
   // Context monitor — constructed before createApp so routes can access pollOnce for refresh.
   // Caller (index.ts) starts polling after listen.
   // Slice 27: wire ClaudeCompactionEnforcer when sessionTransport is
@@ -3536,7 +3552,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.selfNameDiscovery = () => discoverTailscaleSelfNames({ timeoutMs: 1500 });
   deps.farDaemons = farDaemons;
   if (hcAdapter) deps.hcTerminal = { client: hcAdapter.client, ...(deliveryGuard ? { guard: deliveryGuard } : {}) };
+  logStartupPhase("app creation begin");
   const { app, listenerOptions } = createAppWithWebSocket(deps);
+  logStartupPhase("create complete");
 
   return { app, db, deps, contextMonitor, eventLoopMonitor, ...(listenerOptions ? { listenerOptions } : {}), ...(hcCoreWatch ? { hcCoreWatch } : {}) };
 }

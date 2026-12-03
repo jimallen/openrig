@@ -263,6 +263,8 @@ export interface LifecycleDeps {
   // (realDeps supplies none); tests pass a no-op to stay fast. Optional so existing deps / mocks /
   // callers are untouched.
   sleep?: (ms: number) => Promise<void>;
+  /** Monotonic time for the startup deadline; injectable for lifecycle tests. */
+  startupNow?: () => number;
   // RULING 1ae863d2 — optional home-resolution honesty deps (optional so existing
   // mocks/callers are untouched): homeDir overrides the module-load OPENRIG_DIR for
   // the sibling-home scan; listDir lists a directory (production: fs.readdirSync).
@@ -283,7 +285,7 @@ const DEFAULT_DB = "openrig.sqlite";
 // Fresh Linux hosts can take longer than a warmed dev machine to load native
 // modules, run startup reconciliation, and bind healthz. Keep the retry loop
 // bounded, but do not kill a healthy daemon during first-boot slack.
-const HEALTHZ_RETRIES = 80;
+const STARTUP_CEILING_MS = 180_000;
 const HEALTHZ_DELAY_MS = 250;
 // OPR.0.4.7 slice-05 item-4: the WHOLE status health probe stays within ONE normal
 // CLI request window (~5s, matching DaemonClient's timeoutMs) — immediate connection
@@ -300,7 +302,7 @@ const STATUS_PROBE_MAX_ATTEMPTS = 5;
 const STATUS_PROBE_RETRY_DELAY_MS = 200;
 // Per-probe /healthz timeout for the SINGLE-SHOT callers that are NOT the status
 // settle path — checkPid classification and the start/stop recovery guards, plus
-// each iteration of startDaemon's own HEALTHZ_RETRIES poll loop. These keep their
+// each iteration of startDaemon's own startup poll loop. These keep their
 // prior fixed-bound timing (the settle deadline above is status-probe-LOCAL); this
 // restores the timeout the removed HEALTHZ_PROBE_TIMEOUT_MS supplied to them.
 const HEALTHZ_PROBE_TIMEOUT_MS = 250;
@@ -830,6 +832,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     if (hasExited()) throw new Error(`Daemon child ${pid} exited before startup completed`);
   };
   const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`;
+  const now = deps.startupNow ?? (() => performance.now());
+  const deadline = now() + STARTUP_CEILING_MS;
   type StartHealth = { pid?: unknown; bind?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean } };
   const readOwnedHealth = async (url: string): Promise<StartHealth | null> => {
     assertChild();
@@ -838,7 +842,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       return await Promise.race([
         failed,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), HEALTHZ_PROBE_TIMEOUT_MS);
+          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), Math.max(0, Math.min(HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
         }),
         (async () => {
           const res = await (deps.fetchOwnedStartup ?? deps.fetch)(url);
@@ -864,9 +868,10 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     lock.recordChild(pid!);
     let healthy = false;
     let lastProbe = "health endpoint not responding";
-    for (let i = 0; i < HEALTHZ_RETRIES; i++) {
+    while (now() < deadline) {
       try {
         const body = await readOwnedHealth(healthzUrl);
+        if (now() >= deadline) break;
         if (body) {
           const bind = body.bind;
           if (!bind || !["explicit", "default"].includes(bind.mode) || !Array.isArray(bind.hosts)
@@ -877,10 +882,11 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           const hasLoopback = bind.hosts.some(isLoopbackAddress);
           const gate = await verifyRequiredListeners({ bind, port, probe: async (url) => {
             try {
+              if (now() >= deadline) return "indeterminate";
               if (hasLoopback && !isLoopbackAddress(new URL(url).hostname)) {
                 // The loopback probe proves the child; the other listener only needs to answer without a credential.
                 assertChild();
-                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth }, url, HEALTHZ_PROBE_TIMEOUT_MS)]);
+                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth }, url, Math.min(HEALTHZ_PROBE_TIMEOUT_MS, Math.max(0, deadline - now())))]);
                 assertChild();
                 return response.ok ? "healthy" : "unhealthy";
               }
@@ -893,7 +899,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
             }
           } });
           if (gate.ok === false) throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate: ${gate.reason}`);
-          if (gate.ok === true) { healthy = true; break; }
+          if (gate.ok === true) { healthy = now() < deadline; break; }
           lastProbe = gate.reason;
         }
       } catch (error) {
@@ -901,9 +907,9 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
         if (error instanceof StartupIdentityError) throw error;
         lastProbe = error instanceof Error ? error.message : String(error);
       }
-      // The pause goes through deps.sleep (production: defaultSleep, the same 250 ms setTimeout), so a
-      // test can drive all HEALTHZ_RETRIES polls without waiting 20 s. A child that exits still ends it early.
-      await Promise.race([(deps.sleep ?? defaultSleep)(HEALTHZ_DELAY_MS), failed]);
+      // The child exit interrupts the sleep; neither a slow probe nor the final sleep resets the ceiling.
+      const remaining = deadline - now();
+      if (remaining > 0) await Promise.race([(deps.sleep ?? defaultSleep)(Math.min(HEALTHZ_DELAY_MS, remaining)), failed]);
     }
     if (!healthy) {
       throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${lastProbe}`);

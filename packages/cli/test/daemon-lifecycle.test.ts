@@ -405,6 +405,46 @@ describe("Daemon Lifecycle", () => {
     expect(state.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it("start waits beyond the old 80 polls for its live child to become healthy", async () => {
+    let polls = 0;
+    let now = 0;
+    const fetchOwnedStartup = vi.fn(() => Promise.resolve(++polls <= 80 ? { ok: false } : startupHealth()));
+    const deps = startableDeps({ fetchOwnedStartup, startupNow: () => now, sleep: (ms) => { now += ms; return Promise.resolve(); } });
+    const state = await startDaemon({ port: 8000, db: "test.sqlite" }, deps);
+    expect(state.pid).toBe(12345);
+    expect(polls).toBeGreaterThan(80);
+    expect(now).toBe(20_000);
+    expect(deps.kill).not.toHaveBeenCalled();
+    expect(writtenState(deps).pid).toBe(12345);
+  });
+
+  it("start stops at the 180 second ceiling and cleans up only its own child", async () => {
+    let now = 0;
+    const deps = startableDeps({
+      startupNow: () => now,
+      sleep: (ms) => { now += ms; return Promise.resolve(); },
+      fetchOwnedStartup: () => Promise.resolve({ ok: false }),
+    });
+    await expect(startDaemon({ port: 8000, db: "test.sqlite" }, deps)).rejects.toThrow(/failed to start/i);
+    expect(now).toBe(180_000);
+    expect(deps.kill).toHaveBeenCalledTimes(1);
+    expect(deps.kill).toHaveBeenCalledWith(12345, "SIGTERM");
+    expect(vi.mocked(deps.writeFile).mock.calls.some(([file]) => file === STATE_FILE)).toBe(false);
+  });
+
+  it("start counts probe time in the same ceiling and does not publish late health", async () => {
+    let now = 0;
+    const deps = startableDeps({
+      startupNow: () => now,
+      fetchOwnedStartup: () => { now += 180_000; return Promise.resolve(startupHealth()); },
+      sleep: (ms) => { now += ms; return Promise.resolve(); },
+    });
+    await expect(startDaemon({ port: 8000, db: "test.sqlite" }, deps)).rejects.toThrow(/failed to start/i);
+    expect(now).toBe(180_000);
+    expect(vi.mocked(deps.writeFile).mock.calls.some(([file]) => file === STATE_FILE)).toBe(false);
+    expect(deps.kill).toHaveBeenCalledWith(12345, "SIGTERM");
+  });
+
   it("start proves the child on loopback and checks the tailnet listener anonymously before publishing state", async () => {
     const fetchOwnedStartup = vi.fn((url: string) => Promise.resolve({ ok: url.length > 0, json: () => Promise.resolve({ pid: 12345, bind: { mode: "default", hosts: ["127.0.0.1", "100.64.1.2"], tailscaleDetected: true } }) }));
     const fetchListenerHealth = vi.fn(() => Promise.resolve({ ok: true }));
