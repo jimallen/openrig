@@ -102,6 +102,8 @@ interface WorldOptions {
   presentationKeys?: readonly string[];
   /** kox5 F1 re-review: what the socket seat's wrapper recorded as the cause of a failed restart (none by default). */
   restartCause?: "cwd_failed" | "app_server_failed";
+  /** kox5 F1 round 3: the earlier record could not be cleared before the respawn, for this reason. */
+  causeNotCleared?: string;
 }
 
 const dbs: Database.Database[] = [];
@@ -322,7 +324,10 @@ function world(options: WorldOptions = {}) {
     findRollout: () => (options.rollout === undefined ? null : "/rollout.jsonl"),
     readRolloutTail: () => options.rollout ?? null,
     seatCwdFault: (cwd) => options.cwdFault?.(cwd) ?? null, // "/work" is a fake path: the folder check is a fake, never the disk
-    clearRestartCause: (home) => { calls.push(`clearRestartCause ${home}`); },
+    clearRestartCause: (home) => {
+      calls.push(`clearRestartCause ${home}`);
+      return options.causeNotCleared ? { cleared: false, reason: options.causeNotCleared } : { cleared: true };
+    },
     readRestartCause: (home) => { calls.push(`readRestartCause ${home}`); return options.restartCause ?? null; },
   };
 
@@ -924,6 +929,31 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
       expect(plan).not.toHaveProperty("lastRestart.cause");
     });
 
+    // kox5 F1 round 3 (verify-qa2, CoS 07:15Z): a record this restart could not clear may be an earlier restart's. The cause is unknown,
+    // with the reason, and the record is never read: an earlier app_server_failed is never reported for this restart.
+    it("round 3: an earlier record that could not be cleared makes the cause unknown, with the reason, and is never read", async () => {
+      const detail = "the cause is unknown: an earlier restart's record /seat/run/restart-cause could not be cleared (EACCES)";
+      const w = world({ shape: "socket_backed", hc: {}, restartCause: "app_server_failed", causeNotCleared: "EACCES", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).toMatchObject({ ok: true, outcome: "incomplete", restartCause: { cause: "unknown", detail } });
+      expect(step(result)).toContain(detail);
+      expect(message(result)).toContain(detail);
+      for (const text of [step(result), message(result)]) expect(text).not.toContain("app-server did not start");
+      expect(w.calls.filter((c) => c.startsWith("readRestartCause"))).toEqual([]);
+      expect(finished(w)).toMatchObject({ outcome: "incomplete", cause: "unknown", causeDetail: detail });
+      // --plan's lastRestart replays the stored event with the same cause.
+      const stored = w.db.prepare("SELECT payload FROM events WHERE type = 'seat.restart_in_place_finished'").get() as { payload: string };
+      const live = world({ shape: "socket_backed", hc: {} });
+      live.db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'seat.restart_in_place_finished', ?, '2026-12-03 05:00:00')")
+        .run("r", live.node.id, stored.payload);
+      expect(await live.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true,
+        lastRestart: { outcome: "incomplete", cause: { cause: "unknown", detail } } });
+      // Control: the same record, cleared, is this restart's and is read.
+      const cleared = world({ shape: "socket_backed", hc: {}, restartCause: "app_server_failed", launch: FAILED });
+      expect(await cleared.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ restartCause: { cause: "app_server_failed" } });
+      expect(cleared.calls).toContain("readRestartCause /seat");
+    });
+
     it("a paste-shaped (script) seat never clears or reads a socket cause", async () => {
       const w = world({ shape: "script_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
       const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
@@ -1385,7 +1415,7 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
     fs.writeFileSync(record(h), "cwd_failed\n");
     const domain = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
     expect(domain.readRestartCause(h)).toBeNull();
-    domain.clearRestartCause(h);
+    expect(domain.clearRestartCause(h)).toEqual({ cleared: true });
     expect(fs.readFileSync(record(h), "utf8")).toBe("cwd_failed\n");
   });
   const homes: string[] = [];
@@ -1417,14 +1447,14 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
 
   it("clears the record, removes a link without touching its target, and is quiet when there is none", () => {
     const h = home();
-    expect(() => io().clearRestartCause(h)).not.toThrow();
+    expect(io().clearRestartCause(h)).toEqual({ cleared: true });
     fs.writeFileSync(record(h), "cwd_failed\n");
-    io().clearRestartCause(h);
+    expect(io().clearRestartCause(h)).toEqual({ cleared: true });
     expect(fs.existsSync(record(h))).toBe(false);
     const target = path.join(h, "elsewhere");
     fs.writeFileSync(target, "keep\n");
     fs.symlinkSync(target, record(h));
-    io().clearRestartCause(h);
+    expect(io().clearRestartCause(h)).toEqual({ cleared: true });
     expect(fs.lstatSync(record(h), { throwIfNoEntry: false })).toBeUndefined();
     expect(fs.readFileSync(target, "utf8")).toBe("keep\n");
   });

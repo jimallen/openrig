@@ -6,8 +6,9 @@ import { readStoredJsonObject } from "../stored-json.js";
 /** The event an in-place restart records when it ends, whatever its outcome. */
 export const SEAT_RESTART_FINISHED_EVENT = "seat.restart_in_place_finished" as const;
 
-/** Why a restart failed, when it is known: the words a socket seat's wrapper records (see codexSocketRestartCause). */
-export type SeatRestartCause = "cwd_failed" | "app_server_failed";
+/** Why a restart failed: the words a socket seat's wrapper records (see codexSocketRestartCause), or `unknown` when an earlier restart's
+ *  record could not be cleared before this one, so whatever the record says may not be this restart's (kox5 F1, round 3). */
+export type SeatRestartCause = "cwd_failed" | "app_server_failed" | "unknown";
 
 /** The outcome a restart that worked records. Every other outcome is a failed restart. */
 export const SEAT_RESTART_SUCCEEDED = "restarted_account_unverified" as const;
@@ -25,7 +26,7 @@ export interface SeatLastRestart {
 export function readSeatLastRestart(payload: string | null | undefined): SeatLastRestart | null {
   const stored = readStoredJsonObject(payload);
   if (!stored || typeof stored["outcome"] !== "string" || typeof stored["finishedAt"] !== "string") return null;
-  const cause = stored["cause"] === "cwd_failed" || stored["cause"] === "app_server_failed" ? stored["cause"] : null;
+  const cause = stored["cause"] === "cwd_failed" || stored["cause"] === "app_server_failed" || stored["cause"] === "unknown" ? stored["cause"] : null;
   const detail = typeof stored["causeDetail"] === "string" ? stored["causeDetail"] : null;
   return { outcome: stored["outcome"], finishedAt: stored["finishedAt"], cause, causeDetail: cause ? detail : null };
 }

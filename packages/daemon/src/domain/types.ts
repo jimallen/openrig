@@ -209,7 +209,7 @@ export type RigEvent =
   | { type: "seat.handover_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
   | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string;
       /** kox5 F1 re-review: why the restart failed, when its socket wrapper recorded it; null otherwise. */
-      cause: "cwd_failed" | "app_server_failed" | null; causeDetail: string | null }
+      cause: "cwd_failed" | "app_server_failed" | "unknown" | null; causeDetail: string | null }
   | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the

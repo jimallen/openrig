@@ -7,10 +7,11 @@
 // - a server that dies under a running TUI ends the TUI too, so the seat never sits on a TUI with no server.
 import { afterEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { shellQuote } from "../src/domain/shell-quote.js";
 import { hostLoad, loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
@@ -163,6 +164,31 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(f.records()).toEqual([]);
     expect(out.stderr).toContain("this restart does not fall back to paste");
     expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("cwd_failed\n");
+  });
+
+  // kox5 F1 round 3 (verify-qa2's stale-record case): a run folder the seat cannot write (0500, which the launch's preflight accepts)
+  // holds an earlier restart's app_server_failed (0400), and the working directory is gone by the time the wrapper cds. The wrapper
+  // exits 70 and cannot replace the record, so the record is not this restart's: the clear says it could not remove it, and the
+  // restart (seat-restart-in-place.test.ts, round 3) never reads it. A process running as root ignores the modes, so it is not run there.
+  it.skipIf(process.getuid?.() === 0)("kox5 F1 round 3: an earlier record the restart cannot clear is reported as not cleared, and the wrapper's exit 70 leaves it unchanged", async () => {
+    const f = fixture({ cwdMissing: true, restart: true });
+    const run = path.join(f.seatHome, "run");
+    writeFileSync(causeFile(f.seatHome), "app_server_failed\n", { mode: 0o400 });
+    chmodSync(run, 0o500);
+    try {
+      expect(codexSocketRestartCauseIo.clearRestartCause(f.seatHome)).toEqual({ cleared: false, reason: "EACCES" });
+      const out = await f.run({ FAKE_TUI_RC: "4" });
+      expect(out.code).toBe(70);
+      expect(out.stderr).toContain("this restart does not fall back to paste");
+      // The record still names the earlier failure, which is why it must not be read for this restart.
+      expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome)).toBe("app_server_failed");
+    } finally {
+      chmodSync(run, 0o700);
+    }
+    // Control: the same folder, writable, is cleared, and this restart's wrapper then records its own cause.
+    expect(codexSocketRestartCauseIo.clearRestartCause(f.seatHome)).toEqual({ cleared: true });
+    expect((await f.run({ FAKE_TUI_RC: "4" })).code).toBe(70);
+    expect(codexSocketRestartCauseIo.readRestartCause(f.seatHome)).toBe("cwd_failed");
   });
 
   it("kox5 F1 re-review: a restart whose server never makes its socket records app_server_failed", async () => {

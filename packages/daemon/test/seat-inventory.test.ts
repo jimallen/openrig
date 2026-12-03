@@ -134,6 +134,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const rig = rigRepo.createRig("rr-inv");
     const failed = seat(rigRepo, rig.id, "dev.failed"), ok = seat(rigRepo, rig.id, "dev.ok"), damaged = seat(rigRepo, rig.id, "dev.damaged");
     seat(rigRepo, rig.id, "dev.never");
+    const stale = seat(rigRepo, rig.id, "dev.stale");
     const put = (node: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'seat.restart_in_place_finished', ?, datetime('now'))").run(rig.id, node, payload);
     put(failed.id, JSON.stringify({ outcome: "restarted_account_unverified", finishedAt: "2026-12-03T05:00:00Z", cause: null, causeDetail: null }));
     put(failed.id, JSON.stringify({ outcome: "incomplete", finishedAt: "2026-12-03T06:00:00Z", cause: "app_server_failed",
@@ -142,7 +143,11 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     // a damaged newest result leaves the seat with none, never the older one shown as its last
     put(damaged.id, JSON.stringify({ outcome: "incomplete", finishedAt: "2026-12-03T04:00:00Z", cause: "cwd_failed", causeDetail: "older" }));
     put(damaged.id, "{not json");
+    // kox5 F1 round 3: an earlier record this restart could not clear makes its cause unknown, carried with the reason.
+    const unknown = "the cause is unknown: an earlier restart's record /s/run/restart-cause could not be cleared (EACCES)";
+    put(stale.id, JSON.stringify({ outcome: "incomplete", finishedAt: "2026-12-03T06:02:00Z", cause: "unknown", causeDetail: unknown }));
     const expected = {
+      "dev.stale": { outcome: "incomplete", finishedAt: "2026-12-03T06:02:00Z", cause: "unknown", causeDetail: unknown },
       "dev.failed": { outcome: "incomplete", finishedAt: "2026-12-03T06:00:00Z", cause: "app_server_failed",
         causeDetail: "the seat's Codex app-server did not start (its log: /s/run/app-server.log)" },
       "dev.ok": { outcome: "restarted_account_unverified", finishedAt: "2026-12-03T06:01:00Z", cause: null, causeDetail: null },

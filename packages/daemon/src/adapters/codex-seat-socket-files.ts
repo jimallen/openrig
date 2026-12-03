@@ -90,7 +90,14 @@ function closeFolder(dir: string, checked: fs.Stats, uid: number): void {
  *  resume, never through a link and never from anything but a regular file. */
 export const codexSocketRestartCauseIo: Pick<InPlaceRestartIo, "clearRestartCause" | "readRestartCause"> = {
   clearRestartCause(seatHome) {
-    try { fs.unlinkSync(codexSocketRestartCauseFile(seatHome)); } catch { /* absent, or not removable: the read then finds it */ }
+    try {
+      fs.unlinkSync(codexSocketRestartCauseFile(seatHome));
+    } catch (err) {
+      // Absent is the usual case. Anything else leaves an earlier record in place (round 3): the restart is told, and never reads it.
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT") return { cleared: false, reason: code ?? (err instanceof Error ? err.message : String(err)) };
+    }
+    return { cleared: true };
   },
   readRestartCause(seatHome) {
     const text = readRegularFile(codexSocketRestartCauseFile(seatHome), null);
