@@ -12,11 +12,14 @@ type Fixture = {
   bindings: Array<{ node: string; kind: string | null; name: string | null }>;
 };
 
+// SQLite's BINARY collation compares UTF-8 bytes, not locale or UTF-16 code units.
+const binaryTextOrder = (a: string, b: string): number => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+
 function fake(f: Fixture): Targets {
   return { runningTranscriptCaptures: () => f.sessions.flatMap((session) => {
     if (session.status !== "running") return [];
     const latest = f.sessions.filter((candidate) => candidate.node === session.node)
-      .sort((a, b) => b.id.localeCompare(a.id))[0];
+      .sort((a, b) => binaryTextOrder(b.id, a.id))[0];
     if (latest?.id !== session.id) return [];
     const node = f.nodes.find((candidate) => candidate.id === session.node);
     const rig = f.rigs.find((candidate) => candidate.id === node?.rig);
@@ -72,6 +75,16 @@ describe.each(["fake", "sqlite"] as const)("transcript restart targets: %s", (ki
       const rows = store.targets.runningTranscriptCaptures().sort((a, b) => a.sessionName.localeCompare(b.sessionName));
       expect(rows).toEqual([{ rigName: "team", sessionName: "hc@team" }, { rigName: "other", sessionName: "new@other" }, { rigName: "team", sessionName: "null@team" }, { rigName: "team", sessionName: "tmux@team" }]);
     } finally { store.close(); }
+  });
+  it.each([["A", "a"], ["\uE000", "\u{10000}"]])("uses SQLite binary order for IDs %s and %s", (olderId, newerId) => {
+    const tied: Fixture = {
+      rigs: [{ id: "r", name: "team" }], nodes: [{ id: "n", rig: "r" }],
+      sessions: [{ id: olderId, node: "n", name: "older@team", status: "exited" }, { id: newerId, node: "n", name: "current@team", status: "running" }],
+      bindings: [{ node: "n", kind: "tmux", name: "current@team" }],
+    };
+    const store = kind === "fake" ? { targets: fake(tied), close: () => {} } : sqlite(tied);
+    try { expect(store.targets.runningTranscriptCaptures()).toEqual([{ rigName: "team", sessionName: "current@team" }]); }
+    finally { store.close(); }
   });
   it("returns an empty list for an empty inventory", () => {
     const empty: Fixture = { rigs: [], nodes: [], sessions: [], bindings: [] };
