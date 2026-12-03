@@ -4,7 +4,7 @@
 import type { ClosureReason } from "./hot-potato-enforcer.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import type { QitemId } from "./qitem-id.js";
-import { storedInstantOf, type Instant, type StoredTime } from "./time-values.js";
+import { storedInstantOf, type Instant, type StoredTime, type TimeText } from "./time-values.js";
 
 export const OWNER_NOTIFICATION_LEVELS = ["RECORD", "NOTICE", "ALERT"] as const;
 export type OwnerNotificationLevel = (typeof OWNER_NOTIFICATION_LEVELS)[number];
@@ -250,6 +250,8 @@ export interface RetentionTransitionCandidate {
 export interface TransitionConstructionCapabilities { present: boolean; provenance: boolean; ownerNotification: boolean }
 
 export interface QueueTransitions {
+  /** Archive selected terminal items, committing each item separately. */
+  archiveSelected(ids: readonly QitemId[], archivedAt: TimeText): number;
   /** Whether the archive is currently available; failed lookup means absent. */
   archivePresent(): boolean;
   /** Inspect the current live log capabilities; table lookup failure means absent. */

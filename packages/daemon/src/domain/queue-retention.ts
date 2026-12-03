@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES } from "./queue-states.js";
 import type { QitemId } from "./qitem-id.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
-import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
+import { instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
 import { storedDayCeiling } from "./sqlite-time.js";
 
 /**
@@ -131,6 +131,7 @@ export interface ArchiveBatchResult {
 
 /** Queue history used by both archive and its would-archive count. */
 type RetentionTransitions = Pick<QueueTransitions, "sharesConnectionWith" | "retentionCandidates" | "retentionTransitionCount">;
+type ArchiveTransitions = RetentionTransitions & Pick<QueueTransitions, "archiveSelected">;
 
 function assertRetentionConnection(db: Database.Database, transitions: RetentionTransitions): void {
   if (!transitions.sharesConnectionWith(db)) throw new Error("queue-retention: transition reader uses a different connection");
@@ -225,7 +226,7 @@ export function countArchivableTransitions(db: Database.Database, opts: Retentio
 export function archiveAgedTerminalTransitions(
   db: Database.Database,
   opts: RetentionOptions,
-  transitions: RetentionTransitions,
+  transitions: ArchiveTransitions,
 ): ArchiveBatchResult {
   assertRetentionConnection(db, transitions);
   const terminalStates = opts.terminalStates ?? DEFAULT_TERMINAL_STATES;
@@ -256,44 +257,8 @@ export function archiveAgedTerminalTransitions(
     return { archivedQitems: 0, archivedRows: 0 };
   }
 
-  const activeColumns = new Set(
-    (db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((row) => row.name),
-  );
-  const archiveColumns = new Set(
-    (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{ name: string }>).map((row) => row.name),
-  );
-  if (activeColumns.has("identity_provenance") && !archiveColumns.has("identity_provenance")) {
-    throw new Error("queue-retention: archive lacks identity_provenance; apply migrations before archiving");
-  }
-  const identityColumn = activeColumns.has("identity_provenance") ? ", identity_provenance" : "";
-  const carriesOwnerNotification = ["owner_notification_kind", "owner_notification_level"]
-    .every((column) => activeColumns.has(column) && archiveColumns.has(column));
-  const ownerInsert = carriesOwnerNotification ? ", owner_notification_kind, owner_notification_level" : "";
-  const ownerSelect = carriesOwnerNotification ? ", owner_notification_kind, owner_notification_level" : "";
-  const selectRows = db.prepare(
-    `INSERT INTO queue_transitions_archive (
-       transition_id, qitem_id, ts, state, transition_note,
-       actor_session, closure_reason, closure_target${identityColumn}${ownerInsert}, archived_at
-     )
-     SELECT transition_id, qitem_id, ts, state, transition_note,
-            actor_session, closure_reason, closure_target${identityColumn}${ownerSelect}, ?
-       FROM queue_transitions
-      WHERE qitem_id = ?`,
-  );
-  const deleteRows = db.prepare(`DELETE FROM queue_transitions WHERE qitem_id = ?`);
+  const archivedRows = transitions.archiveSelected(eligible.map(({ qitemId }) => qitemId), timeTextOf(opts.nowIso));
 
-  // One transaction PER qitem: the move for a given qitem is all-or-nothing, and
-  // a batch that fails partway leaves already-moved qitems durably archived.
-  const moveOne = db.transaction((qitemId: QitemId): number => {
-    const inserted = selectRows.run(opts.nowIso, qitemId).changes;
-    deleteRows.run(qitemId);
-    return inserted;
-  });
-
-  let archivedRows = 0;
-  for (const { qitemId } of eligible) {
-    archivedRows += moveOne(qitemId);
-  }
   return { archivedQitems: eligible.length, archivedRows };
 }
 
@@ -393,7 +358,7 @@ export interface RetentionSweepSummary {
 export async function runQueueRetentionSweep(
   db: Database.Database,
   opts: RetentionOptions,
-  transitions: RetentionTransitions,
+  transitions: ArchiveTransitions,
 ): Promise<RetentionSweepSummary> {
   const maxBatches = opts.maxBatchesPerTable ?? RETENTION_DEFAULTS.maxBatchesPerTable;
   const summary: RetentionSweepSummary = {

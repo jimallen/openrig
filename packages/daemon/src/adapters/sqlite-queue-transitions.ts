@@ -3,7 +3,7 @@ import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
-import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import {
   CONTINUATION_MARKER,
@@ -110,6 +110,49 @@ export class SqliteQueueTransitions implements QueueTransitions {
       return [`SELECT ${fields.map((field) => available.has(field) ? field : `NULL AS ${field}`).join(", ")} FROM ${table}`];
     });
     this.historySource = `(${sources.join(" UNION ALL ")})`;
+  }
+
+  archiveSelected(ids: readonly QitemId[], archivedAt: TimeText): number {
+    if (ids.length === 0) return 0;
+    const activeColumns = new Set(
+      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((row) => row.name),
+    );
+    const archiveColumns = new Set(
+      (this.db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{ name: string }>).map((row) => row.name),
+    );
+    if (activeColumns.has("identity_provenance") && !archiveColumns.has("identity_provenance")) {
+      throw new Error("queue-retention: archive lacks identity_provenance; apply migrations before archiving");
+    }
+    const identityColumn = activeColumns.has("identity_provenance") ? ", identity_provenance" : "";
+    const carriesOwnerNotification = ["owner_notification_kind", "owner_notification_level"]
+      .every((column) => activeColumns.has(column) && archiveColumns.has(column));
+    const ownerInsert = carriesOwnerNotification ? ", owner_notification_kind, owner_notification_level" : "";
+    const ownerSelect = carriesOwnerNotification ? ", owner_notification_kind, owner_notification_level" : "";
+    const selectRows = this.db.prepare(
+      `INSERT INTO queue_transitions_archive (
+         transition_id, qitem_id, ts, state, transition_note,
+         actor_session, closure_reason, closure_target${identityColumn}${ownerInsert}, archived_at
+       )
+       SELECT transition_id, qitem_id, ts, state, transition_note,
+              actor_session, closure_reason, closure_target${identityColumn}${ownerSelect}, ?
+         FROM queue_transitions
+        WHERE qitem_id = ?`,
+    );
+    const deleteRows = this.db.prepare(`DELETE FROM queue_transitions WHERE qitem_id = ?`);
+
+    // One transaction PER qitem: the move for a given qitem is all-or-nothing, and
+    // a batch that fails partway leaves already-moved qitems durably archived.
+    const moveOne = this.db.transaction((qitemId: QitemId): number => {
+      const inserted = selectRows.run(archivedAt, qitemId).changes;
+      deleteRows.run(qitemId);
+      return inserted;
+    });
+
+    let archivedRows = 0;
+    for (const qitemId of ids) {
+      archivedRows += moveOne(qitemId);
+    }
+    return archivedRows;
   }
 
   archivePresent(): boolean {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { qitemId } from "../src/domain/qitem-id.js";
@@ -53,14 +53,19 @@ describe("Queue retention reads", () => {
         transition_note TEXT, actor_session TEXT, closure_reason TEXT, closure_target TEXT, archived_at TEXT);
       INSERT INTO queue_items VALUES ('a','done'),('b','done');
       INSERT INTO queue_transitions (transition_id,qitem_id,ts) VALUES (1,'a','2020-01-01T00:00:00.000Z'),(2,'b','2020-01-01T00:00:00.000Z');`);
+    const store = new SqliteQueueTransitions(db);
+    const writer = vi.spyOn(store, "archiveSelected");
     const reader = {
       sharesConnectionWith: (handle: unknown) => handle === db,
       retentionTransitionCount: () => 2,
       retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as Array<[number, string]> }; },
+      archiveSelected: (...args: Parameters<SqliteQueueTransitions["archiveSelected"]>) => store.archiveSelected(...args),
     };
     const options = { nowIso: "2026-07-08T00:00:00.000Z" };
     expect(() => archiveAgedTerminalTransitions(db, options, { ...reader, sharesConnectionWith: () => false })).toThrow();
+    expect(writer).not.toHaveBeenCalled();
     expect(archiveAgedTerminalTransitions(db, options, reader)).toEqual({ archivedQitems: 1, archivedRows: 1 });
+    expect(writer).toHaveBeenCalledWith([qitemId("b")], options.nowIso);
     expect(db.prepare("SELECT qitem_id FROM queue_transitions_archive").all()).toEqual([{ qitem_id: "b" }]);
     expect(db.prepare("SELECT qitem_id FROM queue_transitions").all()).toEqual([{ qitem_id: "a" }]);
     db.close();
