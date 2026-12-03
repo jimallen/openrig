@@ -675,6 +675,20 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
       expect(text).not.toContain("To start it from the rig's recorded spec instead");
     });
 
+    it.each([false, true])("rig launch no-copy remedy names its reachable rig handle (duplicate=%s)", async (duplicate) => {
+      const seat = await launchRig();
+      db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(seat.nodeId);
+      malformed(seat.nodeId, "shape");
+      await down(seat.rigId);
+      if (duplicate) rigRepo.createRig("team");
+
+      const launched = await launchWithoutFresh(seat.rigId);
+      const error = launched.launched?.[0]?.error;
+      expect(error).toContain("no snapshot of this rig holds a readable copy of its startup files");
+      expect(error).toContain(`rig seat launch 'dev.impl@${duplicate ? seat.rigId : "team"}' --fresh --reason "<why>"`);
+      expect(error).toContain("No session was started.");
+    });
+
     it("control: the same rig launch with a trusted spec still offers the start from the recorded spec", async () => {
       const seat = await launchRig();
       db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(seat.nodeId);
