@@ -31,6 +31,7 @@ it("keeps unreadable git facts as errors when the worktree directory is absent",
 it("keeps lsof probe errors distinct from a usable cwd listing", async () => {
   await expect(lsofCwdProbe(() => Promise.resolve({ stdout: "n/example\n", error: null }))).resolves.toEqual({ cwds: ["/example"], unreadable: 0 });
   await expect(lsofCwdProbe(() => Promise.resolve({ stdout: "", error: { code: "ENOENT", message: "missing" } }))).rejects.toThrow("lsof unavailable");
+  await expect(lsofCwdProbe(() => Promise.resolve({ stdout: "", error: { code: {}, message: "failed" } }))).rejects.toThrow("lsof failed (no exit status): failed");
 });
 
 it("binds the removal facts reader to the matching listed tree", async () => {

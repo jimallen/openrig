@@ -75,8 +75,8 @@ export async function lsofCwdProbe(run: () => Promise<LsofRun>): Promise<CwdProb
   if (res.error) {
     if (res.error.code === "ENOENT") throw new Error(`lsof unavailable: ${res.error.message}`);
     if (res.error.code !== 1) {
-      const label: unknown = Reflect.apply(String, undefined, [res.error.code ?? "no exit status"]);
-      if (typeof label !== "string") throw new Error("could not format lsof exit status");
+      const code = res.error.code;
+      const label = typeof code === "number" || typeof code === "string" ? String(code) : "no exit status";
       throw new Error(`lsof failed (${label}): ${res.error.message}`);
     }
   }
