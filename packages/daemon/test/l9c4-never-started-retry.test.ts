@@ -25,6 +25,8 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // The production state list drives the matrix: a newly added state is tested without updating this fixture.
 const STATES: Array<[string, string, string | null, string | null]> = [
   ...OUTBOX_DELIVERY_STATES.map((state): [string, string, string, string] => [state, state, "native_unconfirmed", "write_partial"]),
+  ["tmux delivered", "delivered", "render_verified", null],
+  ["tmux verified before settlement", "sending", "render_verified", null],
   ["real native ack", "ack", null, null],
   ["target replaced", "indeterminate", "target_replaced", "replaced"],
   ["future state", "future_state", null, null],
@@ -106,6 +108,8 @@ describe("same-id retries after a native write", () => {
         expect(row?.nativeNonce).toBeTruthy();
         inbox.ack({ nodeId: node.id, sessionName: seat, markers: [{ id: "direct-race", nonce: row!.nativeNonce! }] });
         expect(ports.outbox.getById("direct-race")).toMatchObject({ deliveryState: "delivered" });
+      } else if (label.startsWith("tmux ")) {
+        db.prepare("UPDATE outbox_entries SET delivery_state = ?, delivery_path = 'tmux', ack_evidence = ?, ack_detail = ?, native_nonce = NULL, native_written_at = NULL WHERE outbox_id = 'direct-race'").run(state, evidence, detail);
       } else if (state !== "transient") {
         db.prepare("UPDATE outbox_entries SET delivery_state = ?, delivery_path = 'native', ack_evidence = ?, ack_detail = ? WHERE outbox_id = 'direct-race'").run(state, evidence, detail);
       }
