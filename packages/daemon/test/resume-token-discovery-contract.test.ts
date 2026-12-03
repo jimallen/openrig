@@ -86,17 +86,18 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
  function harness() {
   const name = "dev-one@parity";
   if (kind === "fake") {
-   let closed = false, failedQuery = false, failedOptional = false, tied = false;
+   let closed = false, failedQuery = false, failedOptional = false, tied = false, mismatched = false;
+   const own = {};
    const sessions = [{ id: "aaaa-resume", token: "fallback" }];
    const check = () => { if (closed || failedQuery) throw new Error("backend unavailable"); };
    const facts: ResumeTokenFacts = {
-    session: () => { check(); const latest = sessions.reduce((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)) > 0 ? a : b); return { nodeId: nodeId("fake"), resumeToken: latest.token }; },
+    session: () => { if (mismatched) throw new Error("resume-token discovery: session names must share the same database connection"); check(); const latest = sessions.reduce((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)) > 0 ? a : b); return { nodeId: nodeId("fake"), resumeToken: latest.token }; },
     node: () => { check(); return { runtime: tied ? "codex" : "claude-code", cwd: "/work" }; },
     claudeContext: () => { check(); if (failedOptional) throw new Error("optional read unavailable"); return { sessionId: "live", sessionName: name }; },
     binding: () => { check(); return null; },
-    sharesConnectionWith: () => true,
+    sharesConnectionWith: (handle) => handle === own && !mismatched,
    };
-   return { facts, name, close: () => { closed = true; }, failQuery: () => { failedQuery = true; }, failOptional: () => { failedOptional = true; }, addTie: () => { tied = true; sessions.push({ id: "zzzz-resume-tie", token: "highest" }); } };
+   return { facts, name, own, close: () => { closed = true; }, failQuery: () => { failedQuery = true; }, failOptional: () => { failedOptional = true; }, mismatch: () => { mismatched = true; }, addTie: () => { tied = true; sessions.push({ id: "zzzz-resume-tie", token: "highest" }); } };
   }
   const db = createFullTestDb();
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
@@ -105,14 +106,25 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
   const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
   db.prepare("UPDATE sessions SET resume_token = 'fallback' WHERE id = ?").run(session.id);
   db.prepare("INSERT INTO context_usage(node_id,session_id,session_name) VALUES(?,?,?)").run(node.id, "live", name);
-  const facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db));
-  return { facts, name, close: () => { if (db.open) db.close(); }, failQuery: () => { db.exec("ALTER TABLE sessions RENAME TO sessions_unavailable"); }, failOptional: () => { db.exec("DROP TABLE context_usage"); }, addTie: () => {
+  let facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db));
+  let other: ReturnType<typeof createFullTestDb> | undefined;
+  return { get facts() { return facts; }, name, own: db, close: () => { if (db.open) db.close(); if (other?.open) other.close(); }, failQuery: () => { db.exec("ALTER TABLE sessions RENAME TO sessions_unavailable"); }, failOptional: () => { db.exec("DROP TABLE context_usage"); }, mismatch: () => { other = createFullTestDb(); facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)); }, addTie: () => {
    db.prepare("UPDATE nodes SET runtime = 'codex' WHERE id = ?").run(node.id);
    db.prepare("INSERT INTO sessions(id,node_id,session_name,status,resume_token,created_at) SELECT 'zzzz-resume-tie',node_id,session_name,status,'highest',created_at FROM sessions WHERE id = ?").run(session.id);
   } };
  }
  it("propagates a closed backend", () => {
   const h = harness(); h.close(); expect(() => after(h.facts, h.name)).toThrow();
+ });
+ it("reports connection identity and refuses a mismatched lookup", () => {
+  const h = harness();
+  try {
+   expect(h.facts.sharesConnectionWith(h.own)).toBe(true);
+   expect(h.facts.sharesConnectionWith({})).toBe(false);
+   h.mismatch();
+   expect(h.facts.sharesConnectionWith(h.own)).toBe(false);
+   expect(() => after(h.facts, h.name)).toThrow("resume-token discovery: session names must share the same database connection");
+  } finally { h.close(); }
  });
  it("propagates a failed required query", () => {
   const h = harness(); try { h.failQuery(); expect(() => after(h.facts, h.name)).toThrow(); } finally { h.close(); }
