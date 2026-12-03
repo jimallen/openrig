@@ -63,7 +63,8 @@ describe("rig fork", () => {
         let body = "";
         req.on("data", (c) => { body += c; });
         req.on("end", () => {
-          const parsed = JSON.parse(body) as { member?: string; keepImage?: boolean };
+          const parsed = JSON.parse(body);
+          const requestedMember = (parsed as { member?: string }).member;
           capturedBody = parsed;
           if (parsed.member === "notoken") {
             res.writeHead(409, { "Content-Type": "application/json" });
@@ -71,10 +72,10 @@ describe("rig fork", () => {
           } else if (parsed.member === "dupe") {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify(CONFLICT));
-          } else if (parsed.member === "ambiguous") {
+          } else if (requestedMember === "ambiguous") {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, error: "image_ambiguous", message: "image_ambiguous: /fixture/user and /fixture/workspace" }));
-          } else if (parsed.member === "launchfail") {
+          } else if (requestedMember === "launchfail") {
             res.writeHead(500, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, code: "fork_launch_failed", message: "Fork created seat dev.launchfail, but launch failed: fixture failure. The seat remains for inspection.", result: { node: { logicalId: "dev.launchfail", status: "failed", error: "fixture failure" } } }));
           } else if (parsed.keepImage) {
