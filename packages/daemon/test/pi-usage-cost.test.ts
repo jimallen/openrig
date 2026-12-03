@@ -22,6 +22,8 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { setContextValue } from "./helpers/context.js";
+import { telemetryRoutes } from "../src/routes/telemetry.js";
+import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
@@ -324,6 +326,24 @@ describe("SqlitePiUsage", () => {
 });
 
 describe("computeCostView, Pi seats", () => {
+  it("uses readable own entry times for window endpoints without dropping costs", async () => {
+    const d = db();
+    const store = new SqlitePiUsage(d);
+    store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "time-fixture", facts: ledgerFacts(OWN) }, at(20));
+    d.prepare("UPDATE pi_usage_entries SET entry_timestamp = ? WHERE entry_id = ?").run("   ", "a1");
+    d.prepare("UPDATE pi_usage_entries SET entry_timestamp = ? WHERE entry_id = ?").run("garbage", "a3");
+    const [seat] = computeCostView(new SqliteUsageSamples(d), store, { nowIso: at(60) }).seats;
+    expect(seat).toMatchObject({ window: { since: at(3), asOf: at(9) }, entries: { own: 7 }, status: "reported" });
+    expect((seat as { costUsd: number }).costUsd).toBeCloseTo(0.0675, 10);
+    d.prepare("UPDATE pi_usage_entries SET entry_timestamp = 'garbage'").run();
+    const [unreadable] = computeCostView(new SqliteUsageSamples(d), store, { nowIso: at(60) }).seats;
+    expect(unreadable).toMatchObject({ window: { since: null, asOf: null }, entries: { own: 7 }, status: "reported" });
+    expect((unreadable as { costUsd: number }).costUsd).toBeCloseTo(0.0675, 10);
+    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(d), usageSamples: () => new SqliteUsageSamples(d), piUsage: () => store, nowIso: () => at(60) });
+    const response = await app.request("/usage/cost");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ seats: [{ window: { since: null, asOf: null }, entries: { own: 7 } }] });
+  });
   it("sums the own entries' model-priced estimate across every kind; error/abort usage is in it and counted", () => {
     const d = db();
     new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "0197a2f0", facts: ledgerFacts(OWN) }, at(20));

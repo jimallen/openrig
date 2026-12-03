@@ -380,6 +380,13 @@ function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
   return latest.map(({ seatSession: seat, piSessionId: piSession }) => {
     const rows = pi.sessionEntries(seat, piSession);
     const own = rows.filter((r) => r.origin === "own");
+    let firstTime: PiUsageEntry["entryTimestamp"] | null = null;
+    let lastTime: PiUsageEntry["entryTimestamp"] | null = null;
+    for (const { entryTimestamp: time } of own) {
+      if (!time.at) continue;
+      if (!firstTime || (firstTime.at && time.at < firstTime.at)) firstTime = time;
+      if (!lastTime || (lastTime.at && time.at >= lastTime.at)) lastTime = time;
+    }
     const charged = pi.hasChargeOutcome(piSession);
     const inherited = rows.filter((r) => r.origin === "inherited");
     const unknown = rows.filter((r) => r.origin === "unknown");
@@ -393,7 +400,7 @@ function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
       ...(ownCost === null
         ? { reason: own.length === 0 ? "no own entries with usage are stored for this Pi session yet" : "Pi recorded no cost on this session's own entries" }
         : { costUsd: ownCost }),
-      window: { piSessionId: piSession, since: own[0]?.entryTimestamp.text ?? null, asOf: own.at(-1)?.entryTimestamp.text ?? null },
+      window: { piSessionId: piSession, since: firstTime?.text ?? null, asOf: lastTime?.text ?? null },
       coverage: charged ? PI_COST_COVERAGE_WITH_CHARGE : PI_COST_COVERAGE,
       kinds,
       entries: {

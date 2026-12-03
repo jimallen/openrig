@@ -13,6 +13,7 @@ import type { ClaudeWindowSample } from "./claude-usage-windows.js";
 import type { CodexAuthMetadata } from "./codex-auth-reader.js";
 import type { ProviderSeat } from "./provider-collect.js";
 import type { ClaudeHomeLogin, ProviderUsageAllowance, SeatConfiguredAccount } from "./provider-types.js";
+import type { StoredTime } from "../time-values.js";
 
 export interface SeatAccountsInput {
   seats: ProviderSeat[];
@@ -43,12 +44,13 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
   const registryBySeat = new Map(input.auth.seats.map((row) => [row.seat, row]));
   const claudeHome = claudeConfigHome(input.claudeConfigDir, input.home);
   // Each seat's newest sample time. The samples carry no time bound, so "sampled" always comes with its time.
-  let claudeSampled: Map<string, string> | null = null;
+  let claudeSampled: Map<string, StoredTime | null> | null = null;
   if (input.claudeSamples) {
     claudeSampled = new Map();
     for (const s of input.claudeSamples) {
       const prev = claudeSampled.get(s.seatSession);
-      if (prev === undefined || Date.parse(s.sampledAt.text) > Date.parse(prev)) claudeSampled.set(s.seatSession, s.sampledAt.text);
+      if (prev === undefined) claudeSampled.set(s.seatSession, s.sampledAt.at ? s.sampledAt : null);
+      else if (s.sampledAt.at && (!prev || !prev.at || s.sampledAt.at > prev.at)) claudeSampled.set(s.seatSession, s.sampledAt);
     }
   }
   const claudeDiffers = currentDisagreements(input.usage);
@@ -116,7 +118,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
           : claudeSampled.has(seat.seatSession)
           ? {
               windowsSampled: true,
-              lastSampledAt: claudeSampled.get(seat.seatSession)!,
+              ...(claudeSampled.get(seat.seatSession) ? { lastSampledAt: claudeSampled.get(seat.seatSession)!.text } : {}),
               ...(differs?.size ? { differsFrom: [...differs].sort(), note: DIFFERS_NOTE } : {}),
             }
           : { windowsSampled: false },

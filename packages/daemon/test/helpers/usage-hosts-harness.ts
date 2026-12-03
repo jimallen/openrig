@@ -313,6 +313,8 @@ export function usageAcrossHostsFacts(view: Record<string, unknown>): string[] {
 /** Served seat accounts in each observed shape: today's producer's four, and a difference with windowsSampled false,
  *  absent or alongside withheld, which the daemon also accepts. Both views' parity tests serve these. */
 export const SEAT_SHAPES: Array<Record<string, unknown>> = [
+  { seatSession: "seat-time-unknown@r", rigName: "r", runtime: "claude-code", configured: { source: "unknown", reason: "no registry row" },
+    allowance: { linked: false, reason: "seat allowance reason" }, observed: { windowsSampled: true } },
   { seatSession: "seat-sampled@r", rigName: "r", runtime: "claude-code",
     configured: { source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: false },
     registryNotes: ["a registry note"], allowance: { linked: false, reason: "seat allowance reason" },

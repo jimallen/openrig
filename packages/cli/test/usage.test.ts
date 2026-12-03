@@ -182,6 +182,13 @@ describe("rig usage cost: a tiny estimate never reads as zero (OPR.0.7.0.2)", ()
 });
 
 describe("rig usage cost: Pi seats (OPR.0.7.0.2)", () => {
+  it("does not invent a window when own entry times are unreadable", async () => {
+    const { costLine } = await import("../src/commands/usage.js");
+    const line = costLine({ seatSession: "devpi@r", runtime: "pi", status: "reported", costUsd: 1,
+      window: { piSessionId: "s", since: null, asOf: null }, entries: { own: 1 }, tokens: { input: 1, output: 1 } });
+    expect(line).toContain("for Pi session s");
+    expect(line).not.toMatch(/since|last|null|undefined|garbage/);
+  });
   it("names the model-priced estimate, its session and what isn't in it", async () => {
     const { costLine } = await import("../src/commands/usage.js");
     const line = costLine({ seatSession: "devpi@r", runtime: "pi", status: "reported", costUsd: 0.0675,

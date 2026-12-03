@@ -100,7 +100,7 @@ describe("workspaces-9fa: served times read in the view's zone", () => {
 
   it("an absent time reads in the view's own word for it, never 'null'", () => {
     const snap = snapshot();
-    snap.usage = { status: { model: { usage: [], seatAccounts: [{ ...SEAT, observed: { windowsSampled: true, lastSampledAt: null } }] } } };
+    snap.usage = { status: { model: { usage: [], seatAccounts: [{ ...SEAT, observed: { windowsSampled: true } }] } } };
     snap.cost = { status: { body: { seats: [{ seatSession: "pi-seat@r", runtime: "pi", status: "reported", costUsd: 1, entries: { own: 1 },
       tokens: { input: 1, output: 1 }, kinds: {}, window: { piSessionId: "pi-1", since: null, asOf: null } }], note: "" } } };
     const usage = createViewState({ instanceId: "9fa-absent-usage", getSnapshot: () => snap, timeZone: ZONE });

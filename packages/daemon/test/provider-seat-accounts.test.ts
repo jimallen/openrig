@@ -155,6 +155,17 @@ describe("configuredSeatAccounts — each state", () => {
     }
   });
 
+  it("keeps observations with unreadable times without letting them hide a readable latest sample", () => {
+    const invalid = { ...sampleOf("a@r"), sampledAt: storedTimeOf("garbage") };
+    const newest = { ...sampleOf("a@r"), sampledAt: storedTimeOf("2026-10-13T16:00:00Z") };
+    for (const claudeSamples of [[invalid, newest], [newest, invalid]]) {
+      const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples }));
+      expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
+    }
+    const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: [invalid] }));
+    expect(row!.observed).toEqual({ windowsSampled: true });
+  });
+
   it("samples not available to the read: no claim either way, said so", () => {
     const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: null }));
     expect(row!.observed).toEqual({ note: "status-line samples were not available to this read" });

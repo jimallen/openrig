@@ -412,6 +412,15 @@ describe("rig provider status — usage windows", () => {
     expect(out).not.toContain("see USAGE");
   });
 
+  it("reports an unknown time when samples have no readable timestamp", async () => {
+    model = { ...MODEL, seatAccounts: [{ seatSession: "b@r", rigName: "r", runtime: "claude-code",
+      configured: { source: "default_login", home: "/h/.claude", homeNote: "shared" },
+      allowance: { linked: false, reason: "r" }, observed: { windowsSampled: true } }] };
+    const { out } = await run(["status"], port);
+    expect(out).toContain("last reported windows at an unknown time");
+    expect(out).not.toContain("garbage");
+  });
+
   it("review round 1 wordings: an unreadable registry, an empty CLAUDE_CONFIG_DIR, samples not available", async () => {
     model = { ...MODEL, seatAccounts: [
       { seatSession: "dev-cx@r", rigName: "r", runtime: "codex",

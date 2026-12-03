@@ -81,6 +81,7 @@ describe("rig provider status --all-hosts", () => {
     expect(JSON.stringify(served)).toContain('"freshnessReason":"refresh failed at 2026-10-13T23:30:00.000Z; this reading is older"');
     const { out, exitCode } = await run(["status", "--all-hosts"], hub);
     expect(exitCode).toBeUndefined();
+    expect(out).toContain("last reported windows at an unknown time");
     const missing = usageAcrossHostsFacts(served).filter((f) => !out.includes(f));
     expect(missing).toEqual([]);
     expect(usageAcrossHostsFacts(served).length).toBeGreaterThan(20);

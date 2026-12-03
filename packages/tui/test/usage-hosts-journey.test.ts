@@ -336,6 +336,7 @@ describe("System → Usage across hosts: what #1246 serves since the plan", () =
     expect(observed("seat-withheld-differs@r")).toEqual(["    observed: differs from peer-e@r (withheld-differs note)"]);
     expect(observed("seat-differs@r")).toEqual(["    observed: differs from peer-a@r (possibly a different login)"]);
     expect(observed("seat-sampled@r")).toEqual(["    observed: this seat's status line last reported windows at 2026-10-14 00:01:00 GMT+1"]);
+    expect(observed("seat-time-unknown@r")).toEqual(["    observed: this seat's status line last reported windows at an unknown time"]);
     expect(observed("seat-unsampled@r")).toEqual(["    observed: no status-line windows from this seat yet"]);
     expect(observed("seat-withheld@r")).toEqual(["    observed: observation withheld: 2 seats share it"]);
   });
