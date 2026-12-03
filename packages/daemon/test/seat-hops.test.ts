@@ -217,7 +217,7 @@ describe("the hops", () => {
       foreground = { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" };
       screen = "› Ask Codex to do anything\n";
       const hop = new CodexSeatHop({ rows: store, guard, client, input });
-      expect(await hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).toEqual({ kind: "sent" });
+      expect(await hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).toEqual({ kind: "sent", delivery: { path: "hc" } });
       expect(terminalsRead.every((call) => call.endsWith(`:${hcTerminalName(SEAT)}`))).toBe(true);
       expect(calls).toHaveLength(1);
     });
@@ -238,7 +238,7 @@ describe("the hops", () => {
       const hop = runtime === "codex" ? new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput })
         : runtime === "pi" ? new PiSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput, runnerState: () => ({ ready: true, launchId: "l1", seatGate: 1 } as PiRunnerState), inFlight: () => false })
         : new ClaudeSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput, now: () => now, eligibility: () => Promise.resolve({ ok: false as const, reason: "no socket" }), writeToSeat: () => Promise.resolve("none" as const) });
-      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind: "sent" });
+      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual(runtime === "codex" ? { kind: "sent", delivery: { path: "hc" } } : { kind: "sent" });
       expect(readTargets[0]).toBe(`terminal.get:${hcTerminalName(SEAT)}`);
       expect(readTargets.slice(1).every((call) => call.endsWith(":t1"))).toBe(true);
       expect(sentTargets).toEqual([{ terminalAddress: "t1", guardIdentity: target.nodeId }]);
@@ -286,7 +286,7 @@ describe("the hops", () => {
       expect(await hop.attempt(recorded)).toEqual({ kind: "paused", reason: "target_ambiguous" });
       expect(sent).toEqual([]);
       address = "t-new";
-      expect(await hop.attempt(recorded)).toEqual({ kind: "sent" });
+      expect(await hop.attempt(recorded)).toEqual({ kind: "sent", delivery: { path: "hc" } });
       expect(sent).toEqual([{ terminalAddress: "t-new", guardIdentity: target.nodeId }]);
     });
 
@@ -1088,7 +1088,7 @@ describe("the hops", () => {
     const FOOTER = "  GPT-6-Luna low · /work\n";
     it("every paste carries the marker", async () => {
       screen = `› Ask Codex to do anything\n\n${FOOTER}`;
-      await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
+      await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
       expect(calls).toEqual([`paste:${text()}`]);
     });
     it("uses the existing paste when the socket is unavailable", async () => {
@@ -1096,7 +1096,7 @@ describe("the hops", () => {
       const socket = { look: () => Promise.resolve({ kind: "unreachable" as const, reason: "missing" }),
         enqueue: () => Promise.resolve("written" as const), steer: () => Promise.resolve("written" as const) };
       const hop = new CodexSeatHop({ rows: store, guard, client, input, socket, inRollout: () => false });
-      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent", delivery: { path: "hc", fallback: "occupant_unknown" } });
       expect(calls).toEqual([`paste:${text()}`]);
     });
     it("keeps a person's draft when an unavailable socket falls back", async () => {
@@ -1121,7 +1121,7 @@ describe("the hops", () => {
       screen = `› half a thought\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
       screen = `› Ask Codex to do anything\n\n${FOOTER}`;
-      await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
+      await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
       expect(calls).toEqual([`paste:${text()}`]);
     });
     it("a seat at its login shell gets nothing, however empty the composer looks", async () => {
@@ -1138,7 +1138,7 @@ describe("the hops", () => {
 
       it("goes as a short paste with the message's own marker, and its text is in the spool before a byte", async () => {
         const body = "y".repeat(PASTE_LIMIT);
-        await expect(hop().attempt({ ...message, body })).resolves.toEqual({ kind: "sent" });
+        await expect(hop().attempt({ ...message, body })).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
         const sent = calls[0]!.replace("paste:", "");
         expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(PASTE_LIMIT);
         expect(sent).not.toContain("yyy");
@@ -1232,7 +1232,7 @@ describe("the hops", () => {
 
         it("past the limit goes a row at a time: the first row's short paste, marker and spool, and nothing of the second", async () => {
           const body = "y".repeat(PASTE_LIMIT);
-          await expect(hop().attempt(group(body))).resolves.toEqual({ kind: "sent", carried: [ID] });
+          await expect(hop().attempt(group(body))).resolves.toEqual({ kind: "sent", carried: [ID], delivery: { path: "hc" } });
           const sent = calls[0]!.replace("paste:", "");
           expect(promptMarkers(sent)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID), spooled: true }]);
           expect(sent).not.toContain("second");
@@ -1266,7 +1266,7 @@ describe("the hops", () => {
       foreground = { pid: 900, name: "bash", argv: ["/bin/bash", "-l"], cwd: "/w" };
       screen = `› Ask Codex to do anything\n\n${FOOTER}`;
       const hop = new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }, { name: "codex", argv0: "codex" }] });
-      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
       expect(new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }] }).attempt(message)).resolves.toEqual({ kind: "paused", reason: "agent_absent" });
     });
     it("a held seat pauses", async () => {

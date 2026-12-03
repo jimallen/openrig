@@ -248,7 +248,8 @@ export interface SeatMessages {
   recordUnknown(id: MessageId, deadlineMs: number): void;
   /** At the deadline, retain an unconfirmed outcome without retrying it. */
   expireUnknown(id: MessageId, nowMs: number, detail: string): boolean;
-  recordSent(id: MessageId): void;
+  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }): void;
+  markPathUncertain(id: MessageId): void;
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean;
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */

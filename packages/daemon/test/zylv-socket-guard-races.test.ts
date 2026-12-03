@@ -63,13 +63,13 @@ it.each(cases)("$name", async (c) => {
       expectedNodeId: nodeId("A"), nodeAddressed: true, ...(c.urgent ? { urgency: "urgent" as const } : {}) };
     const first = await hop.attempt(message);
     if (c.change === "none") {
-      expect(first).toEqual({ kind: "sent" });
+      expect(first).toEqual({ kind: "sent", delivery: { path: "native" } });
       expect(writes).toEqual([`${c.write}->A/gen1`]);
     } else {
       expect(first).toEqual({ kind: "paused", reason: "target_ambiguous" });
       expect(writes).toEqual([]);
       node = nodeId("A"); occupant = "gen1"; clearFlag = true;
-      expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+      expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "native" } });
       expect(writes).toEqual([`${c.write}->A/gen1`]);
     }
   } finally {

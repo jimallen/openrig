@@ -107,11 +107,14 @@ export interface SeatGate {
  *  yet reading its input (`runner_starting`, workspaces-d7l: text typed before its pane editor takes bracketed pastes arrives split, the body
  *  without its marker, and the gate cannot stop a copy). */
 export type LastHopResult =
-  /** `carried`: the ids this attempt put in the text, when that is fewer than it was given. The rest were not attempted. */
-  | { readonly kind: "sent"; readonly carried?: readonly MessageId[] }
+  /** `carried`: the ids this attempt put in the text, when that is fewer than it was given. The rest were not attempted.
+   *  `delivery` names a complete write by this attempt, never a marker found already present. */
+  | { readonly kind: "sent"; readonly carried?: readonly MessageId[]; readonly delivery?: { readonly path: "native" | "hc"; readonly fallback?: string } }
   | { readonly kind: "paused"; readonly reason: "busy" | "blocked" | "guard_held" | "seat_stopped" | "draft" | "agent_absent" | "screen_unreadable" | "long_no_socket" | "far_not_gated" | "far_unbound" | "runner_held" | "runner_starting" | "target_ambiguous";
       /** `long_no_socket` only: why the socket did not take it (an eligibility refusal, or `socket_wrote_nothing`), kept on the row (workspaces-7w59). */
-      readonly socketRefusal?: string }
+      readonly socketRefusal?: string;
+      /** A write may have happened even though no reply proves it. */
+      readonly writeUncertain?: boolean }
   /** The seat is gone for good, by the word of whoever owns it. */
   | { readonly kind: "gone"; readonly reason: string }
   | { readonly kind: "target_replaced"; readonly reason: string }

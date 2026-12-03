@@ -443,13 +443,14 @@ export class MessagePump {
     for (const { id } of rows) {
       if (result.kind === "sent") {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
-        else this.deps.store.recordSent(id);
+        else this.deps.store.recordSent(id, result.delivery);
       } else if (result.kind === "refused") {
         if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
         else this.deps.store.recordRefusal(id, result.reason);
       }
       // What only a person on the far host can change is asked again at the cap, not every recheck.
       else {
+        if (result.writeUncertain) this.deps.store.markPathUncertain(id);
         this.deps.store.recordHopPause(id, result.reason, this.clock() + (result.reason === "far_not_gated" ? this.timing.backoffMs.at(-1)! : this.timing.pauseRecheckMs));
         if (result.socketRefusal !== undefined) this.deps.store.recordRefusal(id, result.socketRefusal);
       }

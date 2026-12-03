@@ -40,7 +40,7 @@ describe("Codex socket hop", () => {
         ? { state: "live", address: "terminal-a", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
         : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T);
     } };
-    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent" });
+    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent", delivery: { path: "hc" } });
     expect(server.look).not.toHaveBeenCalled();
     expect(server.enqueue).not.toHaveBeenCalled();
     expect(calls.filter(call => call.method === "terminal.read")).toEqual([
@@ -54,7 +54,7 @@ describe("Codex socket hop", () => {
     const recorded = nodeId("n");
     const lease = vi.spyOn(deps.guard, "outsideLifecycle");
     server.enqueue = vi.fn(() => Promise.resolve("written" as const));
-    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent" });
+    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(server.enqueue).toHaveBeenCalledOnce();
     expect(lease.mock.calls[0]?.[3]).toBe(recorded);
     expect(paste).not.toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe("Codex socket hop", () => {
     const { deps, server, queued, paste } = fixture();
     server.enqueue = vi.fn((_seat: string, _conversation: ReturnType<typeof conversationId>, text: string) => { queued.push(text); return Promise.resolve("written" as const); });
     const hop = new CodexSeatHop(deps);
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(await hop.attempt(message)).toEqual({ kind: "sent" });
     expect(server.look).toHaveBeenCalledTimes(2);
     expect(server.enqueue).toHaveBeenCalledOnce();
@@ -106,7 +106,7 @@ describe("Codex socket hop", () => {
     server.look = vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: true } }));
     server.enqueue = vi.fn(() => Promise.resolve("written" as const));
     const hop = new CodexSeatHop(deps);
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
     expect(server.enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();
@@ -121,10 +121,10 @@ describe("Codex socket hop", () => {
     server.look = vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: true } }));
     server.enqueue = vi.fn(() => Promise.resolve("written" as const));
     const hop = new CodexSeatHop(deps);
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
     occupant = "new";
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(server.enqueue).toHaveBeenCalledTimes(2);
     expect(paste).not.toHaveBeenCalled();
   });
@@ -138,13 +138,13 @@ describe("Codex socket hop", () => {
   });
   it.each([null, "", "  "])("falls back to paste when the current generation is unknown (%s)", async (generation) => {
     const { hop, server, paste } = fixture(generation);
-    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent", delivery: { path: "hc", fallback: "occupant_unknown" } });
     expect(server.look).not.toHaveBeenCalled();
     expect(paste).toHaveBeenCalledOnce();
   });
   it("does not paste after an accepted write with a lost reply; retry sees the queue and writes nothing", async () => {
     const { hop, server, queued, paste } = fixture();
-    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy", writeUncertain: true });
     expect(queued[0]).toContain(marker);
     expect(await hop.attempt(message)).toEqual({ kind: "sent" });
     expect(server.enqueue).toHaveBeenCalledTimes(1);
@@ -163,11 +163,11 @@ describe("Codex socket hop", () => {
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
     const hop = new CodexSeatHop(deps);
-    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy", writeUncertain: true });
     expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
     expect(enqueue).toHaveBeenCalledTimes(1);
     atInputPoint = true;
-    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy", writeUncertain: true });
     expect(enqueue).toHaveBeenCalledTimes(2);
   });
   it("does not write while a lifecycle lease is held", async () => {
@@ -218,7 +218,7 @@ describe("Codex socket hop", () => {
       inRollout: () => false, inGate: () => seen,
     };
     const hop = new CodexSeatHop(deps); const urgent = { ...message, urgency: "urgent" as const };
-    expect(await hop.attempt(urgent)).toEqual(result === "written" ? { kind: "sent" } : { kind: "paused", reason: "busy" });
+    expect(await hop.attempt(urgent)).toEqual(result === "written" ? { kind: "sent", delivery: { path: "native" } } : { kind: "paused", reason: "busy", writeUncertain: true });
     hop.forget(message.seat); // an older head can settle while this urgent marker is in flight
     expect(await hop.attempt(urgent)).toEqual({ kind: "paused", reason: "busy" });
     expect(server.steer).toHaveBeenCalledTimes(1);
@@ -239,10 +239,10 @@ describe("Codex socket hop", () => {
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
     const hop = new CodexSeatHop(deps); const urgent = { ...message, urgency: "urgent" as const };
-    expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(urgent)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(await hop.attempt(urgent)).toEqual({ kind: "paused", reason: "busy" });
     occupant = "new";
-    expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(urgent)).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(steer).toHaveBeenCalledTimes(2);
   });
   it("keeps an uncertain enqueue hold until a known replacement is seated", async () => {
@@ -259,11 +259,11 @@ describe("Codex socket hop", () => {
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
     const hop = new CodexSeatHop(deps);
-    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy", writeUncertain: true });
     occupant = null; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
     occupant = "new"; reachable = false; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
     expect(enqueue).toHaveBeenCalledTimes(1);
-    reachable = true; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    reachable = true; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy", writeUncertain: true });
     expect(enqueue).toHaveBeenCalledTimes(2);
   });
   it("queues an urgent message when its turn ends before steering", async () => {
@@ -276,7 +276,7 @@ describe("Codex socket hop", () => {
       guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
       client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
     };
-    expect(await new CodexSeatHop(deps).attempt({ ...message, urgency: "urgent" })).toEqual({ kind: "sent" });
+    expect(await new CodexSeatHop(deps).attempt({ ...message, urgency: "urgent" })).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(server.steer).toHaveBeenCalledOnce(); expect(server.enqueue).toHaveBeenCalledOnce();
   });
 });

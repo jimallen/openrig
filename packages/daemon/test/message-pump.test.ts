@@ -1,9 +1,11 @@
+import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
+import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 // Seat Messaging S3, the pump core, against a stub gate (census-delivery-guarantees-20261101, part 2, "The pump"). A database is real;
 // the gate and the hop are stubs, because which runtimes have a real gate waits on M1-M10. Clocks start far from wall clock, so a pump
 // that read Date.now() instead of its clock would attempt or skip on the wrong schedule and fail here.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,6 +101,103 @@ describe("the message pump", () => {
     store = new MessageStore(db);
     w = new World();
     pump = new MessagePump(w.deps(store));
+  });
+
+  describe("id10 delivery path after the gate receipt", () => {
+    it.each([
+      { mode: "socket", path: "native", fallback: null },
+      { mode: "paste", path: "hc", fallback: null },
+      { mode: "socket-then-paste", path: "hc", fallback: "socket_wrote_nothing" },
+    ])("records $mode from the actual Codex hop", async ({ mode, path, fallback }) => {
+      const writes: string[] = [];
+      const server: CodexSeatServer = {
+        look: () => Promise.resolve({ kind: "open", conversation: { id: conversationId("thread"), runningTurn: null, queued: [], atInputPoint: true } }),
+        enqueue: () => { writes.push("socket"); return Promise.resolve(mode === "socket" ? "written" : "nothing_written"); },
+        steer: () => Promise.resolve("nothing_written"),
+      };
+      const client: CodexHopDeps["client"] = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+        ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+        : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
+      const input = { submitText: vi.fn(() => { writes.push("paste"); return Promise.resolve({ ok: true as const }); }), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })) };
+      const deps: CodexHopDeps = {
+        rows: store, client, input,
+        guard: { target: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: "generation-1", pane: null }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+        ...(mode === "paste" ? {} : { socket: server, inRollout: () => false }),
+      };
+      const hop = new CodexSeatHop(deps);
+      pump = new MessagePump({ ...w.deps(store), ports: { gateFor: () => w.gate, hopFor: () => hop } });
+      accept("id10-path");
+      await pump.tick();
+      expect(writes).toEqual(mode === "socket" ? ["socket"] : mode === "paste" ? ["paste"] : ["socket", "paste"]);
+      w.gate.record(messageId("id10-path"), store.nonceOf(messageId("id10-path")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("id10-path")).toMatchObject({ deliveryState: "delivered", deliveryPath: path, ackEvidence: "gate_seen", ackDetail: fallback });
+    });
+    it("does not trust an unproven legacy path without a recorded write", () => {
+      accept("legacy-label");
+      const head = store.headOf(SEAT)!;
+      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      db.prepare("UPDATE outbox_entries SET delivery_path = 'hc' WHERE outbox_id = ?").run("legacy-label");
+      const nonce = store.nonceOf(messageId("legacy-label"));
+      expect(store.recordReceived(gateRecordAt(messageId("legacy-label"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
+      expect(new OutboxHandler(db).getById("legacy-label")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("keeps path unknown when a receipt lands before the write record", () => {
+      accept("receipt-first");
+      const head = store.headOf(SEAT)!;
+      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      const nonce = store.nonceOf(messageId("receipt-first"));
+      expect(store.recordReceived(gateRecordAt(messageId("receipt-first"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
+      store.recordSent(messageId("receipt-first"), { path: "native" });
+      expect(new OutboxHandler(db).getById("receipt-first")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("keeps path unknown after a transport reports an uncertain write", async () => {
+      accept("uncertain");
+      w.hop.result = { kind: "paused", reason: "busy", writeUncertain: true };
+      await pump.tick();
+      w.gate.record(messageId("uncertain"), store.nonceOf(messageId("uncertain")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("uncertain")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("keeps path unknown if receipt arrives during a retry after a proven write", async () => {
+      accept("in-flight-retry");
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("in-flight-retry")?.deliveryPath).toBe("native");
+      const head = store.headOf(SEAT)!;
+      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: "delivery_path_uncertain" });
+      const nonce = store.nonceOf(messageId("in-flight-retry"));
+      expect(store.recordReceived(gateRecordAt(messageId("in-flight-retry"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
+      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("does not assign a path after an uncertain write is retried successfully", async () => {
+      accept("uncertain-retry");
+      w.hop.result = { kind: "paused", reason: "busy", writeUncertain: true };
+      await pump.tick();
+      w.now += 2 * MIN;
+      w.hop.result = { kind: "sent", delivery: { path: "hc" } };
+      await pump.tick();
+      w.gate.record(messageId("uncertain-retry"), store.nonceOf(messageId("uncertain-retry")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("uncertain-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("keeps path unknown when different successful attempts might have arrived", async () => {
+      accept("mixed");
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      w.now += 2 * MIN;
+      w.hop.result = { kind: "sent", delivery: { path: "hc" } };
+      await pump.tick();
+      w.gate.record(messageId("mixed"), store.nonceOf(messageId("mixed")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("mixed")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
   });
 
   describe("attempts", () => {

@@ -45,7 +45,7 @@ export class CodexPasteHop implements LastHop {
   /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
   goesWithoutSpool(): boolean { return true; }
 
-  async attempt(message: SeatMessage, target?: HcDeliveryTarget): Promise<LastHopResult> {
+  async attempt(message: SeatMessage, target?: HcDeliveryTarget, onPaste?: () => void): Promise<LastHopResult> {
     const terminal = target?.terminalAddress ?? hcTerminalName(message.seat);
     let seat: HcTerminal;
     try {
@@ -75,7 +75,7 @@ export class CodexPasteHop implements LastHop {
     if (decision === "unreadable") return unreadable();
     const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"], target)
       : await this.input.submitText(message.seat, message.body, { ...(steer ? { ifStatus: "working" as const } : {}), ...(target ? { target } : {}) });
-    if (sent.ok) return { kind: "sent" };
+    if (sent.ok) { if (decision !== "enter_only") onPaste?.(); return { kind: "sent" }; }
     if (target && ["session_not_found", "transport_unavailable", "guard_target_unknown", "guard_target_changed"].includes(sent.code)) return { kind: "paused", reason: "target_ambiguous" };
     if (sent.code === "status_mismatch") return { kind: "paused", reason: "busy" };
     // The gate is what says whether it landed. Only a refusal the core gave outright is a reason not to come back.

@@ -61,6 +61,7 @@ class FakeSeatMessages implements SeatMessages {
   recordUnknown() { return this.unused("recordUnknown"); }
   expireUnknown() { return this.unused("expireUnknown"); }
   recordSent() { return this.unused("recordSent"); }
+  markPathUncertain() { return this.unused("markPathUncertain"); }
   recordReceived() { return this.unused("recordReceived"); }
   recordUndeliverable() { return this.unused("recordUndeliverable"); }
   cancel() { return this.unused("cancel"); }

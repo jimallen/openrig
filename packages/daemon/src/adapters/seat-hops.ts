@@ -253,7 +253,7 @@ async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, 
 
 /** A `sent` that says which rows the text held, when a group went a row at a time. */
 function carrying(result: LastHopResult, sent: SeatMessage, given: SeatMessage): LastHopResult {
-  return result.kind === "sent" && sent !== given ? { kind: "sent", carried: sent.ids } : result;
+  return result.kind === "sent" && sent !== given ? { ...result, carried: sent.ids } : result;
 }
 
 function sentOrRefused(sent: { ok: true } | { ok: false; code: string; message: string }, nodeAddressed = false): LastHopResult {
@@ -569,7 +569,7 @@ export class CodexSeatHop implements LastHop {
   async attempt(whole: SeatMessage): Promise<LastHopResult> {
     const text = markedText(whole, this.deps.rows);
     if (text === null) return unmarked;
-    let socketFallback = false;
+    let socketFallback: string | null = null;
     let socketTargetsNode = !whole.nodeAddressed;
     if (whole.nodeAddressed && whole.expectedNodeId !== undefined && this.deps.guard.outsideLifecycle) {
       try { socketTargetsNode = this.deps.guard.target(whole.seat).nodeId === whole.expectedNodeId; }
@@ -578,7 +578,7 @@ export class CodexSeatHop implements LastHop {
     if (socketTargetsNode && this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
       const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
       const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
-      let result: LastHopResult | null;
+      let result: LastHopResult | { kind: "fallback"; reason: string };
       try {
         result = this.deps.guard.outsideLifecycle
           ? await this.deps.guard.outsideLifecycle(whole.seat, run, busy, whole.nodeAddressed ? whole.expectedNodeId : undefined)
@@ -587,8 +587,8 @@ export class CodexSeatHop implements LastHop {
         if (whole.expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" };
         throw error;
       }
-      if (result !== null) return result;
-      socketFallback = true;
+      if (result.kind !== "fallback") return result;
+      socketFallback = result.reason;
     }
     const message = longGroupHead(whole, this.deps.rows, this.deps.spool);
     const pasteText = markedText(message, this.deps.rows);
@@ -607,12 +607,16 @@ export class CodexSeatHop implements LastHop {
         if (recorded.every(Boolean)) return { kind: "sent" };
         if (recorded.some(Boolean)) return { kind: "paused", reason: "busy" };
       }
-      return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }, target), message, whole);
+      let pasted = false;
+      const result = await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }, target, () => { pasted = true; });
+      const labelled: LastHopResult = result.kind === "sent" && pasted
+        ? { ...result, delivery: { path: "hc", ...(socketFallback ? { fallback: socketFallback } : {}) } } : result;
+      return carrying(labelled, message, whole);
     }, message.expectedNodeId, message.nodeAddressed);
 
   }
 
-  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
+  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | { kind: "fallback"; reason: string }> {
     const server = this.deps.socket!;
     const holds = this.pendingSocket.get(message.seat);
     const identity = (): SocketHold["identity"] => {
@@ -623,7 +627,7 @@ export class CodexSeatHop implements LastHop {
     if (message.nodeAddressed && (current === null || current.nodeId !== message.expectedNodeId)) return { kind: "paused", reason: "target_ambiguous" };
     // A hold must be bound to a known generation or a same-node relaunch could never prove replacement.
     if (current?.occupant == null || current.occupant.trim() === "") {
-      return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
+      return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "occupant_unknown" };
     }
     const records = () => message.ids.map((id) => {
       const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
@@ -640,7 +644,7 @@ export class CodexSeatHop implements LastHop {
         urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind === "steer" && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
     }
     const found = await server.look(message.seat);
-    if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
+    if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "socket_unreachable" };
     if (holds && current !== null) {
       // Only a reachable seat, outside a lifecycle lease, can prove the replacement is seated.
       if (!clear()) return { kind: "paused", reason: "busy" };
@@ -659,7 +663,7 @@ export class CodexSeatHop implements LastHop {
     if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
     if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "wait")) return { kind: "paused", reason: "busy" };
-    if (decisions.some((d) => d.kind === "fallback")) return null;
+    if (decisions.some((d) => d.kind === "fallback")) return { kind: "fallback", reason: "rollout_unavailable" };
     for (const { key } of recorded) if (holds?.get(key)?.kind === "enqueue_unknown") holds.delete(key);
     if (holds?.size === 0) this.pendingSocket.delete(message.seat);
     if (!clear()) return { kind: "paused", reason: "busy" };
@@ -686,7 +690,7 @@ export class CodexSeatHop implements LastHop {
       for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });
       this.pendingSocket.set(message.seat, held);
     }
-    return written === "written" ? { kind: "sent" } : written === "outcome_unknown" ? { kind: "paused", reason: "busy" } : null;
+    return written === "written" ? { kind: "sent", delivery: { path: "native" } } : written === "outcome_unknown" ? { kind: "paused", reason: "busy", writeUncertain: true } : { kind: "fallback", reason: "socket_wrote_nothing" };
   }
 
   // `forget` can refer to an older head while an urgent steer remains in flight, so it must not clear steer holds.

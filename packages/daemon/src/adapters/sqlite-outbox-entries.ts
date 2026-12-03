@@ -1018,9 +1018,12 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
-   *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
+   *  here on the same schedule. A prior proven path becomes uncertain before another attempt can write a different way. The CAS on
+   *  `attempts` means one claim per attempt. Leaves `accepted`. */
   claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
+        ack_detail = CASE WHEN ack_evidence IS NULL AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN 'delivery_path_uncertain' ELSE ack_detail END,
+        delivery_path = CASE WHEN ack_evidence IS NULL AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN NULL ELSE delivery_path END,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
       WHERE outbox_id = ? AND attempts = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
   }
@@ -1168,8 +1171,21 @@ export class MessageStore implements SeatMessages {
     })();
   }
 
-  recordSent(id: MessageId): void {
-    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+  /** The hop reports a complete write, not receipt. Store its proof in the existing detail column until the gate settles the row.
+   *  A prior attempt or uncertain outcome cannot identify which copy arrived, so its path remains null. */
+  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }): void {
+    if (!delivery) {
+      this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+      return;
+    }
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL,
+        delivery_path = CASE WHEN attempts = 1 AND ack_evidence IS NULL AND ack_detail IS NULL THEN ? ELSE NULL END,
+        ack_detail = CASE WHEN attempts = 1 AND ack_evidence IS NULL AND ack_detail IS NULL THEN ? ELSE 'delivery_path_uncertain' END
+      WHERE outbox_id = ? AND ${OPEN}`).run(delivery.path, delivery.fallback ? `fallback:${delivery.fallback}` : 'delivery_path_proven', id);
+  }
+
+  markPathUncertain(id: MessageId): void {
+    this.db.prepare(`UPDATE outbox_entries SET delivery_path = NULL, ack_detail = 'delivery_path_uncertain' WHERE outbox_id = ? AND ${OPEN}`).run(id);
   }
 
   get isOpen(): boolean { return this.db.open; }
@@ -1181,7 +1197,9 @@ export class MessageStore implements SeatMessages {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
         message_parts_done = coalesce(message_parts, message_parts_done),
         next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'delivered', delivered_at = ?,
-        delivery_path = NULL, ack_evidence = ?, ack_detail = NULL
+        ack_detail = CASE WHEN ack_evidence IS NULL AND substr(ack_detail, 1, 9) = 'fallback:' THEN substr(ack_detail, 10)
+          WHEN ack_evidence IS NULL AND ack_detail = 'delivery_path_uncertain' THEN ack_detail ELSE NULL END,
+        delivery_path = CASE WHEN ack_evidence IS NULL AND delivery_path IN ('native', 'hc') AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN delivery_path ELSE NULL END, ack_evidence = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, record.evidence ?? "gate_seen", record.id).changes === 1;
   }
 

@@ -93,7 +93,7 @@ describe("the seats the pump serves", () => {
     const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
     ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, guard: { ...portsDeps.guard, target: (session) => ({ nodeId: mintNodeId("n"), session, occupant: "generation-1", pane: null }) },
       input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
-    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent" });
+    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();
   });
