@@ -21,6 +21,16 @@ export interface StoredEvent {
   createdAt: string;
 }
 
+/**
+ * TRANSITIONAL (pocg.9; deleted with U12d together with sharesConnectionWith and EventBus.persistWithinTransaction).
+ * Append into the caller's existing transaction on the log's connection; the caller owns begin, commit and rollback.
+ * Invariant: the event commits or rolls back with that transaction; the caller must defer notification until after commit.
+ * Existing exception (workspaces-9bks): EventBus.emit inside a notify envelope can notify before commit; this port does not notify.
+ */
+export interface CallerTransactionEventLog {
+  appendInCallerTransaction(event: RigEvent): PersistedEvent;
+}
+
 export interface RigEventLog {
   /** Append one event as its own atomic write and return it with the seq and time the log gave it. */
   append(event: RigEvent): PersistedEvent;

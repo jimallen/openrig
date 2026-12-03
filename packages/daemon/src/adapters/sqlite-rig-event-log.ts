@@ -4,7 +4,7 @@ import type Database from "better-sqlite3";
 import type { RigEvent, PersistedEvent } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
-import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
+import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 interface EventRow {
@@ -54,10 +54,14 @@ export function appendEventInTransaction(db: Database.Database, event: RigEvent)
   return { ...event, seq, createdAt: row.created_at };
 }
 
-export class SqliteRigEventLog implements RigEventLog {
+export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog {
   constructor(private readonly db: Database.Database) {}
 
   append(event: RigEvent): PersistedEvent {
+    return appendEventInTransaction(this.db, event);
+  }
+
+  appendInCallerTransaction(event: RigEvent): PersistedEvent {
     return appendEventInTransaction(this.db, event);
   }
 

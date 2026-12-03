@@ -30,8 +30,14 @@ const nodeEvent = (rigId = RIG, nodeId = mintNodeId("node-1")): RigEvent => ({ t
 /** An in-memory log in the domain's words: the rows it holds are the ones the bus reads back. */
 class FakeLog implements RigEventLog {
   readonly rows: StoredEvent[] = [];
+  private closed = false;
+  private writesFail = false;
   constructor(private readonly handle: object = {}) {}
+  close(): void { this.closed = true; }
+  failWrites(): void { this.writesFail = true; }
   append(event: RigEvent): PersistedEvent {
+    if (this.closed) throw new Error("event log closed");
+    if (this.writesFail) throw new Error("event write failed");
     const seq = this.rows.length + 1;
     const rigId = "rigId" in event ? (event as { rigId: typeof RIG }).rigId : null;
     const nodeId = "nodeId" in event ? event.nodeId : null;
@@ -39,6 +45,7 @@ class FakeLog implements RigEventLog {
     this.rows.push({ seq, rigId, nodeId, type: event.type, payload: JSON.stringify(event), createdAt });
     return { ...event, seq, createdAt };
   }
+  appendInCallerTransaction(event: RigEvent): PersistedEvent { return this.append(event); }
   eventsAfter(seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq); }
   eventsForRigAfter(rigId: typeof RIG, seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq && row.rigId === rigId); }
   latestSeq(): number { return this.rows.at(-1)?.seq ?? 0; }
@@ -329,6 +336,71 @@ describe("the by-type reads name their types as SQL literals, so the partial eve
 });
 
 describe("appendEventInTransaction rides the caller's transaction (adapter to adapter)", () => {
+  const harnesses = [
+    {
+      name: "fake",
+      make: () => {
+        const log = new FakeLog();
+        return {
+          log,
+          run: <T>(fn: () => T): T => {
+            const before = [...log.rows];
+            try { return fn(); }
+            catch (error) { log.rows.splice(0, log.rows.length, ...before); throw error; }
+          },
+          failWrites: () => log.failWrites(),
+          close: () => log.close(),
+        };
+      },
+    },
+    {
+      name: "SQLite",
+      make: () => {
+        const db = sqliteDb();
+        return {
+          log: new SqliteRigEventLog(db),
+          run: <T>(fn: () => T): T => db.transaction(fn)(),
+          failWrites: () => { db.exec("DROP TABLE events"); },
+          close: () => { if (db.open) db.close(); },
+        };
+      },
+    },
+  ];
+  for (const { name, make } of harnesses) {
+    it(`${name}: caller-transaction append commits and rolls back with sequence and stored time`, () => {
+      const { log, run, close } = make();
+      try {
+        const standalone = log.append(archived());
+        expect(() => run(() => {
+          log.appendInCallerTransaction(nodeEvent());
+          throw new Error("rollback caller");
+        })).toThrow("rollback caller");
+        expect(log.latestSeq()).toBe(standalone.seq);
+        expect(log.eventsAfter(0)).toHaveLength(1);
+        const committed = run(() => log.appendInCallerTransaction(nodeEvent()));
+        const row = log.eventsAfter(standalone.seq)[0];
+        expect(committed.seq).toBe(standalone.seq + 1);
+        expect(committed.createdAt).toBe(row?.createdAt);
+        expect(typeof committed.createdAt).toBe(typeof standalone.createdAt);
+        expect(row).toMatchObject({ seq: committed.seq, type: committed.type });
+      } finally { close(); }
+    });
+    it(`${name}: caller-transaction append reports a failed write`, () => {
+      const { log, run, failWrites, close } = make();
+      try { failWrites(); expect(() => run(() => log.appendInCallerTransaction(nodeEvent()))).toThrow(); }
+      finally { close(); }
+    });
+    it(`${name}: caller-transaction append reports a closed backend`, () => {
+      const { log, close } = make();
+      close();
+      expect(() => log.appendInCallerTransaction(nodeEvent())).toThrow();
+    });
+    it(`${name}: transitional append keeps the existing outside-transaction behavior`, () => {
+      const { log, close } = make();
+      try { expect(log.appendInCallerTransaction(nodeEvent()).seq).toBe(1); }
+      finally { close(); }
+    });
+  }
   it("commits with the caller's write and vanishes with its rollback; the caller tells subscribers after the commit", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
@@ -404,14 +476,17 @@ describe("placement and the transitional seam", () => {
     expect(pinned.filter((path) => !holders.includes(path)), "a pinned file no longer names it: delete it from the list").toEqual([]);
     for (const [path, owner] of Object.entries(EVENTS_TABLE_HOLDERS)) expect(owner, path).toMatch(/^U\d/);
   });
-  it("the SELECTs and the standalone INSERT of the log are in the adapter; the bus's reads are not SQL any more", () => {
+  it("the event bus contains no events SQL, while the SQLite event log contains the insert and timestamp read", () => {
     const adapter = code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text);
     expect(adapter).toMatch(/INSERT INTO events/);
+    expect(adapter).toMatch(/SELECT created_at FROM events WHERE seq = \?/);
     expect(adapter).toMatch(/FROM events WHERE seq > \?/);
     expect(adapter).toMatch(/SELECT MAX\(seq\)/);
     const bus = code(SOURCES.find((file) => file.path === join("domain", "event-bus.ts"))!.text);
-    expect(/\bSELECT\b/.test(bus.replace(/SELECT created_at FROM events WHERE seq = \?/, "")), "no SELECT left in the bus except the transitional INSERT's read-back").toBe(false);
-    expect(bus).toMatch(/INSERT INTO events/);
+    expect(EVENTS_TABLE.test(bus), "the event bus has no events table SQL").toBe(false);
+    expect(/\bSELECT\b/.test(bus), "the event bus has no SELECT SQL").toBe(false);
+    expect(/\.prepare\s*\(/.test(bus), "the event bus prepares no SQL").toBe(false);
+    expect(/\bINSERT\b/i.test(bus), "the event bus inserts no SQL").toBe(false);
   });
   it("startup builds the bus over a log on the same connection", () => {
     expect(SOURCES.find((file) => file.path === "startup.ts")!.text).toMatch(/new EventBus\(db, new SqliteRigEventLog\(db\)\)/);

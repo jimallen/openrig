@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
-import type { RigEventLog, StoredEvent } from "./rig-event-log.js";
+import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "./rig-event-log.js";
 
 type Subscriber = (event: PersistedEvent) => void;
 
@@ -50,11 +50,11 @@ export class EventBus {
 
   /**
    * `db` stays TRANSITIONALLY (pocg.9 U7a, build-arch rule A): the not-yet-ported callers are domain files that open their own transaction on
-   * this connection and call persistWithinTransaction inside it, so the bus still holds the connection and the INSERT for that path, and the same-
+   * this connection and call persistWithinTransaction inside it, so the bus still holds the connection for that path, and the same-
    * connection guards (`deps.db !== eventBus.db`) still read it. Everything else the log keeps (the standalone append, the replay reads, the latest
    * seq) goes through `log`, which the composition root builds over the SAME connection (sharesConnectionWith is checked here).
    */
-  constructor(db: Database.Database, private readonly log: RigEventLog) {
+  constructor(db: Database.Database, private readonly log: RigEventLog & CallerTransactionEventLog) {
     if (!log.sharesConnectionWith(db)) {
       throw new Error("EventBus: the event log must write through the same database connection as the bus's own (db)");
     }
@@ -85,26 +85,7 @@ export class EventBus {
    * legacy single-event callers retain their explicit post-commit notify.
    */
   persistWithinTransaction(event: RigEvent): NotifyToken {
-    const rigId = "rigId" in event ? (event as { rigId: RigId }).rigId : null;
-    const nodeId = "nodeId" in event ? event.nodeId : null;
-
-    const result = this.db
-      .prepare(
-        "INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)"
-      )
-      .run(rigId, nodeId, event.type, JSON.stringify(event));
-
-    const seq = Number(result.lastInsertRowid);
-
-    const row = this.db
-      .prepare("SELECT created_at FROM events WHERE seq = ?")
-      .get(seq) as { created_at: string };
-
-    const token = {
-      ...event,
-      seq,
-      createdAt: row.created_at,
-    } as NotifyToken;
+    const token = this.log.appendInCallerTransaction(event) as NotifyToken;
     this.activeEnvelope?.persisted.add(token);
     return token;
   }
