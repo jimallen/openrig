@@ -93,6 +93,12 @@ describe("seats whose occupant of record has ended: every reader of the current 
     expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node seat has runtime claude-code but no startup context or resume token"]);
   });
 
+  it("a later deliberate stop makes a tokenless detached predecessor absent for eligibility", () => {
+    const { rig, made } = seed("stop-after-detach", ["detached", "exited*"], null);
+    db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE id = ?").run(made[0]!.id);
+    expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+  });
+
   it("control: a seat whose last live row is detached keeps its occupant in the plan, and is not waived by the eligibility gate's new rule", () => {
     const { rig, made } = seed("detached", ["superseded", "detached"], 1);
     expect(planOf(rig.id).occupantSessionId).toBe(made[1]!.id);

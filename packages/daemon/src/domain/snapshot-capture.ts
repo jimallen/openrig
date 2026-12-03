@@ -30,7 +30,7 @@ export function readNodeStartupSnapshot(db: Database.Database, nodeId: NodeId): 
     runtime: ctx.runtime,
   } : null;
 }
-import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
+import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -140,8 +140,9 @@ export class SnapshotCapture {
     // refused it as naming an older occupant.
     const readsLostOccupants = kind === "auto-rehydrate" || kind === "auto-pre-down";
     const recorded = readsLostOccupants ? readFreshOccupantRelations(this.sessionRecords, this.eventBus.eventLog, rigId) : {};
-    // The stop mark is read for the derivation only; the serialized sessions are the originals.
-    const occupantRows = readsLostOccupants ? markDeliberateStops(sessions, readDeliberateStopIds(this.db, rigId)) : sessions;
+    // The registry guards its records against the same DB that this capture guards above. The stop mark is read
+    // for the derivation only; the serialized sessions are the originals.
+    const occupantRows = readsLostOccupants ? markDeliberateStops(sessions, this.sessionRegistry.sessionRecords.deliberatelyStoppedIdsOfRig(rigId)) : sessions;
     const activeSessionIdByNode = readsLostOccupants
       ? deriveRehydrateSessionIdByNode(occupantRows, rig.nodes.map((n) => n.id), recorded)
       : deriveActiveSessionIdByNode(sessions, rig.nodes.map((n) => n.id));

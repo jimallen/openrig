@@ -30,7 +30,6 @@ src/domain/event-bus.ts better-sqlite3 type upstream
 src/domain/execution-view.ts better-sqlite3 type upstream
 src/domain/execution-view.ts node:fs value upstream
 src/domain/external-install-executor.ts better-sqlite3 type upstream
-src/domain/fresh-occupant-relation.ts better-sqlite3 type upstream
 src/domain/gateway/channel-operations.ts node:fs value upstream
 src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream

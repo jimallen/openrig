@@ -1,7 +1,7 @@
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteSeatRehydrateCapture } from "../src/adapters/sqlite-seat-rehydrate-capture.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -73,6 +73,21 @@ describe("SnapshotCapture", () => {
     sessionRegistry.updateBinding(n1.id, { tmuxSession: "r99-demo1-lead" });
     return { rig, n1, n2 };
   }
+
+  it("reads deliberate stop facts from the registry's guarded port for lost-occupant snapshots", () => {
+    const { rig, n1 } = seedRig();
+    const row = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
+    forceSessionStatus(sessionRegistry, row.id, "exited");
+    const readStops = vi.spyOn(sessionRegistry.sessionRecords, "deliberatelyStoppedIdsOfRig").mockReturnValue(new Set([row.id]));
+    try {
+      capture.captureSnapshot(rig.id, "manual");
+      expect(readStops).not.toHaveBeenCalled();
+      const snap = capture.captureSnapshot(rig.id, "auto-rehydrate");
+      expect(readStops).toHaveBeenCalledOnce();
+      expect(readStops).toHaveBeenCalledWith(rig.id);
+      expect(snap.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "absent" });
+    } finally { readStops.mockRestore(); }
+  });
 
   it("does not collapse a dangling current effect into a never-occupied seat", () => {
     expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
@@ -324,6 +339,13 @@ describe("SnapshotCapture", () => {
       caught = err;
     }
     expect(caught).toBeInstanceOf(RigNotFoundError);
+  });
+
+  it("refuses a session registry whose records use another database", () => {
+    const other = setupDb();
+    try {
+      expect(() => new SessionRegistry(db, new SqliteSessionRecords(other))).toThrow(/session records must share the registry's db handle/);
+    } finally { other.close(); }
   });
 
   it("constructor throws on mismatched db handles", () => {

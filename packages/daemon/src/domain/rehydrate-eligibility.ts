@@ -1,7 +1,7 @@
 import type { SessionRecords } from "./session-records.js";
 import type Database from "better-sqlite3";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
-import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
+import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import type { RigWithRelations } from "./types.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
@@ -141,7 +141,8 @@ export function assessCurrentStateRehydrateEligibility(
             s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
        FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`,
   ).all(rig.rig.id) as Array<{ id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
-  const occupantRows = markDeliberateStops(allRows, readDeliberateStopIds(db, rig.rig.id));
+  const stoppedIds = new Set(allRows.filter((row) => row.status === "exited" && row.stopMark === 1).map((row) => row.id));
+  const occupantRows = markDeliberateStops(allRows, stoppedIds);
   const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
   // OF-263: likewise a seat whose occupant is ambiguous: restore fails that seat before starting anything in it.
   const startsNothing = (nodeId: NodeId): boolean => {
