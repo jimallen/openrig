@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import { conversationId, turnId, type CodexSeatServer, type ConversationId, type TurnId, type SocketWrite } from "../domain/seat-messaging/codex-seat-server.js";
+import { conversationId, turnId, type CodexSeatServer, type ConversationId, type TurnId, type SocketWrite, type SocketWriteGuard } from "../domain/seat-messaging/codex-seat-server.js";
 
 type JsonObject = Record<string, unknown>;
 const object = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -86,10 +86,11 @@ export class CodexAppServerSocket implements CodexSeatServer {
       return { kind: "open", conversation: { id: conversationId(id), runningTurn: running.length ? turnId((running[0] as JsonObject).id as string) : null, queued, atInputPoint: idle && queued.length === 0 } };
     } catch { return { kind: "unreachable", reason: "server_unavailable" }; } finally { rpc?.close(); }
   }
-  private async write(seat: string, method: string, params: JsonObject): Promise<SocketWrite> {
+  private async write(seat: string, method: string, params: JsonObject, beforeWrite?: SocketWriteGuard): Promise<SocketWrite> {
     let rpc: Rpc;
     try { rpc = await Rpc.connect(this.pathOf(seat)); } catch { return "nothing_written"; }
     try {
+      try { if (beforeWrite && !beforeWrite()) return "target_changed"; } catch { return "target_changed"; }
       const result = await rpc.call(method, params);
       if (!object(result)) return "outcome_unknown";
       if (method === "thread/queue/add" && (!object(result.queuedSubmission) || typeof result.queuedSubmission.id !== "string")) return "outcome_unknown";
@@ -99,10 +100,10 @@ export class CodexAppServerSocket implements CodexSeatServer {
     catch (error) { return error instanceof RpcError ? "nothing_written" : "outcome_unknown"; }
     finally { rpc.close(); }
   }
-  enqueue(seat: string, conversation: ConversationId, text: string): Promise<SocketWrite> {
-    return this.write(seat, "thread/queue/add", { threadId: conversation, clientUserMessageId: randomUUID(), input: [{ type: "text", text }] });
+  enqueue(seat: string, conversation: ConversationId, text: string, beforeWrite?: SocketWriteGuard): Promise<SocketWrite> {
+    return this.write(seat, "thread/queue/add", { threadId: conversation, clientUserMessageId: randomUUID(), input: [{ type: "text", text }] }, beforeWrite);
   }
-  steer(seat: string, conversation: ConversationId, turn: TurnId, text: string): Promise<SocketWrite> {
-    return this.write(seat, "turn/steer", { threadId: conversation, expectedTurnId: turn, input: [{ type: "text", text }] });
+  steer(seat: string, conversation: ConversationId, turn: TurnId, text: string, beforeWrite?: SocketWriteGuard): Promise<SocketWrite> {
+    return this.write(seat, "turn/steer", { threadId: conversation, expectedTurnId: turn, input: [{ type: "text", text }] }, beforeWrite);
   }
 }

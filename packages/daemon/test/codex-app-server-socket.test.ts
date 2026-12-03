@@ -79,6 +79,15 @@ describe("Codex app server socket", () => {
     expect(typeof calls[0]!.params.clientUserMessageId).toBe("string");
     expect(calls[1]).toEqual({ method: "turn/steer", params: { threadId: "thread", expectedTurnId: "turn", input: [{ type: "text", text: "urgent" }] } });
   });
+  it("refuses both write methods at the initialized connection when the target changes", async () => {
+    const calls: string[] = [];
+    const path = await fake((method) => { calls.push(method); return {}; });
+    const socket = new CodexAppServerSocket(() => path);
+    expect(await socket.enqueue("seat", conversationId("thread"), "body", () => false)).toBe("target_changed");
+    expect(await socket.steer("seat", conversationId("thread"), turnId("turn"), "body", () => false)).toBe("target_changed");
+    expect(await socket.enqueue("seat", conversationId("thread"), "body", () => { throw new Error("target unavailable"); })).toBe("target_changed");
+    expect(calls).toEqual([]);
+  });
   it("reports a lost reply after a queue write as uncertain", async () => {
     const path = await fake((method) => method === "thread/queue/add" ? "disconnect" : {});
     expect(await new CodexAppServerSocket(() => path).enqueue("seat", conversationId("thread"), "body")).toBe("outcome_unknown");

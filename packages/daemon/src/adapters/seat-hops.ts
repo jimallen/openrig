@@ -665,15 +665,22 @@ export class CodexSeatHop implements LastHop {
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return message.nodeAddressed ? { kind: "paused", reason: "target_ambiguous" } : { kind: "target_replaced", reason: "the recorded target node was replaced" };
     const step = decisions[0]!;
+    const beforeWrite = message.nodeAddressed ? () => {
+      try {
+        const target = identity();
+        return clear() && target !== null && target.nodeId === message.expectedNodeId && target.nodeId === current.nodeId && target.occupant === current.occupant;
+      } catch { return false; }
+    } : undefined;
     let writeKind: "steer" | "enqueue" = step.kind === "steer" ? "steer" : "enqueue";
-    let written = step.kind === "steer" ? await server.steer(message.seat, found.conversation.id, step.turn, text)
-      : await server.enqueue(message.seat, found.conversation.id, text);
+    let written = step.kind === "steer" ? await server.steer(message.seat, found.conversation.id, step.turn, text, beforeWrite)
+      : await server.enqueue(message.seat, found.conversation.id, text, beforeWrite);
     if (step.kind === "steer" && written === "nothing_written") {
       if (!clear()) return { kind: "paused", reason: "busy" };
       if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return message.nodeAddressed ? { kind: "paused", reason: "target_ambiguous" } : { kind: "target_replaced", reason: "the recorded target node was replaced" };
       writeKind = "enqueue";
-      written = await server.enqueue(message.seat, found.conversation.id, text);
+      written = await server.enqueue(message.seat, found.conversation.id, text, beforeWrite);
     }
+    if (written === "target_changed") return { kind: "paused", reason: "target_ambiguous" };
     if (written !== "nothing_written") {
       const held = this.pendingSocket.get(message.seat) ?? new Map<string, SocketHold>();
       for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });

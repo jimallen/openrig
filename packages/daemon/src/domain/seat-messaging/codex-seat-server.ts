@@ -13,11 +13,13 @@ export interface CodexConversation {
   /** The conversation is idle and its queue is empty: an input point after an earlier write. */
   readonly atInputPoint: boolean;
 }
-export type SocketWrite = "written" | "nothing_written" | "outcome_unknown";
+export type SocketWrite = "written" | "nothing_written" | "outcome_unknown" | "target_changed";
+/** Called synchronously after connection setup and immediately before sending text. */
+export type SocketWriteGuard = () => boolean;
 export interface CodexSeatServer {
   look: (seat: string) => Promise<{ kind: "open"; conversation: CodexConversation } | { kind: "unreachable"; reason: string }>;
-  enqueue: (seat: string, conversation: ConversationId, text: string) => Promise<SocketWrite>;
-  steer: (seat: string, conversation: ConversationId, turn: TurnId, text: string) => Promise<SocketWrite>;
+  enqueue: (seat: string, conversation: ConversationId, text: string, beforeWrite?: SocketWriteGuard) => Promise<SocketWrite>;
+  steer: (seat: string, conversation: ConversationId, turn: TurnId, text: string, beforeWrite?: SocketWriteGuard) => Promise<SocketWrite>;
 }
 
 /** Only trailing marker lines are delivery markers; a quoted line in a body is ordinary text. */
