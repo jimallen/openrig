@@ -51,12 +51,17 @@ export function prepareCodexTeamWorkspace(
 
 export type PrepareCodexTeamWorkspace = (sessionName: string) => string[];
 
-/** A failed optional scope preparation leaves the existing launch available, with a warning. */
-export function codexTeamWorkspaceArg(prepare: PrepareCodexTeamWorkspace | undefined, sessionName: string): string {
-  if (!prepare) return "";
-  try { return prepare(sessionName).map(root => ` --add-dir ${shellQuote(root)}`).join(""); }
+/** The team workspace roots to grant. A failed optional scope preparation leaves the existing launch available, with a warning. */
+export function codexTeamWorkspaceRoots(prepare: PrepareCodexTeamWorkspace | undefined, sessionName: string): string[] {
+  if (!prepare) return [];
+  try { return prepare(sessionName); }
   catch (error) {
     console.warn(`[openrig] Codex team workspace unavailable: ${(error as Error).message}`);
-    return "";
+    return [];
   }
+}
+
+/** codexTeamWorkspaceRoots as ` --add-dir <root>` words. */
+export function codexTeamWorkspaceArg(prepare: PrepareCodexTeamWorkspace | undefined, sessionName: string): string {
+  return codexTeamWorkspaceRoots(prepare, sessionName).map(root => ` --add-dir ${shellQuote(root)}`).join("");
 }

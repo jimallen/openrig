@@ -16,7 +16,6 @@ import {
   CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSeatProfileHolds, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
   codexSocketServerLogFile, type CodexSeatSocketFiles, type CodexSocketRefusal,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
-import { splitShellWords } from "./hc-runtime-requirements.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
@@ -41,7 +40,7 @@ import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
-import { codexQueueStateRoot, codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
+import { codexQueueStateRoot, codexTeamWorkspaceRoots, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { shellQuote } from "./shell-quote.js";
 import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/provider/codex/codex-mcp-servers.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
@@ -78,12 +77,20 @@ interface PreparedCodexLaunch {
   profile: string | undefined;
   appliedLaunch: AppliedLaunchObservation;
   postureArg: string;
+  /** workspaces-dd8q: the state folders this launch grants (team workspace or queue state, or the running seat's own), in order.
+   *  queueStateDirArg is built from them, and so is a socket seat's writable_roots: the two cannot disagree. */
+  stateDirs: readonly string[];
   queueStateDirArg: string;
   daemonOptOut: boolean;
   daemonArg: string;
   networkArg: string;
   /** The seat's switched-on Codex MCP servers, one ` -c 'mcp_servers.<name>={...}'` each; "" when none. */
   mcpArg: string;
+}
+
+/** Directories as ` --add-dir <dir>` words, in order. */
+function addDirArgs(dirs: readonly string[]): string {
+  return dirs.map((dir) => ` --add-dir ${shellQuote(dir)}`).join("");
 }
 
 export interface CodexAdapterFsOps {
@@ -519,7 +526,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // The FORK path uses the same posture decision as every other Codex launch.
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
-      const wrap = this.socketWrap(binding, prepared, opts.name, cmd, ` fork ${shellQuote(parentId)}`);
+      const wrap = this.socketWrap(binding, prepared, opts.name, cmd, ` fork ${shellQuote(parentId)}`, prepared.stateDirs);
       const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
       if (!textResult.ok) {
         return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
@@ -540,9 +547,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
     // The fresh path uses the same posture decision as fork and resume.
     // Issue #121: only the fresh launch adds git metadata dirs; resume and fork never did.
-    const gitDirArg = opts.resumeToken
-      ? ""
-      : (await this.resolveGitAddDirs(binding.cwd)).map((dir) => ` --add-dir ${shellQuote(dir)}`).join("");
+    const gitDirs = opts.resumeToken ? [] : await this.resolveGitAddDirs(binding.cwd);
+    const gitDirArg = addDirArgs(gitDirs);
     const cmd = opts.resumeToken
       // 0.5.2-07 A2-3: the pod-aware RESUME path threads the SPEC model too (reverted before — the
       // grounding map assumed codex parity with the claude adapter, but only fresh emitted -m).
@@ -552,7 +558,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     // On every launch, a fresh one too: the process before it may have died holding a recorded prompt (M5). With no thread, a record's own
     // rollout path is still searched.
     this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
-    const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "");
+    const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "",
+      [...gitDirs, ...prepared.stateDirs]);
     const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
@@ -588,7 +595,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const core = this.resumeCore(prepared, opts.resumeToken, binding);
     if (opts.running?.transport === "socket") {
       // workspaces-kox5: a running socket seat comes back through its wrapper, whatever the setting says now, or not at all: never on paste.
-      const socket = this.socketLaunch(binding, prepared, opts.name, core, ` resume ${shellQuote(opts.resumeToken)}`, "restart");
+      const socket = this.socketLaunch(binding, prepared, opts.name, core, ` resume ${shellQuote(opts.resumeToken)}`, prepared.stateDirs, "restart");
       if (!socket.ok) return { ok: false, error: `the seat's socket relaunch is unavailable (${socket.reason})` };
       let wrapped = false;
       const command = await this.seatCommand(binding, core, opts.name, (entry) => { wrapped = true; return socket.wrap(entry); });
@@ -660,7 +667,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       }
       // The running Codex already loaded its profile; drift in -p is the caller's to compare.
       return { ok: true, model, modelArg, effort, effortArg, profile, appliedLaunch, postureArg,
-        queueStateDirArg: running.addDirs.map((dir) => ` --add-dir ${shellQuote(dir)}`).join(""),
+        stateDirs: running.addDirs, queueStateDirArg: addDirArgs(running.addDirs),
         daemonOptOut: running.daemonOptOut, daemonArg: running.daemonOptOut ? " --no-daemon" : "",
         networkArg: running.networkOverride ? ` -c ${shellQuote(CODEX_NETWORK_DEFAULT_OVERRIDE)}` : "", mcpArg };
     }
@@ -678,10 +685,11 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         };
       }
     }
-    const teamWorkspaceArg = binding.teamPermissionDefault && !profile
+    const teamWorkspaceRoots = binding.teamPermissionDefault && !profile
       && appliedLaunch.state === "observed" && appliedLaunch.value === "workspace-write"
-      ? codexTeamWorkspaceArg(this.prepareTeamWorkspace, name) : "";
-    const queueStateDirArg = teamWorkspaceArg || this.buildQueueStateAddDirArg(name);
+      ? codexTeamWorkspaceRoots(this.prepareTeamWorkspace, name) : [];
+    const stateDirs = teamWorkspaceRoots.length > 0 ? teamWorkspaceRoots : this.queueStateDirs(name);
+    const queueStateDirArg = addDirArgs(stateDirs);
     // #69: one daemon-support decision for this launch, for the Codex the seat pane runs
     // (its cwd, the launch PATH), applied to fresh, fork and resume.
     const daemonSupport = this.detectDaemonSupport ? await this.detectDaemonSupport(binding.cwd) : undefined;
@@ -698,7 +706,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     // #275: on the plain floor, network access unless Codex reports an opt-out or policy.
     const networkArg = await codexNetworkDefaultArg(this.readNetworkDefault, appliedLaunch, binding.cwd, name);
 
-    return { ok: true, model, modelArg, effort, effortArg, profile, appliedLaunch, postureArg, queueStateDirArg, daemonOptOut, daemonArg, networkArg, mcpArg };
+    return { ok: true, model, modelArg, effort, effortArg, profile, appliedLaunch, postureArg, stateDirs, queueStateDirArg, daemonOptOut, daemonArg, networkArg, mcpArg };
   }
 
   private resumeCore(prepared: PreparedCodexLaunch, resumeToken: string, binding: NodeBinding): string {
@@ -718,13 +726,15 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    * environment, or undefined for paste. Only under hc, with the launch environment (its fallback keeps paste when the entry cannot be
    * resolved) and the setting on. Both processes carry the posture (measured, m33): the TUI through the seat profile file it selects
    * with -p, the app-server, which refuses -p (m32), through the same keys as -c. A remote TUI refuses -s, -a, the network -c,
-   * --add-dir and --no-daemon (m30, m31, m34), so the writable roots and the network default go in the profile too; they are read
-   * from `legacy`'s own --add-dir words, so the two forms cannot disagree on them. The wrapper runs `legacy` when its server does not
+   * --add-dir and --no-daemon (m30, m31, m34), so the writable roots and the network default go in the profile too. The roots are
+   * passed in as the same values `legacy`'s --add-dir words were built from (workspaces-dd8q), so the two forms cannot disagree on
+   * them. The wrapper runs `legacy` when its server does not
    * come up. Any refusal here is logged and the seat launches on paste.
    */
-  private socketWrap(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string): ((entry: string) => string) | undefined {
+  private socketWrap(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string,
+    writableRoots: readonly string[]): ((entry: string) => string) | undefined {
     if (!this.codexSocket?.enabled()) return undefined;
-    const socket = this.socketLaunch(binding, prepared, name, legacy, subcommand, "launch");
+    const socket = this.socketLaunch(binding, prepared, name, legacy, subcommand, writableRoots, "launch");
     if (socket.ok) return socket.wrap;
     if (socket.reason !== "socket_unavailable") console.warn(`[openrig] ${name}: Codex socket launch not used (${socket.reason}); the seat launches on paste.`);
     return undefined;
@@ -735,7 +745,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    * it never writes; the seat profile must already hold exactly what the seat's posture gives, the file the running TUI loaded).
    * `socket_unavailable`: no socket deps, not hc, or no launch environment.
    */
-  private socketLaunch(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string, purpose: "launch" | "restart"):
+  private socketLaunch(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string,
+    writableRoots: readonly string[], purpose: "launch" | "restart"):
     | { ok: true; wrap: (entry: string) => string; tui: string; server: string; home: string }
     | { ok: false; reason: CodexSocketRefusal | "socket_unavailable" | "seat_profile_changed" } {
     const socket = this.codexSocket;
@@ -747,11 +758,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     if (!socket.files.secureSeatHome(home)) return paste("seat_home_unsafe");
     if (!socket.files.prepareRunFolder(home)) return paste("run_folder_unsafe");
     const decision = codexPostureDecision(prepared.profile || null, process.env, binding.launchPosture);
-    const words = splitShellWords(legacy);
-    const writableRoots = words.flatMap((word, i) => (word === "--add-dir" && i + 1 < words.length ? [words[i + 1]!] : []));
     const profile = codexSeatProfile({
       decision, namedProfileText: decision.profile ? socket.files.readNamedProfile(home, decision.profile) : null,
-      writableRoots, networkAccess: prepared.networkArg !== "",
+      writableRoots: [...writableRoots], networkAccess: prepared.networkArg !== "",
     });
     if (!profile.ok) return paste(profile.reason);
     if (purpose === "restart") {
@@ -771,10 +780,10 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return { ok: true, wrap: (entry) => codexSocketSeatCommand(entry, script), tui: `codex${tuiArgs}`, server: `codex${serverArgs}`, home };
   }
 
-  private buildQueueStateAddDirArg(sessionName: string): string {
+  private queueStateDirs(sessionName: string): string[] {
     // workspaces-o9o.46: this instance's tree (OPENRIG_SHARED_DOCS_ROOT, else <OPENRIG_HOME>/shared-docs), never the account's.
     const root = codexQueueStateRoot(sessionName, resolveSharedDocsRoot());
-    return root ? ` --add-dir ${shellQuote(root)}` : "";
+    return root ? [root] : [];
   }
 
   private async captureProbeScreen(target: string): Promise<string> {
