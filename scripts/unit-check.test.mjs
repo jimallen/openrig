@@ -1,0 +1,465 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  CORE_CENSUSES,
+  formatMarkdownReceipt,
+  parseArgs,
+  parseLintCounts,
+  parseNodeTestSummary,
+  parseVitestSummary,
+  runUnitCheck,
+  scrubEnv,
+} from "./unit-check.mjs";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const UNIT_CHECK_SCRIPT = join(REPO_ROOT, "scripts", "unit-check.mjs");
+
+function makeFakeRunner({
+  headBefore = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  headAfter = headBefore,
+  statusBefore = "",
+  statusAfter = statusBefore,
+  diffCheckExit = 0,
+  diffCheckOutput = "",
+  stageHandlers = {},
+} = {}) {
+  const calls = [];
+  const runCommand = async (spec) => {
+    calls.push(spec);
+    if (spec.stage === "git:head-before") {
+      return { exitCode: 0, stdout: `${headBefore}\n`, stderr: "", error: null };
+    }
+    if (spec.stage === "git:head-after") {
+      return { exitCode: 0, stdout: `${headAfter}\n`, stderr: "", error: null };
+    }
+    if (spec.stage === "git:status-before") {
+      return { exitCode: 0, stdout: statusBefore, stderr: "", error: null };
+    }
+    if (spec.stage === "git:status-after") {
+      return { exitCode: 0, stdout: statusAfter, stderr: "", error: null };
+    }
+    if (spec.stage === "git:diff-check") {
+      return { exitCode: diffCheckExit, stdout: diffCheckOutput, stderr: "", error: null };
+    }
+    const handler = stageHandlers[spec.stage];
+    if (typeof handler === "function") return handler(spec);
+    if (handler) return { exitCode: 0, stdout: "", stderr: "", error: null, ...handler };
+    return { exitCode: 0, stdout: "", stderr: "", error: null };
+  };
+  return { calls, runCommand };
+}
+
+test("parseArgs supports repeatable, comma-separated, multi-value, prefix-normalized, and --censuses flags", () => {
+  const opts = parseArgs([
+    "--skip-build",
+    "--daemon",
+    "test/a.test.ts,packages/daemon/test/b.test.ts",
+    "--daemon",
+    "test/scoped-delete-census.test.ts",
+    "--cli=test/c1.test.ts,packages/cli/test/c2.test.ts",
+    "--tui",
+    "test/t1.test.ts",
+    "test/t2.test.ts",
+    "--node",
+    "scripts/a.test.mjs",
+    "--censuses",
+    "--json",
+  ]);
+
+  assert.equal(opts.skipBuild, true);
+  assert.equal(opts.skipLint, false);
+  assert.equal(opts.censuses, true);
+  assert.equal(opts.json, true);
+  assert.deepEqual(opts.daemon, [
+    "test/a.test.ts",
+    "test/b.test.ts",
+    "test/scoped-delete-census.test.ts",
+    "test/fork-hexagonal-boundary.test.ts",
+    "test/seat-restart-advice-census.test.ts",
+    "test/wait-timeout-census.test.ts",
+  ]);
+  assert.deepEqual(opts.cli, ["test/c1.test.ts", "test/c2.test.ts"]);
+  assert.deepEqual(opts.tui, ["test/t1.test.ts", "test/t2.test.ts"]);
+  assert.deepEqual(opts.node, ["scripts/a.test.mjs"]);
+
+  assert.throws(() => parseArgs(["--unknown"]), /Unknown argument/);
+  assert.throws(() => parseArgs(["--daemon"]), /requires at least one file/);
+  assert.throws(() => parseArgs(["--daemon", "--json"]), /requires at least one file/);
+  assert.throws(() => parseArgs(["--daemon", "test/a.test.ts,"]), /empty file path/);
+});
+
+test("parseLintCounts extracts daemon test type-check and lint:eslint debt counts", () => {
+  const esc = String.fromCharCode(0x1b);
+  const sample = [
+    "> openrig@0.6.10 typecheck:daemon-tests",
+    `${esc}[32mdaemon test type-check: 283 errors, none above baseline (141 files allowlisted); 2209 cast escapes, none above baseline${esc}[0m`,
+    "lint:eslint: 712 files git sees",
+    "lint:eslint: recorded debt 418 findings in 97 files, per rule:",
+    "     120  @typescript-eslint/no-explicit-any",
+    "lint:eslint: PASS in 14.2 s",
+  ].join("\n");
+
+  const parsed = parseLintCounts(sample);
+  assert.equal(parsed.daemonTestErrors, 283);
+  assert.equal(parsed.daemonTestAllowlistedFiles, 141);
+  assert.equal(parsed.daemonTestCastEscapes, 2209);
+  assert.equal(parsed.eslintDebtFindings, 418);
+  assert.equal(parsed.eslintDebtFiles, 97);
+  assert.equal(
+    parsed.summary,
+    "daemon-tests: 283 errors (141 allowlisted), 2209 casts; eslint debt: 418 findings in 97 files",
+  );
+
+  const partial = parseLintCounts("lint:eslint: recorded debt 12 findings in 3 files, per rule:\n");
+  assert.equal(partial.daemonTestErrors, null);
+  assert.equal(partial.eslintDebtFindings, 12);
+  assert.equal(partial.eslintDebtFiles, 3);
+  assert.equal(partial.summary, "eslint debt: 12 findings in 3 files");
+});
+
+test("parseVitestSummary extracts passing, mixed, ANSI, and no-tests summaries", () => {
+  const esc = String.fromCharCode(0x1b);
+  const mixed = [
+    " RUN  v4.1.12 /repo/packages/daemon",
+    ` ${esc}[2mTest Files${esc}[22m  ${esc}[1;31m1 failed${esc}[39;22m | ${esc}[1;32m2 passed${esc}[39;22m (3)`,
+    `      ${esc}[2mTests${esc}[22m  ${esc}[1;31m2 failed${esc}[39;22m | ${esc}[1;32m18 passed${esc}[39;22m | ${esc}[33m1 skipped${esc}[39m (21)`,
+  ].join("\n");
+
+  const parsed = parseVitestSummary(mixed);
+  assert.equal(parsed.testFilesLine, "1 failed | 2 passed (3)");
+  assert.equal(parsed.testsLine, "2 failed | 18 passed | 1 skipped (21)");
+  assert.deepEqual(parsed.testFiles, {
+    passed: 2,
+    failed: 1,
+    skipped: 0,
+    todo: 0,
+    total: 3,
+    raw: "1 failed | 2 passed (3)",
+  });
+  assert.deepEqual(parsed.tests, {
+    passed: 18,
+    failed: 2,
+    skipped: 1,
+    todo: 0,
+    total: 21,
+    raw: "2 failed | 18 passed | 1 skipped (21)",
+  });
+  assert.equal(parsed.summary, "Test Files: 1 failed | 2 passed (3); Tests: 2 failed | 18 passed | 1 skipped (21)");
+
+  const noTests = parseVitestSummary(" Test Files  1 failed (1)\n      Tests  no tests\n");
+  assert.equal(noTests.tests.total, 0);
+  assert.equal(noTests.tests.raw, "no tests");
+});
+
+test("parseNodeTestSummary extracts both spec and TAP reporter summaries", () => {
+  const specOutput = [
+    "✔ alpha (1.0ms)",
+    "ℹ tests 5",
+    "ℹ suites 1",
+    "ℹ pass 4",
+    "ℹ fail 1",
+    "ℹ cancelled 0",
+    "ℹ skipped 0",
+    "ℹ todo 0",
+    "ℹ duration_ms 42.1",
+  ].join("\n");
+
+  const specParsed = parseNodeTestSummary(specOutput);
+  assert.equal(specParsed.tests, 5);
+  assert.equal(specParsed.suites, 1);
+  assert.equal(specParsed.pass, 4);
+  assert.equal(specParsed.fail, 1);
+  assert.equal(specParsed.summary, "tests 5, pass 4, fail 1");
+
+  const tapOutput = [
+    "TAP version 13",
+    "# tests 3",
+    "# suites 0",
+    "# pass 2",
+    "# fail 0",
+    "# skipped 1",
+  ].join("\n");
+  const tapParsed = parseNodeTestSummary(tapOutput);
+  assert.equal(tapParsed.tests, 3);
+  assert.equal(tapParsed.pass, 2);
+  assert.equal(tapParsed.fail, 0);
+  assert.equal(tapParsed.skipped, 1);
+  assert.equal(tapParsed.summary, "tests 3, pass 2, fail 0, skipped 1");
+});
+
+test("scrubEnv removes all OPENRIG_* and RIGGED_* vars including mixed-case and non-identifier names", () => {
+  const scrubbed = scrubEnv({
+    PATH: "/usr/bin:/bin",
+    HOME: "/tmp/home",
+    MY_OPENRIG_KEEP: "keep",
+    OPENRIG_SESSION_NAME: "seat@rig",
+    OPENRIG_mixed: "mixed-suffix",
+    OpenRig_MixedPrefix: "mixed-prefix",
+    "OPENRIG_bad.name": "dot-leak",
+    RIGGED_SOCKET: "/tmp/sock",
+    RIGGED_Port: "9999",
+    rigged_lower: "lower-prefix",
+    "RIGGED_bad-name": "dash-leak",
+    UNDEF_KEY: undefined,
+  });
+
+  assert.deepEqual(scrubbed, {
+    PATH: "/usr/bin:/bin",
+    HOME: "/tmp/home",
+    MY_OPENRIG_KEEP: "keep",
+  });
+});
+
+test("runUnitCheck executes stages in order, scrubs env on child calls, and renders a clean receipt", async () => {
+  let tick = 1000;
+  const now = () => {
+    tick += 500;
+    return tick;
+  };
+  const { calls, runCommand } = makeFakeRunner({
+    stageHandlers: {
+      build: { exitCode: 0, stdout: "built ok\n" },
+      lint: {
+        exitCode: 0,
+        stdout: [
+          "daemon test type-check: 10 errors, none above baseline (4 files allowlisted); 5 cast escapes, none above baseline",
+          "lint:eslint: recorded debt 20 findings in 6 files, per rule:",
+        ].join("\n"),
+      },
+      node: {
+        exitCode: 0,
+        stdout: "ℹ tests 2\nℹ pass 2\nℹ fail 0\n",
+      },
+      daemon: {
+        exitCode: 0,
+        stdout: " Test Files  4 passed (4)\n      Tests  19 passed (19)\n",
+      },
+      cli: {
+        exitCode: 0,
+        stdout: " Test Files  1 passed (1)\n      Tests  3 passed (3)\n",
+      },
+      tui: {
+        exitCode: 0,
+        stdout: " Test Files  1 passed (1)\n      Tests  7 passed (7)\n",
+      },
+    },
+  });
+
+  const receipt = await runUnitCheck(
+    {
+      node: ["scripts/unit-check.test.mjs"],
+      censuses: true,
+      cli: ["test/foo.test.ts"],
+      tui: ["test/bar.test.ts"],
+    },
+    {
+      cwd: "/fake/repo",
+      env: {
+        PATH: "/usr/bin",
+        OPENRIG_SESSION_NAME: "leak",
+        "OPENRIG_bad.name": "dot",
+        "RIGGED_bad-name": "dash",
+        RIGGED_Port: "1234",
+      },
+      runCommand,
+      now,
+    },
+  );
+
+  assert.equal(receipt.ok, true);
+  assert.equal(receipt.exitCode, 0);
+  assert.equal(receipt.headPinned, true);
+  assert.equal(receipt.headDrift, false);
+  assert.equal(receipt.cleanBefore, true);
+  assert.equal(receipt.cleanAfter, true);
+  assert.deepEqual(
+    receipt.stages.map((s) => s.name),
+    ["build", "lint", "node", "daemon", "cli", "tui"],
+  );
+  assert.deepEqual(
+    receipt.stages.find((s) => s.name === "daemon").files,
+    [...CORE_CENSUSES],
+  );
+
+  for (const call of calls) {
+    assert.deepEqual(Object.keys(call.env), ["PATH"]);
+  }
+
+  const md = formatMarkdownReceipt(receipt);
+  assert.match(md, /Unit Check Receipt — PASS/);
+  assert.match(md, /\| build \| PASS \| 0 \| 0\.5 \| ok \|/);
+  assert.match(md, /daemon-tests: 10 errors \(4 allowlisted\), 5 casts; eslint debt: 20 findings in 6 files/);
+  assert.match(md, /Test Files: 4 passed \(4\); Tests: 19 passed \(19\)/);
+});
+
+test("runUnitCheck fails closed when HEAD changes mid-run even if all stages pass", async () => {
+  const { runCommand } = makeFakeRunner({
+    headBefore: "1111111111111111111111111111111111111111",
+    headAfter: "2222222222222222222222222222222222222222",
+    stageHandlers: {
+      node: { exitCode: 0, stdout: "ℹ tests 1\nℹ pass 1\nℹ fail 0\n" },
+    },
+  });
+
+  const receipt = await runUnitCheck(
+    { skipBuild: true, skipLint: true, node: ["scripts/a.test.mjs"] },
+    { cwd: "/fake/repo", env: { PATH: "/usr/bin" }, runCommand },
+  );
+
+  assert.equal(receipt.ok, false);
+  assert.equal(receipt.exitCode, 1);
+  assert.equal(receipt.headPinned, false);
+  assert.equal(receipt.headDrift, true);
+  assert.equal(receipt.stages[0].status, "passed");
+  assert.ok(receipt.failures.some((f) => /HEAD drifted during run/.test(f)));
+
+  const md = formatMarkdownReceipt(receipt);
+  assert.match(md, /Unit Check Receipt — FAIL/);
+  assert.match(md, /DRIFT DETECTED/);
+});
+
+test("runUnitCheck fails closed when git diff --check fails", async () => {
+  const { runCommand } = makeFakeRunner({
+    diffCheckExit: 2,
+    diffCheckOutput: "scripts/unit-check.mjs:10: trailing whitespace.\n",
+  });
+
+  const receipt = await runUnitCheck(
+    { skipBuild: true, skipLint: true },
+    { cwd: "/fake/repo", env: { PATH: "/usr/bin" }, runCommand },
+  );
+
+  assert.equal(receipt.ok, false);
+  assert.equal(receipt.exitCode, 1);
+  assert.equal(receipt.diffCheck.ok, false);
+  assert.match(receipt.diffCheck.summary, /trailing whitespace/);
+});
+
+test("runUnitCheck fails fast on build failure and skips lint and all test stages", async () => {
+  const { calls, runCommand } = makeFakeRunner({
+    stageHandlers: {
+      build: { exitCode: 2, stderr: "tsc: error TS2304: Cannot find name 'Boom'\n" },
+    },
+  });
+
+  const receipt = await runUnitCheck(
+    {
+      node: ["scripts/unit-check.test.mjs"],
+      daemon: ["test/a.test.ts"],
+      cli: ["test/b.test.ts"],
+      tui: ["test/c.test.ts"],
+    },
+    { cwd: "/fake/repo", env: { PATH: "/usr/bin" }, runCommand },
+  );
+
+  assert.equal(receipt.ok, false);
+  assert.equal(receipt.exitCode, 1);
+  const executedStages = calls.filter((c) => !c.stage.startsWith("git:")).map((c) => c.stage);
+  assert.deepEqual(executedStages, ["build"]);
+  assert.deepEqual(
+    receipt.stages.map((s) => [s.name, s.status]),
+    [
+      ["build", "failed"],
+      ["lint", "skipped"],
+      ["node", "skipped"],
+      ["daemon", "skipped"],
+      ["cli", "skipped"],
+      ["tui", "skipped"],
+    ],
+  );
+});
+
+test("runUnitCheck continues running remaining test suites when daemon tests fail", async () => {
+  const { calls, runCommand } = makeFakeRunner({
+    statusBefore: " M scripts/unit-check.mjs\n",
+    statusAfter: " M scripts/unit-check.mjs\n",
+    stageHandlers: {
+      node: { exitCode: 0, stdout: "ℹ tests 1\nℹ pass 1\nℹ fail 0\n" },
+      daemon: { exitCode: 1, stdout: " Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n" },
+      cli: { exitCode: 0, stdout: " Test Files  1 passed (1)\n      Tests  4 passed (4)\n" },
+      tui: { exitCode: 1, stdout: " Test Files  1 failed (1)\n      Tests  1 failed (1)\n" },
+    },
+  });
+
+  const receipt = await runUnitCheck(
+    {
+      skipBuild: true,
+      skipLint: true,
+      node: ["scripts/a.test.mjs"],
+      daemon: ["test/d.test.ts"],
+      cli: ["test/c.test.ts"],
+      tui: ["test/t.test.ts"],
+    },
+    { cwd: "/fake/repo", env: { PATH: "/usr/bin" }, runCommand },
+  );
+
+  assert.equal(receipt.ok, false);
+  assert.equal(receipt.exitCode, 1);
+  assert.equal(receipt.cleanBefore, false);
+  assert.equal(receipt.cleanAfter, false);
+  const executedStages = calls.filter((c) => !c.stage.startsWith("git:")).map((c) => c.stage);
+  assert.deepEqual(executedStages, ["node", "daemon", "cli", "tui"]);
+  assert.deepEqual(
+    receipt.stages.map((s) => [s.name, s.status]),
+    [
+      ["node", "passed"],
+      ["daemon", "failed"],
+      ["cli", "passed"],
+      ["tui", "failed"],
+    ],
+  );
+});
+
+test("live CLI smoke test emits valid JSON receipt pinned to real worktree HEAD", () => {
+  const expectedHead = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  }).trim();
+
+  const run = spawnSync(
+    process.execPath,
+    [
+      UNIT_CHECK_SCRIPT,
+      "--skip-build",
+      "--skip-lint",
+      "--node",
+      "scripts/vitest-lpt-sequencer.test.mjs",
+      "--json",
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        OPENRIG_SMOKE_LEAK: "should-be-scrubbed",
+        "OPENRIG_bad.name": "dot",
+        "RIGGED_bad-name": "dash",
+      },
+    },
+  );
+
+  assert.equal(run.status, 0, `expected exit 0, got ${run.status}\nstdout: ${run.stdout}\nstderr: ${run.stderr}`);
+  const receipt = JSON.parse(run.stdout);
+  assert.equal(receipt.ok, true);
+  assert.equal(receipt.exitCode, 0);
+  assert.equal(receipt.headBefore, expectedHead);
+  assert.equal(receipt.headAfter, expectedHead);
+  assert.equal(receipt.headPinned, true);
+  assert.equal(receipt.headDrift, false);
+  assert.equal(receipt.diffCheck.ok, true);
+  assert.equal(receipt.stages.length, 1);
+  assert.equal(receipt.stages[0].name, "node");
+  assert.equal(receipt.stages[0].status, "passed");
+  assert.equal(receipt.stages[0].metrics.tests, 3);
+  assert.equal(receipt.stages[0].metrics.pass, 3);
+  assert.equal(receipt.stages[0].metrics.fail, 0);
+
+  const badArgs = spawnSync(process.execPath, [UNIT_CHECK_SCRIPT, "--not-a-flag"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(badArgs.status, 2);
+});
