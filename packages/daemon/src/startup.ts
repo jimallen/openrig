@@ -1595,8 +1595,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot, omp: ompStateRoot }, piRunner: piSeatRunner,
     foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
-    rolloutOf: currentSessionCodexRollout,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
+    rolloutOf: currentSessionCodexRollout,
     input: hcHopInput(hcAdapter),
   }) : NO_SEAT_MESSAGING_PORTS);
   const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
