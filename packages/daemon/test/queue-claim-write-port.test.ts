@@ -50,4 +50,10 @@ describe("Queue claim writers", () => {
     expect(() => items.recordClaim(qitemId("a"), at, null, true, "generation-a")).toThrow();
     expect(() => items.recordUnclaim(qitemId("a"), at, true)).toThrow();
   });
+  it.each([false, true])("unclaim preserves an existing blocker on generation schema=%s", (hasGeneration) => {
+    const { db, items } = fixture(hasGeneration);
+    items.recordUnclaim(qitemId("a"), at, hasGeneration);
+    expect(db.prepare("SELECT state, blocked_on FROM queue_items WHERE qitem_id = 'a'").get())
+      .toEqual({ state: "pending", blocked_on: "parent" });
+  });
 });
