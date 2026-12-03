@@ -6,7 +6,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
 import { chatSearch, type ChatMessage, type ChatMessages, type HistoryOptions } from "../src/domain/chat-repository.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { AskService } from "../src/domain/ask-service.js";
@@ -93,7 +93,7 @@ it("uses an injected chat port in the route and history search", async () => {
   vi.spyOn(query, "search").mockResolvedValue({ backend: "none", excerpts: [], insufficient: true });
   const ask = new AskService({
     psProjectionService: { getEntries: () => [] },
-    rigRepo: { findRigsByName: () => [{ id: r, name: "rig-a", createdAt: "2026-01-01", updatedAt: "2026-01-01" }], getRig: () => null },
+    rigRepo: { findRigsByName: () => [{ id: r, name: "rig-a", createdAt: timeTextOf("2026-01-01"), updatedAt: timeTextOf("2026-01-01") }], getRig: () => null },
     historyQuery: query,
     transcriptsEnabled: true,
   });
