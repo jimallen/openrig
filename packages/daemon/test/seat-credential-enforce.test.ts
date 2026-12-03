@@ -110,10 +110,10 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
   const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
   const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
-  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
-    const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...(route === "mission-control.action" ? { Authorization: "Bearer operator-test-token" } : {}), ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
+    const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
     const text = await res.text();
     let error: unknown = null;
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
@@ -126,19 +126,19 @@ const REFUSED = { status: 403, error: "seat_credential_required" };
 
 it("an enforcing app without a resolver refuses a presented credential rather than treating it as absent", async () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
-  const { app } = createTestApp(db, { seatCredentialEnforce: new Set(["queue.claim"]), missionControlBearerToken: "operator-test-token" });
-  const response = await app.request("/api/queue/q-none/claim", { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": "invalid" }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+  const { app } = createTestApp(db, { seatCredentialEnforce: new Set(["queue.claim"]) });
+  const response = await app.request("/api/queue/q-none/claim", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Seat-Credential": "invalid" }, body: JSON.stringify({ destinationSession: "me@rig" }) });
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ error: "seat_credential_required" });
 });
 
-it("a paired remote cannot claim a local seat's work by naming that seat", async () => {
+it("a tailnet peer cannot claim a local seat's work by naming that seat", async () => {
   const w = world(new Set());
   const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
   expect(created.status).toBe(201);
   const item = await created.json() as { qitemId: string };
-  const headers = { "Content-Type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Session": "me@rig" };
-  const remote = { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} };
+  const headers = { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig" };
+  const remote = { incoming: { socket: { remoteAddress: "100.64.0.9", localAddress: "100.64.7.8" } }, outgoing: {} };
   const denied = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers, body: "{}" }, remote);
   expect(denied.status).toBe(403);
   expect(await denied.json()).toMatchObject({ error: "seat_credential_required" });
@@ -148,12 +148,12 @@ it("a paired remote cannot claim a local seat's work by naming that seat", async
   expect(proven.status).toBe(200);
 });
 
-it("a paired remote's unproved local header does not become the transport sender on an attribution route", async () => {
+it("a tailnet peer's unproved local header does not become the transport sender on an attribution route", async () => {
   const w = world(new Set());
   const response = await w.app.request("/api/queue/create", {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Session": "me@rig" },
+    method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig" },
     body: JSON.stringify({ sourceSession: "sender@other@far", destinationSession: "other@rig", body: "work", nudge: false }),
-  }, { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} });
+  }, { incoming: { socket: { remoteAddress: "100.64.0.9", localAddress: "100.64.7.8" } }, outgoing: {} });
   expect(response.status).toBe(201);
   const item = await response.json() as { qitemId: string; sourceSession: string };
   expect(item.sourceSession).toBe("sender@other@far");
@@ -167,7 +167,7 @@ it("label mode keeps the headerless body actor with bad and live credentials", a
   for (const credential of ["invalid", w.theirs]) {
     const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
     const item = await created.json() as { qitemId: string };
-    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": credential }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Seat-Credential": credential }, body: JSON.stringify({ destinationSession: "me@rig" }) });
     expect(claimed.status).toBe(200);
     expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
   }
@@ -180,7 +180,7 @@ it("accepts a host-qualified body actor naming the credential's own seat", async
     const w = world(new Set(["queue.claim"]));
     const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
     const item = await created.json() as { qitemId: string };
-    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig@local-host" }) });
+    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig@local-host" }) });
     expect(claimed.status).toBe(200);
     expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "seat-credential:v1" });
   } finally { setSelfHostId(prior); }
@@ -189,7 +189,7 @@ it("accepts a host-qualified body actor naming the credential's own seat", async
 describe.each(BODY_ACTOR_ROUTES)("headerless credential on %s", (route) => {
   it("refuses a body actor different from the credential's seat", async () => {
     const w = world(new Set([route]));
-    const response = await w.call(route, { Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs });
+    const response = await w.call(route, { "X-OpenRig-Seat-Credential": w.theirs });
     expect(response.status).toBe(403);
   });
 });
@@ -221,21 +221,21 @@ it("a headerless credential claims its own work and records credential provenanc
   const w = world(new Set(["queue.claim"]));
   const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
   const item = await created.json() as { qitemId: string };
-  const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+  const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig" }) });
   expect(claimed.status).toBe(200);
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "seat-credential:v1" });
 });
 
 it.each(["/api/projects/lease/acquire", "/api/projects/lease/heartbeat", "/api/projects/reclaim-classifier", "/api/projects/project", "/api/projects/attempts/begin"])("headerless credentials cannot impersonate a classifier at %s", async (path) => {
   const w = world(new Set(["projects.classify"]));
-  const response = await w.app.request(path, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs }, body: JSON.stringify({ classifierSession: "me@rig", byClassifierSession: "me@rig", leaseId: "lease", streamItemId: "item" }) });
+  const response = await w.app.request(path, { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Seat-Credential": w.theirs }, body: JSON.stringify({ classifierSession: "me@rig", byClassifierSession: "me@rig", leaseId: "lease", streamItemId: "item" }) });
   expect(response.status).toBe(403);
 });
 
 it.each(["transport.cancel-message", "transport.cancel-redeliveries", "seat.queued-body"] as const)("headerless outsider cannot use the plain-shell privilege on %s", async (route) => {
   const w = world(new Set([route]));
   w.messages.accept({ id: messageId("held-f1"), seat: "me@rig", sender: "other@rig", body: "private body" }, targetNodeAtAdmission(w.directory, "me@rig"));
-  const headers = { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.foreign };
+  const headers = { "content-type": "application/json", "X-OpenRig-Seat-Credential": w.foreign };
   const path = route === "transport.cancel-message" ? "/api/transport/cancel-message/me@rig/held-f1" : route === "transport.cancel-redeliveries" ? "/api/transport/cancel-redeliveries/me@rig" : "/api/seat/queued/me@rig?id=held-f1";
   const response = await w.app.request(path, { method: route === "seat.queued-body" ? "GET" : "POST", headers, ...(route === "seat.queued-body" ? {} : { body: JSON.stringify({ reason: "r" }) }) });
   expect(response.status).toBe(403);
@@ -255,7 +255,7 @@ describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (rou
   it("refuses stale, revoked or unknown credentials even without a session header", async () => {
     const w = world(new Set([route]));
     for (const value of [w.stale, w.revoked, `orseat1_${"z".repeat(43)}`]) {
-      expect(await w.call(route, { Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": value })).toMatchObject(REFUSED);
+      expect(await w.call(route, { "X-OpenRig-Seat-Credential": value })).toMatchObject(REFUSED);
     }
   });
 

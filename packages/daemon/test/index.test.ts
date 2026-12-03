@@ -20,8 +20,8 @@ vi.mock("../src/startup.js", () => ({
   logStartupPhase: vi.fn(),
 }));
 
-// workspaces-o9o.78: whether the default bind reaches the tailnet decides whether a terminal token is required, so the tailnet
-// detection is controlled here instead of read from the host running the suite (sparky has a tailnet address; a CI box does not).
+// The tailnet detection decides where the daemon listens, so it is controlled here instead of read from the host running the suite
+// (sparky has a tailnet address; a CI box does not).
 const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
 const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
 vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
@@ -31,8 +31,8 @@ vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   const claim = createDatabaseOwnershipClaim(() => Database, () => ownershipTestRoot.value);
   return { ...actual, claimDatabaseOwnership: claim, claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim) };
 });
-vi.mock("../src/middleware/auth-bearer-token.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/middleware/auth-bearer-token.js")>();
+vi.mock("../src/middleware/peer-trust-gate.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/middleware/peer-trust-gate.js")>();
   return { ...actual, detectTailscaleInterface: vi.fn(() => tailnetIp.value), detectTailnetAddresses: vi.fn(() => (tailnetIp.value ? [tailnetIp.value] : [])) };
 });
 
@@ -56,8 +56,6 @@ describe("daemon startServer", () => {
     delete process.env.OPENRIG_HOST;
     delete process.env.RIGGED_HOST;
     delete process.env.OPENRIG_BIND_HOST;
-    delete process.env.OPENRIG_AUTH_BEARER_TOKEN;
-    delete process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
     // workspaces-06u5: the rows that are not about the bind run on the loopback test listener (D2; this suite's home is private).
     process.env.OPENRIG_TEST_LISTENER = "loopback";
     tailnetIp.value = null;
@@ -75,8 +73,6 @@ describe("daemon startServer", () => {
     delete process.env.OPENRIG_HOST;
     delete process.env.RIGGED_HOST;
     delete process.env.OPENRIG_BIND_HOST;
-    delete process.env.OPENRIG_AUTH_BEARER_TOKEN;
-    delete process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
     delete process.env.OPENRIG_TEST_LISTENER;
   });
 
@@ -459,7 +455,6 @@ describe("daemon startServer", () => {
   // failed silently. A default bind that starts loopback-only re-checks for the tailnet address and opens that listener when it appears.
   it("workspaces-annq: a default bind that started with no listener opens the tailnet listener once the tailnet address appears", async () => {
     delete process.env.OPENRIG_TEST_LISTENER;
-    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     try {
       const { startServer } = await import("../src/index.js");
@@ -478,7 +473,6 @@ describe("daemon startServer", () => {
 
   it("workspaces-annq: the health surface reports waiting, then bound on the tailnet once the late listener is up", async () => {
     delete process.env.OPENRIG_TEST_LISTENER;
-    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     try {
       const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
@@ -504,7 +498,6 @@ describe("daemon startServer", () => {
 
   it("workspaces-annq: a tailnet listener that fails to open is retried on the next re-check", async () => {
     delete process.env.OPENRIG_TEST_LISTENER;
-    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "terminal-token-from-env";
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -536,20 +529,18 @@ describe("daemon startServer", () => {
     }
   });
 
-  // workspaces-annq review F1: every listener serves the gated app, so a write from the tailnet with no token is refused on both paths:
-  // the tailnet listener bound at startup, and the one opened later. The daemon here is the real app (createTestApp) holding the tokens
-  // startServer decided; each listener is driven through the fetch it was handed, with the peer address node-server would give it.
-  describe("workspaces-annq F1: a tailnet write with no token is refused on both listener paths", () => {
-    const TOKEN = "terminal-token-from-env";
+  // workspaces-annq review F1, rewritten for workspaces-06u5: every listener serves the gated app, so on both listener paths (the tailnet
+  // listener bound at startup and the one opened later) a tailnet peer's write needs no token and an outside peer's is refused. The daemon
+  // here is the real app (createTestApp); each listener is driven through the fetch it was handed, with the socket node-server would give.
+  describe("workspaces-06u5: on both listener paths a tailnet write needs no token and an outside write is refused", () => {
     let closeDb: (() => void) | null = null;
     beforeEach(async () => {
       delete process.env.OPENRIG_TEST_LISTENER;
-      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = TOKEN;
       const { createFullTestDb, createTestApp } = await import("./helpers/test-app.js");
       const db = createFullTestDb();
       closeDb = () => db.close();
-      createDaemonMock.mockImplementation((opts: { terminalBearerToken: string | null; bearerToken: string | null }) => Promise.resolve({
-        app: createTestApp(db, { terminalBearerToken: opts.terminalBearerToken, missionControlBearerToken: opts.bearerToken }).app,
+      createDaemonMock.mockImplementation(() => Promise.resolve({
+        app: createTestApp(db).app,
         contextMonitor: { start: vi.fn(), stop: vi.fn() },
         deps: {},
       }));
@@ -562,26 +553,28 @@ describe("daemon startServer", () => {
       expect(call).toBeDefined();
       return (call![0] as { fetch: ListenerFetch }).fetch;
     };
-    const writeFrom = (fetch: ListenerFetch, address: string, token?: string) => fetch(
-      new Request("http://100.64.7.8:7441/api/queue/create", {
-        method: "POST", body: "{}",
-        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      }),
-      { incoming: { socket: { remoteAddress: address } }, outgoing: {} },
+    const writeFrom = (fetch: ListenerFetch, address: string) => fetch(
+      new Request("http://100.64.7.8:7441/api/queue/create", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }),
+      { incoming: { socket: { remoteAddress: address, localAddress: "100.64.7.8" } }, outgoing: {} },
     );
+    const expectTrustDecision = async (fetch: ListenerFetch) => {
+      const tailnet = await writeFrom(fetch, "100.64.0.9");
+      expect(tailnet.status).not.toBe(401);
+      expect(tailnet.status).not.toBe(403);
+      const outside = await writeFrom(fetch, "192.168.1.20");
+      expect(outside.status).toBe(403);
+      expect(await outside.json()).toMatchObject({ error: "outside_tailnet" });
+    };
 
-    // workspaces-lxf5 (option C): this row ended "the loopback listener is unchanged" (a tokenless loopback write passed). Every write
-    // now presents the token from loopback too, so both listeners refuse it without the token and pass it with.
-    it("the tailnet listener bound at start requires a token; the token passes", async () => {
+    it("the tailnet listener bound at start", async () => {
       tailnetIp.value = "100.64.7.8";
       const { startServer } = await import("../src/index.js");
       await startServer(7441);
       expect(listenedHosts()).toEqual(["100.64.7.8"]);
-      expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
-      expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
+      await expectTrustDecision(listenerFetch("100.64.7.8"));
     });
 
-    it("the tailnet listener opened later refuses it; the token passes", async () => {
+    it("the tailnet listener opened later", async () => {
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
       try {
         const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
@@ -589,75 +582,41 @@ describe("daemon startServer", () => {
         tailnetIp.value = "100.64.7.8";
         await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
         expect(listenedHosts()).toEqual(["100.64.7.8"]);
-        expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
-        expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
+        await expectTrustDecision(listenerFetch("100.64.7.8"));
       } finally {
         vi.useRealTimers();
       }
     });
   });
 
-  // workspaces-annq (Jim, 2026-11-26: "Always hold the token"): this row was "does not require a terminal bearer token for the default
-  // loopback bind" (o9o.78). A default bind opens its tailnet listener later, so it holds the instance's token from the start.
-  it("workspaces-annq: a default bind waiting for its tailnet address holds the instance's terminal token from the start", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
-    const { startServer } = await import("../src/index.js");
-    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
-
-    await startServer(7441);
-
-    const fs = await import("node:fs");
-    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
-    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
-  });
-
-  // workspaces-lxf5 (option C): this row was "an explicit loopback bind stays tokenless" (workspaces-annq). The write gate now asks
-  // loopback writes for the token, so an explicit loopback bind holds the instance's token file like every other bind.
-  it("workspaces-lxf5: the loopback test listener holds the instance's terminal token", async () => {
-    const { startServer } = await import("../src/index.js");
-    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
-
-    await startServer(7441);
-
-    const fs = await import("node:fs");
-    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
-    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
-  });
-
-  // The hazard this guards: a daemon that booted tokenless and then listens on the tailnet stops itself (listenerTokenProblem, the first
-  // thing every listener's callback checks). With no token in the environment, the late listener must find the file's token in place.
-  it("workspaces-annq: with no token in the environment, the late tailnet listener passes the listener token check", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
-    try {
-      const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
-      const { listenerTokenProblem } = await import("../src/domain/terminal-token-policy.js");
-      await startServer(7441);
-      tailnetIp.value = "100.64.7.8";
-      await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
-      expect(listenedHosts()).toEqual(["100.64.7.8"]);
-      const token = (createDaemonMock.mock.calls[0]![0] as { terminalBearerToken: string | null }).terminalBearerToken;
-      expect(token).toMatch(/^[0-9a-f]{64}$/);
-      expect(listenerTokenProblem("100.64.7.8", token)).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("requires the instance's terminal token when the default bind reaches the tailnet (o9o.78: token when non-loopback)", async () => {
+  it("workspaces-06u5: no daemon start writes a terminal token, and createDaemon is handed none", async () => {
     delete process.env.OPENRIG_TEST_LISTENER;
     tailnetIp.value = "100.64.7.8";
     const { startServer } = await import("../src/index.js");
     const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
-
     await startServer(7441);
-
     const fs = await import("node:fs");
-    const fileToken = fs.readFileSync(`${OPENRIG_HOME}/terminal-token`, "utf8").trim();
-    expect(fileToken).toMatch(/^[0-9a-f]{64}$/);
-    expect(createDaemonMock).toHaveBeenCalledWith(expect.objectContaining({ terminalBearerToken: fileToken }));
+    expect(fs.existsSync(`${OPENRIG_HOME}/terminal-token`)).toBe(false);
+    const opts = createDaemonMock.mock.calls[0]![0] as Record<string, unknown>;
+    expect(opts).not.toHaveProperty("terminalBearerToken");
+    expect(opts).not.toHaveProperty("bearerToken");
+  });
+
+  // The listener callback's first check (listenerAddressProblem): the daemon trusts every tailnet peer with no token, so it must be
+  // listening on a tailnet address (or, off the default home, the loopback test listener) and stops itself anywhere else.
+  describe("workspaces-06u5: listenerAddressProblem", () => {
+    it.each([
+      ["default", "100.64.7.8"], ["explicit", "100.64.7.8"], ["default", "fd7a:115c:a1e0::936:1928"], ["test", "127.0.0.1"], ["test", "100.64.7.8"],
+    ] as const)("a %s plan listening on %s passes", async (mode, address) => {
+      const { listenerAddressProblem } = await import("../src/domain/bind-plan.js");
+      expect(listenerAddressProblem({ mode }, address)).toBeNull();
+    });
+    it.each([
+      ["default", "127.0.0.1"], ["explicit", "::1"], ["default", "0.0.0.0"], ["explicit", "192.168.1.20"], ["test", "192.168.1.20"], ["test", "::"],
+    ] as const)("a %s plan listening on %s stops", async (mode, address) => {
+      const { listenerAddressProblem } = await import("../src/domain/bind-plan.js");
+      expect(listenerAddressProblem({ mode }, address)).toContain(`listening on ${address}, which is not this host's tailnet address`);
+    });
   });
 
 });

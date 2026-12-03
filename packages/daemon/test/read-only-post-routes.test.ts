@@ -1,78 +1,62 @@
-// workspaces-annq review F2 (CoS ruling 2026-11-26): the tailnet write gate reads the daemon's one list of read-only POST routes
-// (domain/read-only-post-routes.ts). The open reads answer a tokenless tailnet peer, as they did before the gate (verify-sec probe:
-// POST /api/agents/validate 200 at de90a1509, 401 at aba3bfd3b); the credential read (wake-resolve, which can return a resume token)
-// stays behind the token. Every row runs through the real middleware stack (createApp), for a tokenless tailnet peer and for loopback.
-// workspaces-lxf5 (option C): loopback is no longer trusted, so the credential read is gated from loopback too (verify-sec2 F1); an
-// open read stays open from loopback.
+// workspaces-annq review F2 (CoS ruling 2026-11-26): the daemon's one list of read-only POST routes (domain/read-only-post-routes.ts).
+// workspaces-06u5: the daemon's gate no longer reads the list (reads and writes need no token; the peer-trust gate decides by the socket
+// alone), so every listed route answers a tailnet peer with no token and refuses an outside one, the credential read included. The CLI
+// still reads the list (a listed POST that loses its response did not write). Every row runs through the real middleware stack.
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CREDENTIAL_READ_POST_ROUTES, OPEN_READ_POST_ROUTES, READ_ONLY_POST_ROUTES, readOnlyPostRoute } from "../src/domain/read-only-post-routes.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
-const TERMINAL = "tok-" + "a".repeat(16);
 const TAILNET_PEER = "100.64.0.9";
-const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address } }, outgoing: {} });
+const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address, localAddress: "100.64.7.8" } }, outgoing: {} });
 const json = { "content-type": "application/json" };
 
-/** One row per listed route: what the gate does with it. The census below fails when a route is added to either list without a row. */
-const ROWS: Record<string, "open" | "gated"> = {
+/** One row per listed route: its kind. The census below fails when a route is added to either list without a row. */
+const ROWS: Record<string, "open" | "credential"> = {
   "/api/agents/validate": "open",
   "/api/rigs/import/validate": "open",
   "/api/specs/review/rig": "open",
   "/api/specs/review/agent": "open",
   "/api/workspace/validate": "open",
   "/api/workspace/doctor": "open",
-  "/api/wake-resolve": "gated",
+  "/api/wake-resolve": "credential",
 };
 
-describe("the read-only POST routes through the tailnet write gate (createApp)", () => {
+describe("the read-only POST routes through the peer-trust gate (createApp)", () => {
   let db: Database.Database;
   beforeEach(() => { db = createFullTestDb(); });
   afterEach(() => db.close());
-  const app = () => createTestApp(db, { terminalBearerToken: TERMINAL, missionControlBearerToken: null }).app;
-  const post = (a: ReturnType<typeof app>, path: string, from: string, token?: string) =>
-    a.request(path, { method: "POST", headers: token ? { ...json, authorization: `Bearer ${token}` } : json, body: "{}" }, peer(from));
+  const app = () => createTestApp(db).app;
+  const post = (a: ReturnType<typeof app>, path: string, from: string) =>
+    a.request(path, { method: "POST", headers: json, body: "{}" }, peer(from));
 
   it("census: the rows are exactly the two lists, and the lists are the whole read-only set", () => {
     expect(Object.entries(ROWS).filter(([, kind]) => kind === "open").map(([route]) => route).sort()).toEqual([...OPEN_READ_POST_ROUTES].sort());
-    expect(Object.entries(ROWS).filter(([, kind]) => kind === "gated").map(([route]) => route).sort()).toEqual([...CREDENTIAL_READ_POST_ROUTES].sort());
+    expect(Object.entries(ROWS).filter(([, kind]) => kind === "credential").map(([route]) => route).sort()).toEqual([...CREDENTIAL_READ_POST_ROUTES].sort());
     expect([...READ_ONLY_POST_ROUTES].sort()).toEqual(Object.keys(ROWS).sort());
   });
 
   for (const [route, kind] of Object.entries(ROWS)) {
-    it(`${route} (${kind}): remote reads require the held token; loopback reaches the handler`, async () => {
+    it(`${route} (${kind}): a tailnet peer reaches the handler with no token; an outside peer is refused`, async () => {
       const a = app();
-      const remote = await post(a, route, TAILNET_PEER);
-      {
-        expect(remote.status).toBe(401);
-        expect(await remote.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
-        expect((await post(a, route, TAILNET_PEER, "not-a-token")).status).toBe(401);
-        expect((await post(a, route, TAILNET_PEER, TERMINAL)).status).not.toBe(401);
-      }
-      // the route exists (not the router's 404); from loopback an open read passes with no token, a credential read needs the bearer.
-      expect(remote.status).not.toBe(404);
-      const local = await post(a, route, "127.0.0.1");
-      {
-        expect(local.status).not.toBe(401);
-        const authorised = await post(a, route, "127.0.0.1", TERMINAL);
-        expect(authorised.status).not.toBe(401);
-        expect(authorised.status).not.toBe(404);
-      }
-      expect(local.status).not.toBe(404);
+      const tailnet = await post(a, route, TAILNET_PEER);
+      expect(tailnet.status).not.toBe(401);
+      expect(tailnet.status).not.toBe(403);
+      expect(tailnet.status).not.toBe(404);
+      const outside = await post(a, route, "192.168.1.20");
+      expect(outside.status).toBe(403);
+      expect(await outside.json()).toMatchObject({ error: "outside_tailnet" });
     });
   }
 
-  it("the same-origin web UI cannot make a tokenless read on the tailnet", async () => {
-    const origin = `http://${TAILNET_PEER}:7433`;
-    const ui = createTestApp(db, { terminalBearerToken: TERMINAL, missionControlBearerToken: null, appDeps: { webUiEnabled: true } }).app;
+  it("the same-origin web UI on the tailnet makes a tokenless read", async () => {
+    const origin = `http://100.64.7.8:7433`;
+    const ui = createTestApp(db, { appDeps: { webUiEnabled: true } }).app;
     const res = await ui.request(`${origin}/api/agents/validate`, {
-      method: "POST", headers: { "content-type": "text/plain", host: `${TAILNET_PEER}:7433`, origin, "sec-fetch-site": "same-origin" }, body: "name: x\n",
+      method: "POST", headers: { "content-type": "text/plain", host: "100.64.7.8:7433", origin, "sec-fetch-site": "same-origin" }, body: "name: x\n",
     }, peer(TAILNET_PEER));
-    expect(res.status).toBe(401);
-  });
-
-  it("control: a write beside them is still refused for a tokenless tailnet peer", async () => {
-    expect((await post(app(), "/api/queue/create", TAILNET_PEER)).status).toBe(401);
+    expect(res.status).not.toBe(401);
+    expect(res.status).not.toBe(403);
   });
 });
 

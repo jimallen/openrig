@@ -400,20 +400,6 @@ interface DaemonOptions {
   slowOpRecorder?: SlowOperationInstrumentation;
   /** Where the default slow-operation recorder writes, and where the RSI slow-op source reads. */
   slowOpLogPath?: string;
-  /**
-   * PL-005 Phase B: bearer token for Mission Control write verbs.
-   * When null, the auth-bearer-token middleware passes loopback requests
-   * and refuses every other (workspaces-annq review F1). When set, the
-   * middleware enforces constant-time comparison + 401 on missing/mismatch.
-   */
-  bearerToken?: string | null;
-  /**
-   * Terminal bearer token for live-terminal routes. Null only for an
-   * explicit loopback bind (terminal-token-policy.ts). Non-null enforces
-   * bearer auth on terminal preview/transport/websocket routes, and is a
-   * token the tailnet write gate accepts (workspaces-annq review F1).
-   */
-  terminalBearerToken?: string | null;
   /** Overrides the `ui.enabled` setting (tests). */
   webUiEnabled?: boolean;
   /** Clock and delays of the post-restart prompt (tests); absent = 20 s first delay, 60 s retries, 30 min window. */
@@ -2592,23 +2578,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.missionControlFleetCliCapability = mcFleetCliCapability;
     deps.missionControlReadLayer = mcReadLayer;
 
-    // PL-005 Phase B: audit-history browse layer (read-only) +
-    // notification dispatcher + bearer-token plumbing.
+    // PL-005 Phase B: audit-history browse layer (read-only) + notification dispatcher.
     const mcAuditBrowse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     deps.missionControlAuditBrowse = mcAuditBrowse;
     deps.missionControlDestinations = new SqliteMissionControlDestinations(db);
     deps.savedStartupContexts = new SqliteSavedStartupContexts(db);
-
-    // Bearer token from createDaemon options is propagated to the
-    // routes constructor via deps so the auth middleware is mounted
-    // at route mount time (not per-request).
-    deps.missionControlBearerToken = opts?.bearerToken ?? null;
-
-    const terminalTokenEnv = process.env.OPENRIG_TERMINAL_BEARER_TOKEN?.trim();
-    deps.terminalBearerToken =
-      opts && Object.prototype.hasOwnProperty.call(opts, "terminalBearerToken")
-        ? opts.terminalBearerToken ?? null
-        : terminalTokenEnv || null;
 
     // Notification dispatcher: chosen mechanism via env config.
     // OPENRIG_NOTIFICATIONS_MECHANISM=ntfy|webhook|none (default none).

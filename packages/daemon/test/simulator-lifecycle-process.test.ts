@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoint.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
-import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -55,8 +54,8 @@ describe("OF-208 a scenario-daemon-style spawn never calls simctl", () => {
       } finally {
         db.close();
       }
-      // workspaces-lxf5: the daemon made its terminal token in the private home at start, and a loopback write presents it.
-      const res = await fetch(`http://127.0.0.1:${port}/api/rigs/${rigId}`, { method: "DELETE", headers: { authorization: `Bearer ${readOrCreateTerminalToken(home)}` } });
+      // workspaces-06u5: no token; the test listener's loopback peer is this host.
+      const res = await fetch(`http://127.0.0.1:${port}/api/rigs/${rigId}`, { method: "DELETE" });
       expect(res.status).toBe(204);
 
       // The removal's simctl call (if any) starts in the same tick as the response and the stub answers in milliseconds.

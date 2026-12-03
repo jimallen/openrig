@@ -8,7 +8,6 @@ import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 
@@ -53,14 +52,13 @@ function refusedAccept(body: AcceptBody): string | null {
 
 /**
  * Seat Messaging across hosts (S4 design, section 2). `/accept` is the far daemon's half: it commits a row and leaves it to the far pump. `/send-far`
- * is the sender's half: `rig send --host` posts here, to its own daemon, and the local pump owns the one hop. Gated like `/api/transport`: the same
- * terminal bearer, since this is the same power of putting text in front of a seat.
+ * is the sender's half: `rig send --host` posts here, to its own daemon, and the local pump owns the one hop. Like every /api route it is reached only
+ * by a trusted peer (the peer-trust gate, workspaces-06u5).
  */
 /** The From line of a content arrival names its host as this host knows it, and its reply line is a command that works here or says there is none
  *  (workspaces-o9o.16). `hosts` is this host's registry; without one, an arrival rides exactly as the sender wrote it. */
-export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDaemons; hosts?: HostDirectory }): Hono {
+export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }): Hono {
   const router = new Hono();
-  router.use("*", authBearerTokenMiddleware({ expectedToken: opts?.bearerToken ?? null , credential: "terminal" }));
 
   /** Whether this daemon's pump would carry a message to `seat`, under the name it knows it by. */
   router.get("/takes", async (c) => {

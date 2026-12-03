@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
 import { world, V } from "./helpers/s02-worker-world.js";
 import { projectsRoutes } from "../src/routes/projects.js";
@@ -9,14 +8,13 @@ import { projectClassificationsSchema } from "../src/db/migrations/028_project_c
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { classificationIdentityProvenanceSchema } from "../src/db/migrations/089_classification_identity_provenance.js";
 
-const SHELL_TOKEN="kzjz-shell-token-0123456789";
 describe("S02 P3 project sender identity",()=>{
   let w:ReturnType<typeof world>;let app:Hono;
   beforeEach(()=>{
     w=world();app=new Hono();app.use("*",async(c,next)=>{
       c.set("projectClassifier" as never,w.classifier);c.set("classifierLeaseManager" as never,w.leases);
       c.set("classificationAttemptLedger" as never,w.attempts);c.set("eventBus" as never,w.bus);
-      holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });await next();
+      await next();
     });app.route("/api/projects",projectsRoutes());w.seed("a");w.seed("b");
   });
   afterEach(()=>w.db.close());
@@ -43,11 +41,10 @@ describe("S02 P3 project sender identity",()=>{
     const reclaimed=await post("/reclaim-classifier",{byClassifierSession:"body@rig",reason:"test"},{"x-openrig-session":"operator@rig"});
     expect(reclaimed.status).toBe(200);expect(reclaimed.body.reclaimedBySession).toBe("operator@rig");
   });
-  // workspaces-kzjz D1: the claimed fallback acts only with a bearer this daemon holds (the plain shell); without one it is refused.
-  it("keeps claimed fallback with a held bearer and does not promote a body provenance field",async()=>{
-    const bearer={authorization:`Bearer ${SHELL_TOKEN}`};
-    const lease=await post("/lease/acquire",{classifierSession:"claimed@rig"},bearer);
-    const result=await post("/project",{streamItemId:"a",leaseId:lease.body.leaseId,classifierSession:"claimed@rig",identityProvenance:"transport:v1"},bearer);
+  // workspaces-06u5: the claimed fallback acts for any trusted peer (in-process here; the /api gate refuses an outside one), no bearer.
+  it("keeps claimed fallback with no bearer and does not promote a body provenance field",async()=>{
+    const lease=await post("/lease/acquire",{classifierSession:"claimed@rig"});
+    const result=await post("/project",{streamItemId:"a",leaseId:lease.body.leaseId,classifierSession:"claimed@rig",identityProvenance:"transport:v1"});
     expect(result.status).toBe(201);expect(result.body).toMatchObject({classifierSession:"claimed@rig",identityProvenance:"claimed:v1"});
   });
   it.each([

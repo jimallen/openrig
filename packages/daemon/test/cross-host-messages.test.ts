@@ -104,7 +104,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   // typed variable, so the lane port adds no cast to this file
   app.use("*", createMiddleware<{ Variables: { seatMessages: MessageStore } }>(async (c, next) => { c.set("seatMessages", store); await next(); }));
   app.get("/healthz", (c) => c.json({ status: "ok", ...(transport.messageHandOff ? { messaging: 1 } : {}) }));
-  app.route("/api/messages", messageRoutes({ bearerToken: null, far: opts.far, hosts: opts.hosts }));
+  app.route("/api/messages", messageRoutes({ far: opts.far, hosts: opts.hosts }));
   return { db, app, store, hopCalls, pump, seen };
 }
 
@@ -318,7 +318,7 @@ describe("the far daemon's accept", () => {
   it("an ambiguous seat is 409, not 404", async () => {
     const stub = new Hono();
     stub.use("*", async (c, next) => { c.set("sessionTransport" as never, { messageHandOff: {}, resolveSessions: async () => ({ ok: false, code: "ambiguous", error: "two seats" }) } as never); await next(); });
-    stub.route("/api/messages", messageRoutes({ bearerToken: null }));
+    stub.route("/api/messages", messageRoutes({}));
     const res = await post(stub, "/api/messages/accept-bound", originBody({ targetNodeId: "node" }));
     expect(res.status).toBe(409);
     expect((await res.json() as { code: string }).code).toBe("seat_unresolved");
@@ -1089,10 +1089,10 @@ describe("the sender's daemon reads its far daemon", () => {
 });
 
 describe("the daemon's real app", () => {
-  const app = (transport: object, terminalBearerToken?: string) => {
+  const app = (transport: object) => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    return createTestApp(db, { appDeps: { sessionTransport: transport as never, terminalBearerToken } as never }).app;
+    return createTestApp(db, { appDeps: { sessionTransport: transport as never } as never }).app;
   };
   const handOff = { takes: () => false };
 
@@ -1124,12 +1124,15 @@ describe("the daemon's real app", () => {
     expect(await arrivals()).toEqual([`From: a shell on ${STU}`, `From: a shell on ${STU}`]);  // the test home has no hosts.yaml
   });
 
-  it.each(["/api/messages/accept", "/api/messages/send-far"])("%s takes the terminal bearer, like /api/transport", async (path) => {
-    const gated = app({ messageHandOff: handOff }, "right");
-    const asks = (headers: Record<string, string>) => gated.fetch(new Request(`http://x${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" }));
-    expect((await asks({})).status).toBe(401);
-    expect((await asks({ authorization: "Bearer wrong" })).status).toBe(401);
-    expect((await asks({ authorization: "Bearer right" })).status).toBe(400);
+  // workspaces-06u5: no bearer; the /api peer-trust gate admits a tailnet peer and refuses an outside one, like every route.
+  it.each(["/api/messages/accept", "/api/messages/send-far"])("%s needs no bearer from a tailnet peer and refuses an outside one", async (path) => {
+    const real = app({ messageHandOff: handOff });
+    const from = (remoteAddress: string) => real.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+      { incoming: { socket: { remoteAddress, localAddress: "100.64.0.5" } } });
+    expect((await from("100.64.0.9")).status).toBe(400);
+    const outside = await from("192.168.1.20");
+    expect(outside.status).toBe(403);
+    expect(((await outside.json()) as { error: string }).error).toBe("outside_tailnet");
   });
 });
 

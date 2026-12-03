@@ -67,9 +67,9 @@ async function setup() {
   await queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "author@demo", destinationSession: "owner@demo", body: "No authored linkage", nudge: false });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("rigModeStore" as never, modes); c.set("operatingPosture" as never, service); await next(); });
-  app.route("/api/rig-mode", rigModeRoutes({ bearerToken: "isolated-operator" }));
+  app.route("/api/rig-mode", rigModeRoutes());
   const put = (mode: "human-led" | "delegated", scope: OperatorContextScope, qualifier: string) => app.request("/api/rig-mode/bindings/" + scope + "/" + encodeURIComponent(qualifier), {
-    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer isolated-operator" }, body: JSON.stringify({ mode, record: record(mode, scope) }),
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode, record: record(mode, scope) }),
   });
   return { home, db, rig, rigs, queue, send, modes, service, app, put, write };
 }

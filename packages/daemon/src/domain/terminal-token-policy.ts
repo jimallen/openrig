@@ -1,8 +1,7 @@
-// terminal-token-policy.ts — which terminal bearer token the daemon requires on its terminal-class routes (attach, type into a seat, read
-// its screen, its transcripts). Pure: the caller passes what it knows (the addresses it binds, the tokens in its environment, and a way to
-// read or make the instance's token file).
+// terminal-token-policy.ts — the loopback rule, and the client's rule for where this home's terminal token may go. Pure.
 //
-// Every daemon retains its terminal token for non-loopback access. Loopback requests no longer need it (workspaces-98yn).
+// workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): the daemon no longer makes or checks a terminal token. What remains here until the
+// client stops sending one (homeTokenMaySendTo) is client-side; the token file name stays listed as a credential (old homes still hold it).
 
 /** The instance's terminal token file, under OPENRIG_HOME. The same host's rig CLI already sends its contents (cli client.ts). */
 export const TERMINAL_TOKEN_FILE = "terminal-token";
@@ -15,34 +14,6 @@ export function isLoopbackAddress(address: string | null | undefined): boolean {
   if (a === "localhost" || a === "::1") return true;
   const v4 = a.startsWith("::ffff:") ? a.slice("::ffff:".length) : a;
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4);
-}
-
-/** What the daemon knows at startup when it decides its terminal token. */
-export interface TerminalTokenInput {
-  /** OPENRIG_TERMINAL_BEARER_TOKEN, when set. */
-  envToken?: string | null;
-  /** The outbound port: the instance's terminal token file's contents, made first when absent. Called only when the environment supplies
-   *  no token. */
-  readOrCreateFile: () => string;
-}
-
-/**
- * The terminal token: the environment's; else the instance's token file, made when absent. Every bind holds one (workspaces-lxf5).
- * workspaces-o9o.78 review F3 (CoS decision (c)): the operator token (OPENRIG_AUTH_BEARER_TOKEN) never stands in for it. These are
- * exactly the two sources the rig CLI, the TUI and `rig mcp serve` read (cli client.ts), so client and daemon agree by construction, and
- * the file other hosts are told to copy never carries the operator credential.
- */
-export function decideTerminalToken(input: TerminalTokenInput): string {
-  const env = input.envToken?.trim();
-  if (env) return env;
-  return input.readOrCreateFile();
-}
-
-/** After a listener is up: the problem when it listens beyond loopback with no terminal token (the daemon then stops), else null. */
-export function listenerTokenProblem(listenedAddress: string, terminalToken: string | null): string | null {
-  return isLoopbackAddress(listenedAddress) || terminalToken
-    ? null
-    : `The daemon is listening on ${listenedAddress}, beyond loopback, with no terminal token: terminal-class routes would be open to that network. Stopping.`;
 }
 
 /** The endpoints this home's own daemon serves beyond loopback, as the client knows them: each listener is plain http on one port. */

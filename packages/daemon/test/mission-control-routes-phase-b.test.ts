@@ -52,7 +52,6 @@ class FakeAdapter implements NotificationAdapter {
 function buildApp(opts: {
   bus: EventBus;
   queueRepo: QueueRepository;
-  bearerToken: string | null;
   withDispatcher: boolean;
 }): { app: Hono; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
   const db = (opts.bus as unknown as { db: Database.Database }).db;
@@ -98,7 +97,7 @@ function buildApp(opts: {
   });
   app.route(
     "/api/mission-control",
-    missionControlRoutes({ bearerToken: opts.bearerToken }),
+    missionControlRoutes(),
   );
   return { app, adapter, auditBrowse, actionLog };
 }
@@ -123,33 +122,10 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   afterEach(() => db.close());
 
-  describe("Bearer-token gate on POST /action", () => {
-    it("returns 401 when bearer required but Authorization missing", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: "secret", withDispatcher: false });
-      const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
-      const res = await app.request("/api/mission-control/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-OpenRig-Session": "h@r" },
-        body: JSON.stringify({ verb: "approve", qitemId: created.qitemId }),
-      });
-      expect(res.status).toBe(401);
-      const body = (await res.json()) as { error: string };
-      expect(body.error).toBe("unauthorized");
-    });
-
-    it("returns 200 when correct bearer provided", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: "secret", withDispatcher: false });
-      const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
-      const res = await app.request("/api/mission-control/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer secret", "X-OpenRig-Session": "h@r" },
-        body: JSON.stringify({ verb: "approve", qitemId: created.qitemId }),
-      });
-      expect(res.status).toBe(200);
-    });
-
-    it("returns 200 on writes when bearerToken=null (loopback-only mode passes through)", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+  // workspaces-06u5: the routes hold no bearer check; the /api peer-trust gate decides (server.ts, peer-trust-gate.test.ts).
+  describe("POST /action and reads need no token", () => {
+    it("returns 200 on a write with no Authorization", async () => {
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -159,8 +135,8 @@ describe("mission-control routes Phase B (PL-005)", () => {
       expect(res.status).toBe(200);
     });
 
-    it("Reads (GET /views/:name) remain UNgated even when bearerToken set (Phase B v0 default per planner brief)", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: "secret", withDispatcher: false });
+    it("a read (GET /views/:name) needs no Authorization", async () => {
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/views/active-work");
       expect(res.status).toBe(200);
     });
@@ -168,7 +144,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("POST /action client-error mapping", () => {
     it("resolve without decision returns 400 decision_required", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -185,7 +161,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("resolve against a non-leg-1-parked qitem returns 409 qitem_not_leg1_parked", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -204,7 +180,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("GET /audit", () => {
     it("serves each row's acted-at as the text the store holds, in its own position (workspaces-pocg.15)", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const entry = actionLog.record({ actionVerb: "approve", qitemId: created.qitemId, actorSession: "alice@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
       db.prepare("UPDATE mission_control_actions SET acted_at = ? WHERE action_id = ?").run("2026-05-04 05:00:00", entry.actionId);
@@ -216,7 +192,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("returns rows + pagination metadata", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
       // Seed an action.
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       actionLog.record({
@@ -233,7 +209,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("filter by qitem_id", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
       const a = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "a" });
       const b = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "b" });
       actionLog.record({ actionVerb: "approve", qitemId: a.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
@@ -245,7 +221,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("returns 400 on unknown action_verb (audit-browse rejects with structured error)", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/audit?action_verb=totally-bogus");
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string; message: string; actionVerb: string; supported: string[] };
@@ -256,7 +232,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("audit GET is read-only: POST returns 404 (route not registered for POST)", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/audit", { method: "POST" });
       expect(res.status).toBe(404);
     });
@@ -264,7 +240,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("POST /notifications/test", () => {
     it("returns 503 when dispatcher not configured", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/notifications/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -278,7 +254,6 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const { app, adapter } = buildApp({
         bus,
         queueRepo,
-        bearerToken: null,
         withDispatcher: true,
       });
       const res = await app.request("/api/mission-control/notifications/test", {
@@ -291,24 +266,11 @@ describe("mission-control routes Phase B (PL-005)", () => {
       expect(body.mechanism).toBe("fake");
       expect(adapter!.calls).toHaveLength(1);
     });
-
-    it("notifications/test requires bearer when configured", async () => {
-      const { app } = buildApp({
-        bus,
-        queueRepo,
-        bearerToken: "secret",
-        withDispatcher: true,
-      });
-      const res = await app.request("/api/mission-control/notifications/test", {
-        method: "POST",
-      });
-      expect(res.status).toBe(401);
-    });
   });
 
   describe("Route-order discipline", () => {
     it("GET /destinations returns phone-friendly handoff candidates from queue-observed sessions", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: "secret", withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       await queueRepo.create({
         sourceSession: "velocity.qa@openrig-velocity",
         destinationSession: "human-operator@kernel",
@@ -329,7 +291,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("/audit literal path does NOT shadow /views/:view-name", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const auditRes = await app.request("/api/mission-control/audit");
       const viewRes = await app.request("/api/mission-control/views/active-work");
       expect(auditRes.status).toBe(200);
@@ -341,7 +303,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("/notifications/test literal does NOT shadow other POST routes", async () => {
-      const { app } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const actionRes = await app.request("/api/mission-control/action", {
         method: "POST",

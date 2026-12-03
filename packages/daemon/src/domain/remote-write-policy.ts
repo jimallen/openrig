@@ -1,60 +1,65 @@
 // remote-write-policy.ts — whether a request that arrived over a listener may reach the routes. Pure: the caller (the HTTP adapter,
-// middleware/auth-bearer-token.ts remoteWriteGateMiddleware) translates the request into domain terms first: which action it is
-// (a read, a write, the pairing request), where the connection came from, how many tokens this daemon holds, and whether the
-// bearer it presented matches one of them. The adapter translates HTTP verbs and paths using daemon-owned route lists:
-// read-only POSTs and the one pairing poll each have a named domain module. The access decision stays here.
+// middleware/peer-trust-gate.ts peerTrustGateMiddleware) translates the connection into domain terms first (requestPeerOf).
 //
-// workspaces-98yn: loopback peers pass the daemon token gate; a handler may still require its own activity hook token or seat
-// credential. Every non-loopback listener keeps the existing bearer policy, and an unreadable peer is remote (fail closed).
+// workspaces-06u5 (Jim, 2026-12-03, "Trust the tailnet"; "writes and reads need no token"): the daemon listens only on this host's tailnet
+// address (and, in a test home, the loopback test listener). A request is trusted by where its connection came from, read from the
+// socket alone and never from a forwarded header: this host, another tailnet host, or an in-process call. Anything else is outside and
+// is refused for every action, read included. No token admits it: the daemon holds none.
 
-/** Where the request came from, as the transport reports it. */
+/** Where the request came from, as its socket reports it. */
 export type RequestPeer =
-  /** The connection's remote address is loopback (127.0.0.0/8, ::1, an IPv4-mapped loopback). */
-  | "loopback"
-  /** Any other remote address, or a connection whose address could not be read (fail closed). */
-  | "remote"
   /** No connection at all: an in-process call that no listener carried (tests drive the app this way; production has none). */
-  | "in-process";
+  | "in-process"
+  /** This host: a loopback remote address (the test listener), or a remote address equal to the listener's own address (a client on
+   *  this host dialing the tailnet address arrives from that address). */
+  | "this-host"
+  /** Another host of the tailnet: a remote address in 100.64.0.0/10 or fd7a:115c:a1e0::/48 that is not this host's. */
+  | "tailnet"
+  /** Anything else: a non-tailnet address, an address that cannot be read, a listener that is neither loopback nor tailnet, or a
+   *  request that carries a proxy mark (decision D5: a forwarded request's origin is not the socket's, so it is never trusted). */
+  | "outside";
 
-/** The bearer the request presented, compared with the tokens this daemon holds. */
-export type PresentedBearer = "absent" | "matches" | "mismatch";
-
-/** What the request does, as the adapter classified it. */
-export type RequestAction =
-  /** It reads only and requires a held token beyond loopback. */
-  | "read"
-  /** It reads only, but what it returns is a credential (domain/read-only-post-routes.ts CREDENTIAL_READ_POST_ROUTES): from every peer,
-   *  a non-loopback peer needs a token, as a write does. */
-  | "credential-read"
-  /** It changes state. */
-  | "write"
-  /** It changes state, and its handler checks the local activity hook token itself: from loopback the
-   *  gate leaves it to that check; beyond loopback it is a write (workspaces-lxf5). */
-  | "hook-checked-write"
-  /** Another host asks to pair: the one write it can make before it holds any token of this daemon. It creates a human-approved
-   *  gate and the operator token is issued on one approved poll (routes/hosts.ts); a daemon with no operator token refuses it. */
-  | "pairing-request"
-  /** The exact unauthenticated pairing poll, needed before a peer receives a token. */
-  | "pairing-poll";
-
-export interface WriteRequest {
-  action: RequestAction;
-  peer: RequestPeer;
-  /** How many tokens this daemon holds (terminal, operator). */
-  heldTokens: number;
-  bearer: PresentedBearer;
+/** What a connection reports: its remote address and the listener address it arrived on, and whether it carries a proxy mark. */
+export interface PeerConnection {
+  remoteAddress: string | undefined;
+  localAddress: string | undefined;
+  proxyMarked: boolean;
 }
 
-export type WriteVerdict =
-  | { allow: true }
-  | { allow: false; reason: "no_token_held" | "missing_bearer" | "bearer_mismatch" };
+export interface PeerAddressRules {
+  isLoopback: (address: string) => boolean;
+  isTailnet: (address: string) => boolean;
+}
 
-/** In-process and loopback requests and the pairing bootstrap pass; remote requests require a held token. */
-export function writeVerdict(request: WriteRequest): WriteVerdict {
-  if (request.action === "pairing-poll" || request.action === "pairing-request") return { allow: true };
-  if (request.peer === "in-process" || request.peer === "loopback") return { allow: true };
-  if (request.heldTokens === 0) return { allow: false, reason: "no_token_held" };
-  if (request.bearer === "absent") return { allow: false, reason: "missing_bearer" };
-  if (request.bearer === "mismatch") return { allow: false, reason: "bearer_mismatch" };
-  return { allow: true };
+/** IPv4-mapped IPv6 (::ffff:a.b.c.d) names the IPv4 address; anything else is compared as written, lower-cased. */
+function plainAddress(address: string): string {
+  const lowered = address.trim().toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lowered);
+  return mapped ? mapped[1]! : lowered;
+}
+
+/** The peer of a connection a listener carried (null: none did, an in-process call). Fails closed: anything unreadable is outside. */
+export function requestPeerOf(connection: PeerConnection | null, rules: PeerAddressRules): RequestPeer {
+  if (connection === null) return "in-process";
+  if (connection.proxyMarked) return "outside";
+  const { remoteAddress, localAddress } = connection;
+  if (typeof remoteAddress !== "string" || typeof localAddress !== "string" || !remoteAddress || !localAddress) return "outside";
+  const remote = plainAddress(remoteAddress);
+  const local = plainAddress(localAddress);
+  const listenerLoopback = rules.isLoopback(local);
+  if (!listenerLoopback && !rules.isTailnet(local)) return "outside";
+  if (rules.isLoopback(remote)) return listenerLoopback ? "this-host" : "outside";
+  if (!rules.isTailnet(remote)) return "outside";
+  if (listenerLoopback) return "outside";
+  return remote === local ? "this-host" : "tailnet";
+}
+
+/** Whether a peer is trusted: every peer but outside. */
+export function isTrustedPeer(peer: RequestPeer): boolean {
+  return peer !== "outside";
+}
+
+/** Whether a peer is another host (the seat-identity rules: a seat named without its host must prove itself from another host). */
+export function isAnotherHost(peer: RequestPeer): boolean {
+  return peer === "tailnet" || peer === "outside";
 }

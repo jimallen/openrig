@@ -37,9 +37,8 @@ import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import type { RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
-import { actingSenderSession, localPeerOrHeldBearer, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
+import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
-import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
 import type { SeatRepresentationReader } from "../domain/seat-tasks/seat-tasks.js";
@@ -55,7 +54,7 @@ import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
 export const seatRoutes = new Hono();
 
-seatRoutes.post("/:seatRef/credential/revoke", terminalAuthGuard(), (c) => {
+seatRoutes.post("/:seatRef/credential/revoke", (c) => {
   const credentials = c.get("seatCredentials" as never) as SeatCredentials | null | undefined;
   if (!credentials) return c.json({ error: "Seat credentials unavailable" }, 503);
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
@@ -111,10 +110,7 @@ seatRoutes.get("/held-messages/:seatRef", c => {
 
 // workspaces-o9o.9: the rows `rig send` calls "queued" — open, owed a delivery by the pump — which held-messages (the guard's retained rows)
 // never lists. Keyed on the exact session name, as cancel-message is, so an id read here is the id that command takes. Read-only.
-seatRoutes.get("/queued/:seat", async (c, next) => {
-  if (c.req.query("id") !== undefined) return terminalAuthGuard()(c, next);
-  return next();
-}, c => {
+seatRoutes.get("/queued/:seat", c => {
   // workspaces-8en0: a body read by id acts as a seat, so an unproven seat name is refused first, before anything is looked up.
   if (c.req.query("id") !== undefined) {
     const unproven = unprovenSeatRefusal(c, "seat.queued-body");
@@ -131,8 +127,6 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
   if (id !== undefined) {
     if (!id) return c.json({ error: "Message id is required" }, 400);
     const actor = actingSenderSession(c, "seat.queued-body");
-    // workspaces-kzjz D2: no seat identity reads as the person at the shell only with a bearer this daemon holds; refused before any read.
-    if (!actor && !localPeerOrHeldBearer(c)) return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
     const messages = c.get("seatMessages" as never) as SeatMessages | undefined;
     const result = readQueuedBody(queued, { actor, seat, id, operator: operatorSeatName(c), sharesRig: () => !!actor && !!messages && messages.actorSharesRigWith(actor, seat) });
     if (result.kind === "forbidden") return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);

@@ -5851,11 +5851,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/routes/hosts.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/routes/messages.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -6041,9 +6036,6 @@
     }
   },
   "packages/daemon/src/routes/startup.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -6063,7 +6055,7 @@
   },
   "packages/daemon/src/routes/terminal-ws.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -6072,10 +6064,10 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -6603,14 +6595,6 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/auth-bearer-token.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
@@ -9135,14 +9119,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 13
-    }
-  },
-  "packages/daemon/test/hosts-add-pair-routes.test.ts": {
-    "@typescript-eslint/await-thenable": {
-      "count": 4
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
     }
   },
   "packages/daemon/test/human-route-enforcer.test.ts": {
@@ -14179,11 +14155,6 @@
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
-    }
-  },
-  "packages/daemon/test/terminal-auth.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 4
     }
   },
   "packages/daemon/test/terminal-open-auth.test.ts": {

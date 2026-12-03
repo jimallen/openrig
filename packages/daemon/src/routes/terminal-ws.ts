@@ -1,4 +1,4 @@
-import type { Hono, MiddlewareHandler } from "hono";
+import type { Hono } from "hono";
 import { HcAttach, type HcAttachOpener } from "../adapters/hc-attach.js";
 import type { HcCapture } from "../adapters/hc-capture.js";
 import type { HcClient } from "../adapters/hc-client.js";
@@ -6,7 +6,6 @@ import { HcInput } from "../adapters/hc-input.js";
 import { HcViewer, type SizeSource } from "../adapters/hc-viewer.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
-import { constantTimeEqual, requestPeer } from "../middleware/auth-bearer-token.js";
 import {
   TerminalBrokerRegistry,
   type BrokerTmux,
@@ -62,39 +61,15 @@ export function terminalSizeFrame(cols: number, rows: number): string {
   return JSON.stringify({ type: "size", cols, rows });
 }
 
-/** Terminal bearer authentication; server.ts applies the shared browser boundary before this route. */
-export function terminalAuthMiddleware(opts: { bearerToken: string | null; quietRefusal?: boolean }): MiddlewareHandler {
-  return async (c, next) => {
-    if (requestPeer(c) === "loopback") { await next(); return; }
-    const token = opts.bearerToken;
-    if (!token) { await next(); return; }
-    const header = c.req.header("Authorization") ?? c.req.header("authorization");
-    if (header) {
-      const match = /^Bearer\s+(.+)$/i.exec(header);
-      if (match && constantTimeEqual(match[1]!.trim(), token)) { await next(); return; }
-    }
-    const queryToken = c.req.query("token");
-    if (queryToken && constantTimeEqual(queryToken.trim(), token)) { await next(); return; }
-    return opts.quietRefusal ? c.body(null, 401) : c.json({ error: "unauthorized", hint: "Pass terminal token via Authorization header or ?token= query" }, 401);
-  };
-}
-
-/** With the web UI off the WebSocket is not registered, but this same guard still runs in front of the HTTP
- *  terminal routes it matched before (GET /api/terminal/views, /preview, /status), so their behaviour is unchanged. */
-export function registerTerminalAuthOnly(app: Hono, opts: { bearerToken: string | null }): void {
-  (app as any).get("/api/terminal/:sessionName", terminalAuthMiddleware(opts));
-}
-
 export function registerTerminalWs(
   app: Hono,
   upgradeWebSocket: typeof import("@hono/node-server").upgradeWebSocket,
-  opts: { bearerToken: string | null; livenessIntervalMs?: number; hc?: HcTerminalDeps },
+  opts: { livenessIntervalMs?: number; hc?: HcTerminalDeps },
 ): void {
-  const terminalAuth = terminalAuthMiddleware(opts);
 
-  // Browsers hide an HTTP 401 on a WebSocket upgrade as close 1006. This check uses the same listener and terminal guards as the upgrade,
-  // and returns only their accept/refuse result; it never opens or attaches a terminal.
-  app.get("/api/terminal-auth-check", terminalAuthMiddleware({ ...opts, quietRefusal: true }), (c) => c.body(null, 204));
+  // Browsers hide a refused WebSocket upgrade as close 1006. This check passes the same /api gates as the upgrade (the browser boundary
+  // and the peer-trust gate, workspaces-06u5) and returns only their accept/refuse result; it never opens or attaches a terminal.
+  app.get("/api/terminal-auth-check", (c) => c.body(null, 204));
 
   // One daemon-owned broker registry shared across every WebSocket connection,
   // created lazily from the first connection's tmux adapter (a daemon
@@ -113,7 +88,6 @@ export function registerTerminalWs(
 
   (app as any).get(
     "/api/terminal/:sessionName",
-    terminalAuth,
     (upgradeWebSocket as any)((c: any) => {
       const sessionName = c.req.param("sessionName")!;
       let broker: TerminalSessionBroker | null = null;

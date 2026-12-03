@@ -37,7 +37,7 @@ describe("worktree sweep: owner removed", () => {
       writeFileSync(path.join(wt("dirty"), "change"), "untracked");
       writeFileSync(path.join(wt("ignored-secret"), ".env"), "fixture-not-a-secret");
       git(wt("unmerged"), "commit", "-q", "--allow-empty", "-m", "not merged");
-      const { app, deps } = await createDaemon({ dbPath: ":memory:", terminalBearerToken: "fixture-token" });
+      const { app, deps } = await createDaemon({ dbPath: ":memory:" });
       const rig = deps.rigRepo.createRig("sweep-private");
       const gone = deps.rigRepo.addNode(rig.id, logicalId("build.gone"), { cwd: root });
       const live = deps.rigRepo.addNode(rig.id, logicalId("build.live"), { cwd: root });
@@ -80,14 +80,16 @@ describe("worktree sweep: owner removed", () => {
       });
       try {
         const url = `http://127.0.0.1:${port}/api/worktree/seat-inventory`;
-        expect((await fetch(url)).status).toBe(401);
-        const allowed = await fetch(url, { headers: { authorization: "Bearer fixture-token" } });
+        // workspaces-06u5: no token guards the inventory. A request from this host is served; one that came through a proxy is an
+        // outside peer, which the peer-trust gate refuses every request.
+        expect((await fetch(url, { headers: { "x-forwarded-for": "198.51.100.7" } })).status).toBe(403);
+        const allowed = await fetch(url);
         expect(allowed.status).toBe(200);
         const liveSeats = await allowed.json() as { sessions: string[]; nodeIds: string[] };
         expect(liveSeats.nodeIds).toContain(archived.id);
         expect(liveSeats.nodeIds).not.toContain(gone.id);
         const inventory = vi.spyOn(deps.worktreeSweep!, "existingSeatInventory").mockImplementation(() => { throw new Error("database unavailable"); });
-        try { expect((await fetch(url, { headers: { authorization: "Bearer fixture-token" } })).status).toBe(503); }
+        try { expect((await fetch(url)).status).toBe(503); }
         finally { inventory.mockRestore(); }
       } finally { await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())); }
       const result = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "sweep-private", seatCwds: [root] });

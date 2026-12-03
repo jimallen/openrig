@@ -1,23 +1,21 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { expect, it, vi } from "vitest";
 
-it("serves a tokenless UI page without disclosing the token and permits loopback API reads", async () => {
+// workspaces-06u5: the daemon holds no token; the UI page and the API answer a trusted peer (here the loopback test listener) with none.
+it("serves the UI page and permits API reads with no token", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-ui-tokenless-"));
   const instance = join(home, "instance");
   mkdirSync(instance);
-  const token = "synthetic-uxth-private-token";
   vi.stubEnv("HOME", home);
   vi.stubEnv("OPENRIG_HOME", instance);
   vi.stubEnv("OPENRIG_NO_KERNEL", "1");
-  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", undefined);
-  vi.stubEnv("OPENRIG_AUTH_BEARER_TOKEN", undefined);
   vi.resetModules();
   try {
     const { createDaemon } = await import("../src/startup.js");
-    const { app, db } = await createDaemon({ dbPath: join(instance, "openrig.sqlite"), tmuxExec: () => Promise.resolve(""), terminalBearerToken: token, bearerToken: "synthetic-operator-token", webUiEnabled: true });
+    const { app, db } = await createDaemon({ dbPath: join(instance, "openrig.sqlite"), tmuxExec: () => Promise.resolve(""), webUiEnabled: true });
     const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
     try {
@@ -29,8 +27,6 @@ it("serves a tokenless UI page without disclosing the token and permits loopback
       expect(page.status).toBe(200);
       expect(html).toContain("<html");
       expect((await fetch(`${url}/api/rigs`)).status).toBe(200);
-      expect(html).not.toContain(token);
-      for (const value of page.headers.values()) expect(value).not.toContain(token);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       db.close();
@@ -40,9 +36,3 @@ it("serves a tokenless UI page without disclosing the token and permits loopback
     rmSync(home, { recursive: true, force: true });
   }
 }, 120_000);
-
-it("documents that read-only POSTs still require a token", () => {
-  const source = readFileSync(new URL("../src/domain/read-only-post-routes.ts", import.meta.url), "utf8");
-  expect(source).toContain("API reads require a token beyond loopback");
-  expect(source).toContain("like GETs, they require a token beyond loopback");
-});

@@ -266,18 +266,20 @@ describe("createDaemon startup composition", () => {
     }
   }, 30000); // harness budget (cold createDaemon compose), not product readiness
 
-  it("defaults terminal auth to local-trusted mode without minting a token file", async () => {
+  // workspaces-06u5: the daemon holds no token; an old environment variable is ignored and no token file is made.
+  it("holds no terminal token and mints no token file, even with the old environment variable set", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-terminal-auth-"));
     const priorHome = process.env.OPENRIG_HOME;
     const priorToken = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
     process.env.OPENRIG_HOME = tmpDir;
-    delete process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
+    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "an-old-environment-token";
     const tmuxExec: ExecFn = async () => "";
 
     try {
       const { db, deps } = await createDaemon({ tmuxExec });
 
-      expect(deps.terminalBearerToken).toBeNull();
+      expect(deps).not.toHaveProperty("terminalBearerToken");
+      expect(deps).not.toHaveProperty("missionControlBearerToken");
       expect(fs.existsSync(path.join(tmpDir, "terminal-token"))).toBe(false);
 
       db.close();

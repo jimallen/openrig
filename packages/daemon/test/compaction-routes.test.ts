@@ -132,7 +132,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     return { claudeNodeId: claude.id, codexNodeId: codex.id };
   }
 
-  function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; bearerToken?: string; omitSeatHistory?: boolean }): AppParts {
+  function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; omitSeatHistory?: boolean }): AppParts {
     const sentTexts: string[] = [];
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
@@ -158,7 +158,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       if (opts?.wireEnforcer !== false) c.set("compactionEnforcer" as never, enforcer);
       await next();
     });
-    app.route("/api/compaction", compactionRoutes({ bearerToken: opts?.bearerToken, sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db)) }));
+    app.route("/api/compaction", compactionRoutes({ sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db)) }));
     return { app, sentTexts, enforcer };
   }
 
@@ -323,18 +323,12 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     expect(sentTexts.filter(t => t.startsWith("/compact"))).toHaveLength(0);
   });
 
-  it("skip-map and cancel preserve bearer authorization and reject malformed opt-in", async () => {
+  // workspaces-06u5: the route holds no bearer check (the /api peer-trust gate decides, server.ts); a malformed opt-in is still refused.
+  it("skip-map rejects a malformed opt-in", async () => {
     seed();
-    const { app, sentTexts } = buildApp({ bearerToken: "fixture-token" });
-    for (const verb of ["trigger", "cancel"]) {
-      const denied = await app.request(`/api/compaction/${verb}`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session: "dev-impl@my-rig", skipMap: true }),
-      });
-      expect(denied.status).toBe(401);
-    }
+    const { app, sentTexts } = buildApp();
     const malformed = await app.request("/api/compaction/trigger", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture-token" },
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", skipMap: "yes" }),
     });
     expect(malformed.status).toBe(400);

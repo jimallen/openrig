@@ -12,19 +12,14 @@
 //                                                          + default scope
 //                                                          + DEFAULT_STALE_RULE
 //
-// Authority (HG-4): write verbs (PUT / DELETE) require the daemon's
-// operator bearer (same posture as mission-control). Reads are open
-// (within the daemon's existing loopback/tailnet/bearer model). There
-// is NO agent-set code path — the route mounts the bearer middleware
-// on write verbs only; agents calling read endpoints must use the same
-// auth the daemon already enforces at the listen layer.
+// Authority (HG-4; workspaces-06u5, Jim 2026-12-03 "Trust the tailnet"): reads and the write verbs (PUT / DELETE) are reached only by a
+// trusted peer (the /api peer-trust gate); there is no operator bearer.
 //
 // HG-SAFE preserved: this router NEVER touches permission allowlists /
 // runtime configs / auth tokens / tmux / lifecycle. It calls a single
 // store (RigModeStore) whose surface area is itself binding-limited.
 
 import { Hono } from "hono";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import type { RigModeStore } from "../domain/rig-mode/rig-mode-store.js";
 import type { OperatingPostureService } from "../domain/rig-mode/operating-posture.js";
 import {
@@ -39,13 +34,6 @@ import {
   RECOMMENDED_DEFAULT_SCOPE,
   RECOMMENDED_MODE_DEFAULTS,
 } from "../domain/rig-mode/rig-mode-defaults.js";
-
-export interface RigModeRoutesOpts {
-  /** Operator bearer token (same one Mission Control uses). When null,
-   * the daemon's listen layer is loopback-only and write verbs pass
-   * through; non-null requires `Authorization: Bearer <token>`. */
-  bearerToken?: string | null;
-}
 
 const VALID_SCOPES = new Set<string>(OPERATOR_CONTEXT_SCOPES);
 
@@ -115,10 +103,8 @@ function getStore(c: { get: (key: string) => unknown }): RigModeStore | null {
   return store ?? null;
 }
 
-export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
+export function rigModeRoutes(): Hono {
   const router = new Hono();
-  const bearer = opts?.bearerToken ?? null;
-  const requireOperator = authBearerTokenMiddleware({ expectedToken: bearer , credential: "operator" });
 
   // -- read: defaults --------------------------------------------------
   router.get("/defaults", (c) => {
@@ -190,7 +176,7 @@ export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
   });
 
   // -- write: upsert (operator-only) -----------------------------------
-  router.put("/bindings/:scope/:qualifier?", requireOperator, async (c) => {
+  router.put("/bindings/:scope/:qualifier?", async (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
     const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));
@@ -224,7 +210,7 @@ export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
   });
 
   // -- write: delete (operator-only) -----------------------------------
-  router.delete("/bindings/:scope/:qualifier?", requireOperator, (c) => {
+  router.delete("/bindings/:scope/:qualifier?", (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
     const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));

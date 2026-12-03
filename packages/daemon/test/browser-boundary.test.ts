@@ -18,7 +18,6 @@ function guarded(opts: Partial<BrowserBoundaryOptions> = {}) {
   const app = new Hono();
   app.use("/api/*", browserBoundary({
     webUiEnabled: false,
-    bearerTokens: [],
     hostName: () => "Box-1.local",
     warn: (line) => lines.push(line),
     onDecision: (d) => decisions.push(d),
@@ -193,20 +192,13 @@ describe("browser-origin rule", () => {
   });
 });
 
-describe("bearer token waiver", () => {
-  it("a valid configured Authorization token waives only the target-name refusal", async () => {
-    const g = guarded({ bearerTokens: [null, "tok-123"] });
-    expect((await g.send({ host: "custom.example:7433", auth: "Bearer tok-123" })).status).toBe(200);
-    expect((await g.send({ host: "custom.example:7433", auth: "Bearer wrong" })).status).toBe(403);
+// workspaces-06u5: the daemon holds no token, so an Authorization header waives no refusal (it used to waive the target-name one).
+describe("no bearer waiver", () => {
+  it("an Authorization header does not waive the target-name refusal", async () => {
+    const g = guarded();
+    expect((await g.send({ host: "custom.example:7433", auth: "Bearer tok-123" })).status).toBe(403);
     expect((await g.send({ host: "custom.example:7433", path: "/api/ps?token=tok-123" })).status).toBe(403);
-    expect((await g.send({ host: "a b", auth: "Bearer tok-123" })).status).toBe(403); // malformed is not waived
-    const r = await g.send({ host: "custom.example:7433", auth: "Bearer tok-123", origin: "http://evil.example" });
-    expect(r.body.code).toBe("browser_origin_refused");
-  });
-
-  it("no configured token means no waiver", async () => {
-    const g = guarded({ bearerTokens: [null, ""] });
-    expect((await g.send({ host: "custom.example:7433", auth: "Bearer " })).status).toBe(403);
+    expect((await g.send({ host: "a b", auth: "Bearer tok-123" })).status).toBe(403);
   });
 });
 

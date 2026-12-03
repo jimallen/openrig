@@ -13,7 +13,6 @@ import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/tru
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { identityOf } from "./helpers/orphan-reaper.js";
-import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -61,8 +60,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     // The core holds a send to a seat that starts no run for some seconds, and the stub seat reports no turn, so /send stays open.
     let answered: string | null = null;
     const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
-      // workspaces-lxf5: every daemon holds its terminal token (startServer made it in the private home) and asks loopback writes for it.
-      method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub", authorization: `Bearer ${readOrCreateTerminalToken(scaffold.openrigHome)}` },
+      method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: body, deliveryId: id }),
     }).then(async (res) => { answered = `${res.status} ${await res.text()}`; }, () => undefined);
 

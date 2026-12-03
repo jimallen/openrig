@@ -5,9 +5,7 @@ import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.j
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeInitializationFs } from "./adapters/node-initialization-fs.js";
-import { decideTerminalToken, listenerTokenProblem } from "./domain/terminal-token-policy.js";
 import { runTimerTask } from "./domain/timer-edge.js";
-import { readOrCreateTerminalToken } from "./adapters/terminal-token-file.js";
 import { serve, type ServerType } from "@hono/node-server";
 import os from "node:os";
 import path from "node:path";
@@ -24,7 +22,7 @@ import { installProcessStartClock } from "./domain/process-start-clock.js";
 import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
-import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/bind-plan.js";
+import { listenerAddressProblem, resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/bind-plan.js";
 import { isDefaultOpenRigHome } from "./domain/default-home.js";
 import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
 import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
@@ -46,7 +44,7 @@ import {
 import {
   detectTailnetAddresses,
   detectTailscaleInterface,
-} from "./middleware/auth-bearer-token.js";
+} from "./middleware/peer-trust-gate.js";
 import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
@@ -348,16 +346,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       `binding default ${bindPlan.hosts.length > 0 ? bindPlan.hosts.join(" + ") : "(no tailnet address yet)"}. Declare bind intent via --host, the daemon.host config key (file), or OPENRIG_BIND_HOST.`,
     );
   }
-  // PL-005 Phase B: bearer token for Mission Control write verbs.
-  // No legacy alias (this env var is new in Phase B).
-  const bearerToken = process.env.OPENRIG_AUTH_BEARER_TOKEN ?? null;
+  // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): the daemon holds no token; the peer-trust gate decides by the socket.
   const bindHosts = bindPlan.hosts;
-  // Every daemon holds a terminal token for remote and proxy-marked requests. With no
-  // OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent (workspaces-o9o.78, workspaces-annq).
-  const terminalBearerToken = decideTerminalToken({
-    envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,
-    readOrCreateFile: () => readOrCreateTerminalToken(OPENRIG_HOME),
-  });
 
   // OF-220: dates processes by the OS boot clock where there is one (Linux), so a stored start time names the true second.
   installProcessStartClock(createProcessStartClock(process.platform, new FileBootInstantStore(path.join(OPENRIG_HOME, BOOT_INSTANT_FILE))));
@@ -371,8 +361,6 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   logStartupPhase("daemon assembly begin");
   const { app, contextMonitor, db, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
-    bearerToken,
-    terminalBearerToken,
     // S20 — the effective bind plan rides the health surface so adoption gates verify
     // listeners from BINDING EVIDENCE (probe each host) instead of config echo.
     bindPlan,
@@ -421,8 +409,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   const servers: ServerType[] = [];
   const listen = (host: string): ServerType => {
     const srv = serve({ fetch: app.fetch, port: p, hostname: host, ...(listenerOptions ? listenerOptions() : {}) }, (info) => {
-      // workspaces-o9o.78: the decision above was made from the bind plan; the address actually bound must agree (fail closed).
-      const listenProblem = listenerTokenProblem(info.address, terminalBearerToken);
+      // workspaces-06u5: the plan decided where to listen; the address actually bound must agree (fail closed).
+      const listenProblem = listenerAddressProblem(currentBindPlan, info.address);
       if (listenProblem) {
         console.error(listenProblem);
         process.exit(1);

@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { LOCAL_HOST_ID, getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
@@ -53,26 +52,10 @@ import { getDefaultOpenRigPath } from "../openrig-compat.js";
  *   GET  /api/mission-control/destinations         handoff/route destination candidates
  *   GET  /api/mission-control/views               list view names
  */
-export interface MissionControlRoutesOpts {
-  /**
-   * PL-005 Phase B: bearer token enforced on write verbs (POST /action,
-   * POST /notifications/test) when set. When null, the daemon is
-   * loopback-bound and no auth is enforced (the index.ts startup
-   * check guarantees this).
-   */
-  bearerToken?: string | null;
-}
-
-export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
+// workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): no operator token. Reads and the write verbs alike are reached only by a trusted
+// peer (the /api peer-trust gate).
+export function missionControlRoutes(): Hono {
   const app = new Hono();
-  const bearerToken = opts?.bearerToken ?? null;
-  // PL-005 Phase B: bearer-token middleware mounted on write verbs.
-  // Reads remain open behind tailnet bind for the headed-browser-from-
-  // phone case where the operator hasn't typed the token into mobile
-  // yet — the bearer is for write integrity, not view confidentiality.
-  // (Operator may extend gating to reads by mounting on read paths in
-  // a future revision; v0 default per planner brief is gate-writes-only.)
-  const requireAuth = authBearerTokenMiddleware({ expectedToken: bearerToken , credential: "operator" });
 
   function getReadLayer(c: { get: (key: string) => unknown }): MissionControlReadLayer {
     return c.get("missionControlReadLayer" as never) as MissionControlReadLayer;
@@ -179,10 +162,6 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
   };
   app.get("/sse", sseHandler);
   app.get("/watch", sseHandler);
-
-  // PL-005 Phase B: bearer-token gate on write verbs.
-  app.post("/action", requireAuth);
-  app.post("/notifications/test", requireAuth);
 
   // POST /action — execute one of 7 verbs through the atomic write contract.
   // OPR.0.4.4.15 FR-4: an OPTIONAL hostId routes the SAME verb to the
@@ -352,7 +331,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
 
   // PL-005 Phase B: POST /notifications/test — synthetic notification
   // through the configured mechanism so the operator can verify before
-  // relying on it. Bearer-token gated (registered above).
+  // relying on it.
   app.post("/notifications/test", async (c) => {
     const dispatcher = getNotificationDispatcher(c);
     if (!dispatcher) {

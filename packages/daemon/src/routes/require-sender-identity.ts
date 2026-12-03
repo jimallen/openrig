@@ -3,7 +3,8 @@ import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credentials.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
-import { presentedBearer, requestPeer } from "../middleware/auth-bearer-token.js";
+import { requestPeer } from "../middleware/peer-trust-gate.js";
+import { isAnotherHost } from "../domain/remote-write-policy.js";
 
 /**
  * P21 sender-provenance chokepoint — the ONE shared route helper that generalizes P18's inline
@@ -68,7 +69,7 @@ function namedSenderSession(c: Context): string | undefined {
 
 export function transportSenderSession(c: Context): string | undefined {
   const session = namedSenderSession(c);
-  if (session && session.split("@").length < 3 && requestPeer(c) === "remote" && !credentialProvesSeat(c, session)) return undefined;
+  if (session && session.split("@").length < 3 && isAnotherHost(requestPeer(c)) && !credentialProvesSeat(c, session)) return undefined;
   return session;
 }
 
@@ -102,7 +103,7 @@ export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Respons
     if (!enforcesSeatCredential(c, route) || answer.kind === "absent" || answer.kind === "seat") return null;
     return c.json({ error: "seat_credential_required", message: `The seat credential is ${answer.kind}; it cannot act on ${route}. Nothing was changed.` }, 403);
   }
-  if (session.split("@").length >= 3 || (requestPeer(c) !== "remote" && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
+  if (session.split("@").length >= 3 || (!isAnotherHost(requestPeer(c)) && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
   const why = answer.kind === "absent" ? "this request carries no seat credential"
     : answer.kind === "seat" ? "its seat credential is another seat's"
     : `its seat credential is ${answer.kind}`;
@@ -181,44 +182,11 @@ export function requireSenderIdentity(
  * PRESERVE `claimed:v1` (never upgrade it to transport:v1/relay:v1 — that would launder unverified→verified).
  */
 /**
- * workspaces-kzjz: the one writer of the tokens presentsHeldBearer reads, on a request's context (server.ts composition; a test that builds its
- * own app). `anyPeer` counts from any peer (the terminal token); `localOnly` only from a loopback or in-process peer (the operator token, which an
- * approved pairing hands to the paired host). Blank and absent tokens are dropped; a token in both lists is local-only.
- */
-/** What holdBearerTokens needs of a request context: its setter (any Hono Context, whatever its env and input types). */
-export interface BearerContextSlot { set(key: never, value: never): void }
-export function holdBearerTokens(c: BearerContextSlot, tokens: { anyPeer: ReadonlyArray<string | null | undefined>; localOnly?: ReadonlyArray<string | null | undefined> }): void {
-  const present = (list: ReadonlyArray<string | null | undefined>) => list.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
-  const localOnly = present(tokens.localOnly ?? []);
-  c.set("heldBearerTokens" as never, present(tokens.anyPeer).filter((token) => !localOnly.includes(token)) as never);
-  c.set("localBearerTokens" as never, localOnly as never);
-}
-
-/**
- * workspaces-kzjz (CoS rulings 2026-11-28 15:13Z): true when the request presents a bearer this daemon holds (the terminal or the
- * operator token). Every process of the daemon's user can read those tokens, so this proves "a process of this user", never which seat:
- * it is what a missing identity or a body-named actor must show before it may act. With no token held it is false.
- */
-export function presentsHeldBearer(c: Context): boolean {
-  // heldBearerTokens count from any peer (the terminal token); localBearerTokens only from a loopback or in-process peer (the operator token,
-  // which an approved pairing hands to the paired host, so from beyond loopback it names a paired host, not this user here).
-  const anyPeer = (c.get("heldBearerTokens" as never) as readonly string[] | undefined) ?? [];
-  const localOnly = requestPeer(c) === "remote" ? [] : ((c.get("localBearerTokens" as never) as readonly string[] | undefined) ?? []);
-  const held = [...anyPeer, ...localOnly];
-  if (held.length === 0) return false;
-  return presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) === "matches";
-}
-
-/** Loopback is trusted for local operations; remote callers must prove a held bearer. */
-export function localPeerOrHeldBearer(c: Context): boolean {
-  return requestPeer(c) === "loopback" || presentsHeldBearer(c);
-}
-
-/**
  * workspaces-kzjz D1: the actor of a route that decides by the actor (it claims, updates or hands on another seat's work, absorbs or
  * denies an inbox entry, approves a scope, records a judgment, holds a classifier lease). The transport header decides, as in
- * requireSenderIdentity. Without it, an actor named in the body acts only when the request also presents a held bearer (the plain
- * shell, the web UI: provenance claimed:v1); otherwise the caller is asked to run from a seat (400 actor_required). Routes that only
+ * requireSenderIdentity. Without it, an actor named in the body acts (the plain shell, the web UI: provenance claimed:v1): the request
+ * reached this route, so it came from a trusted peer (the /api peer-trust gate; workspaces-06u5, Jim 2026-12-03: "Trust the tailnet"; it was
+ * a held bearer before, workspaces-kzjz). With no actor named, the caller is asked to run from a seat (400 actor_required). Routes that only
  * record who did something keep requireSenderIdentity.
  */
 export function requireActingIdentity(c: Context, opts: { verb: string; route: SeatActingRoute; bodyClaim?: string | null }): SenderIdentity {
@@ -232,14 +200,14 @@ export function requireActingIdentity(c: Context, opts: { verb: string; route: S
     }
     return { ok: true, session, provenance: !namedSenderSession(c) ? "seat-credential:v1" : transportProvenance(c) };
   }
-  if (claim && localPeerOrHeldBearer(c)) return { ok: true, session: claim, provenance: "claimed:v1" };
+  if (claim) return { ok: true, session: claim, provenance: "claimed:v1" };
   return {
     ok: false,
     response: c.json({
       error: "actor_required",
       message:
         `Cannot ${opts.verb}: it acts as a seat, and this request carries no seat identity (X-OpenRig-Session absent)` +
-        (claim ? ` and no bearer this daemon holds, so the actor named in the body (${claim}) cannot act.` : " and names no actor.") +
+        " and names no actor." +
         " Run it from the seat, where its identity is set for you, or set OPENRIG_SESSION_NAME to the seat that acts.",
     }, 400),
   };

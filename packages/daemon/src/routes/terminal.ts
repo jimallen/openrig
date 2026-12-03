@@ -13,13 +13,11 @@
 // view → 404; a provider-unavailable or honest-partial is a 200 whose BODY
 // tells the truth (ok / opened / degraded), never an error status.
 //
-// Auth: `open` (both routes) is behind `terminalAuthGuard` (hc cutover W41, security F5): it acts on the running Herdr app
-// (new spaces and writable viewer panes), which the old inert provider never did. `views`, `preview` and `status` only read
-// inventory and stay open, as the shipped view routes were.
+// Auth: every route here is reached only by a trusted peer (the /api peer-trust gate, workspaces-06u5). `open` acts on the
+// running Herdr app (new spaces and writable viewer panes); `views`, `preview` and `status` only read inventory.
 
 import { Hono } from "hono";
 import type { TerminalService } from "../domain/terminal/terminal-service.js";
-import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function getService(c: { get(key: string): unknown }): TerminalService | null {
@@ -51,7 +49,7 @@ function readOpenBody(raw: unknown): { provider?: string; view?: string; expecte
 export function terminalRoutes(): Hono {
   const app = new Hono();
 
-  app.post("/open", terminalAuthGuard(), async (c) => {
+  app.post("/open", async (c) => {
     const svc = getService(c);
     if (!svc) return c.json({ error: "terminal_service_unavailable" }, 503);
     let raw: unknown;
@@ -97,7 +95,7 @@ export function terminalRoutes(): Hono {
  */
 export const rigTerminalRoutes = new Hono();
 
-rigTerminalRoutes.post("/open", terminalAuthGuard(), async (c) => {
+rigTerminalRoutes.post("/open", async (c) => {
   const svc = getService(c);
   if (!svc) return c.json({ error: "terminal_service_unavailable" }, 503);
   const rigText = c.req.param("rigId");

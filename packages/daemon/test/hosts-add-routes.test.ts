@@ -1,0 +1,189 @@
+// OPR.0.4.6.MH1 FR-5 — the narrow named host add route (arch pins P1–P4) + the daemon writer twin.
+// workspaces-06u5 D4: pairing is deleted (a host is added by URL alone); its FR-6 handshake and pair-client suites went with it.
+//
+// Pins under test:
+//   P2 — the daemon add route NEVER accepts secret VALUES (named negative).
+//   P3 — the daemon writer is BYTE-PARITY-pinned to the CLI addHostEntry
+//        (same entries in → identical yaml bytes out) and shares the
+//        reader twin's validation (reserved ids surface verbatim).
+
+import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { Hono } from "hono";
+import type Database from "better-sqlite3";
+import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { coreSchema } from "../src/db/migrations/001_core_schema.js";
+import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
+import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
+// 044/048 carry the summary + evidence_ref columns — without them the
+// repo's persistSummary/persistEvidenceRef silently no-op (the WF-2
+// fixture lesson: migrate what you assert on).
+import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
+import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-registry-writer.js";
+import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
+import { hostsRoutes } from "../src/routes/hosts.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+
+type HostsApp = Hono<{ Variables: { queueRepo: QueueRepository } }>;
+function buildApp(queueRepo: QueueRepository): HostsApp {
+  const app: HostsApp = new Hono();
+  app.use("*", async (c, next) => {
+    c.set("queueRepo", queueRepo);
+    await next();
+  });
+  app.route("/api/hosts", hostsRoutes());
+  return app;
+}
+
+describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntry", () => {
+  let dirA: string;
+  let dirB: string;
+
+  beforeEach(() => {
+    dirA = mkdtempSync(join(tmpdir(), "mh1-parity-cli-"));
+    dirB = mkdtempSync(join(tmpdir(), "mh1-parity-daemon-"));
+  });
+  afterEach(() => {
+    rmSync(dirA, { recursive: true, force: true });
+    rmSync(dirB, { recursive: true, force: true });
+  });
+
+  const SEQUENCE: Array<Record<string, unknown>> = [
+    { id: "vm-a", transport: "ssh", target: "vm-a.local", user: "admin" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "VPS_B_TOKEN" },
+    { id: "vps-c", transport: "http", url: "http://vps-c:7433", bearer_file: "/tmp/tok", notes: "paired 2026-07-07" },
+  ];
+
+  it("same entry sequence in → identical yaml bytes out", () => {
+    const pathA = join(dirA, "hosts.yaml");
+    const pathB = join(dirB, "hosts.yaml");
+    for (const entry of SEQUENCE) {
+      expect(cliAddHostEntry(entry, pathA).ok).toBe(true);
+      expect(daemonAddHostEntry(nodeCredentialFileReader, entry, pathB).ok).toBe(true);
+    }
+    expect(readFileSync(pathB, "utf8")).toBe(readFileSync(pathA, "utf8"));
+  });
+
+  it("identical validation verdicts: reserved id + both-bearer rejected by BOTH, same error text", () => {
+    const pathA = join(dirA, "hosts.yaml");
+    const pathB = join(dirB, "hosts.yaml");
+    for (const bad of [
+      { id: "local", transport: "ssh", target: "a" },
+      { id: "../escape", transport: "ssh", target: "a" },
+      // NOTE: a URL-only http entry (no bearer) is now VALID (anonymous/
+      // tokenless daemon) — only BOTH pointers together is rejected.
+      { id: "x", transport: "http", url: "http://x", bearer_env: "T", bearer_file: "/f" },
+    ]) {
+      const a = cliAddHostEntry(bad, pathA);
+      const b = daemonAddHostEntry(nodeCredentialFileReader, bad, pathB);
+      expect(a.ok).toBe(false);
+      expect(b.ok).toBe(false);
+      // The error text embeds each writer's own registry PATH — normalize
+      // it away; the parity pin is the validation message, not the tmp dir.
+      if (!a.ok && !b.ok) expect(b.error.replaceAll(pathB, "<path>")).toBe(a.error.replaceAll(pathA, "<path>"));
+    }
+    expect(existsSync(pathA)).toBe(false);
+    expect(existsSync(pathB)).toBe(false);
+  });
+});
+
+describe("POST /api/hosts/add — the narrow named add seam", () => {
+  let db: Database.Database;
+  let app: HostsApp;
+  let home: string;
+  let repo: QueueRepository;
+  let savedHome: string | undefined;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "mh1-hosts-add-"));
+    savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = home;
+    db = createDb();
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    app = buildApp(repo);
+  });
+  afterEach(() => {
+    db.close();
+    rmSync(home, { recursive: true, force: true });
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = savedHome;
+  });
+
+  const auth = { "Content-Type": "application/json" };
+
+  it("writes a valid entry through the writer twin and the CLI-visible registry file", async () => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "VPS_A_TOKEN" }),
+    });
+    expect(res.status).toBe(200);
+    const yaml = readFileSync(join(home, "hosts.yaml"), "utf8");
+    expect(yaml).toContain("vps-a");
+    expect(yaml).toContain("bearer_env: VPS_A_TOKEN");
+  });
+
+  it("P2 named negative: a secret-value-shaped field is rejected and NOTHING is written", async () => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", token: "s3cr3t-value" }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json() as { error: string };
+    expect(body.error).toBe("no_secret_values");
+    expect(existsSync(join(home, "hosts.yaml"))).toBe(false);
+  });
+
+  it("reserved ids surface the validator error verbatim (FR-7 at the daemon door)", async () => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "kernel", transport: "ssh", target: "a" }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json() as { message: string };
+    expect(body.message).toContain("reserved host id");
+    expect(existsSync(join(home, "hosts.yaml"))).toBe(false);
+  });
+
+  it("the add seam needs no bearer (workspaces-06u5): an Authorization header is neither needed nor read", async () => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer anything" },
+      body: JSON.stringify({ id: "vps-a", transport: "ssh", target: "a" }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  // rev1-r1 D: P1's "no generic registry-write route" pinned as a
+  // NEGATIVE — the surface is exactly add (D4: the pair routes are gone too); anything
+  // remove/edit- or pair-shaped does not exist.
+  it("R1-D: no generic registry-write route exists (remove/edit/PUT/DELETE all 404)", async () => {
+    for (const [method, url] of [
+      ["POST", "/api/hosts/remove"],
+      ["POST", "/api/hosts/edit"],
+      ["PUT", "/api/hosts"],
+      ["PUT", "/api/hosts/vps-a"],
+      ["DELETE", "/api/hosts/vps-a"],
+      ["PATCH", "/api/hosts/vps-a"],
+      ["POST", "/api/hosts/pair-request"],
+      ["GET", "/api/hosts/pair-request/p1"],
+      ["POST", "/api/hosts/pair"],
+      ["GET", "/api/hosts/pair/p1"],
+    ] as const) {
+      const res = await app.request(url, { method, headers: auth, body: method === "PUT" || method === "POST" || method === "PATCH" ? JSON.stringify({ id: "vps-a" }) : undefined });
+      expect(res.status, `${method} ${url} must not exist`).toBe(404);
+    }
+  });
+});

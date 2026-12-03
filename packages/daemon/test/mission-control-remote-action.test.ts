@@ -40,7 +40,7 @@ function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: u
     set("eventBus", { emit: () => {} });
     await next();
   });
-  app.route("/api/mission-control", missionControlRoutes({ bearerToken: null }));
+  app.route("/api/mission-control", missionControlRoutes());
   return { app, localActs };
 }
 

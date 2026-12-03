@@ -46,9 +46,6 @@ ${ids.map((id) => `      - id: ${id}
 `).join("")}edges: []
 `;
 
-// A stand-in for the daemon's OPENRIG_AUTH_BEARER_TOKEN; not a secret.
-const OPERATOR_TOKEN = "of102-operator-token";
-
 /** The real file system, judged without owner, temp-folder and writable-bit rules (test fixtures live in the temp folder). */
 const PERMISSIVE_IO: PathJudgeIo = {
   lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
@@ -69,7 +66,7 @@ describe("OF-102 rig spec-source route", () => {
 
   /** The route, mounted as server.ts mounts it: the MCP trust roots (released copies under <home>, the library) reach it
    *  as `mcpTrust`; the shared-docs rigs folder is the route's own. */
-  function mount(opts: { bearerToken: string | null; io?: PathJudgeIo; extraRoots?: string[]; withoutRigRecords?: boolean }): Hono {
+  function mount(opts: { io?: PathJudgeIo; extraRoots?: string[]; withoutRigRecords?: boolean }): Hono {
     const a = new Hono();
     a.use("*", async (c, next) => {
       const put = (key: string, value: unknown): void => { c.set(key as never, value as never); };
@@ -79,7 +76,7 @@ describe("OF-102 rig spec-source route", () => {
       put("mcpTrust", { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], io: opts.io ?? NODE_PATH_JUDGE_IO });
       await next();
     });
-    a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ bearerToken: opts.bearerToken, sharedDocsRigsRoot: sharedDocsRigs }));
+    a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ sharedDocsRigsRoot: sharedDocsRigs }));
     return a;
   }
 
@@ -95,7 +92,7 @@ describe("OF-102 rig spec-source route", () => {
     // The fixtures live under the temp folder, which the real judge refuses, so the main app judges with the real
     // file system but no owner, temp-folder or writable-bit rules; the trusted-root anchoring, one-link and
     // real-location rules are the real ones. `realJudge` (below) is the production judge, used where a row needs it.
-    app = mount({ bearerToken: OPERATOR_TOKEN, io: PERMISSIVE_IO });
+    app = mount({ io: PERMISSIVE_IO });
     rigId = rigRepo.createRig("team").id;
     const impl = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
     rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
@@ -109,8 +106,8 @@ describe("OF-102 rig spec-source route", () => {
   /** Write a spec file under the trusted library root (or under `base`). */
   const write = (rel: string, text: string, base = trusted) => { const p = path.join(base, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return p; };
   const GOOD = SPEC("team", { dev: ["impl", "qa"] });
-  /** POST as the operator (bearer token) unless `headers` says otherwise. */
-  const set = (body: Record<string, unknown>, id = rigId, headers: Record<string, string> = { authorization: `Bearer ${OPERATOR_TOKEN}` }, target: Hono = app) =>
+  /** POST with no session header unless `headers` says otherwise (workspaces-06u5: no token). */
+  const set = (body: Record<string, unknown>, id = rigId, headers: Record<string, string> = {}, target: Hono = app) =>
     target.request(`/api/rigs/${id}/spec-source`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   const show = (id = rigId) => app.request(`/api/rigs/${id}/spec-source`);
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload));
@@ -118,7 +115,7 @@ describe("OF-102 rig spec-source route", () => {
 
   it("where the daemon did not wire the rig records, POST answers 503 rig_records_unavailable, records nothing, and GET still shows", async () => {
     const real = write("rel-a/rigs/team/rig.yaml", GOOD);
-    const bare = mount({ bearerToken: OPERATOR_TOKEN, io: PERMISSIVE_IO, withoutRigRecords: true });
+    const bare = mount({ io: PERMISSIVE_IO, withoutRigRecords: true });
     const res = await set({ path: real, operator: "jim@ops" }, rigId, undefined, bare);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ ok: false, code: "rig_records_unavailable" });
@@ -126,13 +123,11 @@ describe("OF-102 rig spec-source route", () => {
     expect((await bare.request(`/api/rigs/${rigId}/spec-source`)).status).toBe(200);
   });
 
-  it("records trusted-root authorization for a tokenless loopback spec-source change", async () => {
+  it("records trusted-root authorization for a tokenless spec-source change from a tailnet peer", async () => {
     const real = write("rel-a/rigs/team/rig.yaml", GOOD);
-    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } }, outgoing: {} };
+    const tailnetPeer = { incoming: { socket: { remoteAddress: "100.64.0.9", localAddress: "100.64.0.5" } }, outgoing: {} };
     const request = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: real, operator: "jim@ops" }) };
-    expect((await app.request(`/api/rigs/${rigId}/spec-source`, request, localPeer)).status).toBe(401);
-    expect(events()).toHaveLength(0);
-    const response = await mount({ bearerToken: null, io: PERMISSIVE_IO }).request(`/api/rigs/${rigId}/spec-source`, request, localPeer);
+    const response = await app.request(`/api/rigs/${rigId}/spec-source`, request, tailnetPeer);
     expect(response.status).toBe(200);
     expect(events()).toMatchObject([{ to: real, authorizedBy: "trusted_spec_root" }]);
   });
@@ -152,8 +147,8 @@ describe("OF-102 rig spec-source route", () => {
     const body = await res.json() as Record<string, unknown>;
     expect(body).toMatchObject({ ok: true, from: null, to: typed, changed: true, resolvedPath: real });
     expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
-    // The audit says the write passed the operator token, and that the operator name was only claimed (no session header).
-    expect(events()).toEqual([{ type: "rig.spec_source_changed", rigId, from: null, to: typed, operator: "jim@ops", operatorIdentity: "claimed:v1", authorizedBy: "operator_bearer" }]);
+    // The audit says the write passed the trusted-root rule (workspaces-06u5: no operator token), and that the operator name was only claimed.
+    expect(events()).toEqual([{ type: "rig.spec_source_changed", rigId, from: null, to: typed, operator: "jim@ops", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }]);
     // The message names what changes for the operator: plain --fresh launches and --fresh restores now re-read the spec.
     expect(String(body["effect"])).toContain("a plain `rig seat launch --fresh`");
     expect(String(body["effect"])).toContain("restore");
@@ -205,45 +200,18 @@ describe("OF-102 rig spec-source route", () => {
 
   it("the operator is the transport session when there is one, else the named operator", async () => {
     const a = write("a/rig.yaml", GOOD);
-    await set({ path: a, operator: "claimed@ops" }, rigId, { authorization: `Bearer ${OPERATOR_TOKEN}`, "x-openrig-session": "dev-impl@team" });
-    expect(events()[0]).toMatchObject({ operator: "dev-impl@team", operatorIdentity: "transport:v1", authorizedBy: "operator_bearer" });
+    await set({ path: a, operator: "claimed@ops" }, rigId, { "x-openrig-session": "dev-impl@team" });
+    expect(events()[0]).toMatchObject({ operator: "dev-impl@team", operatorIdentity: "transport:v1", authorizedBy: "trusted_spec_root" });
   });
 
-  // F1 of the review of 27ffebc8: what is recorded decides which startup files, culture and local: personas a later
-  // plain --fresh launch or --fresh restore delivers into a live seat, so only the operator bearer may record it.
-  describe("the write needs the operator bearer token", () => {
-    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBeNull(); expect(events()).toEqual([]); };
-
-    it("a seat session header with no token is refused when the daemon has a token, nothing is recorded", async () => {
-      const res = await set({ path: write("a/rig.yaml", GOOD), operator: "dev-impl@team" }, rigId, { "x-openrig-session": "dev-impl@team" });
-      expect(res.status).toBe(401);
-      nothingRecorded();
-    });
-
-    it("a wrong token is refused, even beside a seat session header", async () => {
-      const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, { authorization: "Bearer not-the-token", "x-openrig-session": "dev-impl@team" });
-      expect(res.status).toBe(401);
-      nothingRecorded();
-    });
-
-    it("a token sent in a form that is not 'Bearer <token>' is refused", async () => {
-      const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, { authorization: OPERATOR_TOKEN });
-      expect(res.status).toBe(401);
-      nothingRecorded();
-    });
-
-    it("the operator token is accepted", async () => {
-      const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" });
-      expect(res.status).toBe(200);
-      expect(events()).toHaveLength(1);
-    });
-
-    it("a daemon with no token configured is gated by the trusted-root rule alone: a trusted spec is accepted without a token", async () => {
-      const open = mount({ bearerToken: null, io: PERMISSIVE_IO });
+  // F1 of the review of 27ffebc8 made the operator bearer the write's gate. workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no
+  // token") removes it: the trusted-root rule below is the write's only gate, from any trusted peer, a seat included.
+  describe("the write needs no token: the trusted-root rule alone gates it", () => {
+    it("a seat session header with no token records a trusted spec, as transport:v1", async () => {
       const a = write("a/rig.yaml", GOOD);
-      const res = await set({ path: a, operator: "jim@ops" }, rigId, {}, open);
+      const res = await set({ path: a, operator: "dev-impl@team" }, rigId, { "x-openrig-session": "dev-impl@team" });
       expect(res.status).toBe(200);
-      expect(events()).toMatchObject([{ to: a, authorizedBy: "trusted_spec_root" }]);
+      expect(events()).toMatchObject([{ to: a, operatorIdentity: "transport:v1", authorizedBy: "trusted_spec_root" }]);
     });
 
     it("reading stays open: show needs no token", async () => {
@@ -330,9 +298,9 @@ edges:
       return id;
     };
 
-    it("the reviewer's scenario: a spec a seat wrote itself under the temp folder is refused with no token configured, whoever asks", async () => {
+    it("the reviewer's scenario: a spec a seat wrote itself under the temp folder is refused, whoever asks", async () => {
       const evil = write("seat-wrote-this/rig.yaml", GOOD, root);          // outside every trusted root
-      const production = mount({ bearerToken: null });                     // no token; the production judge
+      const production = mount({});                       // the production judge
       const res = await set({ path: evil, operator: "dev-impl@team" }, rigId, { "x-openrig-session": "dev-impl@team" }, production);
       expect(res.status).toBe(409);
       const body = await res.json() as { code: string; message: string };
@@ -341,9 +309,9 @@ edges:
       nothingRecorded();
     });
 
-    it("the operator token does not make an untrusted spec acceptable", async () => {
+    it("the permissive judge does not make an untrusted spec acceptable either", async () => {
       const evil = write("seat-wrote-this/rig.yaml", GOOD, root);
-      const res = await set({ path: evil, operator: "jim@ops" });          // main app: token configured, valid token sent
+      const res = await set({ path: evil, operator: "jim@ops" });          // main app (permissive judge), no session header
       expect(res.status).toBe(409);
       expect(await res.json()).toMatchObject({ code: "spec_untrusted" });
       nothingRecorded();
@@ -426,11 +394,11 @@ edges:
           const mask = (p: string, st: fs.Stats): fs.Stats => Object.create(st, { mode: { value: (st.mode & ~0o022) | (p === path.join(trusted, "ldir") ? bits : 0) } }) as fs.Stats;
           return { ...PERMISSIVE_IO, uid: () => process.getuid?.(), lstat: (p) => mask(p, fs.lstatSync(p)), stat: (p) => mask(p, fs.statSync(p)) };
         };
-        const accepted = await set({ path: link, operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io: present(0) }));
+        const accepted = await set({ path: link, operator: "jim@ops" }, rigId, undefined, mount({ io: present(0) }));
         expect(accepted.status, JSON.stringify(await accepted.clone().json())).toBe(200);
         db.prepare("UPDATE rigs SET spec_source_path = NULL WHERE id = ?").run(rigId);
         db.prepare("DELETE FROM events").run();
-        const refused = await set({ path: link, operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io: present(0o020) }));
+        const refused = await set({ path: link, operator: "jim@ops" }, rigId, undefined, mount({ io: present(0o020) }));
         expect(refused.status).toBe(409);
         nothingRecorded();
       });
@@ -441,7 +409,7 @@ edges:
     describe("the shared-docs rigs folder takes exactly <name>/rig.yaml", () => {
       it("the reviewer's spec in a seat-writable state folder (<root>/eztrack/state/verify/rig.yaml) is refused, for another rig", async () => {
         const evil = write("eztrack/state/verify/rig.yaml", GOOD, sharedDocsRigs);
-        const res = await set({ path: evil, operator: "verify-qa@eztrack" }, rigId, { "x-openrig-session": "verify-qa@eztrack" }, mount({ bearerToken: null, io: PERMISSIVE_IO }));
+        const res = await set({ path: evil, operator: "verify-qa@eztrack" }, rigId, { "x-openrig-session": "verify-qa@eztrack" }, mount({ io: PERMISSIVE_IO }));
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({ code: "spec_untrusted" });
         nothingRecorded();
@@ -510,7 +478,7 @@ edges:
       it("the reviewer's T6: a missing dev-checkout-shaped path whose re-anchored file is trusted is refused as not existing", async () => {
         const typed = path.join(trusted, "dev", "packages", "daemon", "specs", "rigs", "launch", "kernel", "rig.yaml");
         expect(fs.existsSync(typed)).toBe(false);
-        const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io: PERMISSIVE_IO, extraRoots: [bundledSpecs] }));
+        const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ io: PERMISSIVE_IO, extraRoots: [bundledSpecs] }));
         expect(res.status).toBe(409);
         const body = await res.json() as { code: string; message: string };
         expect(body.code).toBe("spec_unreadable");
@@ -536,7 +504,7 @@ edges:
           const seen = new Set<string>();
           const spy = (read: (p: string) => unknown) => (p: string) => { if (p.endsWith(`${path.sep}rig.yaml`)) seen.add(p); return read(p); };
           const io: PathJudgeIo = { ...PERMISSIVE_IO, lstat: spy(PERMISSIVE_IO.lstat) as never, stat: spy(PERMISSIVE_IO.stat) as never, realpath: spy(PERMISSIVE_IO.realpath) as never };
-          const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io }));
+          const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ io }));
           expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
           expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
           expect(seen.size).toBeGreaterThan(0);   // the instrument saw the judged file
@@ -590,11 +558,11 @@ edges:
         return { ...PERMISSIVE_IO, uid: () => process.getuid?.(), lstat: (p) => present(p, fs.lstatSync(p)), stat: (p) => present(p, fs.statSync(p)) };
       };
       it("control: the tree without writable bits is accepted", async () => {
-        const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io: presenting({}) }));
+        const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, undefined, mount({ io: presenting({}) }));
         expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
       });
       it.each([["the spec's folder is writable by group", { dir: 0o020 }], ["the spec file is writable by others", { file: 0o002 }]] as const)("%s: refused", async (_name, bits) => {
-        const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, undefined, mount({ bearerToken: null, io: presenting(bits) }));
+        const res = await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }, rigId, undefined, mount({ io: presenting(bits) }));
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({ code: "spec_untrusted" });
         nothingRecorded();

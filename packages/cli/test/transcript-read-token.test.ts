@@ -15,7 +15,7 @@ import { DaemonClient } from "../src/client.js";
 import { restorePacketCommand } from "../src/commands/restore-packet.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { transcriptCommand } from "../src/commands/transcript.js";
-import { authBearerTokenMiddleware } from "../../daemon/src/middleware/auth-bearer-token.js";
+import { peerTrustGateMiddleware } from "../../daemon/src/middleware/peer-trust-gate.js";
 
 const target = vi.hoisted(() => ({ url: "http://127.0.0.1:7433" }));
 vi.mock("../src/daemon-lifecycle.js", async () => {
@@ -23,8 +23,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   return { ...actual, getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })), getDaemonUrl: vi.fn(() => target.url) };
 });
 
-const DAEMON_TOKEN = "synthetic-omm9-daemon-token";
-const WRONG_TOKEN = "synthetic-omm9-other-token";
+const LEFTOVER_TOKEN = "synthetic-omm9-leftover-token";
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
 // Addresses this home's daemon serves, and ones it does not (another host, or a home host at a port its daemon does not serve).
 const SERVED = ["http://127.0.0.1:7433", "http://100.64.7.8:7444", "http://192.0.2.4:7444"];
@@ -32,22 +31,22 @@ const FOREIGN = ["http://203.0.113.9:7444", "http://192.0.2.4:7445"];
 const JSONL = `{"type":"session_meta","payload":{"cwd":"/work/x","id":"src-session"}}
 {"type":"response_item","payload":{"type":"message","role":"user","content":"hello"}}`;
 
-/** The daemon's transcript routes behind its real terminal middleware; `seen` records each request's path, its Authorization
- *  header, and the status that came back. */
+/** The daemon's transcript routes behind its real peer-trust gate (in-process: a trusted peer); `seen` records each request's path
+ *  and the status that came back. */
 function daemon() {
   const app = new Hono();
-  app.use("*", authBearerTokenMiddleware({ expectedToken: DAEMON_TOKEN, credential: "terminal" }));
+  app.use("*", peerTrustGateMiddleware());
   app.get("/api/transcripts/:session/tail", (c) => c.json({ session: c.req.param("session"), lines: ["one"], content: "one" }));
   app.get("/api/transcripts/:session/grep", (c) => c.json({ session: c.req.param("session"), matches: [] }));
   app.get("/api/transcripts/:session/full", (c) => c.json({ content: JSONL, cwd: "/work/x" }));
-  const seen: Array<{ path: string; auth: string | null; status: number }> = [];
+  const seen: Array<{ path: string; status: number }> = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
     ...fakeTransportProtection,
     homeAddresses: HOME,
     fetchImpl: async (u, init) => {
       const href = typeof u === "string" ? u : u instanceof URL ? u.href : u.url;
       const response = await app.request(new Request(href, init));
-      seen.push({ path: new URL(href).pathname, auth: new Headers(init?.headers).get("authorization"), status: response.status });
+      seen.push({ path: new URL(href).pathname, status: response.status });
       return response;
     },
   });
@@ -90,31 +89,25 @@ type Verb = keyof typeof VERBS;
 const NAMES = Object.keys(VERBS) as Verb[];
 const OK_EXIT: Record<Verb, number | undefined> = { "transcript --tail": undefined, "transcript --grep": undefined, "restore-packet write --source-session": undefined };
 
-describe("workspaces-omm9: the transcript reads carry the home terminal token to this home's daemon", () => {
-  it.each(NAMES.flatMap((verb) => SERVED.map((url) => [verb, url] as const)))("rig %s at %s, holding the daemon's token: sent, 200", async (verb, url) => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", DAEMON_TOKEN);
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): omm9's rows asked whether the transcript reads carried the home
+// token; the daemon now holds none, so what stands is that each read reaches the daemon at every address and succeeds, whatever token
+// the environment still names (a leftover OPENRIG_TERMINAL_BEARER_TOKEN admits nothing and refuses nothing).
+describe("workspaces-omm9, 06u5: the transcript reads reach the daemon and succeed with no token", () => {
+  it.each(NAMES.flatMap((verb) => [...SERVED, ...FOREIGN].map((url) => [verb, url] as const)))("rig %s at %s: sent, 200", async (verb, url) => {
     target.url = url;
     const d = daemon();
     const route = await VERBS[verb](d);
-    expect(d.seen).toEqual([{ path: route, auth: `Bearer ${DAEMON_TOKEN}`, status: 200 }]);
+    expect(d.seen).toEqual([{ path: route, status: 200 }]);
     expect(process.exitCode).toBe(OK_EXIT[verb]);
   });
 
-  it.each(NAMES)("rig %s holding a token the daemon does not accept: refused, 401, and the command fails", async (verb) => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", WRONG_TOKEN);
+  it.each(NAMES)("rig %s with a leftover token in the environment: still sent, 200", async (verb) => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", LEFTOVER_TOKEN);
     target.url = SERVED[0]!;
     const d = daemon();
     const route = await VERBS[verb](d);
-    expect(d.seen).toEqual([{ path: route, auth: `Bearer ${WRONG_TOKEN}`, status: 401 }]);
-    expect(process.exitCode).not.toBe(OK_EXIT[verb]);
-  });
-
-  it.each(NAMES.flatMap((verb) => FOREIGN.map((url) => [verb, url] as const)))("rig %s at %s, an address this home's daemon does not serve: no home token leaves", async (verb, url) => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", DAEMON_TOKEN);
-    target.url = url;
-    const d = daemon();
-    const route = await VERBS[verb](d);
-    expect(d.seen).toEqual([{ path: route, auth: null, status: 401 }]);
+    expect(d.seen).toEqual([{ path: route, status: 200 }]);
+    expect(process.exitCode).toBe(OK_EXIT[verb]);
   });
 });
 

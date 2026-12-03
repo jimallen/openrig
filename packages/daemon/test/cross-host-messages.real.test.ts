@@ -24,7 +24,6 @@ import { claimTestPort, probeStablePort } from "./helpers/test-ports.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
-import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -80,21 +79,16 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   function host(tag: string, qport: number) {
     const dir = mkdtempSync(join(core.root, `${tag}-`));
     const home = join(dir, "home"); mkdirSync(home);
-    // workspaces-lxf5: every daemon holds its terminal token and asks loopback writes for it. The token is made here, before any daemon
-    // starts, so a peer's hosts.yaml can name it as bearer_file and the curl client can send it from a 0600 header file (never argv).
-    // An old build (OLD_BUILD) has no write gate and ignores both.
-    const tokenFile = join(home, "terminal-token");
-    const authHeader = join(dir, "auth.header");
-    writeFileSync(authHeader, `authorization: Bearer ${readOrCreateTerminalToken(home)}\n`, { mode: 0o600 });
+    // workspaces-06u5: no daemon holds a token, so a peer's hosts.yaml names none and the curl client sends none.
     for (const f of ["seat.log", "hop.log"]) writeFileSync(join(dir, f), "");
     const db = join(dir, "d.sqlite");
     const h = createDb(db); migrate(h, ALL_MIGRATIONS); h.close();
     const withDb = <T,>(fn: (c: ReturnType<typeof createDb>) => T): T => { const c = createDb(db); try { return fn(c); } finally { c.close(); } };
-    return { dir, home, db, qport, withDb, tokenFile, authHeader, name: tag === "near" ? NEAR_HOST : FAR_HOST,
+    return { dir, home, db, qport, withDb, name: tag === "near" ? NEAR_HOST : FAR_HOST,
       read: (id: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined),
       count: () => withDb((c) => (c.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n),
       lines: (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean),
-      registry: (entries: Array<{ id: string; url: string; bearerFile: string }>) => writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n    bearer_file: ${e.bearerFile}\n`).join("")}`),
+      registry: (entries: Array<{ id: string; url: string }>) => writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n`).join("")}`),
     };
   }
   type Host = ReturnType<typeof host>;
@@ -130,7 +124,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   const http = (h: Host, path: string, body?: unknown, sender?: string) => {
     const bodyFile = join(h.dir, "req.json");
     if (body !== undefined) writeFileSync(bodyFile, JSON.stringify(body));
-    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", "-H", `@${h.authHeader}`, ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", ...(sender ? ["-H", `x-openrig-session: ${sender}`] : []), "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${h.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
+    const out = spawnSync("/usr/bin/curl", ["-s", "-w", "\n%{http_code}", ...(body === undefined ? [] : ["-X", "POST", "-H", "content-type: application/json", ...(sender ? ["-H", `x-openrig-session: ${sender}`] : []), "--data-binary", `@${bodyFile}`]), `http://127.0.0.1:${h.qport}${path}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout;
     const at = out.lastIndexOf("\n");
     const text = out.slice(0, at);
     let json: Record<string, unknown> = {};
@@ -175,8 +169,8 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   async function pair() {
     // workspaces-tg3o: ports outside the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
     const near = host("near", await claimTestPort({ probe: probeStablePort })); const far = host("far", await claimTestPort({ probe: probeStablePort }));
-    near.registry([{ id: "sparky", url: `http://127.0.0.1:${far.qport}`, bearerFile: far.tokenFile }]);
-    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}`, bearerFile: near.tokenFile }]);
+    near.registry([{ id: "sparky", url: `http://127.0.0.1:${far.qport}` }]);
+    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
     return { near, far };
   }
   const nearId = (near: Host) => String(http(near, "/healthz").json["selfHostId"]);
@@ -361,7 +355,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const s = seat(far);
     await start(far); await start(near);
     await s.launch();
-    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}`, bearerFile: near.tokenFile }]);
+    far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
     const unnamed = rigSend(near, s.name, "from a shell", "", ["--id", "o9o16-shell-1"]);
     expect(unnamed.status).toBe(0);
     const id = nearId(near);
@@ -369,7 +363,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const before = String(far.read(crossHostMessageId(id, "o9o16-shell-1"))?.body).split("\n");
     expect([before[0], before[before.length - 1]]).toEqual([`From: a shell on ${id}`, `↩ No reply path: a shell on ${id} is not a seat; no rig address answers it`]);
     // The far host learns the near host's id; the next arrival names it, read from the registry as it is now, with no restart.
-    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n    bearer_file: ${near.tokenFile}\n`);
+    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a shell again", "", ["--id", "o9o16-shell-2"]).status).toBe(0);
     await state(far, crossHostMessageId(id, "o9o16-shell-2"), "received");
     const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.body).split("\n");
@@ -418,7 +412,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await start(far); await start(near);
     await s.launch(); await back.launch();
     const id = nearId(near);
-    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n    bearer_file: ${near.tokenFile}\n`);
+    writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a seat", lead, ["--id", "o9o16-seat-1"]).status).toBe(0);
     const farId = crossHostMessageId(id, "o9o16-seat-1");
     await state(far, farId, "received");

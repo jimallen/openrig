@@ -12,7 +12,6 @@ import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps } f
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><head><title>OpenRig UI</title></head><body><div id=\"root\"></div></body></html>";
-const TOKEN = "web-ui-off-token";
 
 function tempUiDist(): string {
   const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-ui-off-"));
@@ -103,7 +102,7 @@ describe("web UI default off (ui.enabled)", () => {
   });
 
   it("serves no UI page, asset or SPA route by default, and names the setting", async () => {
-    const app = createApp(fixture({ terminalBearerToken: TOKEN }));
+    const app = createApp(fixture({}));
     for (const path of ["/", "/index.html", "/specs", "/rigs/rig-1/nodes/dev.impl", "/assets/app.js", "/apiX"]) {
       const res = await app.request(path);
       const body = await res.text();
@@ -112,7 +111,6 @@ describe("web UI default off (ui.enabled)", () => {
       expect(body, path).toBe(WEB_UI_OFF_MESSAGE);
       expect(body, path).toContain("rig config set ui.enabled true");
       expect(body, path).not.toContain("OpenRig UI");
-      expect(body, path).not.toContain(TOKEN);
     }
   });
 
@@ -124,19 +122,20 @@ describe("web UI default off (ui.enabled)", () => {
     expect((await app.request("/assets/app.js")).status).toBe(200);
   });
 
-  it("lets remote browsers load the page and assets but not tokenless API reads", async () => {
-    const app = createApp(fixture({ terminalBearerToken: TOKEN, webUiEnabled: true }));
-    const peer = { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} };
-    const page = await app.request("/", {}, peer);
-    expect(page.status).toBe(200);
-    expect(await page.text()).not.toContain(TOKEN);
-    expect((await app.request("/assets/app.js", {}, peer)).status).toBe(200);
-    expect((await app.request("/api/rigs", {}, peer)).status).toBe(401);
+  // workspaces-06u5: a tailnet browser loads the page, the assets and the API with no token; an outside one gets none of them.
+  it("lets tailnet browsers load the page, assets and API reads with no token, and refuses an outside peer all three", async () => {
+    const app = createApp(fixture({ webUiEnabled: true }));
+    const tailnet = { incoming: { socket: { remoteAddress: "100.64.0.9", localAddress: "100.64.7.8" } }, outgoing: {} };
+    const outside = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
+    expect((await app.request("/", {}, tailnet)).status).toBe(200);
+    expect((await app.request("/assets/app.js", {}, tailnet)).status).toBe(200);
+    expect((await app.request("/api/rigs", {}, tailnet)).status).toBe(200);
+    for (const path of ["/", "/assets/app.js", "/api/rigs"]) expect((await app.request(path, {}, outside)).status, path).toBe(403);
   });
 
   it("answers health, API and HTTP terminal routes the same with the UI off and on", async () => {
-    const off = createApp(fixture({ terminalBearerToken: TOKEN }));
-    const on = createApp(fixture({ terminalBearerToken: TOKEN, webUiEnabled: true }));
+    const off = createApp(fixture({}));
+    const on = createApp(fixture({ webUiEnabled: true }));
     for (const path of ["/healthz", "/api/unknown", "/api/config", "/api/terminal/views", "/api/terminal/status", "/api/terminal/preview?view=x"]) {
       const a = await off.request(path), b = await on.request(path);
       expect(a.status, path).toBe(b.status);
@@ -145,32 +144,32 @@ describe("web UI default off (ui.enabled)", () => {
   });
 
   it("registers the production terminal WebSocket only when enabled; HTTP terminal auth is unchanged", async () => {
-    const offPort = await listen(fixture({ terminalBearerToken: TOKEN }));
-    const onPort = await listen(fixture({ terminalBearerToken: TOKEN, webUiEnabled: true }));
+    const offPort = await listen(fixture({}));
+    const onPort = await listen(fixture({ webUiEnabled: true }));
 
-    const offUpgrade = await request(offPort, `/api/terminal/seat-1?token=${TOKEN}`, UPGRADE);
+    const offUpgrade = await request(offPort, "/api/terminal/seat-1", UPGRADE);
     expect(offUpgrade.upgraded).toBe(false);
     expect(offUpgrade.status).toBe(404);
-    const onUpgrade = await request(onPort, `/api/terminal/seat-1?token=${TOKEN}`, UPGRADE);
+    const onUpgrade = await request(onPort, "/api/terminal/seat-1", UPGRADE);
     // workspaces-o9o.125: it upgrades (101), not merely "not 404": without the websocket option a listener answers the
     // upgrade as a plain request (500), which "not 404" let through.
     expect(onUpgrade.upgraded, `${onUpgrade.status} ${onUpgrade.body}`).toBe(true);
     // A browser upgrade (own-UI Origin) is refused by the /api browser boundary while the UI is off.
-    const offBrowser = await request(offPort, `/api/terminal/seat-1?token=${TOKEN}`, { ...UPGRADE, Origin: `http://127.0.0.1:${offPort}` });
+    const offBrowser = await request(offPort, "/api/terminal/seat-1", { ...UPGRADE, Origin: `http://127.0.0.1:${offPort}` });
     expect(offBrowser.upgraded).toBe(false);
     expect(offBrowser.status).toBe(403);
 
     // The guard in front of the HTTP terminal routes stays the same either way.
     for (const [path, headers] of [
       ["/api/terminal/views", {}],
-      ["/api/terminal/views", { Authorization: `Bearer ${TOKEN}` }],
+      ["/api/terminal/views", { Authorization: "Bearer leftover" }],
       ["/api/terminal/status", {}],
-      [`/api/terminal/status?token=${TOKEN}`, {}],
+      ["/api/terminal/status?token=leftover", {}],
     ] as const) {
       const a = await request(offPort, path, headers), b = await request(onPort, path, headers);
       expect(a.status, `${path} ${JSON.stringify(headers)}`).toBe(b.status);
     }
-    // The local request reaches the handler without a bearer; this fixture has no terminal service.
+    // The local request reaches the handler (no token exists); this fixture has no terminal service.
     expect((await request(offPort, "/api/terminal/views")).status).toBe(503);
   });
 });

@@ -464,8 +464,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
-    const daemon = await createDaemon({ dbPath: ":memory:", terminalBearerToken: "fixture-token" });
+    const daemon = await createDaemon({ dbPath: ":memory:" });
     let server!: ServerType;
     try {
       const activeRig = daemon.deps.rigRepo.createRig("active-gc");

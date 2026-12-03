@@ -11,7 +11,6 @@ import { serve, upgradeWebSocket } from "@hono/node-server";
 import { newNodeWebSocketOption, type NodeWebSocketOption } from "../src/adapters/node-websocket.js";
 import WebSocket from "ws";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
-import { terminalAuthMiddleware } from "../src/routes/terminal-ws.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import { DaemonClient as CliDaemonClient } from "../../cli/src/client.js";
@@ -61,12 +60,12 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
   beforeAll(async () => {
     const app = new Hono();
     app.use("/api/*", browserBoundary({
-      webUiEnabled: true, bearerTokens: [], hostName: () => "box-1.local",
+      webUiEnabled: true, hostName: () => "box-1.local",
       discoverSelfNames: async () => [SELF], warn: () => {},
       onDecision: (d) => decisions.push(d.code ?? d.outcome),
     }));
     app.get("/api/ping", (c) => { handled++; return c.json({ ok: true }); });
-    app.get("/api/terminal/:s", terminalAuthMiddleware({ bearerToken: null }) as never,
+    app.get("/api/terminal/:s",
       upgradeWebSocket(() => ({ onOpen: (_e, socket) => { opened++; socket.close(); } })));
     ({ server, port } = await listen(app, "127.0.0.1", newNodeWebSocketOption()));
     try { v6 = await listen(app, "::1"); } catch { v6 = null; }
@@ -150,25 +149,24 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
 });
 
 describe("real request constructors against the real route table on a real listener", () => {
-  const token = "fixture-terminal-token";
   let server: Server;
   let port = 0;
   beforeAll(async () => {
     const db = createFullTestDb();
-    const { app } = createTestApp(db, { terminalBearerToken: token });
+    const { app } = createTestApp(db);
     ({ server, port } = await listen(app as unknown as Hono, "127.0.0.1"));
   });
   afterAll(async () => { await new Promise<void>((r) => (server as unknown as net.Server).close(() => r())); });
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
     for (const base of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
-      const res = await new CliDaemonClient(base).get<unknown[]>("/api/ps?includeArchived=true", { headers: { authorization: `Bearer ${token}` } });
+      const res = await new CliDaemonClient(base).get<unknown[]>("/api/ps?includeArchived=true");
       expect(res.status, base).toBe(200);
     }
   });
 
   it("records whether Node fetch honours an explicit Host header (needed to present an unlisted name without DNS)", async () => {
-    const res = await new CliDaemonClient(`http://127.0.0.1:${port}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example", authorization: `Bearer ${token}` } });
+    const res = await new CliDaemonClient(`http://127.0.0.1:${port}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example" } });
     console.log(`CLI-HOST-OVERRIDE status=${res.status} code=${(res.data as { code?: string })?.code ?? "-"}`);
     if (res.status === 403) {
       expect(res.data.code).toBe("untrusted_host");
@@ -177,9 +175,9 @@ describe("real request constructors against the real route table on a real liste
   });
 
   it("TUI client read path carries the refusal sentence; normal reads pass", async () => {
-    const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { authorization: `Bearer ${token}` } } as never);
+    const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}` } as never);
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
-    const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example", authorization: `Bearer ${token}` } } as never);
+    const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } } as never);
     const err = await named.healthFindings(5).then(() => null, (e: Error) => e.message);
     console.log(`TUI-READ-REFUSAL ${err ?? "no refusal (Host override not honoured)"}`);
     if (err) expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
@@ -187,7 +185,7 @@ describe("real request constructors against the real route table on a real liste
 
   it("daemon-to-daemon remoteJsonRequest (no Origin) reaches the daemon by IP and localhost", async () => {
     for (const url of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
-      const r = await remoteJsonRequest({ id: "peer", transport: "http", url, bearer_env: "FIXTURE_BEARER" }, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 3000, env: { FIXTURE_BEARER: token } });
+      const r = await remoteJsonRequest({ id: "peer", transport: "http", url }, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 3000, env: {} });
       expect(r.ok, url).toBe(true);
     }
   });

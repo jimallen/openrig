@@ -1,13 +1,12 @@
 import { Hono } from "hono";
 import { RUNTIME_BINARIES, type HostReadinessService } from "../domain/host-readiness.js";
-import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 
 /** workspaces-o9o.11: `POST /api/doctor/host` — the host rows of `rig doctor`. Reads and reports; it changes nothing,
  *  except that with `seatShell` it starts (and always removes) one probe terminal, a login shell shaped like a seat's.
- *  Because it runs a login shell, it sits behind terminalAuthGuard like every route that acts on a terminal (verify-qa). */
+ *  Because it runs a login shell, it is reached only by a trusted peer, like every route (the /api peer-trust gate, workspaces-06u5). */
 export function hostReadinessRoutes(): Hono {
   const app = new Hono();
-  app.post("/", terminalAuthGuard(), async (c) => {
+  app.post("/", async (c) => {
     const service = c.get("hostReadiness" as never) as HostReadinessService | undefined;
     if (!service) return c.json({ error: "host_readiness_unavailable" }, 503);
     let body: { seatShell?: unknown; runtimes?: unknown } = {};

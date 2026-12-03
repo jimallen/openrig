@@ -1,5 +1,5 @@
-// workspaces-cmkn: a terminal-class verb whose request the daemon refuses (401) printed only the body's `error`
-// ("unauthorized") in human output, while the body carries `what_to_do`, the hosts.yaml credentials hint; --json showed it.
+// workspaces-cmkn: a terminal-class verb whose request the daemon refuses (401; since workspaces-06u5 the peer-trust gate's 403) printed only the body's `error`
+// ("outside_tailnet") in human output, while the body carries `what_to_do`, the hosts.yaml credentials hint; --json showed it.
 // After annq and glpc the home token is withheld from an address this home's daemon does not serve, so this refusal is what
 // a user sees there. Each row runs the verb through the real DaemonClient into the daemon's real auth middleware, the CLI holding a
 // home token that glpc withholds from this fixture address (not one this home's daemon serves), so the daemon sees no Authorization
@@ -15,7 +15,7 @@ import { reconcileSessionCommand } from "../src/commands/reconcile-session.js";
 import { seatCommand } from "../src/commands/seat.js";
 import { sendCommand, type SendDeps } from "../src/commands/send.js";
 import { walkCommand, type WalkDeps } from "../src/commands/walk.js";
-import { authBearerTokenMiddleware } from "../../daemon/src/middleware/auth-bearer-token.js";
+import { peerTrustGateMiddleware } from "../../daemon/src/middleware/peer-trust-gate.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { refusalHintLine } from "../src/daemon-refusal.js";
 import { execFileSync } from "node:child_process";
@@ -29,18 +29,19 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 
-const DAEMON_TOKEN = "synthetic-cmkn-daemon-token";
+// workspaces-06u5: the daemon holds no token; its refusal is the peer-trust gate's, for a request from outside the tailnet.
+const OUTSIDE = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
 const CLI_TOKEN = "synthetic-cmkn-other-token";
 
 /** Every route sits behind the daemon's terminal auth middleware; `seen` records each request's path and status. */
 function daemon() {
   const app = new Hono();
-  app.use("*", authBearerTokenMiddleware({ expectedToken: DAEMON_TOKEN, credential: "terminal" }));
+  app.use("*", peerTrustGateMiddleware());
   app.all("*", (c) => c.json({ ok: true }));
   const seen: Array<{ path: string; status: number }> = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
   const client = new DaemonClient("http://fixture", { fetchImpl: async (url, init) => {
-    const response = await app.request(new Request(href(url), init));
+    const response = await app.request(new Request(href(url), init), undefined, OUTSIDE);
     seen.push({ path: new URL(href(url)).pathname, status: response.status });
     return response;
   } });
@@ -53,9 +54,9 @@ function daemon() {
 let HINT = "";
 let BODY: Record<string, unknown> = {};
 beforeAll(async () => {
-  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST" }));
+  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST" }), undefined, OUTSIDE);
   BODY = await response.json() as Record<string, unknown>;
-  expect(response.status).toBe(401);
+  expect(response.status).toBe(403);
   expect(typeof BODY["what_to_do"]).toBe("string");
   HINT = `what to do: ${String(BODY["what_to_do"]).trim()}`;
 });
@@ -79,75 +80,75 @@ function expectHintUnder(stderr: string[], first: string | RegExp, times = 1): v
 }
 
 describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's what_to_do under its own line", () => {
-  it("rig send (one seat): 'unauthorized', then the hint", async () => {
+  it("rig send (one seat): 'outside_tailnet', then the hint", async () => {
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "dev@my-rig", "hello"]));
-    expect(d.seen.map((s) => s.status)).toContain(401);
-    expectHintUnder(out.stderr, "unauthorized");
+    expect(d.seen.map((s) => s.status)).toContain(403);
+    expectHintUnder(out.stderr, "outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig send --rig (fan-out): 'unauthorized', then the hint", async () => {
+  it("rig send --rig (fan-out): 'outside_tailnet', then the hint", async () => {
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "--rig", "my-rig", "hello"]));
-    expect(d.seen.map((s) => s.status)).toContain(401);
-    expectHintUnder(out.stderr, "unauthorized");
+    expect(d.seen.map((s) => s.status)).toContain(403);
+    expectHintUnder(out.stderr, "outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig send --host <http host>: this host's daemon refuses the held send; 'unauthorized', then the hint", async () => {
+  it("rig send --host <http host>: this host's daemon refuses the held send; 'outside_tailnet', then the hint", async () => {
     const d = daemon();
     const deps: SendDeps = { ...d.deps, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "sparky", transport: "http" as const, url: "http://sparky:7433" }] } }) };
     const out = await run(() => sendCommand(deps).parseAsync(["node", "send", "dev@rig", "hello", "--host", "sparky"]));
-    expect(d.seen).toContainEqual({ path: "/api/messages/send-far", status: 401 });
-    expectHintUnder(out.stderr, "unauthorized");
+    expect(d.seen).toContainEqual({ path: "/api/messages/send-far", status: 403 });
+    expectHintUnder(out.stderr, "outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
   it("rig send --json is unchanged: the body as the daemon sent it, and no hint line", async () => {
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "dev@my-rig", "hello", "--json"]));
-    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, withheld_reason: "not-eligible-destination" }]);
+    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([BODY]); // workspaces-06u5: a 403 is passed through as sent (the client adds withheld_reason only to a 401)
     expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
   });
 
-  it("rig capture: 'unauthorized', then the hint", async () => {
+  it("rig capture: 'outside_tailnet', then the hint", async () => {
     const d = daemon();
     const out = await run(() => captureCommand(d.deps).parseAsync(["node", "capture", "dev@my-rig"]));
-    expect(d.seen).toContainEqual({ path: "/api/transport/capture", status: 401 });
-    expectHintUnder(out.stderr, "unauthorized");
+    expect(d.seen).toContainEqual({ path: "/api/transport/capture", status: 403 });
+    expectHintUnder(out.stderr, "outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig compact: 'unauthorized', then the hint", async () => {
+  it("rig compact: 'outside_tailnet', then the hint", async () => {
     const d = daemon();
     const out = await run(() => compactCommand(d.deps).parseAsync(["node", "compact", "dev@my-rig"]));
-    expect(d.seen).toContainEqual({ path: "/api/compaction/trigger", status: 401 });
-    expectHintUnder(out.stderr, "unauthorized");
+    expect(d.seen).toContainEqual({ path: "/api/compaction/trigger", status: 403 });
+    expectHintUnder(out.stderr, "outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
   it("rig ask: its own 'Failed to query rig' line, then the hint", async () => {
     const d = daemon();
     const out = await run(() => askCommand(d.deps).parseAsync(["node", "ask", "my-rig", "what changed"]));
-    expect(d.seen).toContainEqual({ path: "/api/ask", status: 401 });
-    expectHintUnder(out.stderr, "Failed to query rig (HTTP 401)");
+    expect(d.seen).toContainEqual({ path: "/api/ask", status: 403 });
+    expectHintUnder(out.stderr, "Failed to query rig (HTTP 403)");
     expect(out.exitCode).toBe(2);
   });
 
   it("rig reconcile-session: the body's message, then the hint", async () => {
     const d = daemon();
     const out = await run(() => reconcileSessionCommand(d.deps).parseAsync(["node", "reconcile-session", "dev@my-rig"]));
-    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/reconcile", status: 401 });
+    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/reconcile", status: 403 });
     expectHintUnder(out.stderr, String(BODY["message"]).split(":")[0]!);
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig seat clear-attention: 'error: unauthorized', then the hint", async () => {
+  it("rig seat clear-attention: 'error: outside_tailnet', then the hint", async () => {
     const d = daemon();
     const out = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "clear-attention", "dev@my-rig"]));
-    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/clear-attention", status: 401 });
-    expectHintUnder(out.stderr, "error: unauthorized");
+    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/clear-attention", status: 403 });
+    expectHintUnder(out.stderr, "error: outside_tailnet");
     expect(out.exitCode).toBe(1);
   });
 
@@ -156,7 +157,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
   it("rig seat set-resume-token: the body's message, then the hint", async () => {
     const d = daemon();
     const out = await run(() => seatCommand({ ...d.deps, readStdin: () => Promise.resolve("synthetic-resume") }).parseAsync(["node", "seat", "set-resume-token", "dev@my-rig", "--token-stdin", "--reason", "checked"]));
-    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/resume-token", status: 401 });
+    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/resume-token", status: 403 });
     expectHintUnder(out.stderr, `error: ${String(BODY["message"]).split(":")[0]!}`);
     expect(out.exitCode).toBe(1);
   });
@@ -165,7 +166,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const deps: WalkDeps = { ...d.deps, sleep: () => Promise.resolve(), fileExists: () => true, readFile: () => "piece one" };
     const out = await run(() => walkCommand(deps).parseAsync(["node", "walk", "dev@my-rig", "--through", "one.md", "--pace", "0ms"]));
-    expect(d.seen.map((s) => s.status)).toEqual([401, 401]);
+    expect(d.seen.map((s) => s.status)).toEqual([403, 403]);
     const probe = out.stderr.findIndex((line) => line.startsWith("walk: consumption unverified for dev@my-rig"));
     expect(probe).toBeGreaterThanOrEqual(0);
     expect(out.stderr[probe + 1]).toBe(HINT);

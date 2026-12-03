@@ -9,10 +9,10 @@ import { sessionName } from "../src/domain/session-name.js";
 describe("operator credential revocation", () => {
   const db = createFullTestDb();
   afterEach(() => db.close());
-  it("requires the terminal bearer and records revocation without revealing the value", async () => {
+  it("refuses an outside peer, needs no token from a trusted one, and records revocation without revealing the value", async () => {
     const records = new SqliteSessionRecords(db);
     const credentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
-    const { app, rigRepo, eventBus } = createTestApp(db, { seatCredentials: credentials, terminalBearerToken: "test-terminal-bearer" });
+    const { app, rigRepo, eventBus } = createTestApp(db, { seatCredentials: credentials });
     const notified: string[] = [];
     eventBus.subscribe((event) => { if (event.type === "seat.credential_revoked") notified.push(event.type); });
     const rig = rigRepo.createRig("revocation-rig");
@@ -20,15 +20,17 @@ describe("operator credential revocation", () => {
     records.registerSession(seat.id, sessionName("dev-impl@revocation-rig"), { reservedGeneration: "g" });
     const credential = credentials.mint(seat.id, "g", "launch")!;
     const path = "/api/seat/dev-impl%40revocation-rig/credential/revoke";
-    const denied = await app.request(path, { method: "POST" });
-    expect(denied.status).toBe(401);
+    // workspaces-06u5: the terminal bearer is gone; an outside peer is what is refused now.
+    const outside = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
+    const denied = await app.request(path, { method: "POST" }, outside);
+    expect(denied.status).toBe(403);
     expect(credentials.resolve(credential.credential.reveal())).toMatchObject({ kind: "seat" });
     db.exec("CREATE TRIGGER reject_credential_audit BEFORE INSERT ON events WHEN NEW.type = 'seat.credential_revoked' BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END");
-    expect((await app.request(path, { method: "POST", headers: { Authorization: "Bearer test-terminal-bearer" } })).status).toBe(500);
+    expect((await app.request(path, { method: "POST" })).status).toBe(500);
     expect(credentials.resolve(credential.credential.reveal())).toMatchObject({ kind: "seat" });
     expect(notified).toEqual([]);
     db.exec("DROP TRIGGER reject_credential_audit");
-    const accepted = await app.request(path, { method: "POST", headers: { Authorization: "Bearer test-terminal-bearer" } });
+    const accepted = await app.request(path, { method: "POST" });
     expect(accepted.status).toBe(200);
     expect(await accepted.text()).not.toContain(credential.credential.reveal());
     expect(credentials.resolve(credential.credential.reveal())).toEqual({ kind: "revoked" });

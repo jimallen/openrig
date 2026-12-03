@@ -7,7 +7,6 @@
 // New-file suite (the existing scope-approve.test.ts floor is added-never-edited).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -269,7 +268,6 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
       for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
-      holdBearerTokens(c, { anyPeer: ["kzjz-shell-token-0123456789"] });
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());
@@ -281,12 +279,12 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
       });
     const wire = { scopeTier: "slice", scopePath: base.scopePath, approvalScope: "spec" };
 
-    // (1) workspaces-kzjz D1: absent header + body actorSession acts only with a bearer this daemon holds. Without one: 400 actor_required,
-    // nothing written. With one (the plain shell, the web UI): deliver-and-label under the claimed actor (claimed:v1), 201.
-    const refused = await req({}, { ...wire, actorSession: "mallory@rig" });
+    // (1) absent header and no body actor: 400 actor_required, nothing written. workspaces-06u5: absent header + body actorSession acts for
+    // any trusted peer (the /api gate refuses an outside one; in-process here), no bearer: deliver-and-label as claimed:v1, 201.
+    const refused = await req({}, { ...wire });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe("actor_required");
-    const noHeader = await req({ authorization: "Bearer kzjz-shell-token-0123456789" }, { ...wire, actorSession: "mallory@rig" });
+    const noHeader = await req({}, { ...wire, actorSession: "mallory@rig" });
     expect(noHeader.status).toBe(201);
     expect(frontmatterOf(readmePath)["provenance"]).toBe("claimed:v1");
 

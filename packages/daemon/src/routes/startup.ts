@@ -30,7 +30,6 @@ import { observeSolePane } from "../domain/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { seatLifecycleService } from "./seat.js";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
@@ -39,15 +38,6 @@ import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const startupRoutes = new Hono();
-startupRoutes.use("*", async (c, next) => {
-  const response = await authBearerTokenMiddleware({
-    expectedToken: dep<string | null>(c, "terminalBearerToken") ?? null,
-    credential: "terminal",
-  })(c, next);
-  if (response?.status === 401) return c.json({ ok: false, code: "terminal_auth_unavailable", freshAllowed: false,
-    message: "This TUI cannot authenticate to the selected daemon. Check the instance and its terminal-token access, then refresh. No seat was started." }, 401);
-  return response;
-});
 function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
 function records(c: Context) { return dep<SessionRecords>(c, "sessionRecords"); }

@@ -12,25 +12,23 @@ it('ordinary manual request does not implicitly skip the map',async()=>{const f=
 it('state is read-only; cancel does not trigger',async()=>{const f=fixture();await f.cmd.parseAsync(['node','rig','writer@demo','--state']);expect(f.post).not.toHaveBeenCalled();expect(f.get).toHaveBeenCalledWith('/api/compaction/state?session=writer%40demo');const g=fixture();await g.cmd.parseAsync(['node','rig','writer@demo','--cancel']);expect(g.post.mock.calls[0]?.[0]).toBe('/api/compaction/cancel');});
 it('contradictory explicit actions do not contact daemon',async()=>{const f=fixture();await f.cmd.parseAsync(['node','rig','writer@demo','--cancel','--skip-map']);expect(f.post).not.toHaveBeenCalled();expect(f.get).not.toHaveBeenCalled();expect(process.exitCode).toBe(1);});
 
-// Exercise command -> actual client -> authenticated route without a listener.
-it('state and cancel reach an authenticated daemon; a missing bearer stays rejected',async()=>{
- vi.stubEnv('OPENRIG_TERMINAL_BEARER_TOKEN','synthetic-compaction-test-token');
- const app=new Hono();const records:{path:string;status:number;authorized:boolean}[]=[];
+// Exercise command -> actual client -> the real route without a listener. workspaces-06u5: the route checks no token.
+it('state and cancel reach the daemon, and the route answers a request with no token',async()=>{
+ const app=new Hono();const records:{path:string;status:number}[]=[];
  app.use('*',async(c,next)=>{
   c.set('compactionEnforcer' as never,{getManualCompactionState:()=>null,getPreparationState:()=>({status:'waiting'}),cancelPreparation:()=>({status:'stopped'})} as never);
   c.set('sessionTransport' as never,{resolveSessions:async()=>({ok:true,sessions:['writer@demo']})} as never);await next();
  });
- app.route('/api/compaction',compactionRoutes({bearerToken:'synthetic-compaction-test-token'}));
+ app.route('/api/compaction',compactionRoutes());
  const client=new DaemonClient('http://fixture',{...fakeTransportProtection,fetchImpl:async(url,init)=>{
   const response=await app.request(new Request(String(url),init));
-  records.push({path:new URL(String(url)).pathname,status:response.status,authorized:new Headers(init?.headers).has('Authorization')});return response;
+  records.push({path:new URL(String(url)).pathname,status:response.status});return response;
  },homeAddresses:{tailnetAddress:null,recordedHost:'fixture',port:80}}); // the daemon this home records, http://fixture at :80 (workspaces-glpc)
  vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});
  const command=()=>compactCommand({lifecycleDeps:{} as any,clientFactory:()=>client});
  await command().parseAsync(['node','rig','writer@demo','--state']);const stateExit=process.exitCode??0;process.exitCode=0;
  await command().parseAsync(['node','rig','writer@demo','--cancel']);const cancelExit=process.exitCode??0;
- // workspaces-1tob: the client now sends this home's token on every request, so the tokenless request goes to the route directly.
  const missing=await app.request(new Request('http://fixture/api/compaction/state?session=writer%40demo'));
- expect(missing.status).toBe(401);expect(cancelExit).toBe(0);expect(records[1]).toMatchObject({status:200,authorized:true});
- expect(stateExit).toBe(0);expect(records[0]).toMatchObject({path:'/api/compaction/state',status:200,authorized:true});
+ expect(missing.status).toBe(200);expect(cancelExit).toBe(0);expect(records[1]).toMatchObject({status:200});
+ expect(stateExit).toBe(0);expect(records[0]).toMatchObject({path:'/api/compaction/state',status:200});
 });

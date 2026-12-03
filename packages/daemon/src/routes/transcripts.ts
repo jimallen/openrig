@@ -1,4 +1,3 @@
-import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import { Hono } from "hono";
 import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcript-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -66,9 +65,8 @@ function transcriptIngestError(sessionName: string, health: RouteIngestHealth, s
 
 export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   const router = new Hono();
-  // workspaces-o9o.78 (Jim, 2026-11-17): a transcript is a seat's screen history, so it is a terminal-class read: the terminal token is
-  // required beyond direct loopback (terminalAuthGuard); proxy-marked requests are treated as remote.
-  router.use("*", terminalAuthGuard());
+  // workspaces-o9o.78 (Jim, 2026-11-17): a transcript is a seat's screen history. workspaces-06u5: it is reached only by a trusted peer (the
+  // /api peer-trust gate); a proxy-marked request is outside.
 
   router.get("/:session/tail", async (c) => {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;

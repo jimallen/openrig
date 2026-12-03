@@ -28,8 +28,6 @@ async function closeServer(server: ServerType | undefined): Promise<void> {
 // Every wait below resolves the moment its event happens (a frame arrives, a close fires, a call is recorded);
 // these ceilings only bound a genuine hang. The old 1-2 s / 10 s bounds were overrun on a heavily loaded host.
 const WS_EVENT_CEILING_MS = 60_000;
-
-const TOKEN = "test-ws-route-token";
 let PORT = 0; // assigned by the kernel once the server listens
 
 let server: ServerType;
@@ -48,8 +46,8 @@ beforeAll(async () => {
     });
     await next();
   });
-  app.use("/api/*", browserBoundary({ webUiEnabled: true, bearerTokens: [TOKEN], warn: () => {} }));
-  registerTerminalWs(app, upgradeWebSocket, { bearerToken: TOKEN });
+  app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => {} }));
+  registerTerminalWs(app, upgradeWebSocket, {});
   server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
   PORT = await listeningPort(server);
 });
@@ -88,15 +86,15 @@ function rawUpgrade(path: string, extraHeaders?: Record<string, string>): Promis
 }
 
 describe("terminal WebSocket route (production path)", () => {
-  it("valid token WS upgrade does NOT return 404 (the QA blocker regression)", async () => {
+  it("a WS upgrade does NOT return 404 (the QA blocker regression)", async () => {
     const result = await rawUpgrade(
-      `/api/terminal/test-session?token=${TOKEN}`,
+      `/api/terminal/test-session`,
       { Origin: `http://127.0.0.1:${PORT}` },
     );
     expect(result.statusCode, `expected non-404, got ${result.statusCode}: ${result.body}`).not.toBe(404);
   });
 
-  it("loopback without a token reaches the upgrade", async () => {
+  it("a trusted peer reaches the upgrade with no token (workspaces-06u5)", async () => {
     const result = await rawUpgrade(
       "/api/terminal/test-session",
       { Origin: `http://127.0.0.1:${PORT}` },
@@ -106,13 +104,13 @@ describe("terminal WebSocket route (production path)", () => {
 
   it("bad Origin returns 403", async () => {
     const result = await rawUpgrade(
-      `/api/terminal/test-session?token=${TOKEN}`,
+      `/api/terminal/test-session`,
       { Origin: "http://evil.example.com" },
     );
     expect(result.statusCode).toBe(403);
   });
 
-  it("loopback with a wrong token reaches the upgrade", async () => {
+  it("a leftover ?token= query is ignored: the upgrade proceeds", async () => {
     const result = await rawUpgrade(
       `/api/terminal/test-session?token=wrong`,
       { Origin: `http://127.0.0.1:${PORT}` },
@@ -140,10 +138,10 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
       await next();
     });
     app.use("/api/*", browserBoundary({
-      webUiEnabled: true, bearerTokens: [], warn: () => {},
+      webUiEnabled: true, warn: () => {},
       allowedOrigins: "https://custom-dashboard.corp,https://custom-dashboard.corp:8443",
     }));
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: null });
+    registerTerminalWs(app, upgradeWebSocket, {});
     noAuthServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     NO_AUTH_PORT = await listeningPort(noAuthServer);
   });
@@ -244,7 +242,6 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
 
 describe("terminal WebSocket input ordering", () => {
   let ORDER_PORT = 0; // assigned by the kernel once the server listens
-  const ORDER_TOKEN = "order-test-token";
   let orderServer: ServerType;
   const textCompletions: string[] = [];
 
@@ -266,7 +263,7 @@ describe("terminal WebSocket input ordering", () => {
       });
       await next();
     });
-    registerTerminalWs(app3, upgradeWebSocket, { bearerToken: ORDER_TOKEN });
+    registerTerminalWs(app3, upgradeWebSocket, {});
     orderServer = serve({ fetch: app3.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     ORDER_PORT = await listeningPort(orderServer);
   });
@@ -277,7 +274,7 @@ describe("terminal WebSocket input ordering", () => {
 
   it("serializes rapid text messages before calling tmux", async () => {
     textCompletions.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${ORDER_PORT}/api/terminal/order-test?token=${ORDER_TOKEN}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${ORDER_PORT}/api/terminal/order-test`);
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => resolve();
       ws.onerror = () => reject(new Error("websocket failed to open"));
@@ -296,7 +293,6 @@ describe("terminal WebSocket input ordering", () => {
 
 describe("terminal WebSocket lifecycle (session death)", () => {
   let LIFECYCLE_PORT = 0; // assigned by the kernel once the server listens
-  const LIFECYCLE_TOKEN = "lifecycle-test-token";
   let lifecycleServer: ServerType;
   let sessionAlive = true;
   const stopPipePaneCalls: string[] = [];
@@ -315,7 +311,7 @@ describe("terminal WebSocket lifecycle (session death)", () => {
       });
       await next();
     });
-    registerTerminalWs(app2, upgradeWebSocket, { bearerToken: LIFECYCLE_TOKEN, livenessIntervalMs: 100 });
+    registerTerminalWs(app2, upgradeWebSocket, { livenessIntervalMs: 100 });
     lifecycleServer = serve({ fetch: app2.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     LIFECYCLE_PORT = await listeningPort(lifecycleServer);
   });
@@ -329,7 +325,7 @@ describe("terminal WebSocket lifecycle (session death)", () => {
     stopPipePaneCalls.length = 0;
 
     const closePromise = new Promise<{ code: number; reason: string }>((resolve) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${LIFECYCLE_PORT}/api/terminal/death-test?token=${LIFECYCLE_TOKEN}`);
+      const ws = new WebSocket(`ws://127.0.0.1:${LIFECYCLE_PORT}/api/terminal/death-test`);
       ws.onopen = () => {
         sessionAlive = false;
       };
@@ -355,7 +351,6 @@ describe("terminal WebSocket lifecycle (session death)", () => {
 // client resize message never reaches the pane (FR-7 fixed geometry).
 describe("terminal WebSocket broker (multi-subscriber route)", () => {
   let BROKER_PORT = 0; // assigned by the kernel once the server listens
-  const BROKER_TOKEN = "broker-test-token";
   let brokerServer: ServerType;
   const startPipePaneCalls: string[] = [];
   const resizeWindowCalls: Array<{ cols: number; rows: number }> = [];
@@ -384,7 +379,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
       });
       await next();
     });
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: BROKER_TOKEN });
+    registerTerminalWs(app, upgradeWebSocket, {});
     brokerServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     BROKER_PORT = await listeningPort(brokerServer);
   });
@@ -394,7 +389,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   });
 
   function openWs(session: string): Promise<WebSocket> {
-    const ws = new WebSocket(`ws://127.0.0.1:${BROKER_PORT}/api/terminal/${session}?token=${BROKER_TOKEN}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${BROKER_PORT}/api/terminal/${session}`);
     return new Promise((resolve, reject) => {
       ws.onopen = () => resolve(ws);
       ws.onerror = () => reject(new Error("ws failed to open"));
@@ -450,7 +445,6 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
 // not leave a phantom subscriber holding the pipe open.
 describe("terminal WebSocket detach-during-attach race", () => {
   let RACE_PORT = 0; // assigned by the kernel once the server listens
-  const RACE_TOKEN = "race-test-token";
   let raceServer: ServerType;
   const stopPipePaneCalls: string[] = [];
   let capturedOutputPath: string | null = null;
@@ -477,7 +471,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
       });
       await next();
     });
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: RACE_TOKEN });
+    registerTerminalWs(app, upgradeWebSocket, {});
     raceServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     RACE_PORT = await listeningPort(raceServer);
   });
@@ -490,7 +484,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
     stopPipePaneCalls.length = 0;
     capturedOutputPath = null;
 
-    const ws = new WebSocket(`ws://127.0.0.1:${RACE_PORT}/api/terminal/race-session?token=${RACE_TOKEN}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${RACE_PORT}/api/terminal/race-session`);
     // Close immediately on open - while the server's attach is still awaiting the
     // 120ms startPipePane.
     ws.onopen = () => { ws.close(); };
@@ -514,7 +508,6 @@ describe("terminal WebSocket detach-during-attach race", () => {
 // client. The route must buffer early frames and drain them post-attach.
 describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   let EARLY_PORT = 0; // assigned by the kernel once the server listens
-  const EARLY_TOKEN = "early-frame-test-token";
   let earlyServer: ServerType;
   const sentTexts: string[] = [];
   const earlyOutputPaths = new Map<string, string>();
@@ -542,7 +535,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
       });
       await next();
     });
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: EARLY_TOKEN });
+    registerTerminalWs(app, upgradeWebSocket, {});
     earlyServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     EARLY_PORT = await listeningPort(earlyServer);
   });
@@ -553,7 +546,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
 
   it("a text frame sent at ws-open (attach in flight) is buffered and delivered, not dropped", async () => {
     sentTexts.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-session?token=${EARLY_TOKEN}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-session`);
     const preamble = "[review fixture] Standing contract … user message begins here: ";
     ws.onopen = () => {
       // Exactly what FocusedTerminal does: one text frame, immediately at open.
@@ -567,7 +560,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
 
   it("caps pre-attach buffering instead of accepting unbounded early frames", async () => {
     sentTexts.length = 0;
-    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-overflow?token=${EARLY_TOKEN}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-overflow`);
     const closed = new Promise<{ code: number }>((resolve) => { ws.onclose = (evt) => resolve({ code: evt.code }); });
     ws.onopen = () => {
       for (let i = 0; i < 40; i++) {
@@ -615,16 +608,16 @@ describe("terminal WebSocket attach rejection", () => {
       });
       await next();
     });
-    app.use("/api/*", browserBoundary({ webUiEnabled: true, bearerTokens: [TOKEN], warn: () => {} }));
+    app.use("/api/*", browserBoundary({ webUiEnabled: true, warn: () => {} }));
     app.get("/healthz", (c) => c.text("ok"));
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: TOKEN });
+    registerTerminalWs(app, upgradeWebSocket, {});
     const localServer = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });
     await new Promise<void>((resolve) => {
       if (localServer.listening) resolve();
       else localServer.once("listening", resolve);
     });
     const port = (localServer.address() as { port: number }).port;
-    const url = `ws://127.0.0.1:${port}/api/terminal/retry@rig?token=${TOKEN}`;
+    const url = `ws://127.0.0.1:${port}/api/terminal/retry@rig`;
     const viewers: WebSocket[] = [];
     try {
       const failed = new WebSocket(url);

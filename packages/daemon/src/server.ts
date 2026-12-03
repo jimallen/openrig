@@ -9,9 +9,8 @@ import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launc
 import { SqliteLiveRigTopology } from "./adapters/sqlite-live-rig-topology.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
-import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
-import { presentedBearer, remoteWriteGateMiddleware, requestPeer } from "./middleware/auth-bearer-token.js";
+import { peerTrustGateMiddleware } from "./middleware/peer-trust-gate.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
 import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
@@ -139,7 +138,7 @@ import { scopesRoutes } from "./routes/scopes.js";
 import { telemetryRoutes } from "./routes/telemetry.js";
 import { proofRoutes } from "./routes/proof.js";
 import { scopeApproveRoutes } from "./routes/scope-approve.js";
-import { registerTerminalAuthOnly, registerTerminalWs, type HcTerminalDeps } from "./routes/terminal-ws.js";
+import { registerTerminalWs, type HcTerminalDeps } from "./routes/terminal-ws.js";
 import { upgradeWebSocket } from "@hono/node-server";
 import { newNodeListenerOptions, type NodeListenerOptions } from "./adapters/node-websocket.js";
 import { steeringRoutes } from "./routes/steering.js";
@@ -424,13 +423,6 @@ export interface AppDeps {
   /** workspaces-pocg.9.5: what a node's last startup saved, for the whoami role orientation. Absent: the role is "unknown", never "no-record". */
   savedStartupContexts?: import("./domain/saved-startup-contexts.js").SavedStartupContexts;
   missionControlNotificationDispatcher?: import("./domain/mission-control/notification-dispatcher.js").MissionControlNotificationDispatcher;
-  /**
-   * PL-005 Phase B: bearer token (or null for loopback-only mode).
-   * The mission-control routes use this to wire the
-   * authBearerTokenMiddleware on write verbs.
-   */
-  missionControlBearerToken?: string | null;
-  terminalBearerToken?: string | null;
   /** The seat host's core, for the terminal WebSocket. Absent only in tests of the tmux path. */
   hcTerminal?: HcTerminalDeps;
   enableNodeWebSocket?: boolean;
@@ -900,12 +892,6 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("kernelBootTracker" as never, deps.kernelBootTracker);
     c.set("rigModeStore" as never, deps.rigModeStore);
     c.set("operatingPosture" as never, deps.operatingPosture);
-    c.set("terminalBearerToken" as never, deps.terminalBearerToken ?? null);
-    // workspaces-kzjz: the tokens this daemon holds, for the routes that admit a body-named actor or a missing identity only from a caller that
-    // presents one (require-sender-identity.ts presentsHeldBearer). The terminal token counts from any peer. The operator token counts only from a
-    // loopback or in-process peer: an approved pairing hands it to the paired host (routes/hosts.ts), so from a remote peer it proves a paired
-    // host, not this user here (CoS 2026-11-28 17:17Z).
-    holdBearerTokens(c, { anyPeer: [deps.terminalBearerToken], localOnly: [deps.missionControlBearerToken] });
     // workspaces-8en0: what the request's seat credential says (the seat it acts for, or why none), resolved once, for the identity helpers
     // (routes/require-sender-identity.ts). A presented credential without a resolver is unknown, never absent.
     c.set("seatCredentialEnforce" as never, deps.seatCredentialEnforce ?? new Set());
@@ -933,7 +919,6 @@ export function createApp(deps: CreateAppDeps): Hono {
   // (WebSocket upgrades included), before the remote read-through and every route.
   app.use("/api/*", browserBoundary({
     webUiEnabled: deps.webUiEnabled === true,
-    bearerTokens: [deps.terminalBearerToken, deps.missionControlBearerToken],
     allowedOrigins: process.env.OPENRIG_ALLOWED_ORIGINS,
     allowedHosts: process.env.OPENRIG_ALLOWED_HOSTS,
     discoverSelfNames: deps.selfNameDiscovery,
@@ -946,16 +931,13 @@ export function createApp(deps: CreateAppDeps): Hono {
   // requests carrying a remote envelope with a structured MH-3-boundary
   // error, never forwarding them. Absent/local host param falls through to
   // the existing handlers untouched (the FR-2 zero-regression negative).
-  // workspaces-98yn: loopback passes; non-loopback listener reads and writes retain the held-token gate and pairing exception.
-  // The startup binds and late tailnet listener share this gate, before read-through and every route.
-  app.use("/api/*", remoteWriteGateMiddleware({ tokens: [deps.terminalBearerToken, deps.missionControlBearerToken] }));
+  // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token"): the one trust decision, for every path
+  // (the API, /healthz and the web UI's files alike), before read-through and every route. A request from this host, another tailnet host
+  // or in-process goes on; anything else, a proxy-marked request included, is refused. It reads the socket only, never a forwarded header.
+  app.use("*", peerTrustGateMiddleware());
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));
 
   app.get("/healthz", (c) => {
-    const held = [deps.terminalBearerToken, deps.missionControlBearerToken].map((token) => token?.trim() ?? "").filter(Boolean);
-    if (requestPeer(c) !== "in-process" && presentedBearer(c.req.header("Authorization"), held) !== "matches") {
-      return c.json({ status: "ok" });
-    }
     // OPR.0.4.3.21 — enrich the health surface with event-loop wedge evidence
     // when the monitor is wired. Absent monitor keeps the exact legacy body so
     // existing probes / tests that assert `{ status: "ok" }` are unchanged.
@@ -1023,7 +1005,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/rigs", rigsRoutes);
   app.route("/api/rigs/:rigId/sessions", sessionsRoutes);
   app.route("/api/rigs/:rigId/nodes", nodesRoutes);
-  app.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ bearerToken: deps.missionControlBearerToken ?? null }));
+  app.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes());
   app.route("/api/sessions", sessionAdminRoutes);
   app.route("/api/adapters", adaptersRoutes);
   app.route("/api/events", eventsRoute);
@@ -1045,19 +1027,16 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/startup", startupRoutes);
   app.route("/api/transcripts", transcriptRoutes(rigDb ? new SqliteTranscriptSessions(rigDb, deps.rigRepo) : undefined));
   const hosts = deps.hostDirectory ?? new RegistryHostDirectory();
-  app.route("/api/transport", transportRoutes({ bearerToken: deps.terminalBearerToken ?? null, hosts }));
-  app.route("/api/messages", messageRoutes({ bearerToken: deps.terminalBearerToken ?? null, far: deps.farDaemons, hosts }));
-  // OPR.0.4.3.14 — manual compaction trigger (same terminal-bearer posture as
-  // transport, since it drives a send into the target seat).
-  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: rigDb ? new SqliteManualCompactionSessions(rigDb, deps.sessionRecords) : undefined }));
+  app.route("/api/transport", transportRoutes({ hosts }));
+  app.route("/api/messages", messageRoutes({ far: deps.farDaemons, hosts }));
+  // OPR.0.4.3.14 — manual compaction trigger (it drives a send into the target seat).
+  app.route("/api/compaction", compactionRoutes({ sessions: rigDb ? new SqliteManualCompactionSessions(rigDb, deps.sessionRecords) : undefined }));
   // The terminal WebSocket only serves the web UI, so it exists only while the web UI is on.
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
     // its own WebSocketServer, and a server on which the boundary decides an upgrade the adapter cannot carry.
     _lastListenerOptions = () => newNodeListenerOptions(app.fetch as never);
-    registerTerminalWs(app, upgradeWebSocket, { bearerToken: deps.terminalBearerToken ?? null, ...(deps.hcTerminal ? { hc: deps.hcTerminal } : {}) });
-  } else if (deps.enableNodeWebSocket) {
-    registerTerminalAuthOnly(app, { bearerToken: deps.terminalBearerToken ?? null });
+    registerTerminalWs(app, upgradeWebSocket, { ...(deps.hcTerminal ? { hc: deps.hcTerminal } : {}) });
   }
   app.route("/api/activity", activityRoutes);
   app.route("/api/ask", askRoutes);
@@ -1080,12 +1059,9 @@ export function createApp(deps: CreateAppDeps): Hono {
       return rig ? { name: rig.rig.name, seats: new Set<string>(rig.nodes.map((node) => node.logicalId)) } : null;
     },
   }));
-  // GC must use this daemon's complete seat inventory; absence or failure is never an empty inventory.
+  // GC must use this daemon's complete seat inventory; absence or failure is never an empty inventory. workspaces-06u5: no token guards
+  // it; the peer-trust gate refuses an outside peer every request, and this host and the tailnet read it like any other route.
   app.get("/api/worktree/seat-inventory", (c) => {
-    const held = [deps.terminalBearerToken].map((token) => token?.trim() ?? "").filter(Boolean);
-    if (requestPeer(c) !== "in-process" && presentedBearer(c.req.header("Authorization"), held) !== "matches") {
-      return c.json({ error: "unauthorized" }, 401);
-    }
     if (!deps.worktreeSweep) return c.json({ error: "seat inventory unavailable" }, 503);
     try { return c.json(deps.worktreeSweep.existingSeatInventory()); }
     catch { return c.json({ error: "seat inventory unavailable" }, 503); }
@@ -1105,16 +1081,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/workflow", workflowRoutes());
   app.route(
     "/api/mission-control",
-    missionControlRoutes({ bearerToken: deps.missionControlBearerToken ?? null }),
+    missionControlRoutes(),
   );
-  // OPR.0.4.6.MH1 FR-5/FR-6 — THE narrow named host add/pair route family
-  // (arch P1: add + pair handshake only). Same operator-bearer posture as
-  // mission-control for the write seams; the pair-request issuance legs
-  // are deliberately open (pre-token bootstrap).
-  app.route(
-    HOSTS_MOUNT,
-    hostsRoutes({ bearerToken: deps.missionControlBearerToken ?? null }),
-  );
+  // OPR.0.4.6.MH1 FR-5 — THE narrow named host route family (arch P1: add only; pairing deleted, workspaces-06u5 D4).
+  app.route(HOSTS_MOUNT, hostsRoutes());
   // Slice Story View v0 — slice indexer + per-tab payload routes.
   app.route("/api/slices", slicesRoutes());
   // Living Notes Packet 2 (OPR.0.4.4.20) — composed-review read contract.
@@ -1157,10 +1127,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/rigs/:rigId/env", envRoutes());
   app.route("/api/restore-check", restoreCheckRoutes);
   // Slice 09 (OPR.0.3.2.9) — rig-policy bindings (operator context mode).
-  // Same operator-bearer posture as mission-control; HG-SAFE preserved.
+  // HG-SAFE preserved.
   app.route(
     "/api/rig-mode",
-    rigModeRoutes({ bearerToken: deps.missionControlBearerToken ?? null }),
+    rigModeRoutes(),
   );
 
   app.all("/api/*", async (c, next) => {

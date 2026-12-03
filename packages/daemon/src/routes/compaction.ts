@@ -4,7 +4,6 @@ import { setOff } from "../domain/active-occupant.js";
 import type { ClaudeCompactionEnforcer, ManualCompactionOutcome } from "../domain/claude-compaction-enforcer.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { SessionTransport } from "../domain/session-transport.js";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import type { ManualCompactionSessions } from "../domain/manual-compaction-sessions.js";
 
 /**
@@ -19,9 +18,8 @@ import type { ManualCompactionSessions } from "../domain/manual-compaction-sessi
  * The enforcer owns the reject reasons (non-Claude / no-usage) so there is one
  * source of truth for the guided-sequence contract.
  */
-export function compactionRoutes(opts?: { bearerToken?: string | null; sessions?: ManualCompactionSessions }): Hono {
+export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions }): Hono {
   const router = new Hono();
-  router.use("*", authBearerTokenMiddleware({ expectedToken: opts?.bearerToken ?? null , credential: "terminal" }));
 
   router.post("/trigger", async (c) => {
     const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
@@ -74,7 +72,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null; sessions?
         transcriptPath: usage.transcriptPath,
         sessionId: usage.sessionId,
       },
-      // This is the OPERATOR's manual-trigger verb (bearer-auth'd); the resulting sequence is
+      // This is the OPERATOR's manual-trigger verb (a trusted peer's); the resulting sequence is
       // drain-exempt while auto-compaction is disabled. GHOST-STAGE fix (a) actor-gate: automation
       // paths that do NOT set this are NOT exempt, so they cannot launder a drain past the gate.
       { operatorInitiated: true, skipMap: body.skipMap === true },

@@ -71,7 +71,7 @@ function nextHookSeq(key: string): number {
 export const activityRoutes = new Hono();
 
 /** The JSON value of a request body, read with a byte ceiling: the stream is cut off at the ceiling, so an oversize
- *  or chunked body is never buffered whole. Run after the token check, so only a token holder reaches it. */
+ *  or chunked body is never buffered whole. Only a trusted peer reaches it (the peer-trust gate, workspaces-06u5). */
 async function readCappedJson(c: Context, what: string, maxBytes: number, tooLargeCode: string): Promise<{ value: unknown } | { error: Response }> {
   const tooLarge = () => ({ error: c.json({ ok: false, code: tooLargeCode, error: `${what} bodies are limited to ${maxBytes} bytes.` }, 413) });
   const declared = Number(c.req.header("content-length"));
@@ -113,20 +113,14 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
     : null;
 }
 
-/** The shared front of the Pi usage routes: configuration, the local hook token, a JSON object body, and the
+/** The shared front of the Pi usage routes: configuration, a JSON object body, and the
  *  managed Pi seat it names. Returns the response to send on any failure. */
 async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) => boolean):
   Promise<{ error: Response } | { body: Record<string, unknown>; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const piUsage = c.get("piUsage" as never) as (() => PiUsage) | undefined;
-  if (!store || !expectedToken || !piUsage || !needs(piUsage())) {
+  if (!store || !piUsage || !needs(piUsage())) {
     return { error: c.json({ ok: false, code: "pi_usage_unconfigured", error: `${what} aren't accepted by this daemon.` }, 503) };
-  }
-  const authHeader = c.req.header("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : null;
-  if (bearerToken !== expectedToken && (c.req.header("x-openrig-activity-token") ?? null) !== expectedToken) {
-    return { error: c.json({ ok: false, code: "activity_hook_unauthorized", error: `${what} require the configured local hook token.` }, 401) };
   }
   const read = await readUsageBody(c, what, "invalid_pi_usage");
   if ("error" in read) return read;
@@ -144,7 +138,7 @@ async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) 
 }
 
 // OPR.0.7.0.2 (cost reporting, Pi atom): a Pi runner started with --usage-facts (usage.pi_cost_facts on) posts the
-// usage facts of entries Pi has persisted. Same local hook token as /hooks. Each (Pi session, entry) is stored
+// usage facts of entries Pi has persisted. Each (Pi session, entry) is stored
 // once; facts for a seat that isn't a managed Pi seat are refused, never stored under another name. The reply
 // also names the posted entries that already have an OpenRouter charge, so a restarted runner doesn't look
 // them up again.
@@ -168,7 +162,7 @@ activityRoutes.post("/pi-usage", async (c) => {
 });
 
 // OPR.0.7.0.2 (cost reporting, K4): with usage.pi_openrouter_charge on, the runner posts OpenRouter's charge (or
-// why it is unavailable) for entries it already posted here. Same token and seat checks. A charge for an entry
+// why it is unavailable) for entries it already posted here. Same seat checks. A charge for an entry
 // not stored for this seat, or for a different generation than the entry recorded, is refused.
 activityRoutes.post("/pi-usage-charges", async (c) => {
   const req = await piUsageRequest(c, "Pi provider charges", (usage) => usage.holdsCharges());
@@ -186,20 +180,14 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
 });
 
 // Native comms step 3: the routes the activity relay posts a Claude seat's inbox endpoint (SessionStart) and the native
-// markers of a submitted prompt (UserPromptSubmit) to. Same token as /hooks. The seat is resolved from the body and must
+// markers of a submitted prompt (UserPromptSubmit) to. The seat is resolved from the body and must
 // match the store's current session for that name; nothing here writes to a seat.
 type NativeAuth = { ok: true; store: AgentActivityStore; inbox: import("../domain/claude-native-inbox.js").ClaudeNativeInbox; body: Record<string, unknown> } | { ok: false; response: Response };
 async function nativeRequest(c: import("hono").Context): Promise<NativeAuth> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const inbox = c.get("claudeNativeInbox" as never) as import("../domain/claude-native-inbox.js").ClaudeNativeInbox | undefined;
-  if (!store || !expectedToken || !inbox) {
+  if (!store || !inbox) {
     return { ok: false, response: c.json({ ok: false, code: "native_inbox_unconfigured", error: "Native inbox ingestion is not configured for this daemon." }, 503) };
-  }
-  const authHeader = c.req.header("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : null;
-  if (bearerToken !== expectedToken && (c.req.header("x-openrig-activity-token") ?? null) !== expectedToken) {
-    return { ok: false, response: c.json({ ok: false, code: "activity_hook_unauthorized", error: "Native inbox ingestion requires the configured local hook token." }, 401) };
   }
   const read = await readCappedJson(c, "native inbox", ACTIVITY_HOOK_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return { ok: false, response: read.error };
@@ -241,13 +229,7 @@ activityRoutes.post("/native-ack", async (c) => {
 // `wait` (and after any failure), under the one request id it minted, so a daemon restart in the wait costs nothing and answers nothing twice.
 activityRoutes.post("/question-wait", async (c) => {
   const service = c.get("seatQuestions" as never) as import("../domain/seat-question-policy.js").SeatQuestionService | undefined;
-  const expectedToken = c.get("activityHookToken" as never) as string | undefined;
-  if (!service || !expectedToken) return c.json({ ok: false, code: "question_policy_unconfigured", error: "Question handling is not configured for this daemon." }, 503);
-  const authHeader = c.req.header("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : null;
-  if (bearerToken !== expectedToken && (c.req.header("x-openrig-activity-token") ?? null) !== expectedToken) {
-    return c.json({ ok: false, code: "activity_hook_unauthorized", error: "Question handling requires the configured local hook token." }, 401);
-  }
+  if (!service) return c.json({ ok: false, code: "question_policy_unconfigured", error: "Question handling is not configured for this daemon." }, 503);
   const read = await readCappedJson(c, "question wait", QUESTION_WAIT_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return read.error;
   const body = read.value as Record<string, unknown>;
@@ -266,9 +248,8 @@ activityRoutes.post("/question-wait", async (c) => {
 
 activityRoutes.post("/hooks", async (c) => {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const expectedToken = c.get("activityHookToken" as never) as string | undefined;
 
-  if (!store || !expectedToken) {
+  if (!store) {
     return c.json({
       ok: false,
       code: "activity_hook_unconfigured",
@@ -276,18 +257,8 @@ activityRoutes.post("/hooks", async (c) => {
     }, 503);
   }
 
-  const authHeader = c.req.header("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : null;
-  const headerToken = c.req.header("x-openrig-activity-token") ?? null;
-  if (bearerToken !== expectedToken && headerToken !== expectedToken) {
-    return c.json({
-      ok: false,
-      code: "activity_hook_unauthorized",
-      error: "Agent activity hook ingestion requires the configured local hook token.",
-    }, 401);
-  }
-
-  // OF-106: the same byte ceiling as the usage routes, read after the token check. A hook body is a few hundred bytes.
+  // workspaces-06u5 D3: no hook token; only a trusted peer reaches this route (the peer-trust gate), and the body must name a managed seat.
+  // OF-106: the same byte ceiling as the usage routes. A hook body is a few hundred bytes.
   const read = await readCappedJson(c, "activity hook", ACTIVITY_HOOK_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return read.error;
   const body = read.value as Record<string, unknown>;
@@ -455,7 +426,7 @@ activityRoutes.post("/hooks", async (c) => {
   }
 
   // OPR.0.4.3.06 — startup proof ingestion. Mirrors session_identity: reuses
-  // the Bearer auth + relay transport above. Identity-bound + anti-replay +
+  // the relay transport above. Identity-bound + anti-replay +
   // contract-verified; only a verified proof projects `oriented` (never
   // `ready`). A bare ACK / wrong / replayed / identity-mismatched proof is an
   // append-only rejection.

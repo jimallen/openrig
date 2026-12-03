@@ -3,7 +3,6 @@
 // has no items yet; an item emitted to the private daemon then shows; F hides the footer and says "footer off".
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { readOrCreateTerminalToken } from "../../daemon/src/adapters/terminal-token-file.js";
 import { canRunTuiHarness, startTuiHarness, type TuiHarness } from "./helpers/tui-harness.js";
 
 const START_MS = 60_000;
@@ -23,8 +22,8 @@ describe.skipIf(!canRunTuiHarness())("the ≋ footer is reachable in the real TU
 
     const post = await fetch(`${h.daemon.baseUrl}/api/stream/emit`, {
       method: "POST",
-      // workspaces-lxf5: the private daemon made its terminal token in its OPENRIG_HOME at start, and a loopback write presents it.
-      headers: { "content-type": "application/json", authorization: `Bearer ${readOrCreateTerminalToken(h.daemon.readEnv.OPENRIG_HOME!)}` },
+      // workspaces-06u5: the private daemon holds no token; a write from its own (loopback test) listener needs none.
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ sourceSession: "dev-qa@fut", body: BODY }),
     });
     expect(post.status, await post.clone().text()).toBe(201);

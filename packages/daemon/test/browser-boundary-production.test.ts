@@ -32,7 +32,6 @@ const UPGRADE = ["Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Ver
 const settle = () => new Promise((r) => setTimeout(r, 120));
 
 describe("F1: production createAppWithWebSocket + registered terminal route, raw header forms", () => {
-  const token = "fixture-terminal-token";
   let db: Database.Database;
   let server: Server;
   let port = 0;
@@ -48,7 +47,6 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
       setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
     };
     const built = createTestApp(db, {
-      terminalBearerToken: token,
       tmux: tmux as never,
       withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },
@@ -59,7 +57,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
 
   async function upgradeCase(headers: string[]) {
     const d0 = decisions.length, h0 = hasSessionCalls;
-    const status = await rawRequest(port, "GET /api/terminal/seat-1 HTTP/1.1", [...headers, `Authorization: Bearer ${token}`, ...UPGRADE]);
+    const status = await rawRequest(port, "GET /api/terminal/seat-1 HTTP/1.1", [...headers, ...UPGRADE]);
     await settle();
     return { status, decisions: decisions.slice(d0), routeEffects: hasSessionCalls - h0 };
   }
@@ -133,17 +131,15 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   });
 
   it("genuinely absent Host (HTTP/1.0, non-browser) is still admitted", async () => {
-    const status = await rawRequest(port, "GET /api/ps HTTP/1.0", [`Authorization: Bearer ${token}`]);
+    const status = await rawRequest(port, "GET /api/ps HTTP/1.0", []);
     expect(status).toContain("200");
   });
 });
 
 // workspaces-o9o.125: the terminal WebSocket on @hono/node-server 2's own upgradeWebSocket, through the production
-// createAppWithWebSocket and its listenerOptions. A daemon that listens beyond loopback carries a terminal token
-// (workspaces-o9o.78; the decision is pinned in terminal-token-policy.test.ts): there an upgrade opens only with it. A
-// loopback-only daemon has none and opens without one. The boundary (Host, Origin) answers before the token check either way.
+// createAppWithWebSocket and its listenerOptions. workspaces-06u5: the daemon holds no token, so a trusted peer's upgrade opens with
+// none (a leftover ?token= query is ignored). The boundary (Host, Origin) still answers first.
 describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", () => {
-  const TOKEN = "tok-" + "c".repeat(24);
   const ok = async () => ({ ok: true });
   const tmux = () => Object.assign(mockTmuxAdapter(), {
     hasSession: async () => { effects++; return true; },
@@ -152,19 +148,18 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
   let effects = 0;
   const seen: string[] = [];
   const built: Array<{ server: Server; port: number; db: Database.Database }> = [];
-  async function start(terminalBearerToken: string | null) {
+  async function start() {
     const db = createFullTestDb();
     const app = createTestApp(db, {
       tmux: tmux(), withWebSocket: true,
-      appDeps: { webUiEnabled: true, terminalBearerToken, browserBoundaryObserver: (d) => seen.push(d.code ?? d.outcome) },
+      appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => seen.push(d.code ?? d.outcome) },
     });
     const { server, port } = await listen(app.app.fetch as Hono["fetch"], app.listenerOptions!());
     built.push({ server, port, db });
     return port;
   }
-  let tokened = 0;
-  let tokenless = 0;
-  beforeAll(async () => { tokened = await start(TOKEN); tokenless = await start(null); });
+  let daemon = 0;
+  beforeAll(async () => { daemon = await start(); });
   afterAll(async () => { for (const b of built) { await close(b.server); b.db.close(); } });
 
   async function upgrade(port: number, path: string, headers: string[]) {
@@ -175,35 +170,24 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
   }
   const own = (port: number) => [`Host: 127.0.0.1:${port}`, `Origin: http://127.0.0.1:${port}`];
 
-  it("loopback upgrades with no, wrong, or valid terminal token", async () => {
-    const none = await upgrade(tokened, "/api/terminal/seat-1", own(tokened));
-    const wrong = await upgrade(tokened, `/api/terminal/seat-1?token=${"tok-" + "d".repeat(24)}`, own(tokened));
-    const right = await upgrade(tokened, `/api/terminal/seat-1?token=${TOKEN}`, own(tokened));
-    console.log("O9O125-TOKEN", JSON.stringify({ none, wrong, right }));
+  it("a trusted peer's upgrade opens with no token, and a leftover ?token= query is ignored", async () => {
+    const none = await upgrade(daemon, "/api/terminal/seat-1", own(daemon));
+    const leftover = await upgrade(daemon, `/api/terminal/seat-1?token=${"tok-" + "d".repeat(24)}`, own(daemon));
+    console.log("O9O125-NOTOKEN", JSON.stringify({ none, leftover }));
     expect(none.status).toContain("101");
     expect(none.effects).toBeGreaterThan(0);
-    expect(wrong.status).toContain("101");
-    expect(wrong.effects).toBeGreaterThan(0);
-    expect(right.status).toContain("101");
-    expect(right.effects).toBeGreaterThan(0);
+    expect(leftover.status).toContain("101");
+    expect(leftover.effects).toBeGreaterThan(0);
   });
 
-  it("without a held token, a loopback listener upgrade succeeds", async () => {
-    const r = await upgrade(tokenless, "/api/terminal/seat-1", own(tokenless));
-    expect(r.status).toContain("101");
-    expect(r.effects).toBeGreaterThan(0);
-  });
-
-  it("the boundary answers first: an unknown Origin or Host is refused 403 even with the token, and nothing opens", async () => {
+  it("the boundary answers first: an unknown Origin or Host is refused 403, and nothing opens", async () => {
     const s0 = seen.length;
-    const origin = await upgrade(tokened, `/api/terminal/seat-1?token=${TOKEN}`, [`Host: 127.0.0.1:${tokened}`, "Origin: http://evil.example"]);
-    const host = await upgrade(tokened, `/api/terminal/seat-1?token=${TOKEN}`, [`Host: EVIL.EXAMPLE.:${tokened}`]);
-    const noTokenOrigin = await upgrade(tokenless, "/api/terminal/seat-1", [`Host: 127.0.0.1:${tokenless}`, "Origin: http://evil.example"]);
+    const origin = await upgrade(daemon, "/api/terminal/seat-1", [`Host: 127.0.0.1:${daemon}`, "Origin: http://evil.example"]);
+    const host = await upgrade(daemon, "/api/terminal/seat-1", [`Host: EVIL.EXAMPLE.:${daemon}`]);
     expect(origin.status).toContain("403");
     expect(host.status).toContain("403");
-    expect(noTokenOrigin.status).toContain("403");
-    expect(origin.effects + host.effects + noTokenOrigin.effects).toBe(0);
-    expect(seen.slice(s0)).toEqual(["browser_origin_refused", "untrusted_host", "browser_origin_refused"]);
+    expect(origin.effects + host.effects).toBe(0);
+    expect(seen.slice(s0)).toEqual(["browser_origin_refused", "untrusted_host"]);
   });
 });
 
@@ -213,7 +197,7 @@ describe("F2: refusal log content on an actual listener", () => {
   let port = 0;
   beforeAll(async () => {
     const app = new Hono();
-    app.use("/api/*", browserBoundary({ webUiEnabled: false, bearerTokens: [], warn: (l) => lines.push(l) }));
+    app.use("/api/*", browserBoundary({ webUiEnabled: false, warn: (l) => lines.push(l) }));
     app.all("/api/*", (c) => c.json({ ok: true }));
     ({ server, port } = await listen(app.fetch));
   });

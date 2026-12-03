@@ -1,10 +1,10 @@
 // workspaces-annq (CoS ruling, 2026-11-27: "fail closed"): this home's client sends the home terminal token only to an address this home's
 // daemon serves: loopback, this host's tailnet address, or the host its daemon.json records. The pure rule, and the tailnet rule it reads
-// (moved from middleware/auth-bearer-token.ts, which now delegates).
+// (the gate adapter, middleware/peer-trust-gate.ts, delegates to it).
 import { describe, expect, it } from "vitest";
 import { homeTokenMaySendTo, type HomeDaemonAddresses } from "../src/domain/terminal-token-policy.js";
 import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/tailnet-address.js";
-import { findTailscaleIpInInterfaces, isTailscaleBind } from "../src/middleware/auth-bearer-token.js";
+import { findTailscaleIpInInterfaces } from "../src/middleware/peer-trust-gate.js";
 
 const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null, port: null };
 
@@ -74,11 +74,9 @@ describe("the tailnet rule, one copy: the middleware delegates to the domain", (
   it("CGNAT 100.64.0.0/10 and fd7a:115c:a1e0::/48, nothing else", () => {
     for (const a of ["100.64.0.1", "100.127.255.255", "fd7a:115c:a1e0::1", "[fd7a:115c:a1e0::1]", " 100.100.1.1 "]) {
       expect(isTailnetAddress(a), a).toBe(true);
-      expect(isTailscaleBind(a), a).toBe(true);
     }
     for (const a of ["100.63.255.255", "100.128.0.1", "10.0.0.1", "fd7a:115c:a1e1::1", "host.ts.net", "", null, undefined]) {
       expect(isTailnetAddress(a), String(a)).toBe(false);
-      expect(isTailscaleBind(a), String(a)).toBe(false);
     }
   });
 

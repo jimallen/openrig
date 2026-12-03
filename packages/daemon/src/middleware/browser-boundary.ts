@@ -3,7 +3,7 @@ import { promises as dnsPromises } from "node:dns";
 import { isIP } from "node:net";
 import { hostname as osHostname } from "node:os";
 import type { Context, MiddlewareHandler } from "hono";
-import { constantTimeEqual, detectTailscaleInterface } from "./auth-bearer-token.js";
+import { detectTailscaleInterface } from "./peer-trust-gate.js";
 
 /**
  * Browser boundary for /api/* (0.6.4). Runs once per request, before the remote
@@ -12,7 +12,7 @@ import { constantTimeEqual, detectTailscaleInterface } from "./auth-bearer-token
  * 1. Target name (Host). Accepted: `localhost`, IP literals, this machine's own
  *    names (OS hostname, and its exact Tailscale MagicDNS name found by a reverse
  *    lookup of its own tailnet IP at Tailscale's resolver) and OPENRIG_ALLOWED_HOSTS.
- *    A valid configured bearer token in Authorization waives only this check.
+ *    Nothing waives this check (workspaces-06u5: the bearer-token waiver went with the tokens).
  * 2. Browser origin (Origin), when present. Accepted: the daemon's own UI origin
  *    while `ui.enabled` is on, or an entry in OPENRIG_ALLOWED_ORIGINS. Nothing
  *    waives this check.
@@ -24,8 +24,6 @@ import { constantTimeEqual, detectTailscaleInterface } from "./auth-bearer-token
 
 export interface BrowserBoundaryOptions {
   webUiEnabled: boolean;
-  /** Configured bearer tokens; a matching Authorization header waives only the target-name check. */
-  bearerTokens: Array<string | null | undefined>;
   /** OPENRIG_ALLOWED_ORIGINS: browser origins only. */
   allowedOrigins?: string;
   /** OPENRIG_ALLOWED_HOSTS: target names only. */
@@ -216,19 +214,11 @@ export function upgradeHostNeedsEarlyDecision(host: string | undefined | null): 
   }
 }
 
-function bearerFrom(header: string | undefined): string | null {
-  if (!header) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  const token = match?.[1]?.trim();
-  return token ? token : null;
-}
-
 export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHandler {
   const now = options.now ?? Date.now;
   const warn = options.warn ?? ((line: string) => console.warn(line));
   const timeoutMs = options.discoveryTimeoutMs ?? 1500;
   const rediscoverAfterMs = options.rediscoverAfterMs ?? 10_000;
-  const tokens = options.bearerTokens.filter((t): t is string => typeof t === "string" && t.length > 0);
   const allowedHosts = parseAllowedHosts(options.allowedHosts);
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins);
   const ownNames = new Set(osOwnNames(options.hostName));
@@ -316,13 +306,9 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
     if (host.kind === "ok") {
       hostAccepted = await acceptedTarget(host.hostname);
       if (!hostAccepted) {
-        const presented = bearerFrom(c.req.header("Authorization"));
-        const tokenValid = presented !== null && tokens.some((token) => constantTimeEqual(presented, token));
-        if (!tokenValid) {
-          const value = shown(host.hostname);
-          return refuse(c, "untrusted_host", value,
-            `This OpenRig daemon does not accept requests addressed to "${value}". Use localhost, an IP address or this machine's own name, or add this name to OPENRIG_ALLOWED_HOSTS in the daemon's environment and have the operator restart the daemon.`);
-        }
+        const value = shown(host.hostname);
+        return refuse(c, "untrusted_host", value,
+          `This OpenRig daemon does not accept requests addressed to "${value}". Use localhost, an IP address or this machine's own name, or add this name to OPENRIG_ALLOWED_HOSTS in the daemon's environment and have the operator restart the daemon.`);
       }
     }
 

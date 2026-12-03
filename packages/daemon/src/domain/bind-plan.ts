@@ -26,6 +26,7 @@
 
 import { NO_TAILNET_ADDRESS_REASON } from "./daemon-endpoint.js";
 import { isTailnetAddress } from "./tailnet-address.js";
+import { isLoopbackAddress } from "./terminal-token-policy.js";
 
 /** The tailnet listener: `off` for the test listener (loopback, no tailnet), `waiting` for a bind with no tailnet address yet (no
  *  listener at all: nothing can reach the daemon until the address appears), `bound` once the tailnet listener is planned. */
@@ -126,4 +127,16 @@ export function tailnetListenerToOpen(plan: BindPlan, observedTailnetIp: string 
 export function withTailnetListener(plan: BindPlan, host: string): BindPlan {
   const hosts = plan.hosts.includes(host) ? plan.hosts : [...plan.hosts, host];
   return { ...plan, hosts, tailscaleDetected: true, tailnet: "bound" };
+}
+
+/**
+ * After a listener is up: the problem with the address it actually bound, or null. The plan decides where the daemon listens; this checks
+ * what the OS bound against it (fail closed: the daemon then stops), because a listener anywhere else would be reached by peers the trust
+ * gate cannot name. A tailnet address is fine; loopback only for the test plan (D2); anything else (0.0.0.0, ::, a LAN address) stops it.
+ */
+export function listenerAddressProblem(plan: Pick<BindPlan, "mode">, listenedAddress: string): string | null {
+  if (isTailnetAddress(listenedAddress)) return null;
+  if (plan.mode === "test" && isLoopbackAddress(listenedAddress)) return null;
+  return `The daemon is listening on ${listenedAddress}, which is not this host's tailnet address${plan.mode === "test" ? " or the test loopback" : ""}: ` +
+    "it trusts every tailnet peer with no token, so it must not listen anywhere else. Stopping.";
 }

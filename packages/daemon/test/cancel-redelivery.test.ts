@@ -41,7 +41,7 @@ function settingsWith(operatorSeat: string): SettingsStore {
  * The real server (createApp) with its real transport routes, over a database with two rigs: `test` (the destination worker@test and its
  * sibling) and `other` (stranger@other).
  */
-function fixture(operatorSeat = "", terminalToken: string | null = null) {
+function fixture(operatorSeat = "") {
   const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test'),('rig2','other');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'),('b','rig','sibling'),('c','rig2','stranger');
@@ -54,10 +54,10 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const store = new MessageStore(db);
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat), terminalBearerToken: terminalToken });
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat) });
   const send = (path: string, session: string | null, body?: unknown) => app.request(path, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}), ...(terminalToken ? { authorization: `Bearer ${terminalToken}` } : {}) },
+    headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   /** An original the seat's old occupant took, and the re-delivery a relaunch made of it: by the real carry path,
@@ -247,10 +247,10 @@ describe("workspaces-ulss: rig seat cancel-redeliveries ends a seat's open re-de
     f.db.close();
   });
 
-  // workspaces-kzjz D2: no seat identity is the person at the keyboard only with this daemon's bearer (the CLI sends the terminal token);
-  // the tokenless refusal is pinned in kzjz-absent-identity.test.ts.
-  it("a plain shell (no seat identity, this daemon's bearer) is the person at the keyboard: allowed, and recorded as such", async () => {
-    const f = fixture("", "kzjz-shell-token-0123456789"); const carry = f.taken("m1");
+  // workspaces-06u5: no seat identity from a trusted peer (in-process here; the /api gate refuses an outside one) is the person at the
+  // keyboard, with no bearer.
+  it("a plain shell (no seat identity, no bearer) is the person at the keyboard: allowed, and recorded as such", async () => {
+    const f = fixture(); const carry = f.taken("m1");
     expect((await cancelAll(f, null)).status).toBe(200);
     expect(f.row(carry)).toMatchObject({ state: "undeliverable", by: UNATTRIBUTED_OPERATOR });
     f.db.close();

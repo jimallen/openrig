@@ -2,7 +2,7 @@
 //
 // What is recorded here decides which startup files, culture and `local:` personas a later plain `--fresh` launch or
 // `--fresh` restore delivers into a live seat, so a seat must not be able to point its rig at a spec it wrote itself.
-// Two gates on the write (reading is open):
+// The write is gated (reading is open):
 //  1. The spec file must be one a seat could not have written: it must lie, by its REAL location, under a trusted
 //     spec root and pass the ownership and placement rules `rig seat set-mcp --spec` applies (Jim, 2026-10-26,
 //     "Trusted folders instead"). The roots are the MCP ones (released copies, spec library) plus this route's own,
@@ -10,11 +10,11 @@
 //     <root>/<name>/rig.yaml by real location, <name> being this rig's name or its spec's name: sandboxed Codex seats
 //     get <root>/<rig>/state/<pod> as a writable folder, so nothing deeper may qualify. No other caller's roots
 //     change. Whoever asks, a spec outside the roots is refused.
-//  2. When the daemon was started with an operator bearer (OPENRIG_AUTH_BEARER_TOKEN) the call must carry it, as the
-//     rig-mode writes do. With none configured the trusted-root rule alone gates the write.
+//  2. workspaces-06u5: there is no operator bearer any more; like every /api route, this one is reached only by a trusted peer (the
+//     peer-trust gate). Every write is recorded as authorized by the trusted root; "operator_bearer" stays in the record type only
+//     because earlier events carry it.
 import nodePath from "node:path";
 import { Hono } from "hono";
-import { authBearerTokenMiddleware, presentedBearer } from "../middleware/auth-bearer-token.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";
@@ -28,8 +28,6 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export interface RigSpecSourceRoutesOpts {
-  /** The operator bearer token the daemon was started with; null/absent when none is configured. */
-  bearerToken?: string | null;
   /** This route's own trusted root. Default: <OPENRIG_HOME>/shared-docs/rigs of this daemon. */
   sharedDocsRigsRoot?: string;
 }
@@ -43,7 +41,6 @@ function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
 
 export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
   const router = new Hono();
-  const requireOperator = authBearerTokenMiddleware({ expectedToken: opts?.bearerToken ?? null , credential: "operator" });
   const sharedDocsRigsRoot = () => opts?.sharedDocsRigsRoot ?? resolveSharedDocsRigsRoot();
 
   const service = (c: { get: (key: string) => unknown }) => {
@@ -67,7 +64,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     return c.json(result, result.ok ? 200 : 404);
   });
 
-  router.post("/", requireOperator, async (c) => {
+  router.post("/", async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
     const transport = transportSenderSession(c);
     const operator = transport ?? (typeof body["operator"] === "string" ? body["operator"].trim() : "");
@@ -78,8 +75,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
       path: typeof body["path"] === "string" ? body["path"] : "",
       operator,
       operatorIdentity: transport ? "transport:v1" : "claimed:v1",
-      authorizedBy: opts?.bearerToken && presentedBearer(c.req.header("authorization"), [opts.bearerToken]) === "matches"
-        ? "operator_bearer" : "trusted_spec_root",
+      authorizedBy: "trusted_spec_root",
     });
     return c.json(result, result.ok ? 200 : statusOf(result.code));
   });

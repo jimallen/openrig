@@ -193,25 +193,23 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); other = createDb(); migrate(other, ALL_MIGRATIONS); });
   afterEach(() => { if (db.open) db.close(); if (other.open) other.close(); });
 
-  // workspaces-kzjz D2: these calls carry no seat identity, so they are the person at the shell only with a bearer this daemon holds; every app
-  // here holds one and every call presents it, as the CLI does. The compositions under test are unchanged.
-  const SHELL_TOKEN = "kzjz-shell-token-0123456789";
+  // These calls carry no seat identity: from a trusted peer (in-process here) they are the person at the shell (workspaces-06u5: no bearer).
   const post = (app: ReturnType<typeof createApp>, path: string) =>
-    app.request(`/api/transport/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SHELL_TOKEN}` }, body: JSON.stringify({ reason: "test" }) });
+    app.request(`/api/transport/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
   const seed = (outbox: OutboxHandler, id: string) => outbox.record({
     outboxId: id, senderSession: "lead@r", destinationSession: "worker@r", body: "x", identityProvenance: "transport:v1", messageState: "accepted", lane: null,
   }, targetNode.noLocalNode());
   const stateIn = (d: Database.Database, id: string) => (d.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string } | undefined)?.s;
 
   it("no outbox and no lane dep: both routes answer 503 (unchanged from the base)", async () => {
-    const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN });
+    const app = createApp({ ...createTestApp(db) });
     expect((await post(app, "cancel-redeliveries/worker@r")).status).toBe(503);
     expect((await post(app, "cancel-message/worker@r/m-f4-0")).status).toBe(503);
   });
 
   for (const [label, outboxDb] of [["the app's own connection", () => db], ["ANOTHER connection (a split composition)", () => other]] as const) {
     it(`an outbox on ${label}: cancel-redeliveries answers 200 with nothing cancelled, as the base did`, async () => {
-      const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN, outboxHandler: new OutboxHandler(outboxDb()) });
+      const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(outboxDb()) });
       const res = await post(app, "cancel-redeliveries/worker@r");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
@@ -221,7 +219,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
       const target = outboxDb();
       const outbox = new OutboxHandler(target);
       seed(outbox, "m-f4-1");
-      const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN, outboxHandler: outbox });
+      const app = createApp({ ...createTestApp(db), outboxHandler: outbox });
       expect(stateIn(target, "m-f4-1"), "positive control: the row is open before the call").toBe("accepted");
       const res = await post(app, "cancel-message/worker@r/m-f4-1");
       expect(res.status, await res.clone().text()).toBe(200);

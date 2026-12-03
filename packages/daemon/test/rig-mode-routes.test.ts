@@ -1,8 +1,9 @@
 // Slice 09 — rig-mode HTTP route tests.
 //
 // HG-4 + HG-SAFE anchored at the route layer:
-//   - PUT/DELETE require operator bearer when configured (HG-4 — agent
-//     path cannot mutate).
+//   - PUT/DELETE need no bearer (workspaces-06u5, Jim 2026-12-03: "writes and
+//     reads need no token"; the operator bearer that kept the agent path from
+//     mutating, HG-4, is gone; the /api peer-trust gate is the only check).
 //   - PUT validates the record through the same store validator; an
 //     auto-accept posture is rejected (HG-SAFE runtime defense).
 //   - GET endpoints are open (within the daemon's existing posture).
@@ -49,14 +50,14 @@ function putBody(mode: OperatorContextMode, recordOverrides?: Partial<OperatorCo
   return { mode, record: makeRecord(recordOverrides) };
 }
 
-function buildApp(db: Database.Database, bearer: string | null): { app: Hono; store: RigModeStore } {
+function buildApp(db: Database.Database): { app: Hono; store: RigModeStore } {
   const store = new RigModeStore(new SqliteRigModeBindingStore(db));
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("rigModeStore" as never, store);
     await next();
   });
-  app.route("/api/rig-mode", rigModeRoutes({ bearerToken: bearer }));
+  app.route("/api/rig-mode", rigModeRoutes());
   return { app, store };
 }
 
@@ -72,7 +73,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("GET /defaults returns the 6×7 + default-scope + DEFAULT_STALE_RULE", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/defaults");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -85,24 +86,11 @@ describe("rig-mode HTTP routes — slice 09", () => {
     expect(body.defaultStaleRule).toBe("re_confirm_on_long_gap");
   });
 
-  it("HG-4: PUT requires the operator bearer when configured", async () => {
-    const { app } = buildApp(db, "operator-token");
-    const res = await app.request("/api/rig-mode/bindings/qitem/q-1", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(putBody("debug")),
-    });
-    expect(res.status).toBe(401);
-  });
-
   it("HG-4 (BLOCKING-1): PUT accepts { mode, record } and round-trips via GET", async () => {
-    const { app } = buildApp(db, "operator-token");
+    const { app } = buildApp(db);
     const put = await app.request("/api/rig-mode/bindings/qitem/q-1", {
       method: "PUT",
-      headers: {
-        "content-type": "application/json",
-        authorization: "Bearer operator-token",
-      },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(putBody("debug")),
     });
     expect(put.status).toBe(200);
@@ -120,7 +108,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("BLOCKING-1: PUT body missing `mode` is rejected with body_shape_invalid", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/qitem/q-1", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -132,7 +120,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("BLOCKING-1: PUT body that smuggles `mode` inside record is rejected as Unknown field", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/qitem/q-1", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -145,7 +133,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("HG-SAFE: PUT with permission_prompt_posture='auto_accept' is rejected (runtime defense)", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/qitem/q-1", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -161,7 +149,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("HG-3 effective-resolution: qitem wins over global_host", async () => {
-    const { app, store } = buildApp(db, null);
+    const { app, store } = buildApp(db);
     store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
     store.setBinding("qitem", "q-1", "debug", makeRecord({ scope: "qitem" }));
 
@@ -179,7 +167,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("Q6 unknown_posture: GET /effective with no matching binding returns null + unknown_posture", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/effective?qitem=q-1");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { effective: unknown; posture: string };
@@ -188,7 +176,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("GET /bindings returns all bindings", async () => {
-    const { app, store } = buildApp(db, null);
+    const { app, store } = buildApp(db);
     store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     const res = await app.request("/api/rig-mode/bindings");
@@ -198,7 +186,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("serves a binding's time as the text the store holds, in its own position, on every read route (workspaces-pocg.15)", async () => {
-    const { app, store } = buildApp(db, null);
+    const { app, store } = buildApp(db);
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     db.prepare("UPDATE operator_context_mode_bindings SET set_at = ? WHERE id = 'rig:rig-a'").run("2026-05-04 01:00:00");
     const keys = Object.keys(store.getBinding("rig", "rig-a")!);
@@ -211,22 +199,17 @@ describe("rig-mode HTTP routes — slice 09", () => {
     }
   });
 
-  it("HG-4: DELETE requires operator bearer when configured", async () => {
-    const { app, store } = buildApp(db, "operator-token");
+  it("DELETE needs no bearer (workspaces-06u5)", async () => {
+    const { app, store } = buildApp(db);
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
-    const noAuth = await app.request("/api/rig-mode/bindings/rig/rig-a", { method: "DELETE" });
-    expect(noAuth.status).toBe(401);
-    const auth = await app.request("/api/rig-mode/bindings/rig/rig-a", {
-      method: "DELETE",
-      headers: { authorization: "Bearer operator-token" },
-    });
+    const auth = await app.request("/api/rig-mode/bindings/rig/rig-a", { method: "DELETE" });
     expect(auth.status).toBe(200);
     const body = (await auth.json()) as { removed: boolean };
     expect(body.removed).toBe(true);
   });
 
   it("scope_invalid rejects unknown scope at the route layer", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/banana/x", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -238,7 +221,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("qualifier_required: GET /bindings/rig (no qualifier) returns 400", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/rig");
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string };
@@ -246,7 +229,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("GET /bindings/global_host (no qualifier) reads the host binding", async () => {
-    const { app, store } = buildApp(db, null);
+    const { app, store } = buildApp(db);
     store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
     const res = await app.request("/api/rig-mode/bindings/global_host");
     expect(res.status).toBe(200);
@@ -255,7 +238,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   });
 
   it("404 on a missing binding", async () => {
-    const { app } = buildApp(db, null);
+    const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/bindings/rig/rig-not-there");
     expect(res.status).toBe(404);
   });
@@ -266,7 +249,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
   // write/delete path against the host binding via a typo'd URL).
   describe("BLOCKING-2: global_host + non-empty qualifier rejected (no hidden inference)", () => {
     it("GET /bindings/global_host/unexpected → 400 qualifier_forbidden", async () => {
-      const { app } = buildApp(db, null);
+      const { app } = buildApp(db);
       const res = await app.request("/api/rig-mode/bindings/global_host/unexpected");
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
@@ -274,7 +257,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
     });
 
     it("PUT /bindings/global_host/unexpected → 400 qualifier_forbidden; the global-host row does NOT mutate", async () => {
-      const { app, store } = buildApp(db, null);
+      const { app, store } = buildApp(db);
       store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
       const before = store.getBinding("global_host", null)!;
       const res = await app.request("/api/rig-mode/bindings/global_host/unexpected", {
@@ -291,7 +274,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
     });
 
     it("DELETE /bindings/global_host/unexpected → 400 qualifier_forbidden; the global-host row is NOT removed", async () => {
-      const { app, store } = buildApp(db, null);
+      const { app, store } = buildApp(db);
       store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
       const res = await app.request("/api/rig-mode/bindings/global_host/unexpected", {
         method: "DELETE",

@@ -29,7 +29,6 @@ import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
-import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
@@ -382,7 +381,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // Returns 404 when the rig/node/session can't be resolved (UI surfaces
 // this as "preview unavailable on this rig"). Returns 503 when
 // SessionTransport is missing from context (degraded daemon).
-nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
+nodesRoutes.get("/:logicalId/preview", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
   const seatRef = c.req.param("logicalId")!;
   const logicalId = mintLogicalId(seatRef);
@@ -477,7 +476,7 @@ nodesRoutes.delete("/:logicalId", async (c) => {
 // Used by surfaces that hold a sessionName but not a (rigId, logicalId)
 // pair (Steering Loop State panel, Slice Story View Topology tab).
 // Behavior identical to the rig+node-keyed route otherwise.
-sessionAdminRoutes.get("/:sessionName/preview", terminalAuthGuard(), async (c) => {
+sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
   const sessionName = c.req.param("sessionName")!;
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
   const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
@@ -522,7 +521,7 @@ sessionAdminRoutes.get("/:sessionName/preview", terminalAuthGuard(), async (c) =
 // Adopt a LIVE hand-resumed canonical session back into its persisted node via
 // the reconcile_session converge op (sugar over the topology spine). Never
 // launches/kills/replays startup or writes input into the target pane.
-sessionAdminRoutes.post("/:sessionName/reconcile", terminalAuthGuard(), async (c) => {
+sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
   const sessionName = c.req.param("sessionName")!;
   const sessionReconciler = c.get("sessionReconciler" as never) as SessionReconciler | undefined;
   const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
@@ -565,7 +564,7 @@ sessionAdminRoutes.post("/:sessionName/reconcile", terminalAuthGuard(), async (c
 });
 
 // POST /api/sessions/:sessionName/clear-attention — OPR.0.3.4.10.
-sessionAdminRoutes.post("/:sessionName/clear-attention", terminalAuthGuard(), async (c) => {
+sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
   const sessionName = c.req.param("sessionName")!;
   const reconciler = c.get("seatAttentionReconciler" as never) as import("../domain/seat-attention-reconciler.js").SeatAttentionReconciler | undefined;
   if (!reconciler) {
@@ -594,11 +593,11 @@ function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_els
 // POST /api/sessions/:sessionName/resume-token — OPR.0.4.0.22.
 // Managed, attested, audited SET of a seat's durable resume token (the
 // host-upgrade de-risk gate; replaces the manual-SQLite-edit anti-pattern).
-// GUARDED by terminalAuthGuard() (credential write). The raw token arrives in
+// Reached only by a trusted peer (the /api peer-trust gate, workspaces-06u5; credential write). The raw token arrives in
 // the request BODY (the CLI reads it from stdin, never argv) and is NEVER
 // echoed back, placed in an error message, logged, or written to the audit
 // event — it is credential-class.
-sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async (c) => {
+sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
   const sessionName = c.req.param("sessionName")!;
   const { sessionRecords } = getDeps(c);
   const eventBus = c.get("eventBus" as never) as EventBus | undefined;
@@ -690,7 +689,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
 // loopback passes). workspaces-o9o.60: the suffix is a REDACTED VIEW at RAW offsets (domain/generation-record-view.ts):
 // totalBytes and sinceBytes address the record's bytes on disk, and the text served from sinceBytes is its complete lines
 // with every string redacted by the shared transcript policy.
-sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), async (c) => {
+sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
   const sessionName = c.req.param("sessionName")!;
   const store = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   if (!store) {
