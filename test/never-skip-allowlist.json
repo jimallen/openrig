@@ -1464,6 +1464,18 @@
   "when": "!canRunTuiHarness() || !HAS_PROC"
  },
  {
+  "file": "packages/tui/test/tui-real-terminal-rows-i2k.test.ts",
+  "kind": "skipIf",
+  "task": "TUI rows in a real terminal through the harness (workspaces-9hty, i2k 80x24)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/tui-real-terminal-rows-eay.test.ts",
+  "kind": "skipIf",
+  "task": "TUI rows in a real terminal through the harness (workspaces-9hty, eay)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
   "file": "packages/daemon/test/codex-hc-self-report.real.test.ts",
   "kind": "skipIf",
   "task": "a Codex seat's self-report read from a real HcCoreWatch view (private core)",
@@ -1473,6 +1485,12 @@
   "file": "packages/tui/test/tui-real-terminal-blocked.test.ts",
   "kind": "skipIf",
   "task": "TUI rows in a real terminal that stage a launch or a long rig (workspaces-h896)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/tui-real-terminal-blocked-i2k.test.ts",
+  "kind": "skipIf",
+  "task": "TUI rows in a real terminal that stage a long rig (workspaces-h896, i2k 120x40)",
   "when": "!canRunTuiHarness() || !HAS_PROC"
  },
  {
