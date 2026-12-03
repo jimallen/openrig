@@ -781,7 +781,7 @@ describe("z3 worktree sweep: parsing helpers", () => {
     const f = makeFixture();
     const p = f.addWorktree("unit-a");
     fs.writeFileSync(path.join(p, "n"), "n\n");
-    const text = renderSweepReport({ apply: false, olderThanMs: 0, unreadableProcesses: 3, repos: [await sweep(f)] });
+    const text = renderSweepReport({ apply: false, olderThanMs: 0, owner: null, unreadableProcesses: 3, repos: [await sweep(f)] });
     expect(text).toContain("KEEP");
     expect(text).toContain("uncommitted-changes");
     expect(text).toContain("3 process working directories were unreadable");
