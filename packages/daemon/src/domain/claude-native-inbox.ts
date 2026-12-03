@@ -512,13 +512,8 @@ export class ClaudeNativeInbox {
         return { kind: "written", write: "partial", outboxIds: claimed.map((c) => c.id), acked: false };
       }
       const all = Promise.all(acks).then(() => true);
-      let acked: boolean;
-      try {
-        acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
-      } catch (error) {
-        // The persisted write_in_flight marker remains indeterminate and ackable.
-        throw error;
-      }
+      // On an error the persisted write_in_flight marker remains indeterminate and ackable.
+      const acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
       // Publish completion only after all fallible work, atomically for a group.
       this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.completeNativeWrite(c.id); })();
       return { kind: "written", write: "all", outboxIds: claimed.map((c) => c.id), acked };
