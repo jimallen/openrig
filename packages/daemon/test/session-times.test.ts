@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
@@ -101,6 +102,46 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
       expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([["r01-impl-a", "ready"]]);
       tracker.stop();
     } finally { f.db.close(); }
+  });
+
+  // verify-qa FAIL F1: two sessions of one node whose createdAt text is equal; the base breaks the tie by id (`===` then `s.id > prior.id`).
+  // The ids are set by hand, and the larger one is stored first in one row and second in the other, so the pin does not rest on the
+  // order the store returns equal times in.
+  it.each([
+    ["the larger id stored first", ["s-2", "s-1"]],
+    ["the larger id stored second", ["s-1", "s-2"]],
+  ] as const)("KernelBootTracker breaks a createdAt text tie by the larger id, as the base: %s", (_label, ids) => {
+    const f = fixture("kernel");
+    try {
+      const names = ["r01-impl-a", "r01-impl-b"];
+      ids.forEach((id, i) => {
+        const stored = storeSession(f, names[i]!, { createdAt: "2026-07-02 12:00:00" }, { startupStatus: id === "s-2" ? "ready" : "failed" });
+        f.db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(id, stored);
+      });
+      const tracker = new KernelBootTracker({ eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
+      const agents = tracker.getStatus().agents;
+      expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([[names[ids.indexOf("s-2")], "ready"]]);
+      tracker.stop();
+    } finally { f.db.close(); }
+  });
+
+  // verify-qa FAIL F2: the pod-aware export path (a rig with pods) sorts by createdAt text too, separately from the legacy path above.
+  it.each(TEXT_ORDER)("RigSpecExporter on a rig with pods takes the member's newest restorePolicy by createdAt as text, as the base: %s", (_label, earlier, later) => {
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const podRepo = new SqlitePodRepository(db);
+      const rig = rigRepo.createRig("r01");
+      const pod = podRepo.createPod(rig.id, "dev", "Dev", { summary: "dev pod" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "." });
+      const f: Fixture = { db, records: new SqliteSessionRecords(db), rigRepo, rigId: rig.id, nodeId: node.id };
+      storeSession(f, "r01-impl-a", { createdAt: later }, { restorePolicy: "checkpoint_only" });
+      storeSession(f, "r01-impl-b", { createdAt: earlier }, { restorePolicy: "relaunch_fresh" });
+      const sessionRegistry = new SessionRegistry(db, f.records);
+      const spec = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: f.records, podRepo }).exportRig(rig.id);
+      if (!("pods" in spec)) throw new Error("expected a pod-aware spec for a rig with pods");
+      expect(spec.pods.flatMap((p) => p.members.map((m) => m.restorePolicy))).toEqual(["checkpoint_only"]);
+    } finally { db.close(); }
   });
 
   it.each(TEXT_ORDER)("RigSpecExporter takes the node's newest restorePolicy by createdAt as text, as the base: %s", (_label, earlier, later) => {
