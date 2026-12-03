@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import {
-  archivableQitems, countArchivableTransitionRows, cutoffIso, DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS,
+  archivableQitems, countArchivableTransitionRows, cutoffIso, DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, runQueueRetentionSweepWithBatches,
   type ArchivableTransitionCount, type ArchiveBatchResult, type PruneBatchResult, type RetentionOptions,
   type RetentionSweepSummary, type RetentionTransitions as DomainRetentionTransitions,
 } from "../domain/queue-retention.js";
@@ -158,54 +158,18 @@ export function pruneUsageSamples(
   return { deletedRows: result.changes };
 }
 
-/**
- * The boot-sweep / daily-tick entry point: drain both retention passes in
- * bounded batches, yielding to the event loop between batches so a large
- * backlog can never wedge the daemon. Idempotent and safe to run on every boot.
- * Each pass stops when a batch is empty or the safety batch-cap is hit.
- */
-export async function runQueueRetentionSweep(
+/** Legacy API backed by the same domain batch orchestration and this SQLite connection. */
+export function runQueueRetentionSweep(
   db: Database.Database,
   opts: RetentionOptions,
   transitions: ArchiveTransitions,
 ): Promise<RetentionSweepSummary> {
-  const maxBatches = opts.maxBatchesPerTable ?? RETENTION_DEFAULTS.maxBatchesPerTable;
-  const summary: RetentionSweepSummary = {
-    archivedQitems: 0,
-    archivedRows: 0,
-    watchdogDeleted: 0,
-    usageSamplesDeleted: 0,
-    transitionBatches: 0,
-    watchdogBatches: 0,
-    usageSamplesBatches: 0,
-  };
-
-  for (let i = 0; i < maxBatches; i++) {
-    const batch = archiveAgedTerminalTransitions(db, opts, transitions);
-    if (batch.archivedQitems === 0) break;
-    summary.archivedQitems += batch.archivedQitems;
-    summary.archivedRows += batch.archivedRows;
-    summary.transitionBatches++;
-    await yieldToLoop();
-  }
-
-  for (let i = 0; i < maxBatches; i++) {
-    const batch = pruneWatchdogHistory(db, opts);
-    if (batch.deletedRows === 0) break;
-    summary.watchdogDeleted += batch.deletedRows;
-    summary.watchdogBatches++;
-    await yieldToLoop();
-  }
-
-  for (let i = 0; i < maxBatches; i++) {
-    const batch = pruneUsageSamples(db, opts);
-    if (batch.deletedRows === 0) break;
-    summary.usageSamplesDeleted += batch.deletedRows;
-    summary.usageSamplesBatches++;
-    await yieldToLoop();
-  }
-
-  return summary;
+  return runQueueRetentionSweepWithBatches({
+    archive: (options) => archiveAgedTerminalTransitions(db, options, transitions),
+    pruneWatchdog: (options) => pruneWatchdogHistory(db, options),
+    pruneUsage: (options) => pruneUsageSamples(db, options),
+    yieldToLoop,
+  }, opts);
 }
 
 const EMPTY_COUNT: LanePrunableCount = {

@@ -216,3 +216,60 @@ export interface RetentionSweepSummary {
   watchdogBatches: number;
   usageSamplesBatches: number;
 }
+
+/** Outbound operations for the legacy queue-retention sweep; each call performs one bounded batch. */
+export interface QueueRetentionBatches {
+  archive(opts: RetentionOptions): ArchiveBatchResult;
+  pruneWatchdog(opts: RetentionOptions): PruneBatchResult;
+  pruneUsage(opts: RetentionOptions): PruneBatchResult;
+  yieldToLoop(): Promise<void>;
+}
+
+/**
+ * The boot-sweep / daily-tick entry point: drain both retention passes in
+ * bounded batches, yielding to the event loop between batches so a large
+ * backlog can never wedge the daemon. Idempotent and safe to run on every boot.
+ * Each pass stops when a batch is empty or the safety batch-cap is hit.
+ */
+export async function runQueueRetentionSweepWithBatches(
+  batches: QueueRetentionBatches,
+  opts: RetentionOptions,
+): Promise<RetentionSweepSummary> {
+  const maxBatches = opts.maxBatchesPerTable ?? RETENTION_DEFAULTS.maxBatchesPerTable;
+  const summary: RetentionSweepSummary = {
+    archivedQitems: 0,
+    archivedRows: 0,
+    watchdogDeleted: 0,
+    usageSamplesDeleted: 0,
+    transitionBatches: 0,
+    watchdogBatches: 0,
+    usageSamplesBatches: 0,
+  };
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = batches.archive(opts);
+    if (batch.archivedQitems === 0) break;
+    summary.archivedQitems += batch.archivedQitems;
+    summary.archivedRows += batch.archivedRows;
+    summary.transitionBatches++;
+    await batches.yieldToLoop();
+  }
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = batches.pruneWatchdog(opts);
+    if (batch.deletedRows === 0) break;
+    summary.watchdogDeleted += batch.deletedRows;
+    summary.watchdogBatches++;
+    await batches.yieldToLoop();
+  }
+
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = batches.pruneUsage(opts);
+    if (batch.deletedRows === 0) break;
+    summary.usageSamplesDeleted += batch.deletedRows;
+    summary.usageSamplesBatches++;
+    await batches.yieldToLoop();
+  }
+
+  return summary;
+}
