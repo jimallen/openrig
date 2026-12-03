@@ -106,6 +106,25 @@ function measure(sources: Sources): Measure {
   }
   const decls = new Map<string, Decl[]>();
   for (const [file, text] of Object.entries(sources.domain)) {
+    const source = parse(file, text);
+    const aliases = new Map<string, string>();
+    const namespaces = new Set<string>();
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.startsWith(".")) continue;
+      const bindings = statement.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const item of bindings.elements) if (item.propertyName) aliases.set(item.name.text, item.propertyName.text);
+      } else if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+    }
+    const heritageName = (expression: ts.Expression): string => {
+      if (ts.isIdentifier(expression)) return aliases.get(expression.text) ?? expression.text;
+      if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && namespaces.has(expression.expression.text)) return expression.name.text;
+      return expression.getText();
+    };
+    const referencedHeritageName = (name: string): string => {
+      const parts = name.split(".");
+      return parts.length === 2 && namespaces.has(parts[0]!) ? parts[1]! : aliases.get(name) ?? name;
+    };
     const add = (name: string, members: ts.NodeArray<ts.TypeElement>, bases: string[] = []): void => {
       const list = decls.get(name) ?? [];
       list.push({ file, name, members, bases });
@@ -113,13 +132,13 @@ function measure(sources: Sources): Measure {
     };
     const visit = (n: ts.Node): void => {
       if (ts.isInterfaceDeclaration(n)) {
-        const bases = (n.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((base) => [base.expression.getText(), ...referencedNames(base)]));
+        const bases = (n.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((base) => [heritageName(base.expression), ...referencedNames(base).map(referencedHeritageName)]));
         add(n.name.text, n.members, bases);
       }
       else if (ts.isTypeAliasDeclaration(n) && ts.isTypeLiteralNode(n.type)) add(n.name.text, n.type.members);
       ts.forEachChild(n, visit);
     };
-    visit(parse(file, text));
+    visit(source);
   }
   const ports = [...implemented].filter((n) => decls.has(n)).sort();
   const reach = new Set(ports);
@@ -191,11 +210,11 @@ describe("port time-field census (pocg.9.9)", () => {
       const sources: Sources = {
         adapters: { "a.ts": "class A implements Port {}" },
         domain: {
-          "port.ts": "export interface Port extends Parent { get(): Child; }\nexport interface Parent extends Root {}\nexport interface Child extends Base<Nested>, Other {}\nexport interface Island { ignoredAt: string }",
-          "base.ts": "export interface Root { rootAt: string }\nexport interface Base<T> extends Ancestor {}\nexport interface Ancestor { fooAt: string }\nexport interface Other { barTime: string | null }\nexport interface Nested { nestedAt: string }",
+          "port.ts": "import type { Root as ParentRoot, Nested as Item, Other } from './base.js';\nimport type * as model from './base.js';\nexport interface Port extends Parent { get(): Child; second(): Second; }\nexport interface Parent extends ParentRoot {}\nexport interface Child extends model.Base<Item>, Other {}\nexport interface Second extends model.Base<model.Argument> {}\nexport interface Island { ignoredAt: string }",
+          "base.ts": "export interface Root { rootAt: string }\nexport interface Base<T> extends Ancestor {}\nexport interface Ancestor { fooAt: string }\nexport interface Other { barTime: string | null }\nexport interface Nested { nestedAt: string }\nexport interface Argument { argumentAt: string }",
         },
       };
-      expect(measure(sources).offenders).toEqual(["base.ts#Ancestor.fooAt", "base.ts#Nested.nestedAt", "base.ts#Other.barTime", "base.ts#Root.rootAt"]);
+      expect(measure(sources).offenders).toEqual(["base.ts#Ancestor.fooAt", "base.ts#Argument.argumentAt", "base.ts#Nested.nestedAt", "base.ts#Other.barTime", "base.ts#Root.rootAt"]);
     });
     it("flags a bare string time field on a type a port returns", () => {
       expect(measure(fixture("fooAt: string;")).offenders).toEqual(["things.ts#Row.fooAt"]);
