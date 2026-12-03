@@ -5,6 +5,7 @@ import type { Checkpoint } from "../domain/types.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import { readStoredJsonStrings } from "../domain/stored-json.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 // workspaces-pocg.9 U4a: the SQLite side of the checkpoint port (domain/checkpoint-store.ts), the checkpoints table.
 
@@ -93,7 +94,7 @@ export class SqliteCheckpointStore implements CheckpointStore {
       podId: row.pod_id ?? null,
       continuitySource: row.continuity_source ?? null,
       continuityArtifactsJson: row.continuity_artifacts_json ?? null,
-      createdAt: row.created_at,
+      createdAt: timeTextOf(row.created_at),
     };
   }
 }

@@ -430,7 +430,9 @@ export interface Checkpoint {
   podId: string | null;
   continuitySource: string | null;
   continuityArtifactsJson: string | null;
-  createdAt: string;
+  /** When the store wrote the checkpoint (the column's DEFAULT datetime('now')), as the store holds it, verbatim (workspaces-pocg.15):
+   *  nothing decides on it; a snapshot copies it whole. */
+  createdAt: TimeText;
 }
 
 // -- Node inventory projection (NS-T02) --
