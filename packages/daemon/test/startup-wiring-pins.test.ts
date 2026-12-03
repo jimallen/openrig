@@ -98,13 +98,14 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
   it("wires native settlement failures to the startup warning", async () => {
     const failure = new Error("handler storage failed");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const failover = vi.spyOn(nativeSettlement, "failOverToTmux").mockImplementation(async (_deps, io) => {
+    const failover = vi.spyOn(nativeSettlement, "failOverToTmux").mockImplementation((_deps, io) => {
       io.reportHandlerError("wake-intent-wiring", failure);
+      return Promise.resolve();
     });
     const savedHome = process.env.OPENRIG_HOME;
     process.env.OPENRIG_HOME = path.join(scratch, "native-error-home");
     try {
-      const daemon = await createDaemon({ tmuxExec: async () => "", dbPath: path.join(scratch, "native-error.sqlite") });
+      const daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "native-error.sqlite") });
       try {
         expect(failover).toHaveBeenCalled();
         expect(warn).toHaveBeenCalledWith("[native-inbox] settlement handler failed for wake-intent-wiring", failure);
