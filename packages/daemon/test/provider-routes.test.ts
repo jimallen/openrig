@@ -43,15 +43,16 @@ function appWith(svc: ProviderService | null): Hono {
 }
 
 it("serves a sampled seat without inventing an unreadable sample time", async () => {
-  const svc: ProviderService = { ...stubService, getReadModel: async () => ({ ...MODEL, seatAccounts: [{
+  const svc: ProviderService = { ...stubService, getReadModel: () => Promise.resolve({ ...MODEL, seatAccounts: [{
     seatSession: "a@r", rigName: "r", runtime: "claude-code",
     configured: { source: "default_login", home: "/fixture", homeNote: "shared" },
     allowance: { linked: false, reason: "not linked" }, observed: { windowsSampled: true },
   }] }) };
   const response = await appWith(svc).request("/api/provider/status");
   expect(response.status).toBe(200);
-  const body = await response.json();
-  expect(body.seatAccounts[0].observed).toEqual({ windowsSampled: true });
+  const body: unknown = await response.json();
+  expect(body).toMatchObject({ seatAccounts: [{ observed: { windowsSampled: true } }] });
+  expect(JSON.stringify(body)).not.toContain("lastSampledAt");
 });
 
 describe("provider routes", () => {
