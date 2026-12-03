@@ -26,6 +26,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -47,7 +48,7 @@ function fixture(token: string | null = null) {
   db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run(token, session.id);
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane });
   store.upsert({ nodeId: node.id, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
-    evidence: { registeredPane: pane, observedPid: 100, observedCommand: "bash", matchedLayer: null }, sessionName: name, observedAt: new Date().toISOString() });
+    evidence: { registeredPane: pane, observedPid: 100, observedCommand: "bash", matchedLayer: null }, sessionName: name, observedAt: instantOf(new Date()) });
   const tmux = {
     listSessions: vi.fn(async () => [{ name }] as never),
     listPanes: vi.fn(async () => [{ id: pane }] as never),

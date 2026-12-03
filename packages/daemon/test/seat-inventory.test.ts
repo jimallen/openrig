@@ -1,5 +1,5 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { timeTextOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -413,7 +413,7 @@ describe("SeatReader.identityOfAllRigs: the identity the inventory takes", () =>
     const store = new SeededSeatIdentityStore(db);
     const verdict = (nodeId: typeof x.id, sessionName: string) => ({
       nodeId, verdict: "verified" as const, evidenceSource: null, reason: null,
-      evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "codex", matchedLayer: 1 }, sessionName: mintSessionName(sessionName), observedAt: "2026-11-24T00:00:00.000Z",
+      evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "codex", matchedLayer: 1 }, sessionName: mintSessionName(sessionName), observedAt: parseInstant("2026-11-24T00:00:00.000Z"),
     });
     store.upsert(verdict(x.id, "x@id-a")); store.upsert(verdict(y.id, "y@id-b"));
     const reader = new SqliteSeatReader(db);

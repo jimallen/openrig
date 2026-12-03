@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -36,7 +37,7 @@ function verdict(kind: SeatIdentityVerdictKind, reason: SeatIdentityVerdict["rea
     reason,
     evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "zsh", matchedLayer: 1 },
     sessionName: "dev-impl@rig",
-    observedAt: "2026-07-02T12:00:00.000Z",
+    observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
   };
 }
 
@@ -270,7 +271,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
     try {
       seedRunningSeat(db);
       const store = new SeededSeatIdentityStore(db);
-      const old = { ...verdict("mismatch", "process_identity_ambiguous"), observedAt: "2026-07-02T12:00:00.100Z" };
+      const old = { ...verdict("mismatch", "process_identity_ambiguous"), observedAt: parseInstant("2026-07-02T12:00:00.100Z") };
       if (timing === "retained") store.upsert(old);
       // The cutover keeps the canonical name and pane, supersedes the session,
       // and records a handover within the same SQLite timestamp second.
@@ -293,10 +294,10 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       }, overlay);
       expect(graph.nodes[0]!.data.startupStatus).toBe("ready");
       // A later observation of THIS occupant still down-ranks it.
-      store.upsert({ ...old, observedAt: "2026-07-02T12:00:00.300Z" });
+      store.upsert({ ...old, observedAt: parseInstant("2026-07-02T12:00:00.300Z") });
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
       db.prepare("UPDATE sessions SET startup_status = 'failed' WHERE id = 'sess2'").run();
-      store.upsert({ ...verdict("verified"), observedAt: "2026-07-02T12:00:00.400Z" });
+      store.upsert({ ...verdict("verified"), observedAt: parseInstant("2026-07-02T12:00:00.400Z") });
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.startupStatus).toBe("failed");
     } finally { db.close(); }
   });
@@ -320,7 +321,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       const store = new SeededSeatIdentityStore(db);
       store.upsert(verdict("mismatch"));
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
-      store.upsert({ ...verdict("pane_missing", "session_missing"), observedAt: "2026-07-02T12:00:00.001Z" });
+      store.upsert({ ...verdict("pane_missing", "session_missing"), observedAt: parseInstant("2026-07-02T12:00:00.001Z") });
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.sessionStatus).toBe("detached");
     } finally { db.close(); }
   });
@@ -333,10 +334,10 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       db.prepare("UPDATE sessions SET id = ?, created_at = '2026-07-02 12:00:00' WHERE id = 'sess1'").run(ulid(createdAt));
       const store = new SeededSeatIdentityStore(db);
       for (const offset of [-1, 0]) {
-        store.upsert({ ...verdict("mismatch"), observedAt: new Date(createdAt + offset).toISOString() });
+        store.upsert({ ...verdict("mismatch"), observedAt: instantOf(new Date(createdAt + offset)) });
         expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.identityVerdict).toBeNull();
       }
-      store.upsert({ ...verdict("mismatch"), observedAt: new Date(createdAt + 1).toISOString() });
+      store.upsert({ ...verdict("mismatch"), observedAt: instantOf(new Date(createdAt + 1)) });
       expect(inventoryOver(db).ofRig(mintRigId("rig-1"))[0]!.startupStatus).toBe("attention_required");
     } finally { db.close(); }
   });
@@ -356,7 +357,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       // OLD session + OLD pane — the pre-rebind binding.
       evidence: { registeredPane: "%OLD", observedPid: 9, observedCommand: "zsh", matchedLayer: 1 },
       sessionName: "old-dev-impl@rig",
-      observedAt: "2026-07-01T00:00:00.000Z",
+      observedAt: parseInstant("2026-07-01T00:00:00.000Z"),
     };
   }
 

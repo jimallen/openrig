@@ -1,4 +1,4 @@
-import { timeTextOf } from "../src/domain/time-values.js";
+import { timeTextOf, parseInstant } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import { testStateHost } from "./helpers/host-environment.js";
 import path from "node:path";
@@ -149,7 +149,7 @@ describe("RestoreCheckService", () => {
       new SeededSeatIdentityStore(db).upsert({
         nodeId: mintNodeId("node-1"), verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_ambiguous",
         evidence: { registeredPane: "%1", observedPid: 123, observedCommand: "node", matchedLayer: null },
-        sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
+        sessionName: "dev-impl@test-rig", observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       });
       const service = new RestoreCheckService(mockDeps({ seatsOfRig: rigId => inventoryOver(db).ofRig(rigId) }));
       const result = service.check({ noQueue: true, noHooks: true }) as any;
@@ -175,7 +175,7 @@ describe("RestoreCheckService", () => {
       identityVerdict: {
         nodeId: mintNodeId("node-1"), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
         evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-        sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
+        sessionName: "dev-impl@test-rig", observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       },
     });
     const result = new RestoreCheckService(mockDeps({ seatsOfRig: () => [node] }))

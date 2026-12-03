@@ -20,6 +20,7 @@ import path from "node:path";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { createFullTestDb, migrationsForFullTestDb } from "./helpers/test-app.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const RIG = rigId("RIG1");
 const OTHER_RIG = rigId("RIG2");
@@ -88,7 +89,7 @@ function sqliteHarness(): Harness {
 
 const MISSING: SeatIdentity = {
   verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
-  evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: "2026-11-23T10:00:00.000Z",
+  evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: parseInstant("2026-11-23T10:00:00.000Z"),
 };
 
 describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] as const)("the seat ports: %s", (_name, make) => {
@@ -368,7 +369,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     });
 
     // workspaces-pocg.10.5: the identity observation writes, behind the writer (the store they replace had no port).
-    const VERIFIED: SeatIdentity = { ...MISSING, verdict: "verified", reason: null, evidenceSource: null, observedAt: "2026-11-24T12:00:00.000Z" };
+    const VERIFIED: SeatIdentity = { ...MISSING, verdict: "verified", reason: null, evidenceSource: null, observedAt: parseInstant("2026-11-24T12:00:00.000Z") };
     const observed = (id: SeatId) => h.reader.identityOfRig(id.rig).get(id.logicalId);
 
     it("recordIdentityVerdict stores the whole observation for the seat, the last one replaces it, and no other seat or rig moves", () => {

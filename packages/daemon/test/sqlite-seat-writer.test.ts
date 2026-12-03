@@ -11,13 +11,14 @@ import { rigId } from "../src/domain/rig-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const RIG = rigId("RIG1");
 const DEV = seatId(RIG, logicalId("dev.impl"));
 const QA = seatId(RIG, logicalId("dev.qa"));
 const OBSERVED: SeatIdentity = {
   verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
-  evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: "2026-11-24T10:00:00.000Z",
+  evidence: { registeredPane: "%3", observedPid: 42, observedCommand: "claude", matchedLayer: 2 }, sessionName: "dev-impl@r1", observedAt: parseInstant("2026-11-24T10:00:00.000Z"),
 };
 const VERDICT_ROWS = "SELECT * FROM seat_identity_verdicts ORDER BY node_id";
 
@@ -40,7 +41,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   });
 
   it("recordIdentityVerdict leaves one row per node, column for column the verdict, on insert and on conflict (the shape the removed store's upsert left)", () => {
-    const second: SeatIdentity = { ...OBSERVED, verdict: "verified", evidenceSource: null, reason: null, observedAt: "2026-11-24T11:00:00.000Z" };
+    const second: SeatIdentity = { ...OBSERVED, verdict: "verified", evidenceSource: null, reason: null, observedAt: parseInstant("2026-11-24T11:00:00.000Z") };
     for (const v of [OBSERVED, second]) {
       expect(writer.recordIdentityVerdict(DEV, v)).toEqual({ kind: "done" });
       expect(db.prepare(VERDICT_ROWS).all()).toEqual([rowOf(v)]);

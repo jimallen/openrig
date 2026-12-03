@@ -64,7 +64,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
   if (input.personaLaunch && !input.personaLaunch.writer.sharesConnectionWith(input.db)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
-  const observedAt = (input.now ?? (() => new Date()))().toISOString();
+  const observedAt = instantOf((input.now ?? (() => new Date()))());
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
     panes = await input.tmux.listPanes(input.sessionName);

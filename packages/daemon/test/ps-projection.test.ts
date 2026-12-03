@@ -18,6 +18,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const sessionId = monotonicFactory();
 
@@ -754,7 +755,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
         reason: "session_missing",
         evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
         sessionName: "tmux-n-d5",
-        observedAt: "2026-07-02T12:00:00.000Z",
+        observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       });
       const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.lifecycleState).toBe("stopped");

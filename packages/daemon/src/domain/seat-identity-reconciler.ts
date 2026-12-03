@@ -11,7 +11,7 @@ import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./s
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import type { SelfHostIdentityRecords } from "./self-host-identity-records.js";
-import type { Instant } from "./time-values.js";
+import { instantOf, type Instant } from "./time-values.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { rigId } from "./rig-id.js";
@@ -260,7 +260,7 @@ export class SeatIdentityReconciler {
     for (const nodeId of [...this.heldSince.keys()]) if (!running.has(nodeId)) this.heldSince.delete(nodeId);
     if (seats.length === 0) return;
 
-    const observedAt = this.now().toISOString();
+    const observedAt = instantOf(this.now());
 
     // One tmux availability probe per poll. If tmux is entirely unreachable
     // (throws) OR reports zero live sessions while we have running seats in
@@ -403,7 +403,7 @@ export class SeatIdentityReconciler {
     this.seatWriter.recordIdentityVerdict(seatOfRow(seat), identityOfVerdict(verdict));
   }
 
-  private tmuxUnavailableVerdict(seat: RunningSeatRow, observedAt: string): SeatIdentityVerdict {
+  private tmuxUnavailableVerdict(seat: RunningSeatRow, observedAt: Instant): SeatIdentityVerdict {
     return {
       nodeId: seat.node_id,
       verdict: seat.runtime === "codex" ? "mismatch" : "tmux_unavailable",
@@ -418,7 +418,7 @@ export class SeatIdentityReconciler {
   private async computeVerdict(
     seat: RunningSeatRow,
     liveSessions: Set<string>,
-    observedAt: string,
+    observedAt: Instant,
     native: NativeProcessObservation | null,
     panes: Map<string, PaneObservation> | null = null,
     processTableUnavailable = false,

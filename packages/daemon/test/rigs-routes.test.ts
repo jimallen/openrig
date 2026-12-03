@@ -14,6 +14,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
   db.prepare(
@@ -200,7 +201,7 @@ describe("Rig CRUD routes", () => {
       evidenceSource: "tmux_session",
       reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
     const res = await app.request(`/api/rigs/${rig.id}/archive`, {
@@ -228,7 +229,7 @@ describe("Rig CRUD routes", () => {
       nodeId: missing.id, sessionName: missingSession.sessionName,
       verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
     const archive = (force: boolean) => app.request(`/api/rigs/${rig.id}/archive`, {
@@ -288,7 +289,7 @@ describe("Rig CRUD routes", () => {
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
     const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; sessionStatus: string | null; startupStatus: string | null }>)
@@ -370,7 +371,7 @@ describe("Rig CRUD routes", () => {
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
       evidence: { registeredPane: "%1", observedPid: 4242, observedCommand: "bash", matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
     const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null }>)

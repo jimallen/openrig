@@ -42,6 +42,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { bundleIo, resolverIo } from "./helpers/bundle-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -429,7 +430,7 @@ describe("BootstrapOrchestrator", () => {
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', 'dev-shell@x', 't1')")
         .run(`b-${reason}`, node.id);
       new SeededSeatIdentityStore(db).upsert({
-        nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z",
+        nodeId: node.id, sessionName: "dev-shell@x", observedAt: parseInstant("2026-11-10T14:23:00.000Z"),
         verdict: reason === "session_missing" ? "pane_missing" : "tmux_unavailable",
         evidenceSource: reason === "session_missing" ? "tmux_session" : null, reason,
         evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
@@ -456,7 +457,7 @@ describe("BootstrapOrchestrator", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-f', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-f', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
       new SeededSeatIdentityStore(db).upsert({
-        nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session",
+        nodeId: node.id, sessionName: "dev-shell@x", observedAt: parseInstant("2026-11-10T14:23:00.000Z"), verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
       const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "f-rig", specName: "of287-fresh", specVersion: "0.2", nodes: [] } }));
@@ -474,7 +475,7 @@ describe("BootstrapOrchestrator", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-l', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-l', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
       new SeededSeatIdentityStore(db).upsert({
-        nodeId: node.id, sessionName: "dev-shell@x", observedAt: "2026-11-10T14:23:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session",
+        nodeId: node.id, sessionName: "dev-shell@x", observedAt: parseInstant("2026-11-10T14:23:00.000Z"), verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
       const instantiate = vi.fn(async () => ({ ok: false as const, code: "rig_name_running" as const, message: "running", runningRig: { id: rig.id, name: "of287-leased", runningSessionCount: 1 } }));

@@ -14,6 +14,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import type { StartupStatus } from "../src/domain/startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -92,7 +93,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
     expect((await presence()).get("missing-terminal")).toBe(false);
   });

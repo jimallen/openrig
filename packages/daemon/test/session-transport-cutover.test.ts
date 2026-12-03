@@ -17,6 +17,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // Exercise the real adapter classifier over a delayed, inert tmux reply.
 // Send deliberately omits the optional delivery guard to test the shared writer too.
@@ -60,7 +61,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
           new SeededSeatIdentityStore(db).upsert({
             nodeId: mintNodeId("n"), verdict: "verified", evidenceSource: "pane_process", reason: null,
             evidence: { registeredPane: change === "same-pane successor" ? "%1" : "%2", observedPid: 123, observedCommand: "claude", matchedLayer: null },
-            sessionName: name, observedAt: new Date(start + 250).toISOString(),
+            sessionName: name, observedAt: instantOf(new Date(start + 250)),
           });
         }
         now = start + 300;

@@ -1,6 +1,6 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
-import { storedInstantOf } from "./time-values.js";
+import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
@@ -1414,7 +1414,7 @@ export class SessionTransport {
   }
 
   /** Positive tmux absence only; a delayed reply cannot describe a replacement. */
-  private recordSessionMissingVerdict(target: SessionAbsenceTarget | undefined, observedAt: string): void {
+  private recordSessionMissingVerdict(target: SessionAbsenceTarget | undefined, observedAt: Instant): void {
     if (!target || target.pane === null) return;
     const current = this.absenceProbeTarget(target.sessionName);
     if (!current || current.sessionId !== target.sessionId || current.nodeId !== target.nodeId
@@ -2072,7 +2072,7 @@ export class SessionTransport {
     }
     try {
       const target = this.absenceProbeTarget(sessionName);
-      const observedAt = this.now().toISOString();
+      const observedAt = instantOf(this.now());
       const probe = await this.tmuxAdapter.probeSession(sessionName);
       if (probe.state === "absent") {
         this.recordSessionMissingVerdict(target, observedAt);
@@ -2269,7 +2269,7 @@ export class SessionTransport {
     // asserted on positive tmux evidence.
     try {
       const target = this.absenceProbeTarget(sessionName);
-      const observedAt = this.now().toISOString();
+      const observedAt = instantOf(this.now());
       const probe = await this.tmuxAdapter.probeSession(sessionName);
       if (probe.state === "absent") {
         this.recordSessionMissingVerdict(target, observedAt);
@@ -3247,7 +3247,7 @@ export class SessionTransport {
     // transport blip is a transport answer, never a dead-seat answer.
     try {
       const target = this.absenceProbeTarget(sessionName);
-      const observedAt = this.now().toISOString();
+      const observedAt = instantOf(this.now());
       const probe = await this.tmuxAdapter.probeSession(sessionName);
       if (probe.state === "absent") {
         this.recordSessionMissingVerdict(target, observedAt);

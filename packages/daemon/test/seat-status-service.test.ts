@@ -17,6 +17,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -54,7 +55,7 @@ describe("SeatStatusService", () => {
       nodeId: node.id, sessionName: session.sessionName,
       verdict: "pane_missing", reason: "session_missing", evidenceSource: "tmux_session",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 1).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 1)),
     });
     const res = await app.request(`/api/seat/status/${encodeURIComponent(session.sessionName)}`);
     expect(res.status).toBe(200);

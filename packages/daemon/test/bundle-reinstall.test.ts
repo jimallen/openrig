@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("bundle reinstall through both public routes", () => {
   let root: string;
@@ -306,7 +307,7 @@ describe("bundle reinstall through both public routes", () => {
     new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId(node.id), sessionName: `crew-old@${name}`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date(Date.now() + 5000).toISOString(),
+      observedAt: instantOf(new Date(Date.now() + 5000)),
     });
     return { rig, nodeId: node.id };
   }
@@ -445,7 +446,7 @@ describe("bundle reinstall through both public routes", () => {
       new SeededSeatIdentityStore(db).upsert({
         nodeId: mintNodeId(node.id), sessionName: `crew-a@workshop`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
         evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
-        observedAt: new Date(Date.now() + 5000).toISOString(),
+        observedAt: instantOf(new Date(Date.now() + 5000)),
       });
     }
     fs.writeFileSync(path.join(dir, "README.md"), "my local edits\n");

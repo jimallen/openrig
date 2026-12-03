@@ -501,7 +501,8 @@ export interface SeatIdentityVerdict {
     matchedLayer: number | null;
   };
   sessionName: string | null;
-  observedAt: string;
+  /** When the evidence was read: minted off the producer's clock (instantOf), or from the stored text by the adapter that reads it back (workspaces-pocg.15). */
+  observedAt: Instant;
 }
 
 /** Only a confirmed missing session proves the seat is no longer running.

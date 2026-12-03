@@ -26,6 +26,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const NOW = new Date("2026-11-02T12:30:00.000Z");
 const RIG = "01RIGOF200000000000000000A";
@@ -56,7 +57,7 @@ function seed(opts: { rigId?: string; rigName?: string; logicalId?: string; sess
       reason: verdict === "session_missing" ? "session_missing" : verdict === "pane_pid_gone" ? "pane_pid_gone" : "tmux_unavailable",
       evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null },
       sessionName,
-      observedAt: "2026-11-02T12:20:00.000Z",
+      observedAt: parseInstant("2026-11-02T12:20:00.000Z"),
     });
   }
 }
@@ -189,7 +190,7 @@ describe("what is not a lost seat", () => {
     expect(records()).toHaveLength(1);
     new SeededSeatIdentityStore(db).upsert({
       nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null,
-      evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: "2026-11-02T12:29:00.000Z",
+      evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: parseInstant("2026-11-02T12:29:00.000Z"),
     });
     expect(records()).toEqual([]);
   });
@@ -198,9 +199,9 @@ describe("what is not a lost seat", () => {
     seed();
     const first = records()[0]!.id;
     const store = new SeededSeatIdentityStore(db);
-    store.upsert({ nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null, evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: "2026-11-02T12:25:00.000Z" });
+    store.upsert({ nodeId: mintNodeId(NODE), verdict: "verified", evidenceSource: null, reason: null, evidence: { registeredPane: "t7", observedPid: 9, observedCommand: "node", matchedLayer: 1 }, sessionName: SESSION, observedAt: parseInstant("2026-11-02T12:25:00.000Z") });
     expect(records()).toEqual([]);
-    store.upsert({ nodeId: mintNodeId(NODE), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: SESSION, observedAt: "2026-11-02T12:28:00.000Z" });
+    store.upsert({ nodeId: mintNodeId(NODE), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: SESSION, observedAt: parseInstant("2026-11-02T12:28:00.000Z") });
     const second = records()[0]!;
     expect(second.id).not.toBe(first);
     expect(second.startedAt).toBe("2026-11-02T12:28:00.000Z");

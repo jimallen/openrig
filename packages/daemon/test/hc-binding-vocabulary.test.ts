@@ -1,4 +1,4 @@
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { storedTimeOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // hc cutover, W11: the daemon's vocabulary for a seat bound to an hc terminal. Until cutover both attachment types
 // exist, so every row here pairs the hc behaviour with the tmux behaviour that must not move.
@@ -131,7 +131,7 @@ describe("applicableVerdict for an hc seat", () => {
   const verdictFor = (registeredPane: string | null): SeatIdentityVerdict => ({
     nodeId: mintNodeId("n1"), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
     evidence: { registeredPane, observedPid: null, observedCommand: null, matchedLayer: null },
-    sessionName: mintSessionName("dev-a@r"), observedAt: "2031-01-01T00:00:00.000Z",
+    sessionName: mintSessionName("dev-a@r"), observedAt: parseInstant("2031-01-01T00:00:00.000Z"),
   });
   const rowOf = (extra: Record<string, string | null>) => ({
     sessionId: null, sessionName: mintSessionName("dev-a@r"), sessionCreatedAt: storedTimeOf("2030-01-01 00:00:00"), handoverAt: null, bindingTmuxPane: null as string | null, ...extra,

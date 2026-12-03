@@ -12,7 +12,7 @@ import { logicalId } from "../domain/logical-id.js";
 import { sessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { GenerationIdentity } from "../domain/seat/seat-inventory-facts.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
 import { isRuntime, type Runtime } from "../domain/runtime.js";
 import { isSessionStatus } from "../domain/session-status.js";
 import { isStartupStatus } from "../domain/startup-status.js";
@@ -47,14 +47,17 @@ function bindingOf(row: BindingRow): SeatBinding {
   return { attachmentKind: attachmentKindOf(row.attachment_type), tmuxSession: row.tmux_session, tmuxWindow: row.tmux_window, tmuxPane: row.tmux_pane };
 }
 
-function identityOf(row: Omit<IdentityRow, "logical_id" | "rig_id">): SeatIdentity {
+/** The identity a verdict row holds, or null when its observed_at has no reading as a moment (workspaces-pocg.15): no verdict, the fail-open. */
+function identityOf(row: Omit<IdentityRow, "logical_id" | "rig_id">): SeatIdentity | null {
+  const observedAt = storedInstantOf(row.observed_at);
+  if (observedAt === null) return null;
   return {
     verdict: row.verdict as SeatIdentity["verdict"],
     evidenceSource: row.evidence_source as SeatIdentity["evidenceSource"],
     reason: row.reason as SeatIdentity["reason"],
     evidence: { registeredPane: row.registered_pane, observedPid: row.observed_pid, observedCommand: row.observed_command, matchedLayer: row.matched_layer },
     sessionName: row.session_name,
-    observedAt: row.observed_at,
+    observedAt,
   };
 }
 
@@ -190,9 +193,9 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
     try {
       const row = this.db.prepare("SELECT * FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId) as Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
       if (!row) return null;
-      const identity = identityOf(row);
-      return { verdict: identity.verdict, sessionName: identity.sessionName, registeredPane: identity.evidence.registeredPane,
-        observedPid: identity.evidence.observedPid, observedAt: storedTimeOf(identity.observedAt) };
+      // The stored text itself, read or not: the generation gate keeps its own spelling of the time (StoredTime), unlike a SeatIdentity.
+      return { verdict: row.verdict as SeatIdentity["verdict"], sessionName: row.session_name, registeredPane: row.registered_pane,
+        observedPid: row.observed_pid, observedAt: storedTimeOf(row.observed_at) };
     } catch { return null; }
   }
 
@@ -207,7 +210,10 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
     } catch {
       return out;
     }
-    for (const row of rows) out.set(logicalId(row.logical_id), identityOf(row));
+    for (const row of rows) {
+      const identity = identityOf(row);
+      if (identity) out.set(logicalId(row.logical_id), identity);
+    }
     return out;
   }
 
@@ -226,7 +232,8 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
       const rig = rigId(row.rig_id!);
       let seats = out.get(rig);
       if (!seats) { seats = new Map(); out.set(rig, seats); }
-      seats.set(logicalId(row.logical_id), identityOf(row));
+      const identity = identityOf(row);
+      if (identity) seats.set(logicalId(row.logical_id), identity);
     }
     return out;
   }

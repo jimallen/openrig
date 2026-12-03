@@ -11,6 +11,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("ps session ordering", () => {
   let db: Database.Database;
@@ -75,7 +76,7 @@ describe("ps session ordering", () => {
       nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date().toISOString(),
+      observedAt: instantOf(new Date()),
     });
 
     expect(inventoryOver(db).ofRig(mintRigId("r")).find((node) => node.nodeId === "n")!.sessionStatus).toBe("detached");
@@ -100,7 +101,7 @@ describe("ps session ordering", () => {
       nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
-      observedAt: new Date().toISOString(),
+      observedAt: instantOf(new Date()),
     });
 
     const stored = db.prepare("SELECT * FROM sessions ORDER BY id").all();

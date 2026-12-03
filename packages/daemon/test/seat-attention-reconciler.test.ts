@@ -25,6 +25,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -98,7 +99,7 @@ describe("SeatAttentionReconciler", () => {
     forceStartupStatus(sessionRegistry, session.id, "ready");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     const identityVerdicts = new SqliteSeatIdentityVerdicts(db);
-    const read = vi.spyOn(identityVerdicts, "getForNode").mockReturnValue({ nodeId: node.id, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: session.sessionName, observedAt: "2026-01-01T00:00:00Z" });
+    const read = vi.spyOn(identityVerdicts, "getForNode").mockReturnValue({ nodeId: node.id, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: session.sessionName, observedAt: parseInstant("2026-01-01T00:00:00.000Z") });
     const service = new SeatAttentionReconciler({ db, identityVerdicts, startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: activityStore });
     const result = await service.clearAttention("worker@with-db");
     expect(read).toHaveBeenCalledWith(node.id);
@@ -217,7 +218,7 @@ describe("SeatAttentionReconciler", () => {
       evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null },
       sessionName: session.sessionName,
       // The missing-pane observation belongs to this freshly registered occupant.
-      observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
+      observedAt: instantOf(new Date(Math.max(Date.now(), decodeTime(session.id)) + 1)),
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
 
@@ -255,7 +256,7 @@ describe("SeatAttentionReconciler", () => {
       evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null },
       sessionName: session.sessionName,
       // The missing-pane observation belongs to this freshly registered occupant.
-      observedAt: new Date(Math.max(Date.now(), decodeTime(session.id)) + 1).toISOString(),
+      observedAt: instantOf(new Date(Math.max(Date.now(), decodeTime(session.id)) + 1)),
     });
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
     const paneReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),

@@ -42,11 +42,13 @@ import ts from "typescript";
 // whole), RigServicesRecord.createdAt/updatedAt and the summary row's latestSnapshotAt/archivedAt became StoredTime minted in the
 // adapter. PENDING_LENGTH 20 -> 14.
 // 2026-12-03 (CoS ruling, seat identity verdict reads): the existing SeatIdentityVerdict.observedAt becomes a port field; pocg.15 owns its conversion.
+// workspaces-pocg.15 slice SeatIdentityVerdict.observedAt: the field is an Instant, minted by its producers and by the two sqlite verdict
+// adapters (storedInstantOf). PENDING_LENGTH 11 -> 10.
 const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
 // with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 11;
+const PENDING_LENGTH = 10;
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
   "agent-activity.ts#AgentActivity.eventAt",
@@ -55,7 +57,6 @@ const PENDING: readonly string[] = [
   "slices/slice-indexer.ts#SliceRecord.lastActivityAt", // base debt unchanged at 9f3b0bba0 and 4e8d3c016, newly reachable through SliceIndex; CoS ruling 2026-11-30 02:19Z; workspaces-pocg.15 converts it
   "snapshot-repository.ts#Snapshot.createdAt",
   "types.ts#Checkpoint.createdAt",
-  "types.ts#SeatIdentityVerdict.observedAt",
   "types.ts#Session.createdAt",
   "types.ts#Session.lastSeenAt",
   "types.ts#Session.startupCompletedAt",

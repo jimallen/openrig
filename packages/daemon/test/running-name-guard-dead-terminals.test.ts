@@ -25,6 +25,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const SEATS = ["exec.cos", "build.arch", "build.impl", "build.ux", "verify.ops", "verify.qa", "verify.screen", "verify.sec"];
 const RIG = "cel-identity";
@@ -65,12 +66,12 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
         .run(`b-${name}-${i}`, nodeId, sessionName, pane);
       nodeIds.push(nodeId);
       if (kind === "none") return;
-      const base = { nodeId, sessionName, observedAt: "2026-11-10T14:23:00.000Z" };
+      const base = { nodeId, sessionName, observedAt: parseInstant("2026-11-10T14:23:00.000Z") };
       const evidence = (registeredPane: string) => ({ registeredPane, observedPid: null, observedCommand: null, matchedLayer: null });
       let verdict: SeatIdentityVerdict;
       if (kind === "missing") verdict = { ...base, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: evidence(pane) };
       else if (kind === "other_pane") verdict = { ...base, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: evidence("t999") };
-      else if (kind === "before_session") verdict = { ...base, observedAt: "2026-11-10T11:00:00.000Z", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: evidence(pane) };
+      else if (kind === "before_session") verdict = { ...base, observedAt: parseInstant("2026-11-10T11:00:00.000Z"), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: evidence(pane) };
       else if (kind === "unavailable") verdict = { ...base, verdict: "tmux_unavailable", evidenceSource: null, reason: "tmux_unavailable", evidence: evidence(pane) };
       else verdict = { ...base, verdict: "verified", evidenceSource: "pane_process", reason: null, evidence: evidence(pane) };
       new SeededSeatIdentityStore(db).upsert(verdict);

@@ -34,6 +34,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -266,7 +267,7 @@ describe("WhoamiService", () => {
           nodeId: mintNodeId(nodeId), sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
           // Far-future observedAt: newer than any session row created by the fixture (never wall clock).
           evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
-          observedAt: "2099-01-01T00:00:00.000Z", ...over,
+          observedAt: parseInstant("2099-01-01T00:00:00.000Z"), ...over,
         };
       }
 
@@ -361,7 +362,7 @@ describe("WhoamiService", () => {
           { name: "dev-relaunch@my-rig", status: "exited" },
           { name: "dev-relaunch@my-rig", status: "running" },
         ], "dev-relaunch@my-rig");
-        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunch@my-rig", { observedAt: "2020-01-01T00:00:00.000Z" }));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunch@my-rig", { observedAt: parseInstant("2020-01-01T00:00:00.000Z") }));
 
         const result = svc.resolve({ nodeId: self.id })!;
 
@@ -390,7 +391,7 @@ describe("WhoamiService", () => {
         const { rig, self } = seedSelfWithRig();
         const node = seedPeer("dev.handed", rig.id, [{ name: "dev-handed@my-rig", status: "running" }], "dev-handed@my-rig");
         db.prepare("UPDATE nodes SET handover_at = ? WHERE id = ?").run("2098-06-01T00:00:00.000Z", node.id);
-        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-handed@my-rig", { observedAt: "2098-01-01T00:00:00.000Z" }));
+        new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-handed@my-rig", { observedAt: parseInstant("2098-01-01T00:00:00.000Z") }));
 
         expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.handed")!.reachable).toBe(true);
       });

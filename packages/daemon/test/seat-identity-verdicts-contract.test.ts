@@ -6,10 +6,11 @@ import type { SeatIdentityVerdicts } from "../src/domain/seat-identity-store.js"
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 function verdict(id: string, missing: boolean): SeatIdentityVerdict {
  return { nodeId: nodeId(id), verdict: missing ? "pane_missing" : "verified", evidenceSource: missing ? "tmux_session" : null, reason: missing ? "session_missing" : null,
-  evidence: { registeredPane: "%1", observedPid: 12, observedCommand: "agent", matchedLayer: 1 }, sessionName: "seat@rig", observedAt: "2026-01-01T00:00:00Z" };
+  evidence: { registeredPane: "%1", observedPid: 12, observedCommand: "agent", matchedLayer: 1 }, sessionName: "seat@rig", observedAt: parseInstant("2026-01-01T00:00:00.000Z") };
 }
 const one = verdict("n1", false), two = verdict("n2", true), three = verdict("n3", false), emptyRig = verdict("n4", false), orphan = verdict("orphan", true);
 

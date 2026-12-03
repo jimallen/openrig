@@ -20,6 +20,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 interface TmuxState {
   /** session names tmux reports as live via listSessions(). */
@@ -496,7 +497,7 @@ describe("seat_identity_verdicts schema (migration 046)", () => {
       reason: null,
       evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "node", matchedLayer: 1 },
       sessionName: "s1@rig",
-      observedAt: "2026-07-02T12:00:00.000Z",
+      observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
     };
     store.upsert({ ...base, verdict: "verified" });
     store.upsert({ ...base, verdict: "mismatch", reason: "process_identity_mismatch" });

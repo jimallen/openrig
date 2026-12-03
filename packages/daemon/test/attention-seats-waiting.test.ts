@@ -26,6 +26,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -152,7 +153,7 @@ describe("GET /api/attention: seats waiting on input", () => {
 
   function verdict(s: { nodeId: string; session: string }, kind: "mismatch" | "pane_missing", reason: "process_identity_mismatch" | "session_missing"): void {
     new SeededSeatIdentityStore(db).upsert({ nodeId: mintNodeId(s.nodeId), verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
-      evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: new Date(Date.now() + 1000).toISOString() });
+      evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: instantOf(new Date(Date.now() + 1000)) });
   }
 
   // workspaces-0yz3: the Feed takes its order from the seat's served status (seat-status.ts), which reads the RECORDED startup status as the rig table
