@@ -28,9 +28,10 @@ import { parse as parseYaml } from "yaml";
 import { assertSafeInstallRef, assertTreeHasNoSymlinks, assertDestinationNamespaceContained, validateContextPackManifestForInstall } from "../lib/context-install.js";
 import { addGitContext, inspectGitContext, updateGitContext } from "../lib/context-git.js";
 import { ConfigStore } from "../config-store.js";
-import { DaemonClient, formatDaemonHostForUrl } from "../client.js";
+import { DaemonClient } from "../client.js";
+import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
-import { DEFAULT_HOST, getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
@@ -126,8 +127,9 @@ function assertSafeTopologySegment(kind: "rig" | "seat", value: string): void {
 }
 
 function assertLocalGitClient(client: DaemonClient): void {
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(client.baseUrl).hostname)) {
-    throw new Error("Run Git source selection/inspection/update on the daemon host through its loopback URL; these commands use local Git and filesystem paths.");
+  // workspaces-06u5: the daemon's own machine is judged by this host's addresses (it listens on the tailnet address, not loopback).
+  if (!isOwnHostUrl(client.baseUrl)) {
+    throw new Error("Run Git source selection/inspection/update on the daemon's own machine; these commands use local Git and filesystem paths.");
   }
 }
 
@@ -418,12 +420,14 @@ Examples:
       // explicitly selected host when deciding whether startup is local.
       const selection = new ConfigStore().resolveWithSource("daemon.host");
       const job = deps.lifecycleDeps.readLoadedSupervisorJob?.();
-      const host = job
-        ? new URL(`http://${formatDaemonHostForUrl(job.options.host ?? DEFAULT_HOST)}`).hostname
+      // workspaces-06u5: a job or a default selection with no host binds this host's own tailnet address, which is local; a named host
+      // is local when it is one of this host's own addresses.
+      const local = job
+        ? job.options.host === undefined || isOwnHostUrl(job.options.host)
         : selection.source === "default"
-          ? new URL(new DaemonClient().baseUrl).hostname
-          : new URL(`http://${formatDaemonHostForUrl(String(selection.value))}`).hostname;
-      if (["127.0.0.1", "localhost", "[::1]"].includes(host)) {
+          ? isOwnHostUrl(new DaemonClient().baseUrl)
+          : isOwnHostUrl(String(selection.value));
+      if (local) {
         const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec, depsOverride?.checkPort);
         if (!prepared.preflight.ready) {
           throw new Error(prepared.preflight.checks.filter((check) => !check.ok)

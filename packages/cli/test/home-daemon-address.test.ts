@@ -51,7 +51,7 @@ describe("o9o.181: which homes are the default", () => {
 
   it("a non-default home names no daemon unless the environment or its own config names a port or host", () => {
     const home = emptyHome();
-    expect(homeWithoutDaemonAddress()).toMatch(/^Daemon not running for OPENRIG_HOME .*never falls back to the default daemon at 127\.0\.0\.1:7433/);
+    expect(homeWithoutDaemonAddress()).toMatch(/^Daemon not running for OPENRIG_HOME .*never falls back to the default daemon on port 7433/);
     vi.stubEnv("OPENRIG_PORT", "28181");
     expect(homeWithoutDaemonAddress()).toBeNull();
     vi.stubEnv("OPENRIG_PORT", undefined);

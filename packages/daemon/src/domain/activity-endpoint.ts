@@ -16,6 +16,7 @@
 //   read by the relay's file-discovery fallback for reconcile/restored seats
 //   whose frozen process env carries no OpenRig activity vars (B3).
 
+import type { BindPlan } from "./bind-plan.js";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 
 /** The file names under the daemon state dir; the files themselves are read and written by adapters/activity-endpoint-file.ts
@@ -24,7 +25,16 @@ export const ACTIVITY_HOOK_TOKEN_FILE = "activity-hook-token";
 export const ACTIVITY_ENDPOINT_FILE = "activity-endpoint.json";
 const DEFAULT_DAEMON_PORT = "7433";
 
-/** OPR.0.4.3.28 B2 — derive the activity ingest URL the daemon injects into seats
+/** workspaces-06u5: the URL seats reach this daemon at, from the bind plan it listens by: its first listener (the tailnet address; a test
+ *  home's loopback test listener) on the port it listens on. A default bind still waiting for a tailnet address has no listener, so there
+ *  is no URL: a seat then names none and its CLI finds this host's daemon endpoint when it runs. */
+export function seatDaemonUrlOfBindPlan(plan: BindPlan, port: number): string | undefined {
+  const host = plan.hosts[0];
+  return host === undefined ? undefined : `http://${formatDaemonHostForUrl(host)}:${port}`;
+}
+
+/** The activity ingest URL for a daemon created with no bind plan (a test's createDaemon, which listens where the test says).
+ *  OPR.0.4.3.28 B2 — derive the activity ingest URL the daemon injects into seats
  *  from its OWN bound host+port, so the seat's relay posts to an address the
  *  daemon is actually listening on. When OPENRIG_HOST is an explicit host
  *  (loopback, localhost, a tailnet IP, a hostname) the daemon binds ONLY that

@@ -21,7 +21,8 @@ function fixture() {
   const child = fake as unknown as ChildProcess;
   let spawned = false;
   const lock = { recordChild: vi.fn(), release: vi.fn() };
-  const body = { pid: child.pid, bind: { mode: "explicit" as const, hosts: ["127.0.0.1"], tailscaleDetected: false } };
+  // workspaces-06u5: a default start in this suite's home (not the default one, OPENRIG_TEST_LISTENER=loopback) is the loopback test listener.
+  const body = { pid: child.pid, bind: { mode: "test" as const, hosts: ["127.0.0.1"], tailscaleDetected: false } };
   const deps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: vi.fn(() => lock),
     spawn: vi.fn(() => { spawned = true; return child; }),
@@ -35,7 +36,12 @@ function fixture() {
   };
   return { deps, child, fake, body, files, lock };
 }
-const opts = { port: 19873, host: "127.0.0.1", db: "fixture.sqlite" };
+const opts = { port: 19873, db: "fixture.sqlite" };
+const LOOPBACK = "127.0.0.1";
+// workspaces-06u5: an explicit bind is accepted only as this host's tailnet address (D1); these rows say the remote is one.
+function ownTailnet(deps: LifecycleDeps, host: string): void {
+  deps.ownDaemonEndpoint = ({ port }) => ({ kind: "tailnet", host, port, url: `http://${host}:${String(port)}` });
+}
 
 describe("child-bound startup", () => {
   it("publishes a single verified child and rejects a sequential duplicate", async () => {
@@ -50,7 +56,7 @@ describe("child-bound startup", () => {
   });
   it.each(["alive", "dead"])("preserves the winner when the losing child is %s", async (state) => {
     const f = fixture();
-    const winner = JSON.stringify({ pid: 45678, port: opts.port, host: opts.host, db: opts.db, startedAt: "2026-09-07T00:00:00Z" });
+    const winner = JSON.stringify({ pid: 45678, port: opts.port, host: LOOPBACK, db: opts.db, startedAt: "2026-09-07T00:00:00Z" });
     f.deps.spawn = vi.fn(() => {
       f.files.set(STATE_FILE, winner);
       if (state === "dead") { f.fake.exitCode = 1; queueMicrotask(() => f.child.emit("exit", 1, null)); }
@@ -120,11 +126,13 @@ describe("child-bound startup", () => {
     const f = fixture();
     const remote = "100.64.1.2";
     f.body.bind.hosts = [remote];
+    (f.body.bind as { mode: string }).mode = "explicit";
     const owned = f.deps.fetch;
     f.deps.fetchOwnedStartup = (url) => url.includes(remote)
       ? Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok" }) }) : owned(url);
     const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
     Object.assign(f.deps, { fetchListenerHealth: anonymous });
+    ownTailnet(f.deps, remote);
     await expect(startDaemon({ ...opts, host: remote }, f.deps)).rejects.toThrow(/identity mismatch/);
     expect(anonymous).not.toHaveBeenCalled();
     expect(f.files.has(STATE_FILE)).toBe(false);
@@ -133,10 +141,12 @@ describe("child-bound startup", () => {
     const f = fixture();
     const remote = "100.64.1.2";
     f.body.bind.hosts = [remote];
+    (f.body.bind as { mode: string }).mode = "explicit";
     const owned = vi.fn((url: string) => f.deps.fetch(url));
     f.deps.fetchOwnedStartup = owned;
     const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
     Object.assign(f.deps, { fetchListenerHealth: anonymous });
+    ownTailnet(f.deps, remote);
     const state = await startDaemon({ ...opts, host: remote }, f.deps);
     expect(state.pid).toBe(f.child.pid);
     expect(owned).toHaveBeenCalledTimes(2);
@@ -189,7 +199,7 @@ describe("child-bound startup", () => {
     const f = fixture(); let physicallyAlive = true;
     f.deps.isProcessAlive = () => physicallyAlive;
     const write = f.deps.writeFile;
-    const winner = JSON.stringify({ pid: 45678, port: opts.port, host: opts.host, db: opts.db, startedAt: "2026-09-07T00:00:00Z" });
+    const winner = JSON.stringify({ pid: 45678, port: opts.port, host: LOOPBACK, db: opts.db, startedAt: "2026-09-07T00:00:00Z" });
     f.deps.writeFile = (p, value) => {
       write(p, value);
       if (p === STATE_FILE) {

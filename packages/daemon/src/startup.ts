@@ -335,7 +335,7 @@ import type { BindingAttachmentType } from "./domain/types.js";
 import { OPENRIG_HOME, getOpenRigHome, resolveSharedDocsRoot } from "./openrig-compat.js";
 import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.js";
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
-import { deriveActivityUrl } from "./domain/activity-endpoint.js";
+import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { userLoginPaths } from "./domain/user-login-paths.js";
@@ -391,6 +391,8 @@ interface DaemonOptions {
   bindPlan?: import("./domain/bind-plan.js").BindPlan;
   /** workspaces-annq: the bind plan as it is now, after a late tailnet listener (index.ts owns it); healthz reads it per request. */
   bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
+  /** workspaces-06u5: the port the daemon listens on (index.ts), for the URL seats reach it at. Absent: OPENRIG_PORT, else 7433. */
+  listenPort?: number;
   tmuxExec?: ExecFn;
   /** Optional shell-free tmux executor; the default unless tmuxExec is injected. */
   argvExec?: ArgvExecFn;
@@ -848,8 +850,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Derive from the daemon's OWN bound host+port (honors an explicit OPENRIG_HOST
   // single-host bind; wildcard/absent → loopback) so seats post to a reachable
   // address — a hardcoded 127.0.0.1 breaks an explicit tailnet/hostname bind.
-  const resolvedActivityHookUrl = activityHookUrl ?? deriveActivityUrl(openRigHost, openRigPort);
-  writeActivityEndpointFile(OPENRIG_HOME, { baseUrl: resolvedActivityHookUrl, token: resolvedActivityHookToken });
+  // workspaces-06u5: with a bind plan (every daemon index.ts starts) the URL is the daemon's own listener, the tailnet address; while a
+  // default bind waits for that address there is none, so seats get no OPENRIG_URL and no endpoint file is written for this boot.
+  const resolvedActivityHookUrl = activityHookUrl ?? (opts?.bindPlan
+    ? seatDaemonUrlOfBindPlan(opts.bindPlan, opts.listenPort ?? parseInt(openRigPort ?? "7433", 10))
+    : deriveActivityUrl(openRigHost, openRigPort));
+  if (resolvedActivityHookUrl !== undefined) writeActivityEndpointFile(OPENRIG_HOME, { baseUrl: resolvedActivityHookUrl, token: resolvedActivityHookToken });
   const startupSettings = openSettingsStore().resolveConfig();
   const providerAuthEnv = collectAllowlistedProviderAuthEnv(
     startupSettings.recoveryProviderAuthEnvAllowlistRaw,

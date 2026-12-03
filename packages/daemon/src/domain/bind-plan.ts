@@ -24,6 +24,7 @@
 // - D6: a default bind with no tailnet address opens no listener; it is `waiting`, says why, and opens the tailnet listener when the
 //   address appears (the workspaces-annq watch).
 
+import { NO_TAILNET_ADDRESS_REASON } from "./daemon-endpoint.js";
 import { isTailnetAddress } from "./tailnet-address.js";
 
 /** The tailnet listener: `off` for the test listener (loopback, no tailnet), `waiting` for a bind with no tailnet address yet (no
@@ -64,8 +65,8 @@ export interface BindPlan {
 export type BindPlanResult = { ok: true; plan: BindPlan } | { ok: false; reason: string };
 
 /** Why a daemon with no tailnet address has no listener yet (D6). */
-export const WAITING_FOR_TAILNET_REASON =
-  "This host has no tailnet address, and the OpenRig daemon listens only on the tailnet: it has no listener until Tailscale gives this host an address. Check `tailscale ip -4`.";
+/** Why a default bind has no listener: the one D6 wording, shared with the clients' endpoint rule (daemon-endpoint.ts). */
+export const WAITING_FOR_TAILNET_REASON = NO_TAILNET_ADDRESS_REASON;
 
 export function resolveBindPlan(input: BindPlanInput): BindPlanResult {
   const bindHost = input.bindHostEnv?.trim() || undefined;

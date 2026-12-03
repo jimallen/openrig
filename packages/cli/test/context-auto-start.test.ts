@@ -84,14 +84,25 @@ describe("context add local auto-start", () => {
     return { lifecycleDeps, clientFactory, preflightExec, checkPort, post, command, add };
   }
 
+  // workspaces-06u5: the port is checked where the job's daemon will listen, by the daemon's own bind rule (this suite's home: the
+  // loopback test listener); a job that records a loopback bind host is refused before any start (D1).
   it("uses the loaded supervisor address for auto-start preflight", async () => {
+    const f = fixture();
+    f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: 42762 } });
+    const prepared = await prepareDaemonAutoStart(f.lifecycleDeps, f.preflightExec, f.checkPort);
+    expect(prepared.preflight.ready).toBe(true);
+    expect(f.checkPort).toHaveBeenCalledWith("127.0.0.1", 42762);
+    expect(prepared.options.requireSupervisor).toBe(true);
+    expect(prepared.options.portExplicit).toBe(true);
+  });
+
+  it("a loaded job that records a loopback bind host fails preflight with the daemon's reason, and no port is probed", async () => {
     const f = fixture();
     f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: 42762, host: "127.0.0.2" } });
     const prepared = await prepareDaemonAutoStart(f.lifecycleDeps, f.preflightExec, f.checkPort);
-    expect(prepared.preflight.ready).toBe(true);
-    expect(f.checkPort).toHaveBeenCalledWith("127.0.0.2", 42762);
-    expect(prepared.options.requireSupervisor).toBe(true);
-    expect(prepared.options.portExplicit).toBe(true);
+    expect(prepared.preflight.ready).toBe(false);
+    expect(prepared.preflight.checks.find((c) => !c.ok)).toMatchObject({ name: "daemon_listener" });
+    expect(f.checkPort).not.toHaveBeenCalled();
   });
 
   it("auto-starts the loaded job when its address differs from config defaults", async () => {
@@ -102,7 +113,7 @@ describe("context add local auto-start", () => {
     const f = fixture();
     let started = false;
     const jobState = { pid: 4321, port: 42762, host: "127.0.0.1", db: join(root, "job.sqlite"), startedAt: "2026-11-28T00:00:00.000Z" };
-    f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: jobState.port, host: jobState.host } });
+    f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: jobState.port } });
     f.lifecycleDeps.readFile = () => started ? JSON.stringify(jobState) : null;
     f.lifecycleDeps.exists = (file) => started && file.endsWith("daemon.json");
     f.lifecycleDeps.isProcessAlive = () => started;
@@ -187,25 +198,33 @@ describe("context add local auto-start", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  // workspaces-06u5: OPENRIG_HOST/RIGGED_HOST is routing state, never a bind, so a loopback selection there still starts the default
+  // listener. A loopback daemon.host in the config file is a bind host, refused below (D1).
   it.each([
-    ["OPENRIG_HOST", "LOCALHOST"], ["config-file", "LOCALHOST"],
-    ["OPENRIG_HOST", "::1"], ["config-file", "[::1]"],
+    ["OPENRIG_HOST", "LOCALHOST"],
+    ["OPENRIG_HOST", "::1"],
     ["RIGGED_HOST", "0:0:0:0:0:0:0:1"],
   ] as const)("selected loopback %s=%s retains local startup", async (source, host) => {
     vi.stubEnv("OPENRIG_HOST", "");
-    if (source === "config-file") {
-      mkdirSync(join(root, "state"), { recursive: true });
-      writeFileSync(join(root, "state", "config.json"), JSON.stringify({ daemon: { host } }));
-    } else {
-      vi.stubEnv(source, host);
-    }
+    vi.stubEnv(source, host);
     const f = fixture();
     await f.add();
     expect(process.exitCode).toBeUndefined();
     expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
     const options = vi.mocked(f.lifecycleDeps.spawn).mock.calls[0]![2];
-    expect(options.env.OPENRIG_HOST).toBe(source === "config-file" ? host : undefined);
+    expect(options.env.OPENRIG_HOST).toBeUndefined();
+  });
+
+  it.each(["LOCALHOST", "[::1]", "127.0.0.1"])("a loopback daemon.host=%s in the config file is refused before any start (D1)", async (host) => {
+    vi.stubEnv("OPENRIG_HOST", "");
+    mkdirSync(join(root, "state"), { recursive: true });
+    writeFileSync(join(root, "state", "config.json"), JSON.stringify({ daemon: { host } }));
+    const f = fixture();
+    await f.add();
+    expect(process.exitCode).toBe(1);
+    expect(f.lifecycleDeps.spawn).not.toHaveBeenCalled();
+    expect(f.post).not.toHaveBeenCalled();
   });
 
   it("preserves an unverified daemon result without spawning a replacement", async () => {

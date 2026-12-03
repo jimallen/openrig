@@ -377,6 +377,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     // listeners from BINDING EVIDENCE (probe each host) instead of config echo.
     bindPlan,
     bindStatus: () => currentBindPlan,
+    listenPort: p,
   });
 
   // workspaces-o9o.74: a db configured outside the home (db.path -> OPENRIG_DB) is private to its owner too. After createDaemon, so the

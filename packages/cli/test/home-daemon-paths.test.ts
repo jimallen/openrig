@@ -161,7 +161,9 @@ describe("o9o.181: the preflight (rig preflight, start, up, auto-start, daemon s
 
   it("control: an explicit --port goes on to the port check (here the status read, which throws its sentinel)", async () => {
     const status = vi.fn(async (): Promise<never> => { throw new Error(PROBED); });
-    await expect(preflight(status).run({ port: 28197, host: "127.0.0.1", portExplicit: true })).rejects.toThrow(PROBED);
+    // workspaces-06u5: no bind host, so the daemon's own rule places the listener (this home: the loopback test listener); a loopback
+    // bind host would be refused before the port check (D1).
+    await expect(preflight(status).run({ port: 28197, portExplicit: true })).rejects.toThrow(PROBED);
     expect(status).toHaveBeenCalledTimes(1);
   });
 });

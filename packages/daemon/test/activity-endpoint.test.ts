@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { deriveActivityUrl } from "../src/domain/activity-endpoint.js";
+import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "../src/domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "../src/adapters/activity-endpoint-file.js";
 
 describe("activity-endpoint (OPR.0.4.3.28 B2)", () => {
@@ -73,5 +73,18 @@ describe("activity-endpoint (OPR.0.4.3.28 B2)", () => {
     fs.rmSync(nodePath.join(stateDir, "activity-endpoint.json"));
     fs.writeFileSync(nodePath.join(stateDir, "activity-endpoint.json"), JSON.stringify({ baseUrl: "" }), { mode: 0o600 });
     expect(readActivityEndpointFile(stateDir)).toBeNull();
+  });
+});
+
+// workspaces-06u5 C2: a seat's daemon URL is the bind plan's first host; a plan with no listener yet gives none (D6).
+describe("seatDaemonUrlOfBindPlan (workspaces-06u5)", () => {
+  it("the plan's first host and the listen port", () => {
+    expect(seatDaemonUrlOfBindPlan({ mode: "default", hosts: ["100.76.25.39"], tailscaleDetected: true, tailnet: "bound" }, 7433)).toBe("http://100.76.25.39:7433");
+  });
+  it("an IPv6 host is bracketed", () => {
+    expect(seatDaemonUrlOfBindPlan({ mode: "explicit", hosts: ["fd7a:115c:a1e0::1234"], tailscaleDetected: true, tailnet: "bound" }, 7533)).toBe("http://[fd7a:115c:a1e0::1234]:7533");
+  });
+  it("a waiting plan (no host) gives no URL, never a loopback fallback", () => {
+    expect(seatDaemonUrlOfBindPlan({ mode: "default", hosts: [], tailscaleDetected: false, tailnet: "waiting" }, 7433)).toBeUndefined();
   });
 });

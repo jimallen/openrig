@@ -53,8 +53,10 @@ export function destroyDaemonTarget(configStore: Pick<ConfigStore, "resolve">): 
       return { host: url.hostname.replace(/^\[|\]$/g, ""), port };
     }
     if (home.kind !== "configured") return { none: "rig destroy only acts on this home's own daemon." };
-    const config = configStore.resolve();
-    return { host: config.daemon.host, port: config.daemon.port };
+    // o9o.181: a configured target counts only from a config that resolves here; an unreadable one throws into the catch below.
+    configStore.resolve();
+    // workspaces-06u5: the resolver's target, which for a home naming no host is its own daemon endpoint (the tailnet address).
+    return { host: home.host, port: home.port };
   } catch (err) {
     return { none: `The daemon this OpenRig home means could not be resolved (${err instanceof Error ? err.message : String(err)}); nothing will be probed or signalled.` };
   }

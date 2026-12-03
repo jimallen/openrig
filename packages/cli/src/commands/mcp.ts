@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { createMcpServer } from "../mcp-server.js";
+import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
@@ -30,7 +31,14 @@ export function mcpCommand(depsOverride?: StatusDeps): Command {
           process.exitCode = 1;
           return;
         }
-        daemonUrl = `http://127.0.0.1:${daemonPort}`;
+        // workspaces-06u5: this host's daemon on that port listens on its own endpoint (the tailnet address), not loopback.
+        const endpoint = ownDaemonEndpoint({ port: daemonPort, bindHost: process.env["OPENRIG_BIND_HOST"]?.trim() || undefined });
+        if (endpoint.kind === "none") {
+          console.error(endpoint.reason);
+          process.exitCode = 1;
+          return;
+        }
+        daemonUrl = endpoint.url;
       } else {
         const status = await getDaemonStatus(deps.lifecycleDeps);
         if (!daemonStatusGuard(status)) return;

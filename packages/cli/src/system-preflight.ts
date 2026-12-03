@@ -5,7 +5,8 @@ import { execSync } from "node:child_process";
 import { accessSync, mkdirSync, constants } from "node:fs";
 import { dirname } from "node:path";
 import type { ConfigStore, RiggedConfig } from "./config-store.js";
-import { DEFAULT_HOST, type DaemonStatus } from "./daemon-lifecycle.js";
+import { DEFAULT_HOST, resolveBindIntent, type DaemonStatus } from "./daemon-lifecycle.js";
+import { ownDaemonEndpoint, type DaemonEndpoint, type OwnDaemonEndpointInput } from "./own-daemon-endpoint.js";
 import { buildHcHostFailure, probeHcHostAsync, type HcHelloOutcome } from "./tmux-health.js";
 import { classifyNodeVersion } from "./node-support.js";
 
@@ -42,12 +43,15 @@ interface PreflightDeps {
   getDaemonStatus: () => Promise<DaemonStatus>;
   openrigHome?: string;
   riggedHome?: string;
+  /** workspaces-06u5: where this home's daemon will listen (production: ownDaemonEndpoint, the daemon's own bind rule). */
+  ownDaemonEndpoint?: (input: OwnDaemonEndpointInput) => DaemonEndpoint;
 }
 
 interface RunOverrides {
   /** workspaces-o9o.181: the port came from an explicit --port, not from the configuration (or its built-in default). */
   portExplicit?: boolean;
   port?: number;
+  /** The declared bind host (--host, a file daemon.host, OPENRIG_BIND_HOST, a launchd job's host). Absent: the default bind. */
   host?: string;
 }
 
@@ -138,7 +142,16 @@ export class SystemPreflight {
       fix: "Check the path spelling and directory permissions, then retry." }] };
     const config = this.deps.configStore.resolve();
     const effectivePort = overrides?.port ?? config.daemon.port;
-    const effectiveHost = overrides?.host ?? config.daemon.host;
+    // workspaces-06u5: the daemon listens only where its own bind plan puts it (this host's tailnet address; a test home: loopback), so
+    // the port is checked there. The bind host is the declared one: the caller's, or the dedicated surfaces (a file daemon.host,
+    // OPENRIG_BIND_HOST); an env-sourced daemon.host is routing state and never a bind (S20). A caller that names the host key (a loaded
+    // job, `rig daemon start`) has resolved it already: absent there is the default bind, not a fall-through to the config file.
+    const bindHost = overrides !== undefined && "host" in overrides ? overrides.host : resolveBindIntent({
+      flagHost: undefined,
+      envBindHost: process.env["OPENRIG_BIND_HOST"],
+      configSource: this.deps.configStore.resolveWithSource("daemon.host").source,
+      configHost: config.daemon.host,
+    }).host;
 
     // 1. Node version
     const nodeSupport = classifyNodeVersion(process.version);
@@ -197,6 +210,18 @@ export class SystemPreflight {
       });
       return { ready: false, checks };
     }
+    const endpoint = (this.deps.ownDaemonEndpoint ?? ownDaemonEndpoint)({ port: effectivePort, bindHost });
+    if (endpoint.kind === "none") {
+      checks.push({
+        name: "daemon_listener",
+        ok: false,
+        error: endpoint.reason,
+        reason: "The OpenRig daemon listens only on this host's tailnet address.",
+        fix: bindHost === undefined ? "Bring Tailscale up on this host (tailscale up), then retry." : "Remove the bind host (--host, daemon.host, OPENRIG_BIND_HOST) or set it to one of this host's tailnet addresses, then retry.",
+      });
+      return { ready: false, checks };
+    }
+    const effectiveHost = endpoint.host;
     const status = await this.deps.getDaemonStatus();
     const daemonOnSameEndpoint =
       status.state === "running" &&

@@ -9,6 +9,7 @@ import { createDatabaseOwnershipClaim, databaseOwnershipRoot, type DatabaseOwner
 // The shared OS-order resolver (workspaces-ijg2): the judge reads each target as the OS walks it, the same reading every
 // other configured judge-then-act site uses, so there is no second copy of the walk here (workspaces-68co).
 import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
+import { isOwnHostUrl } from "./own-daemon-endpoint.js";
 
 export const DESTROY_CONFIRM_TOKEN = "destroy-openrig-state";
 
@@ -264,8 +265,9 @@ export function buildDestroyPlan(
   };
 }
 
+// workspaces-06u5: this host's own addresses (its tailnet address, where the daemon listens) are local, as loopback and the wildcard are.
 function isLocalHost(host: string): boolean {
-  return host === "127.0.0.1" || host === "localhost" || host === "0.0.0.0";
+  return host === "0.0.0.0" || isOwnHostUrl(host);
 }
 
 export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Promise<DestroyResult> {

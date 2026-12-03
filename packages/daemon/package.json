@@ -121,6 +121,10 @@
       "types": "./dist/seat-credential-surface.d.ts",
       "import": "./dist/seat-credential-surface.js"
     },
+    "./daemon-endpoint": {
+      "types": "./dist/daemon-endpoint-surface.d.ts",
+      "import": "./dist/daemon-endpoint-surface.js"
+    },
     "./terminal-token-destination": {
       "types": "./dist/terminal-token-destination-surface.d.ts",
       "import": "./dist/terminal-token-destination-surface.js"

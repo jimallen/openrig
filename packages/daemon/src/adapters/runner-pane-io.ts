@@ -21,6 +21,8 @@ import readline from "node:readline";
 import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
+import { networkInterfaces } from "node:os";
+import { tailnetAddressAmong } from "../domain/tailnet-address.js";
 import { rawWriterOf } from "./runner-pane-guard.js";
 import type { PaneFrame } from "./runner-pane-frame.js";
 
@@ -260,8 +262,9 @@ export function resolveActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: stri
   let baseUrl = env.OPENRIG_URL?.trim() || null;
   let token = env.OPENRIG_ACTIVITY_HOOK_TOKEN?.trim() || null;
   if (!baseUrl && env.OPENRIG_PORT) {
-    const rawHost = env.OPENRIG_HOST?.trim() || "127.0.0.1";
-    baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env.OPENRIG_PORT.trim()}`;
+    // workspaces-06u5: with no OPENRIG_HOST, the daemon on this host listens on its tailnet address (none yet: no URL).
+    const rawHost = env.OPENRIG_HOST?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
+    if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env.OPENRIG_PORT.trim()}`;
   }
   if (!baseUrl || !token) {
     // workspaces-o9o.151: the file is read under the credential rule; absent, malformed or refused gives nothing, and activity

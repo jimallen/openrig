@@ -6,14 +6,22 @@ import { daemonStartArgs, daemonStartExecOptions } from "../src/crash-cart/start
 import { resolveCrashCartKey } from "../src/crash-cart/keys.js";
 
 describe("local startup target", () => {
-  it("starts only the intended local daemon, leaving occupant selection to the user", () => {
-    expect(daemonStartArgs("http://127.0.0.1:17433")).toEqual([
-      "daemon", "start", "--no-kernel", "--host", "127.0.0.1", "--port", "17433",
+  // workspaces-06u5: this host's interfaces as a fixture, so the rows do not depend on the machine the suite runs on.
+  const OWN = [{ address: "127.0.0.1" }, { address: "100.76.25.39" }, { address: "fd7a:115c:a1e0::1234" }];
+  it("starts only the intended local daemon at this host's tailnet address, leaving occupant selection to the user", () => {
+    expect(daemonStartArgs("http://100.76.25.39:17433", OWN)).toEqual([
+      "daemon", "start", "--no-kernel", "--host", "100.76.25.39", "--port", "17433",
+    ]);
+    expect(daemonStartArgs("http://[fd7a:115c:a1e0::1234]:17433", OWN)).toEqual([
+      "daemon", "start", "--no-kernel", "--host", "fd7a:115c:a1e0::1234", "--port", "17433",
     ]);
   });
-  it.each(["https://example.test", "http://10.0.0.2:7433", "http://user:password@localhost:7433", "http://localhost:7433/other"])(
+  it("a loopback target (the test listener) passes no bind host: a loopback bind host is refused, and the environment selects the listener", () => {
+    expect(daemonStartArgs("http://127.0.0.1:17433", OWN)).toEqual(["daemon", "start", "--no-kernel", "--port", "17433"]);
+  });
+  it.each(["https://example.test", "http://10.0.0.2:7433", "http://100.95.124.51:7433", "http://user:password@localhost:7433", "http://localhost:7433/other"])(
     "does not turn %s into local startup authority", (target) => {
-      expect(() => daemonStartArgs(target)).toThrow("no local daemon was started");
+      expect(() => daemonStartArgs(target, OWN)).toThrow("no local daemon was started");
     },
   );
   it("unavailable prerequisites permit inspection/retry but no recovery effects", () => {

@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { DaemonClient } from "./client.js";
 import { hcCoreListening } from "./hc-core-probe.js";
+import { isOwnHostUrl } from "./own-daemon-endpoint.js";
 
 interface SharedTuiClient {
   readonly baseUrl?: string;
@@ -9,7 +10,8 @@ interface SharedTuiClient {
 
 /** Resolve the terminal on the selected instance, not a remembered terminal address. */
 export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient()): Promise<string> {
-  if (client.baseUrl && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(client.baseUrl).hostname)) {
+  // workspaces-06u5: the selected daemon is on this machine when its host is one of this host's addresses (its tailnet address included).
+  if (client.baseUrl && !isOwnHostUrl(client.baseUrl)) {
     throw new Error("Shared attachment uses the local hc core. Run rig tui --shared on the selected daemon's machine; standalone rig tui can use this remote connection.");
   }
   const rigs = await client.get<Array<{ rigId: string; rigName?: string; name?: string }>>("/api/ps");

@@ -2,6 +2,8 @@
 import { pageReadKey } from "./page-read.js";
 import { resolveCliEntry } from "./cli-entry.js";
 import { existsSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { isOwnHostAddress } from "@openrig/daemon/daemon-endpoint";
 import { completeCommand } from "./commands/completion.js";
 import { resolveTimeZone } from "./time.js";
 // Entry: wires the four input adapters (command bar / keyboard / mouse /
@@ -224,7 +226,8 @@ async function run(): Promise<void> {
     onHelp: () => { view.dispatch({ type: "palette-open" }); draw(); },
     readLocal: (request) => readLocal(cliEntry, request),
     onNative: async (seat) => {
-      if (!cliEntry || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(client.baseUrl).hostname)) {
+      // workspaces-06u5: the selected daemon is on this machine when its host is one of this host's addresses (its tailnet address too).
+      if (!cliEntry || !isOwnHostAddress(new URL(client.baseUrl).hostname, Object.values(networkInterfaces()).flatMap((a) => a ?? []))) {
         throw new Error("Native terminal access requires this TUI on the selected daemon's machine.");
       }
       const { attachSharedTui } = await import(pathToFileURL(join(dirname(cliEntry), "shared-tui.js")).href);

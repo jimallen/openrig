@@ -278,7 +278,8 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           configHost: config.daemon.host,
         });
         const hostUserExplicit = intent.explicit;
-        const effectiveHost = job?.options.host ?? intent.host ?? DEFAULT_HOST;
+        // workspaces-06u5: the declared bind host only (absent: the default tailnet bind); the preflight finds the listener itself.
+        const effectiveHost = job ? job.options.host : intent.host;
         const hostForDaemon = job ? job.options.host : intent.host;
 
         // Run preflight before starting
@@ -288,7 +289,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             getDaemonStatus: () => getDaemonStatus(getDeps()),
             openrigHome: OPENRIG_DIR,
           });
-        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? (loadedJob.options.host ?? DEFAULT_HOST) : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
+        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? loadedJob.options.host : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
         if (!preflightResult.ready) {
           for (const check of preflightResult.checks.filter((c) => !c.ok)) {
             console.error(`✗ ${check.name}: ${check.error}`);

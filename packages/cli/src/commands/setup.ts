@@ -544,13 +544,14 @@ export function buildDefaultDoctorDeps(setupDeps: SetupDeps): DoctorDeps {
     baseDir,
     readFile: setupDeps.readFile,
     exec: setupDeps.exec,
-    checkPort: async (port: number) => {
+    // workspaces-06u5: probe the host doctor resolved (this home's own daemon endpoint), not loopback, where the daemon no longer listens.
+    checkPort: async (port: number, host: string) => {
       const net = await import("node:net");
       return new Promise<boolean>((resolve) => {
         const socket = new net.default.Socket();
         socket.once("connect", () => { socket.destroy(); resolve(false); });
         socket.once("error", () => resolve(true));
-        socket.connect(port, "127.0.0.1");
+        socket.connect(port, host);
       });
     },
     configStore: new ConfigStore(),

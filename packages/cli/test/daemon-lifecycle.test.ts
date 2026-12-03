@@ -175,7 +175,9 @@ describe("Daemon Lifecycle", () => {
     expect(kickstart).not.toHaveBeenCalled();
   });
 
-  describe("a job that records no host binds the default host (workspaces-u1dw.1 F003)", () => {
+  // workspaces-06u5: the default bind is this host's tailnet address, so a declared host never equals a job that records none; 127.0.0.1
+  // is no longer the default host, and declaring it is refused like any other difference.
+  describe("a job that records no host takes the default bind (workspaces-u1dw.1 F003, workspaces-06u5)", () => {
     const db = path.resolve("openrig.sqlite");
     function hostlessRoute() {
       const kickstart = vi.fn(() => Promise.resolve(123));
@@ -189,17 +191,23 @@ describe("Daemon Lifecycle", () => {
       });
       return { kickstart, deps: startableDeps({ startViaSupervisor: route }) };
     }
-    it("starts with OPENRIG_BIND_HOST equal to the default host", async () => {
-      vi.stubEnv("OPENRIG_BIND_HOST", "127.0.0.1");
-      const { kickstart, deps } = hostlessRoute();
-      await startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: {} }, deps);
-      expect(kickstart).toHaveBeenCalledOnce();
-    });
-    it("starts with --host equal to the default host", async () => {
+    it("starts with no declared host", async () => {
       vi.stubEnv("OPENRIG_BIND_HOST", "");
       const { kickstart, deps } = hostlessRoute();
-      await startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: { host: "127.0.0.1" } }, deps);
+      await startDaemon({ port: 7433, db, supervisorOverrides: {} }, deps);
       expect(kickstart).toHaveBeenCalledOnce();
+    });
+    it("refuses OPENRIG_BIND_HOST=127.0.0.1, no longer the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "127.0.0.1");
+      const { kickstart, deps } = hostlessRoute();
+      await expect(startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: {} }, deps)).rejects.toThrow(/OPENRIG_BIND_HOST/);
+      expect(kickstart).not.toHaveBeenCalled();
+    });
+    it("refuses --host 127.0.0.1, no longer the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "");
+      const { kickstart, deps } = hostlessRoute();
+      await expect(startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: { host: "127.0.0.1" } }, deps)).rejects.toThrow(/--host/);
+      expect(kickstart).not.toHaveBeenCalled();
     });
     it("still refuses OPENRIG_BIND_HOST that differs from the default host", async () => {
       vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
@@ -521,11 +529,12 @@ describe("Daemon Lifecycle", () => {
   it("start: a timed-out no-state probe on an occupied port refuses before any initialization", async () => {
     vi.useFakeTimers();
     const deps = mockDeps({ fetch: vi.fn(neverFetch), isPortOccupied: vi.fn(async () => true) });
-    const pending = rejectionOf(startDaemon({ port: 17433, host: "127.0.0.2" }, deps));
+    // workspaces-06u5: the probe goes where the daemon will listen; this suite's home takes the loopback test listener.
+    const pending = rejectionOf(startDaemon({ port: 17433 }, deps));
     await vi.runAllTimersAsync();
     expect((await pending).message).toMatch(/EADDRINUSE.*port 17433/);
     expect((await pending).message).toContain("--port <unused-port>");
-    expect(deps.isPortOccupied).toHaveBeenCalledWith("127.0.0.2", 17433);
+    expect(deps.isPortOccupied).toHaveBeenCalledWith("127.0.0.1", 17433);
     expect(deps.spawn).not.toHaveBeenCalled();
     expect(deps.mkdirp).not.toHaveBeenCalled();
     expect(deps.writeFile).not.toHaveBeenCalled();
@@ -1605,7 +1614,7 @@ describe("startDaemon env sanitization", () => {
 
     try {
       const deps = startableDeps();
-      await startDaemon({ port: 7433, host: "127.0.0.1", db: "/tmp/test.db" }, deps);
+      await startDaemon({ port: 7433, db: "/tmp/test.db" }, deps);
 
       const spawnCall = (deps.spawn as ReturnType<typeof vi.fn>).mock.calls[0];
       const spawnEnv = spawnCall![2].env as Record<string, string>;

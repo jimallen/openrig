@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import type { ChildProcess } from "node:child_process";
 import { connectionErrorCode, DaemonClient, formatDaemonHostForUrl } from "./client.js";
 import type { DaemonBindMode } from "./daemon-listening.js";
+import { ownDaemonEndpoint, type DaemonEndpoint, type OwnDaemonEndpointInput } from "./own-daemon-endpoint.js";
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
@@ -239,6 +240,8 @@ export interface LifecycleDeps {
   fetchListenerHealth: (url: string) => Promise<{ ok: boolean }>;
   /** Exclusive bind check used only after a no-state health probe times out. */
   isPortOccupied?: (host: string, port: number) => Promise<boolean>;
+  /** workspaces-06u5: where this home's daemon will listen (production: ownDaemonEndpoint, the daemon's own bind rule). */
+  ownDaemonEndpoint?: (input: OwnDaemonEndpointInput) => DaemonEndpoint;
   kill: (pid: number, signal: string) => boolean;
   readFile: (path: string) => string | null;
   /** workspaces-o9o.160: daemon.json under the credential rule (production: realDeps). Optional so existing mocks keep their
@@ -713,14 +716,17 @@ export async function startDaemon(opts: StartOptions, deps: LifecycleDeps): Prom
 async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: DaemonStartLock): Promise<DaemonState> {
   const port = opts.port ?? DEFAULT_PORT;
   const db = opts.db ?? DEFAULT_DB;
-  // bug-fix slice auth-bearer-tailscale-trust: preserve the
-  // user-explicit-vs-default distinction. `opts.host` is undefined when
-  // the operator never opted in; in that case healthz probes still use
-  // the loopback default, but buildDaemonEnv must NOT export
-  // OPENRIG_HOST so the daemon falls through to the multi-bind default
-  // (loopback + tailscale auto-detect).
+  // `opts.host` is undefined when the operator never opted in; then buildDaemonEnv exports no bind host and the daemon takes its
+  // default bind. workspaces-06u5: the daemon listens only on this host's tailnet address (a test home: the loopback test listener),
+  // so the probes go where the daemon's own bind plan puts the listener (ownDaemonEndpoint), and a plan with no listener (no tailnet
+  // address, D6) or a refused bind (D1, D2) refuses here, before anything is started.
   const explicitHost = opts.host;
-  const probeHost = explicitHost ?? DEFAULT_HOST;
+  const endpoint = (deps.ownDaemonEndpoint ?? ownDaemonEndpoint)({
+    port,
+    bindHost: explicitHost ?? (process.env["OPENRIG_BIND_HOST"]?.trim() || undefined),
+  });
+  if (endpoint.kind === "none") throw new Error(`${endpoint.reason} Nothing was started.`);
+  const probeHost = endpoint.host;
 
   // Check if already running
   const existing = readState(deps);

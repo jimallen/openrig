@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { ConfigStore } from "./config-store.js";
 import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
+import { ownDaemonEndpoint, type DaemonEndpoint, type OwnDaemonEndpointInput } from "./own-daemon-endpoint.js";
 
 /**
  * workspaces-o9o.181: which daemon an OpenRig home means. The ONE resolver every CLI path consults BEFORE any probe, request
@@ -10,8 +11,10 @@ import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
  * (rig daemon start, rig start, rig up, auto-start).
  *
  * To reach a daemon, a home means, in order: OPENRIG_URL (or RIGGED_URL, or a caller's explicit address); its daemon.json;
- * then its configured daemon.port/daemon.host (OPENRIG_PORT/OPENRIG_HOST, then its config.json). For the default home
- * (~/.openrig) the configured target falls back to the built-in 127.0.0.1:7433, as before. A home other than ~/.openrig that
+ * then its configured daemon.port/daemon.host (OPENRIG_PORT/OPENRIG_HOST, then its config.json). A home that names no daemon.host
+ * means its own daemon's listener: workspaces-06u5, the daemon listens only on this host's tailnet address (a test home: the loopback
+ * test listener), found by the daemon's own bind rule (own-daemon-endpoint.ts); with no tailnet address there is none, and the
+ * reason says so (D6). The default home (~/.openrig) keeps the built-in port 7433. A home other than ~/.openrig that
  * names none of these means NO daemon: twice on 2026-11-18 a probe with a temporary OPENRIG_HOME read and wrote the live
  * daemon by falling back to the default port.
  *
@@ -42,6 +45,8 @@ export interface HomeDaemonInput {
   configStore?: ConfigLike;
   /** The user's home directory; a test passes a fixture one, never the real home. */
   userHome?: string;
+  /** workspaces-06u5: where this home's daemon listens (production: ownDaemonEndpoint, the daemon's own bind rule). */
+  ownDaemonEndpoint?: (input: OwnDaemonEndpointInput) => DaemonEndpoint;
 }
 
 /** Which daemon this home means, for reaching it (see the module comment). */
@@ -53,13 +58,23 @@ export function resolveHomeDaemon(input: HomeDaemonInput = {}): HomeDaemon {
   const store = input.configStore ?? new ConfigStore();
   const nonDefault = isNonDefaultOpenRigHome(input.userHome ?? homedir());
   if (nonDefault && !configNames(store, "either")) return { kind: "none", reason: noDaemonReason() };
+  let daemon: { host: string; port: number };
+  let hostNamed: boolean;
   try {
-    const { daemon } = store.resolve();
-    return { kind: "configured", host: daemon.host, port: daemon.port };
+    daemon = store.resolve().daemon;
+    hostNamed = configNames(store, "host");
   } catch {
-    // An unreadable config: the default home keeps its built-in fallback, as before; any other home means no daemon.
-    return nonDefault ? { kind: "none", reason: noDaemonReason() } : { kind: "configured", ...BUILT_IN };
+    // An unreadable config: the default home keeps its built-in port; any other home means no daemon.
+    if (nonDefault) return { kind: "none", reason: noDaemonReason() };
+    daemon = { host: "", port: BUILT_IN.port };
+    hostNamed = false;
   }
+  if (hostNamed) return { kind: "configured", host: daemon.host, port: daemon.port };
+  const endpoint = (input.ownDaemonEndpoint ?? ownDaemonEndpoint)({
+    port: daemon.port,
+    bindHost: process.env["OPENRIG_BIND_HOST"]?.trim() || undefined,
+  });
+  return endpoint.kind === "none" ? { kind: "none", reason: endpoint.reason } : { kind: "configured", host: endpoint.host, port: daemon.port };
 }
 
 /** Whether this home may start (bind) a daemon: null when it may, otherwise why not (see the module comment). */
@@ -67,7 +82,7 @@ export function homeBindRefusal(input: { explicitPort?: boolean; configStore?: C
   if (input.explicitPort) return null;
   if (!isNonDefaultOpenRigHome(input.userHome ?? homedir())) return null;
   if (configNames(input.configStore ?? new ConfigStore(), "port")) return null;
-  return `OPENRIG_HOME ${getOpenRigHome()} names no daemon port of its own (no daemon.port in its config.json, no OPENRIG_PORT), and a home other than ~/.openrig never starts a daemon on, or probes, the default port 127.0.0.1:7433. Nothing was started.`;
+  return `OPENRIG_HOME ${getOpenRigHome()} names no daemon port of its own (no daemon.port in its config.json, no OPENRIG_PORT), and a home other than ~/.openrig never starts a daemon on, or probes, the default port 7433. Nothing was started.`;
 }
 
 /** What to do about a home that names no daemon, for an error's action line. */
@@ -99,26 +114,28 @@ export function isNonDefaultOpenRigHome(userHome: string = homedir()): boolean {
 }
 
 function noDaemonReason(): string {
-  return `Daemon not running for OPENRIG_HOME ${getOpenRigHome()}: it names no daemon of its own (no daemon.json; no daemon.port or daemon.host in its config.json, OPENRIG_PORT or OPENRIG_HOST), and a home other than ~/.openrig never falls back to the default daemon at 127.0.0.1:7433.`;
+  return `Daemon not running for OPENRIG_HOME ${getOpenRigHome()}: it names no daemon of its own (no daemon.json; no daemon.port or daemon.host in its config.json, OPENRIG_PORT or OPENRIG_HOST), and a home other than ~/.openrig never falls back to the default daemon on port 7433.`;
 }
 
+// The built-in daemon target before workspaces-06u5. The host is no longer a default anyone dials (an unnamed host means this home's
+// own daemon endpoint); it is kept as what a store that cannot say where a value came from reports when nothing named a host.
 const BUILT_IN = { port: 7433, host: "127.0.0.1" };
 
 /** True when the config explicitly names the daemon's port (or, for "either", its port or host): a value from the environment
  *  or the config file, or (for a store that cannot say where a value came from) a value other than the built-in default.
  *  Unreadable means no. */
-function configNames(store: ConfigLike, which: "port" | "either"): boolean {
+function configNames(store: ConfigLike, which: "port" | "host" | "either"): boolean {
   // The environment names a value without the config file (env wins over file in the store), so it counts even when the
   // home's config cannot be read (a 0600 home, or a config.json the credential rule refuses).
-  if (readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT")) return true;
-  if (which === "either" && readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST")) return true;
+  if (which !== "host" && readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT")) return true;
+  if (which !== "port" && readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST")) return true;
   try {
     if (store.resolveWithSource) {
-      const port = store.resolveWithSource("daemon.port").source !== "default";
+      const port = which !== "host" && store.resolveWithSource("daemon.port").source !== "default";
       return which === "port" ? port : port || store.resolveWithSource("daemon.host").source !== "default";
     }
     const { daemon } = store.resolve();
-    const port = daemon.port !== BUILT_IN.port;
+    const port = which !== "host" && daemon.port !== BUILT_IN.port;
     return which === "port" ? port : port || daemon.host !== BUILT_IN.host;
   } catch {
     return false;

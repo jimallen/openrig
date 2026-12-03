@@ -163,7 +163,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const route = vi.fn(() => Promise.reject(new Error("SUPERVISOR-REACHED")));
     const lifecycleDeps: LifecycleDeps = {
       ...mockLifecycleDeps(),
-      readLoadedSupervisorJob: () => ({ options: { port: 42762, host: "127.0.0.2" } }),
+      // workspaces-06u5: a job with no bind host listens by the daemon's own rule (this suite's home: the loopback test listener).
+      readLoadedSupervisorJob: () => ({ options: { port: 42762 } }),
       startViaSupervisor: route,
       fetch: () => Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })),
     };
@@ -173,7 +174,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       preflightExec: (cmd) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""),
     }));
     const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
-    expect(checkPort).toHaveBeenCalledWith("127.0.0.2", 42762);
+    expect(checkPort).toHaveBeenCalledWith("127.0.0.1", 42762);
     expect(route).toHaveBeenCalledOnce();
     expect(output.logs.join("\n")).toContain("SUPERVISOR-REACHED");
   });
