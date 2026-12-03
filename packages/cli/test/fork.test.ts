@@ -78,6 +78,11 @@ describe("rig fork", () => {
           } else if (requestedMember === "launchfail") {
             res.writeHead(500, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, code: "fork_launch_failed", message: "Fork created seat dev.launchfail, but launch failed: fixture failure. The seat remains for inspection.", result: { node: { logicalId: "dev.launchfail", status: "failed", error: "fixture failure" } } }));
+          } else if (requestedMember === "returned" || requestedMember === "thrown") {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, error: requestedMember === "thrown" ? "fork_failed" : undefined,
+              message: requestedMember === "thrown" ? "launch threw" : "launch failed", retainedSeat: `dev.${requestedMember}`,
+              image: { id: "agent-image:kept:1", name: "kept", version: "1", pinned: true } }));
           } else if (parsed.keepImage) {
             res.writeHead(201, { "Content-Type": "application/json" });
             res.end(JSON.stringify(OK_KEEP));
@@ -185,6 +190,16 @@ describe("rig fork", () => {
     }
     const parsed: unknown = JSON.parse(json.logs.join("\n"));
     expect(parsed).toMatchObject({ ok: false });
+  });
+
+  it.each(["returned", "thrown"])("reports the retained seat and image after a %s launch failure", async (member) => {
+    const args = ["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", member];
+    const text = await captureLogs(async () => { await makeCmd().parseAsync(args); });
+    expect(text.exitCode).toBe(1);
+    const output = text.logs.join("\n");
+    expect(output).toContain(`dev.${member}`);
+    expect(output).toContain("kept v1");
+    expect(output).toContain("rig remove");
   });
 
   it("requires --rig, --pod, --member", async () => {

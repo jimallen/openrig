@@ -397,10 +397,12 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       if (installed && !keep) cleanup = discardKeptImage(lib, installed);
     }
     if (!installed || keep) {
-      const body = installed && result.body.code === "fork_launch_failed"
-        ? { ...result.body, message: `${errorMessage(result.body.message)} Kept image ${installed.image.name} v${installed.image.version} pinned for retry.` }
-        : result.body;
-      return c.json(installed ? { ...body, image: installed.image } : body, result.status);
+      if (installed && keep && (result.status >= 400 || result.body.ok === false)) {
+        const failure = errorMessage(result.body.message ?? "Fork failed");
+        const message = `${failure}${/[.!?]$/.test(failure) ? "" : "."} Kept seat ${logicalId} and image ${installed.image.name} v${installed.image.version} pinned for retry.`;
+        return c.json({ ...result.body, ok: false, retainedSeat: logicalId, message, image: installed.image }, result.status >= 400 ? result.status : 500);
+      }
+      return c.json(installed ? { ...result.body, image: installed.image } : result.body, result.status);
     }
     // The image could not be removed: name it and every failure, rather than answer as if nothing were left.
     if (cleanup) return c.json({ ...result.body, image: { ...installed.image, ...cleanup } }, result.status);

@@ -342,7 +342,10 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "seated");
         expect(res.status).toBe(500);
-        expect((await res.json() as { image?: unknown }).image).toEqual({ id: "agent-image:seated:1", name: "seated", version: "1", pinned: true });
+        const body = await res.json() as { ok?: boolean; message?: string; image?: unknown; retainedSeat?: string };
+        expect(body).toMatchObject({ ok: false, retainedSeat: "dev.forked", image: { id: "agent-image:seated:1", name: "seated", version: "1", pinned: true } });
+        expect(body.message).toContain("dev.forked");
+        expect(body.message).toContain("seated v1");
         expect(lib.get("agent-image:seated:1")?.pinned).toBe(true);
       });
 
@@ -493,7 +496,10 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "throw-after-seat");
         expect(res.status).toBe(500);
-        expect((await res.json() as { image?: { pinned?: boolean } }).image?.pinned).toBe(true);
+        const body = await res.json() as { ok?: boolean; message?: string; image?: { pinned?: boolean }; retainedSeat?: string };
+        expect(body).toMatchObject({ ok: false, retainedSeat: "dev.forked", image: { pinned: true } });
+        expect(body.message).toContain("dev.forked");
+        expect(body.message).toContain("throw-after-seat v1");
         expect(existsSync(join(libRoot, "throw-after-seat", ".pinned"))).toBe(true);
       });
     });

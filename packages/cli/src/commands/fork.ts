@@ -10,6 +10,7 @@
 //   --keep-image   also capture a durable, PINNED (prune-protected) image
 
 import { Command } from "commander";
+import { shellWord } from "@openrig/daemon/command-text";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -21,6 +22,7 @@ interface ForkResponse {
   error?: string;
   message?: string;
   errors?: string[];
+  retainedSeat?: string;
   result?: {
     podNamespace?: string;
     node?: { logicalId: string; status: string; error?: string; sessionName?: string };
@@ -97,6 +99,10 @@ Examples:
             ?? (data.errors && data.errors.length > 0 ? data.errors.join("; ") : data.error)
             ?? `Fork failed (HTTP ${res.status})`;
           console.error(msg);
+          if (data.retainedSeat && data.image?.pinned) {
+            console.error(`Kept seat: ${data.retainedSeat}; kept image: ${data.image.name} v${data.image.version} (pinned).`);
+            console.error(`Inspect the seat, then retry its launch or remove it with rig remove ${shellWord(opts.rig)} ${shellWord(data.retainedSeat)}.`);
+          }
           process.exitCode = 1;
           return;
         }
