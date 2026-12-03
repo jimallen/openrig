@@ -853,7 +853,7 @@ describe("the hops", () => {
         it.each(["fallback", "outsideLifecycle"] as const)("umcb: %s lifecycle busy preserves the first wait", async (variant) => {
           eligible = false;
           const lifecycleGuard: HopGuard = variant === "fallback"
-            ? { ...guard, heldByAnotherLifecycle: () => held }
+            ? { ...guard, outsideLifecycle: undefined, heldByAnotherLifecycle: () => held }
             : { ...guard, outsideLifecycle: async (_seat, fn, onHeld) => held ? onHeld() : fn(() => true) };
           const h = () => new ClaudeSeatHop({ rows: store, guard: lifecycleGuard, client, input, now: () => now, spoolRoute: false,
             eligibility: () => Promise.resolve({ ok: false as const, reason: "socket_missing" }), writeToSeat: () => Promise.resolve("none" as const) });

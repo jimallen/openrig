@@ -570,13 +570,18 @@ export class CodexSeatHop implements LastHop {
     const text = markedText(whole, this.deps.rows);
     if (text === null) return unmarked;
     let socketFallback = false;
-    if (!whole.nodeAddressed && this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
+    let socketTargetsNode = !whole.nodeAddressed;
+    if (whole.nodeAddressed && whole.expectedNodeId !== undefined && this.deps.guard.outsideLifecycle) {
+      try { socketTargetsNode = this.deps.guard.target(whole.seat).nodeId === whole.expectedNodeId; }
+      catch (error) { if ((error as { code?: string }).code !== "guard_target_unknown") throw error; }
+    }
+    if (socketTargetsNode && this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
       const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
       const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
       let result: LastHopResult | null;
       try {
         result = this.deps.guard.outsideLifecycle
-          ? await this.deps.guard.outsideLifecycle(whole.seat, run, busy)
+          ? await this.deps.guard.outsideLifecycle(whole.seat, run, busy, whole.nodeAddressed ? whole.expectedNodeId : undefined)
           : this.deps.guard.heldByAnotherLifecycle?.(whole.seat) ? await busy() : await run(() => true);
       } catch (error) {
         if (whole.expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" };
@@ -615,6 +620,7 @@ export class CodexSeatHop implements LastHop {
       catch (error) { if ((error as { code?: string }).code === "guard_target_unknown") return null; throw error; }
     };
     const current = identity();
+    if (message.nodeAddressed && (current === null || current.nodeId !== message.expectedNodeId)) return { kind: "paused", reason: "target_ambiguous" };
     // A hold must be bound to a known generation or a same-node relaunch could never prove replacement.
     if (current?.occupant == null || current.occupant.trim() === "") {
       return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
@@ -657,14 +663,14 @@ export class CodexSeatHop implements LastHop {
     for (const { key } of recorded) if (holds?.get(key)?.kind === "enqueue_unknown") holds.delete(key);
     if (holds?.size === 0) this.pendingSocket.delete(message.seat);
     if (!clear()) return { kind: "paused", reason: "busy" };
-    if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+    if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return message.nodeAddressed ? { kind: "paused", reason: "target_ambiguous" } : { kind: "target_replaced", reason: "the recorded target node was replaced" };
     const step = decisions[0]!;
     let writeKind: "steer" | "enqueue" = step.kind === "steer" ? "steer" : "enqueue";
     let written = step.kind === "steer" ? await server.steer(message.seat, found.conversation.id, step.turn, text)
       : await server.enqueue(message.seat, found.conversation.id, text);
     if (step.kind === "steer" && written === "nothing_written") {
       if (!clear()) return { kind: "paused", reason: "busy" };
-      if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return message.nodeAddressed ? { kind: "paused", reason: "target_ambiguous" } : { kind: "target_replaced", reason: "the recorded target node was replaced" };
       writeKind = "enqueue";
       written = await server.enqueue(message.seat, found.conversation.id, text);
     }

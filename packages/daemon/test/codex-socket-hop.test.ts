@@ -27,10 +27,11 @@ function fixture(generation: string | null = "generation-1") {
   return { hop: new CodexSeatHop(deps), server, queued, paste, deps };
 }
 describe("Codex socket hop", () => {
-  it("routes a recorded node through its terminal instead of the name-addressed socket", async () => {
+  it("routes an ambiguous recorded node through its terminal instead of the name-addressed socket", async () => {
     const { deps, server, paste } = fixture();
     const recorded = nodeId("n");
     deps.guard.targetOfNode = () => ({ ...target(), pane: "terminal-a" });
+    deps.guard.target = () => { throw Object.assign(new Error("ambiguous"), { code: "guard_target_unknown" }); };
     deps.guard.terminalAddressIsUnique = () => true;
     const calls: Array<{ method: string; params: unknown }> = [];
     deps.client = { call: <T,>(method: string, params?: unknown): Promise<T> => {
@@ -44,6 +45,26 @@ describe("Codex socket hop", () => {
     expect(server.enqueue).not.toHaveBeenCalled();
     expect(calls).toContainEqual({ method: "terminal.read", params: { terminal: "terminal-a", lines: 200 } });
     expect(paste).toHaveBeenCalledWith(message.seat, expect.any(String), { target: { terminalAddress: "terminal-a", guardIdentity: recorded } });
+  });
+  it("uses the socket when its seat name uniquely resolves to the recorded node", async () => {
+    const { deps, server, paste } = fixture();
+    const recorded = nodeId("n");
+    const lease = vi.spyOn(deps.guard, "outsideLifecycle");
+    server.enqueue = vi.fn(() => Promise.resolve("written" as const));
+    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent" });
+    expect(server.enqueue).toHaveBeenCalledOnce();
+    expect(lease.mock.calls[0]?.[3]).toBe(recorded);
+    expect(paste).not.toHaveBeenCalled();
+  });
+  it("pauses without a socket write if the name changes nodes during socket observation", async () => {
+    const { deps, server, paste } = fixture();
+    const recorded = nodeId("n");
+    let changed = false;
+    deps.guard.target = () => ({ ...target(), nodeId: changed ? nodeId("other") : recorded });
+    server.look = vi.fn(() => { changed = true; return Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: false } }); });
+    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "paused", reason: "target_ambiguous" });
+    expect(server.enqueue).not.toHaveBeenCalled();
+    expect(paste).not.toHaveBeenCalled();
   });
   it.each(["gate", "rollout"] as const)("rechecks %s before paste when look becomes unreachable", async (source) => {
     const { deps, server, paste } = fixture();
