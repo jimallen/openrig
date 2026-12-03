@@ -770,8 +770,10 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
     const operational = operationalLaunchArg(this.runtime, binding);
     const url = shellQuote(`unix://${sock}`);
-    const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational} app-server --listen ${url}`;
-    const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
+    // workspaces-3akt: the seat's MCP servers go on the server, which owns the thread's MCP connections; a remote TUI's
+    // `-c mcp_servers.<name>` never reaches the thread (measured, Codex 0.166.0). Model and effort do, so they stay on the TUI.
+    const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational}${prepared.mcpArg} app-server --listen ${url}`;
+    const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
     const script = codexSocketWrapperScript({
       seatHome: home, sock, log: codexSocketServerLogFile(home), cwd: binding.cwd, serverArgs, tuiArgs,
       // workspaces-kox5 review F1: a restart never falls back to paste; the wrapper fails and the restart reports it unproven.

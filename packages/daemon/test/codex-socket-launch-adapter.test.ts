@@ -1,7 +1,7 @@
 // workspaces-hfdb.3, defining test 2: the Codex adapter's launch command with `transport.codex_socket` on, composed through the real
 // SeatLaunchEnvironment under an hc host, then run by bash the way a pane runs it. Every executable is a fixture (a fake codex that
 // records its argv, CODEX_HOME and cwd, and listens on the socket when asked to be the app-server); no Codex, no credentials.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +20,9 @@ import { timeTextOf } from "../src/domain/time-values.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
+import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
+import { createHash } from "node:crypto";
 
 const exec = promisify(execFile), roots: string[] = [];
 const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {} });
@@ -37,6 +40,16 @@ if (argv.includes("app-server")) {
 `;
 
 const SEAT = "dev-impl@rig";
+
+// workspaces-3akt: one switched-on Codex MCP server, its executable in a fixture folder the trust rule accepts (mcp-trust-fixture.ts).
+const MCP_TRUST = mcpTrustFixture("socket-launch");
+afterAll(() => fs.rmSync(MCP_TRUST.dir, { recursive: true, force: true }));
+const AKT = path.join(MCP_TRUST.dir, "akt");
+fs.writeFileSync(AKT, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+const AKT_ON: SeatMcpSelection = { ok: true, servers: [{ name: "akt", specDir: path.join(MCP_TRUST.dir, "spec"),
+  declaration: { command: AKT, args: [], enabledTools: ["akt_ping"] },
+  commandSha256: createHash("sha256").update(fs.readFileSync(AKT)).digest("hex"), argFiles: [] }] };
+const mcpWords = (argv: readonly string[]) => argv.filter((w) => w.startsWith("mcp_servers."));
 
 /** A pane that is a shell until the launch command is typed, then a Codex TUI; every other call is absent. */
 function seatTmux(hostKind: "hc" | "tmux", ids: Record<string, string>): { tmux: TmuxAdapter; sent: () => string } {
@@ -73,24 +86,26 @@ function fixture(opts: { longHome?: boolean } = {}) {
   const tmux = () => seatTmux("hc", ids);
   const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c), exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
 
-  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace } = {}) {
+  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace; mcp?: SeatMcpSelection } = {}) {
     const { tmux: t, sent } = tmux();
     const adapter = new CodexRuntimeAdapter({
       tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli, extra.codexHome),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
       ...(extra.prepareTeamWorkspace ? { prepareTeamWorkspace: extra.prepareTeamWorkspace } : {}),
       ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
+      ...(extra.mcp ? { readSeatMcpServers: () => extra.mcp!, mcpTrustIo: MCP_TRUST.io } : {}),
     });
     await adapter.launchHarness(binding(cwd, extra.binding),
       { name: mintSessionName(SEAT), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
     return sent();
   }
   /** workspaces-kox5: the in-place restart's relaunch of a running seat, built by the same adapter wiring. */
-  async function relaunch(socket: { on: boolean }, running: RunningCodexLaunch) {
+  async function relaunch(socket: { on: boolean }, running: RunningCodexLaunch, mcp?: SeatMcpSelection) {
     const { tmux: t } = tmux();
     const adapter = new CodexRuntimeAdapter({
       tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) },
+      ...(mcp ? { readSeatMcpServers: () => mcp, mcpTrustIo: MCP_TRUST.io } : {}),
     });
     return adapter.buildResumeCommand(binding(cwd), { name: mintSessionName(SEAT), resumeToken: "old", running });
   }
@@ -146,6 +161,49 @@ describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-s
     expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
     expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
     expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+  });
+});
+
+describe("workspaces-3akt: a socket seat's switched-on MCP servers go to its app-server, which runs the thread", () => {
+  // Measured (bead workspaces-3akt, Codex 0.166.0): a remote TUI's `-c mcp_servers.<name>` never reaches the thread the app-server runs;
+  // the server was never spawned. The app-server owns the MCP connections, so the override goes on its command, and nowhere on the TUI's.
+  it.each(["fresh", "resume", "fork"] as const)("%s: the server carries the one override, the remote TUI none", async (kind) => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture();
+    const rows = await f.run(await f.launch(kind, { on: true }, { mcp: AKT_ON }));
+    expect(rows).toHaveLength(2);
+    const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
+    expect(server.argv.slice(-3)).toEqual(["app-server", "--listen", `unix://${f.socket}`]);
+    expect(mcpWords(server.argv)).toEqual([`mcp_servers.akt={command=${JSON.stringify(AKT)},args=[],enabled_tools=["akt_ping"]}`]);
+    expect(server.argv[server.argv.indexOf(mcpWords(server.argv)[0]!) - 1]).toBe("-c");
+    expect(mcpWords(tui.argv)).toEqual([]);
+    // The seat profile the TUI loads names no server either: the override is a launch word, never written to a file.
+    expect(fs.readFileSync(f.profileFile, "utf8")).not.toContain("mcp_servers");
+  });
+
+  it("the paste fallback, when the server does not start, still carries the override on its one command", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture();
+    const rows = await f.run(await f.launch("resume", { on: true }, { mcp: AKT_ON }), { FAKE_SERVER_FAILS: "1" });
+    expect(rows.map((r) => r.argv.includes("app-server") ? "server" : r.argv.includes("--remote") ? "remote" : "paste")).toEqual(["server", "paste"]);
+    expect(mcpWords(rows[1]!.argv)).toHaveLength(1);
+  });
+
+  it("control: a seat with none switched on gives the server no override", async () => {
+    const f = fixture();
+    const rows = await f.run(await f.launch("resume", { on: true }, { mcp: { ok: true, servers: [] } }));
+    expect(rows.flatMap((r) => mcpWords(r.argv))).toEqual([]);
+  });
+
+  it("an in-place restart's relaunch puts it on the server too, where the restart compares it for drift", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    const built = await f.relaunch({ on: true }, { networkOverride: false, daemonOptOut: true, addDirs: [path.join(f.docs, "rigs", "rig", "state", "dev")], transport: "socket" }, AKT_ON);
+    if (!built.ok) throw new Error(built.error);
+    expect(built.socket?.server).toContain(" -c 'mcp_servers.akt={");
+    expect(built.socket?.server).toMatch(/ app-server --listen '[^']+'$/);
+    expect(built.socket?.tui).not.toContain("mcp_servers");
   });
 });
 
