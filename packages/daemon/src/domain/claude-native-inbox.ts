@@ -389,11 +389,13 @@ export class ClaudeNativeInbox {
 
   /** Criteria 1, 2, 4 and R5/R6: every condition must hold, or the message uses the paste path. Each refusal names its reason. The
    *  sender is no condition: a person's message takes the socket too (Jim's decision 5, 2026-11-01), which never touches their draft. */
-  async eligibility(sessionName: string): Promise<NativeEligibility> {
+  async eligibility(sessionName: string, expectedNodeId?: NodeId): Promise<NativeEligibility> {
     if (!this.deps.enabled()) return { ok: false, reason: "native_disabled" };
     if (!this.hasTables()) return { ok: false, reason: "native_schema_absent" };
-    const seat = this.seatOf(sessionName);
+    const seat = expectedNodeId === undefined ? this.seatOf(sessionName) : this.deps.sessionNames.runningSeatOnNode(sessionName, expectedNodeId);
     if (!seat) return { ok: false, reason: "seat_not_running" };
+    // panePid is still name-addressed: it cannot prove this node's process if that name resolves to another node.
+    if (expectedNodeId !== undefined && this.seatOf(sessionName)?.nodeId !== expectedNodeId) return { ok: false, reason: "guard_target_changed" };
     if (seat.runtime !== "claude-code") return { ok: false, reason: "runtime_not_claude" };
     const endpoint = this.endpointFor(seat.nodeId);
     if (!endpoint || !endpoint.socket_path || !endpoint.claude_pid) return { ok: false, reason: "no_endpoint" };

@@ -22,7 +22,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-it.each(["actual", "guard_target_unknown", "guard_unavailable"])("keeps a recorded-node committed wake pending on %s", async (reason) => {
+it.each(["actual", "guard_target_unknown", "guard_unavailable", "guard_target_changed"])("keeps a recorded-node committed wake pending on %s", async (reason) => {
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
  const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);

@@ -315,6 +315,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
     newestRunningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.newestRunningSeat"); },
     absenceTarget: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.absenceTarget"); },
     deliveryMeta: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.deliveryMeta"); },
+    runningSeatOnNode: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.runningSeatOnNode"); },
     bindingNode: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.bindingNode"); },
     running: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.running"); },
     runningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.runningSeat"); },

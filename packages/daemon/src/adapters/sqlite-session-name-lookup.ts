@@ -92,6 +92,12 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
       pane: row.pane, occupant: row.occupant, resumeToken: row.resume_token, rotation: claudeResumeRotation(row) } : undefined;
   }
 
+  runningSeatOnNode(name: string, node: NodeId): RunningSessionSeat | null {
+    const row = this.db.prepare(`SELECT s.node_id AS nodeId, n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id
+      WHERE s.session_name = ? AND s.node_id = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(name, node) as RunningSessionSeat | undefined;
+    return row ?? null;
+  }
+
   bindingNode(name: string): NodeId | null {
     const hasArchive = this.hasTopology() && this.hasArchive();
     if (hasArchive) {

@@ -26,6 +26,8 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
+import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { processStart } from "./helpers/process-start-stamp.js";
@@ -182,6 +184,8 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => { calls.push("enter"); return { ok: true }; },
     } as unknown as TmuxAdapter;
+    const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
+    tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
     const listProcesses = async () => {
       reads++;
       if (mode === "unknown") throw new Error("fixture unavailable");

@@ -55,6 +55,8 @@ export interface SessionNameLookup {
   newestRunningSeat(name: string): RunningSessionSeat | null;
   absenceTarget(name: string, node: NodeId): SessionAbsenceTarget | undefined;
   deliveryMeta(sessionId: string): SessionDeliveryMeta | undefined;
+  /** Running native seat for one recorded node and session name. */
+  runningSeatOnNode(name: string, node: NodeId): RunningSessionSeat | null;
   bindingNode(name: string): NodeId | null;
   running(name: string): boolean;
   runningSeat(name: string): string | null;

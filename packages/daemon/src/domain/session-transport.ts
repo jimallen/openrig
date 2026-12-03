@@ -1851,10 +1851,16 @@ export class SessionTransport {
       // workspaces-o9o.7: never into an occupant a lifecycle operation is replacing. A lease held, or taken while eligibility is read, sends this
       // to the guarded tmux path below, which waits for the lease and refuses if the occupant changed.
       const lifecycleGuard = this.tmuxAdapter.deliveryGuard;
-      const native = lifecycleGuard
-        ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, opts, clear), async () => null)
-        : await this.sendNative(sessionName, text, opts, () => true);
-      if (native) return native;
+      if (!lifecycleGuard && opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
+      try {
+        const native = lifecycleGuard
+          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, opts, clear), async () => null, opts?.expectedNodeId)
+          : await this.sendNative(sessionName, text, opts, () => true);
+        if (native) return native;
+      } catch (error) {
+        if (opts?.expectedNodeId && (error as { code?: string }).code === "guard_target_unknown") return { ok: false, sessionName, sent: false, reason: "guard_target_unknown", error: "Cannot verify the replay's destination node; nothing was sent." };
+        throw error;
+      }
     }
     const guard = this.tmuxAdapter.deliveryGuard;
     if (!guard) {
@@ -2121,7 +2127,7 @@ export class SessionTransport {
   /** `clear` is read with no await before the write: false means a lifecycle lease arrived while this was deciding, so nothing is written. */
   private async sendNative(sessionName: string, text: string, opts: SendOpts | undefined, clear: () => boolean): Promise<SendResult | null> {
     const inbox = this.nativeInbox!;
-    const eligible = await inbox.eligibility(sessionName).catch(() => ({ ok: false as const, reason: "eligibility_error" }));
+    const eligible = await inbox.eligibility(sessionName, opts?.expectedNodeId).catch(() => ({ ok: false as const, reason: "eligibility_error" }));
     if (!eligible.ok || !clear()) return null;
     const replayIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
     for (const id of replayIds) {
