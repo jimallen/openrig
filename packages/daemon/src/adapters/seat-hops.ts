@@ -568,7 +568,7 @@ export class CodexSeatHop implements LastHop {
     const text = markedText(whole, this.deps.rows);
     if (text === null) return unmarked;
     let socketFallback = false;
-    if (this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
+    if (!whole.nodeAddressed && this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
       const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
       const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
       let result: LastHopResult | null;

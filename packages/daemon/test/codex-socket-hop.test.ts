@@ -27,6 +27,24 @@ function fixture(generation: string | null = "generation-1") {
   return { hop: new CodexSeatHop(deps), server, queued, paste, deps };
 }
 describe("Codex socket hop", () => {
+  it("routes a recorded node through its terminal instead of the name-addressed socket", async () => {
+    const { deps, server, paste } = fixture();
+    const recorded = nodeId("n");
+    deps.guard.targetOfNode = () => ({ ...target(), pane: "terminal-a" });
+    deps.guard.terminalAddressIsUnique = () => true;
+    const calls: Array<{ method: string; params: unknown }> = [];
+    deps.client = { call: <T,>(method: string, params?: unknown): Promise<T> => {
+      calls.push({ method, params });
+      return Promise.resolve((method === "terminal.get"
+        ? { state: "live", address: "terminal-a", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+        : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T);
+    } };
+    expect(await new CodexSeatHop(deps).attempt({ ...message, expectedNodeId: recorded, nodeAddressed: true })).toEqual({ kind: "sent" });
+    expect(server.look).not.toHaveBeenCalled();
+    expect(server.enqueue).not.toHaveBeenCalled();
+    expect(calls).toContainEqual({ method: "terminal.read", params: { terminal: "terminal-a", lines: 200 } });
+    expect(paste).toHaveBeenCalledWith(message.seat, expect.any(String), { target: { terminalAddress: "terminal-a", guardIdentity: recorded } });
+  });
   it.each(["gate", "rollout"] as const)("rechecks %s before paste when look becomes unreachable", async (source) => {
     const { deps, server, paste } = fixture();
     let recorded = false;
