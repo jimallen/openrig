@@ -423,8 +423,12 @@ describe("POST /api/activity/pi-usage", () => {
     expect(a.d.prepare("SELECT seat_session, occupant_generation FROM pi_usage_entries LIMIT 1").get()).toEqual({ seat_session: SESSION, occupant_generation: "gen-2" });
   });
 
-  it("refuses a wrong token, an unknown or non-Pi seat, and a malformed body; counts rejected facts", async () => {
-    expect((await app().post(body, "nope")).status).toBe(401);
+  // workspaces-06u5 (D3): the hook token is deleted; a missing or stale bearer is ignored, and the peer-trust gate guards the route.
+  it("a stale bearer is ignored: the facts are stored", async () => {
+    expect(await (await app().post(body, "nope")).json()).toEqual({ ok: true, stored: 7, duplicates: 0, rejected: 0 });
+  });
+
+  it("refuses an unknown or non-Pi seat, and a malformed body; counts rejected facts", async () => {
     expect((await app(null).post(body)).status).toBe(404);
     expect((await app("claude-code").post(body)).status).toBe(404);
     expect((await app().post({ sessionName: SESSION })).status).toBe(400);

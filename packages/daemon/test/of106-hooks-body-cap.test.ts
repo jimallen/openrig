@@ -123,10 +123,12 @@ describe("OF-106: /api/activity/hooks body ceiling", () => {
     expect(a.recordHookEvent).toHaveBeenCalledTimes(1);
   });
 
-  it("the token is checked first: an oversize body without the token is 401, not 413", async () => {
+  // workspaces-06u5 (D3): the hook token is deleted; a missing or stale bearer is ignored, and the peer-trust gate guards the route; the cap holds for every caller.
+  it("an oversize body with a stale bearer is 413 hook_body_too_large and nothing is recorded", async () => {
     const a = app();
     const res = await a.post(hookBodyOfBytes(MAX_HOOK_BODY_BYTES + 1), {}, "wrong-token");
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ code: "hook_body_too_large" });
     expect(a.recordHookEvent).not.toHaveBeenCalled();
   });
 

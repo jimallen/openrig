@@ -275,9 +275,11 @@ describe("startup-proof — authenticated route ingestion", () => {
     });
   }
 
-  it("rejects an unauthenticated startup_proof (401)", async () => {
+  // workspaces-06u5 (D3): there is no hook token; a stale bearer is ignored, and a proof that names no managed seat is refused 404.
+  it("refuses a startup_proof that names no managed seat (404), whatever bearer it carries", async () => {
     const res = await post({ eventFamily: "startup_proof" }, "wrong");
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { code?: string }).code).toMatch(/^identity_(unbound|mismatch)$/);
   });
 
   it("verifies a correct proof via the hook (200 oriented=verified)", async () => {

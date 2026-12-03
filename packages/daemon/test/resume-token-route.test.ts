@@ -4,16 +4,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
-import { Hono } from "hono";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
-import { EventBus } from "../src/domain/event-bus.js";
-import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
@@ -174,25 +168,24 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     expect(res.status).toBe(422);
   });
 
-  it("AC-6: the route REQUIRES terminalAuthGuard (401 without the bearer, OK with it)", async () => {
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token"): AC-6's guard is now the peer-trust gate
+  // createApp mounts on "*", not terminalAuthGuard. Through the real app: an outside peer is refused 403 and nothing is written; a
+  // tailnet peer writes with no Authorization.
+  it("AC-6: an outside peer is refused before the write; a tailnet peer writes with no bearer", async () => {
+    const { app, sessionRegistry } = createTestApp(db);
     sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
+    const at = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
+    const send = (remote: string, headers: Record<string, string> = {}) => app.request(`/api/sessions/${encodeURIComponent("dev1-impl@test-rig")}/resume-token`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ token: "claude-tok", reason: "x" }),
+    }, at(remote));
 
-    const authApp = new Hono();
-    authApp.use("*", sessionRecordsContext(new SqliteSessionRecords(sessionRegistry.db)));
-    authApp.use("*", async (c, next) => {
-      c.set("terminalBearerToken" as never, "secret-terminal-token");
-      c.set("sessionRegistry" as never, sessionRegistry);
-      c.set("eventBus" as never, eventBus);
-      await next();
-    });
-    authApp.route("/api/sessions", sessionAdminRoutes);
+    const outside = await send("192.168.1.20", { Authorization: "Bearer anything" });
+    expect(outside.status).toBe(403);
+    expect(await outside.json()).toMatchObject({ error: "outside_tailnet" });
+    expect(resumeTokenEvents(db)).toEqual([]);
 
-    const noAuth = await post(authApp, "dev1-impl@test-rig", { token: "claude-tok", reason: "x" });
-    expect(noAuth.status).toBe(401);
-
-    const withAuth = await post(authApp, "dev1-impl@test-rig", { token: "claude-tok", reason: "x" }, { Authorization: "Bearer secret-terminal-token" });
-    expect(withAuth.status).toBe(200);
+    const tailnet = await send("100.64.0.9");
+    expect(tailnet.status).toBe(200);
+    expect(resumeTokenEvents(db)).toHaveLength(1);
   });
 });

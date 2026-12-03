@@ -524,15 +524,17 @@ describe("POST /api/activity/pi-usage-charges", () => {
     expect(res).toMatchObject({ stored: 0, refused: 2 });
   });
 
-  it("validates each charge; a wrong token, a non-object body or a missing list is refused", async () => {
+  it("validates each charge; a non-object body or a missing list is refused, and a stale bearer is ignored (workspaces-06u5 D3)", async () => {
     const p = await stored();
     const res = await (await p.post("pi-usage-charges", body([{ ...charged("a1", "gen-1760389202-aaa", -1) }, { entryId: "a1" },
       { ...charged("a1", "gen-1760389202-aaa", 1), status: "unavailable", totalCostUsd: null }]))).json();
     expect(res).toMatchObject({ rejected: 3, stored: 0 });
-    expect((await p.post("pi-usage-charges", body([charged("a1", "gen-1760389202-aaa", 1)]), "wrong-token")).status).toBe(401);
     expect(p.rows()).toEqual([]);
     expect((await p.post("pi-usage-charges", null)).status).toBe(400);
     expect((await p.post("pi-usage-charges", { sessionName: SESSION, piSessionId: "x" })).status).toBe(400);
+    expect(p.rows()).toEqual([]);
+    expect((await p.post("pi-usage-charges", body([charged("a1", "gen-1760389202-aaa", 1)]), "wrong-token")).status).toBe(200);
+    expect(p.rows()).toHaveLength(1);
   });
 });
 

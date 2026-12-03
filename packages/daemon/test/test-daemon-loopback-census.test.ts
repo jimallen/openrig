@@ -152,8 +152,8 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     const hosts = listeningHosts(daemon.stdout());
     expect(hosts.length, `no listener line in: ${daemon.stdout()}`).toBeGreaterThan(0);
     expect(hosts.filter((h) => !LOOPBACK(h)), `non-loopback listener(s): ${hosts.join(", ")}`).toEqual([]);
-    const token = fs.readFileSync(path.join(home, "terminal-token"), "utf8").trim();
-    const health = (await (await fetch(`http://${TEST_DAEMON_BIND_HOST}:${daemon.port}/healthz`, { headers: { authorization: `Bearer ${token}` } })).json()) as { bind?: { mode: string; hosts: string[] } };
+    expect(fs.existsSync(path.join(home, "terminal-token")), "workspaces-06u5: the daemon mints no terminal token").toBe(false);
+    const health = (await (await fetch(`http://${TEST_DAEMON_BIND_HOST}:${daemon.port}/healthz`)).json()) as { bind?: { mode: string; hosts: string[] } };
     expect(health.bind?.mode).toBe("test");
     expect(health.bind?.hosts.filter((h) => !LOOPBACK(h))).toEqual([]);
     expect(daemon.stderr()).not.toContain(FAKE_TAILNET_ADDRESS);
@@ -217,8 +217,8 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
         NODE_OPTIONS: `--import ${pathToFileURL(PRELOAD).href}`,
       });
       daemon = await spawnScenarioDaemon(scaffold, { rigBin });
-      const token = fs.readFileSync(path.join(scaffold.openrigHome, "terminal-token"), "utf8").trim();
-      const health = (await (await fetch(`${daemon.baseUrl}/healthz`, { headers: { authorization: `Bearer ${token}` } })).json()) as { bind?: { mode: string; hosts: string[] } };
+      expect(fs.existsSync(path.join(scaffold.openrigHome, "terminal-token")), "workspaces-06u5: the daemon mints no terminal token").toBe(false);
+      const health = (await (await fetch(`${daemon.baseUrl}/healthz`)).json()) as { bind?: { mode: string; hosts: string[] } };
       expect(health.bind?.mode).toBe("test");
       expect(health.bind?.hosts.filter((h) => !LOOPBACK(h))).toEqual([]);
     }, CEILING_MS);

@@ -92,13 +92,15 @@ describe("workspaces-pocg.9.3: createApp hands the activity routes their ports (
     expect(body.error).toContain("wired-rig");
   });
 
-  it("piUsage: a Pi usage post reaches the token check (401) instead of pi_usage_unconfigured (503)", async () => {
+  // workspaces-06u5 (D3): there is no hook token check now; an empty post reaches body validation (400), not pi_usage_unconfigured (503).
+  it("piUsage: a Pi usage post reaches body validation (400) instead of pi_usage_unconfigured (503)", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     closers.push(() => db.close());
-    const { app } = createTestApp(db, { activityHookToken: "tok" });
+    const { app } = createTestApp(db);
     const res = await post(app, "/api/activity/pi-usage");
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).not.toContain("pi_usage_unconfigured");
   });
 
 

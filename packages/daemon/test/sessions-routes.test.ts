@@ -694,8 +694,10 @@ describe("Session routes", () => {
     expect(tmux.capturePaneContent).not.toHaveBeenCalled();
   });
 
-  it("POST /api/activity/hooks requires the configured local hook token", async () => {
-    const { app } = createTestApp(db, { activityHookToken: "test-token" });
+  // workspaces-06u5 (D3): the hook token is deleted; what stays is the managed-seat check: a hook from a session that is not a
+  // managed seat is refused (404 session_not_found), with no token in play.
+  it("POST /api/activity/hooks refuses a hook from a session that is not a managed seat", async () => {
+    const { app } = createTestApp(db);
 
     const res = await app.request("/api/activity/hooks", {
       method: "POST",
@@ -707,9 +709,9 @@ describe("Session routes", () => {
       }),
     });
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
     const body = await res.json();
-    expect(body.code).toBe("activity_hook_unauthorized");
+    expect(body.code).toBe("session_not_found");
   });
 
   it("POST /api/activity/hooks ingests authenticated runtime hook events", async () => {

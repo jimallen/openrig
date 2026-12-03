@@ -33,12 +33,13 @@ describe("POST /api/activity/question-wait", () => {
     const res = await post(app({ wait: async () => reply }), GOOD);
     expect(await res.json()).toEqual({ ok: true, ...reply });
   });
-  it("refuses a call without the local hook token, before it reads the body", async () => {
-    let called = false;
-    const a = app({ wait: async () => { called = true; return { action: "wait" }; } });
-    expect((await post(a, GOOD, null)).status).toBe(401);
-    expect((await post(a, GOOD, "wrong")).status).toBe(401);
-    expect(called).toBe(false);
+  // workspaces-06u5 (D3): the hook token is deleted; a missing or stale bearer is ignored, and the peer-trust gate guards the route.
+  it("answers a call with no hook token, and one with a stale bearer", async () => {
+    let calls = 0;
+    const a = app({ wait: async () => { calls += 1; return { action: "wait" }; } });
+    expect((await post(a, GOOD, null)).status).toBe(200);
+    expect((await post(a, GOOD, "wrong")).status).toBe(200);
+    expect(calls).toBe(2);
   });
   it.each([[undefined], [""], ["short"], ["has spaces in it"], ["x".repeat(81)], [42]])("refuses a request id of %j", async (requestId) => {
     let called = false;

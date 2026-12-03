@@ -39,8 +39,8 @@ function fixture() {
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const store = new MessageStore(db);
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) }, terminalBearerToken: "fixture-terminal-token" } as never);
-  const get = async (path: string, headers: Record<string, string> = {}) => { const res = await app.request(path, { headers }); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) } } as never);
+  const get = async (path: string, headers: Record<string, string> = {}, env?: object) => { const res = await app.request(path, { headers }, env); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };
 }
 
@@ -74,13 +74,26 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.db.close();
   });
 
+  // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token"): the full read needed the terminal bearer
+  // (and, with no seat identity, a held bearer: kzjz D2). Now an outside peer is refused by the peer-trust gate, and a trusted plain
+  // shell (no seat identity, no bearer) reads the body under the transcript redaction.
+  const at = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
   it.each([
-    ["missing", {}], ["wrong", { Authorization: "Bearer wrong" }],
-  ])("requires the terminal bearer for a full read: %s", async (_name, headers) => {
+    ["no bearer", {}], ["a bearer", { Authorization: "Bearer anything" }],
+  ])("an outside peer is refused a full read, with %s, and sees nothing of the body", async (_name, headers) => {
     const f = fixture(); seed(f);
-    const res = await f.get("/api/seat/queued/worker%40test?id=c2", headers);
-    expect(res.status).toBe(401);
-    expect(JSON.stringify(res.body)).not.toContain("token [REDACTED] inside");
+    const res = await f.get("/api/seat/queued/worker%40test?id=c2", headers, at("192.168.1.20"));
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: "outside_tailnet" });
+    expect(JSON.stringify(res.body)).not.toContain("inside");
+    f.db.close();
+  });
+
+  it("a trusted plain shell with no bearer reads the full body, with the secret redacted", async () => {
+    const f = fixture(); seed(f);
+    const res = await f.get("/api/seat/queued/worker%40test?id=c2", {}, at("100.64.0.9"));
+    expect(res.status).toBe(200);
+    expect(res.body["body"]).toBe("token [REDACTED] inside");
     expect(JSON.stringify(res.body)).not.toContain(SECRET);
     f.db.close();
   });

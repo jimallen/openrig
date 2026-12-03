@@ -36,6 +36,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { SeatInventory } from "../src/domain/node-inventory.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
+import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -789,19 +790,19 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(body.message).toContain("ghost@r");
   });
 
-  // ROUND-2 (r2 R1 HIGH-2, row 66e74676): the raw generation-record read is a TERMINAL-CLASS
-  // surface (raw conversation bytes, no transcript redaction) and must sit behind the same
-  // bearer gate as its neighbors. 401 / 401 / 200 for missing / wrong / correct bearer; a
-  // null-token (loopback) daemon passes through.
-  it("R2 HIGH-2 — with a terminal bearer token configured: missing and wrong bearers are 401, the correct bearer is 200 [GREEN — terminalAuthGuard]", async () => {
+  // ROUND-2 (r2 R1 HIGH-2, row 66e74676), carried by workspaces-06u5: the raw generation-record read is a TERMINAL-CLASS surface (raw
+  // conversation bytes, no transcript redaction). It sat behind the terminal bearer; since workspaces-06u5 (Jim, 2026-12-03: "Trust the
+  // tailnet") it sits behind the peer-trust gate like every route: an outside peer is refused 403 with or without a bearer, and a
+  // tailnet peer reads it with no token.
+  it("R2 HIGH-2 — an outside peer is refused 403 with or without a bearer; a tailnet peer reads it with no token [peer-trust gate]", async () => {
     const stateDir2 = mkdtempSync(join(tmpdir(), "walk-genrec-auth-"));
     try {
       const db2 = createFullTestDb();
       const store2 = testContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
       const authed = new Hono<GenerationEnv>();
+      authed.use("*", peerTrustGateMiddleware());
       authed.use("*", async (c, next) => {
         c.set("contextUsageStore" as never, store2 as never);
-        c.set("terminalBearerToken" as never, "sekrit-token" as never);
         c.set("generationCensus", new ProcessCensus({ freshnessMs: 0 }));
         c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment() }));
         await next();
@@ -813,20 +814,21 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       writeFileSync(join(stateDir2, "state", "context-usage", "dev-z@r.json"), JSON.stringify({ session_id: "gen-z", transcript_path: jsonl, context_window: { used_percentage: 5 } }));
 
       const url = `/api/sessions/${encodeURIComponent("dev-z@r")}/generation-record`;
-      const missing = await authed.request(url);
-      expect(missing.status).toBe(401);
-      const wrong = await authed.request(url, { headers: { Authorization: "Bearer wrong" } });
-      expect(wrong.status).toBe(401);
-      const right = await authed.request(url, { headers: { Authorization: "Bearer sekrit-token" } });
-      expect(right.status).toBe(200);
+      const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
+      for (const headers of [{}, { Authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+        const outside = await authed.request(url, { headers }, socket("192.168.1.20"));
+        expect(outside.status).toBe(403);
+        expect(await outside.json()).toMatchObject({ error: "outside_tailnet" });
+      }
+      const trusted = await authed.request(url, {}, socket("100.64.0.9"));
+      expect(trusted.status).toBe(200);
     } finally {
       rmSync(stateDir2, { recursive: true, force: true });
     }
   });
 
-  it("null-token (loopback) daemon passes the generation-record read through — the existing no-auth tests are this mode", async () => {
-    // The suite's other route tests run with no terminalBearerToken set and expect 200/409 —
-    // that IS the null-token pass-through pin; this case just names the contract.
+  it("an in-process request (no socket) passes the generation-record read through — the existing no-auth tests are this mode", async () => {
+    // The suite's other route tests mount no gate and hand no socket, and expect 200/409; this case just names that.
     const res = await app.request(`/api/sessions/${encodeURIComponent("nobody@r")}/generation-record`);
     expect([200, 409]).toContain(res.status);
   });

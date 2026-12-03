@@ -73,9 +73,10 @@ describe("OF-90: /api/activity/pi-usage", () => {
     const a = piApp();
     expect((await a.post("pi-usage", piBody([piFact(1, { model: pad(1024 * 1024) })]))).status).toBe(200);
   });
-  it("authenticates before it measures: a wrong token with an oversize body is 401", async () => {
+  // workspaces-06u5 (D3): the hook token is deleted; a missing or stale bearer is ignored, and the peer-trust gate guards the route; the cap holds for every caller.
+  it("an oversize body with a stale bearer is still measured and refused: 413", async () => {
     const a = piApp();
-    expect((await a.post("pi-usage", piBody(Array.from({ length: MAX_FACTS + 1 }, (_, i) => piFact(i))), "nope")).status).toBe(401);
+    expect((await a.post("pi-usage", piBody(Array.from({ length: MAX_FACTS + 1 }, (_, i) => piFact(i))), "nope")).status).toBe(413);
   });
   it("a count of 2**53 (not a safe integer) or 1.5 is a rejected fact, not a stored one", async () => {
     const a = piApp();

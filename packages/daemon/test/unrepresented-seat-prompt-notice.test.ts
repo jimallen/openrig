@@ -300,13 +300,15 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
       await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { header: UNREPRESENTED_SEAT_NOTICE_SOURCE }),
       await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { bodyActor: UNREPRESENTED_SEAT_NOTICE_SOURCE }),
     ];
-    // A bare body claim with no header and no held bearer is refused (400) and writes nothing; with a bearer it would record claimed:v1.
-    expect(writes.map((res) => res.status)).toEqual([200, 200, 200, 400]);
+    // workspaces-06u5 (C3): a bare body claim from a trusted peer needs no held bearer any more; it records claimed:v1, and the marker
+    // text it carries still ends nothing (the rows below).
+    expect(writes.map((res) => res.status)).toEqual([200, 200, 200, 200]);
     const marked = w.queue.listTransitions(mintQitemId(prompt)).filter((t) => t.transitionNote === SPELL_ENDED_NOTE);
     expect(marked.map((t) => [t.actorSession, t.identityProvenance])).toEqual([
       ["human@local", "transport:v1"],
       ["build-qa@openrig", "transport:v1"],
       [UNREPRESENTED_SEAT_NOTICE_SOURCE, "transport:v1"],
+      [UNREPRESENTED_SEAT_NOTICE_SOURCE, "claimed:v1"],
     ]);
     w.restart();
     for (const minute of [40, 71, 100, 200]) await w.tickAt(minute);

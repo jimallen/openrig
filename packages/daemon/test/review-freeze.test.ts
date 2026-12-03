@@ -147,11 +147,14 @@ describe("POST /api/review/freeze", () => {
   it.each([
     { name: "unproven header", enforce: true, answer: { kind: "absent" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
     { name: "other credential", enforce: true, answer: { kind: "seat", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
-    { name: "missing identity", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null },
+    // workspaces-06u5 (C3): a trusted peer's headerless body actor acts as claimed:v1 with no held bearer; only a request naming no
+    // actor at all is refused 400. "held bearer" became "a stale bearer is ignored": there is no bearer to hold.
+    { name: "headerless body actor", enforce: true, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
+    { name: "no actor at all", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null, omitActor: true },
     { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
-    { name: "held bearer", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
+    { name: "a stale bearer is ignored", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
     { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
-  ])("credential boundary: $name", async ({ enforce, answer, headers, status, actor }) => {
+  ] as Array<{ name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }>)("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
     identity = { enforce, answer };
     const dir = approvedSlice("50-identity");
     writeFullGateSet(dir, "50-identity", "cand50");
@@ -159,7 +162,7 @@ describe("POST /api/review/freeze", () => {
     for (const [key, value] of Object.entries(headers)) if (typeof value === "string") requestHeaders.set(key, value);
     const res = await app.request("/api/review/freeze", {
       method: "POST", headers: requestHeaders,
-      body: JSON.stringify({ scope: "slice", name: "50-identity", actor: "other@rig" }),
+      body: JSON.stringify({ scope: "slice", name: "50-identity", ...(omitActor ? {} : { actor: "other@rig" }) }),
     });
     expect(res.status).toBe(status);
     if (actor === null) {

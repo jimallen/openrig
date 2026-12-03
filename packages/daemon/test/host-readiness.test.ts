@@ -19,6 +19,7 @@ import {
 } from "../src/domain/host-readiness.js";
 import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { hostReadinessRoutes } from "../src/routes/host-readiness.js";
+import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
@@ -430,17 +431,22 @@ describe("POST /api/doctor/host", () => {
     expect((await a.request("/api/doctor/host", { method: "POST", body: JSON.stringify({ runtimes: [1] }) })).status).toBe(400);
   });
 
-  it("FIX 1: with a terminal token configured, a request without it is refused before anything runs; with it, it runs", async () => {
+  // FIX 1, carried by workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the guard is the peer-trust gate createApp
+  // mounts on "*", not a terminal bearer. An outside peer is refused before anything runs, with or without a bearer; a trusted one runs.
+  it("FIX 1: an outside peer is refused 403 before anything runs, with or without a bearer; a trusted peer runs with no token", async () => {
     const report = vi.fn(async () => ({ rows: [] }));
     const a = new Hono();
-    a.use("*", async (c, next) => { c.set("hostReadiness" as never, { report } as never); c.set("terminalBearerToken" as never, "t0k3n-for-the-test" as never); await next(); });
+    a.use("*", peerTrustGateMiddleware());
+    a.use("*", async (c, next) => { c.set("hostReadiness" as never, { report } as never); await next(); });
     a.route("/api/doctor/host", hostReadinessRoutes());
-    const refused = await a.request("/api/doctor/host", { method: "POST", body: "{}" });
-    expect(refused.status).toBe(401);
+    const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
+    for (const headers of [{}, { Authorization: "Bearer nope" }] as Array<Record<string, string>>) {
+      const refused = await a.request("/api/doctor/host", { method: "POST", body: "{}", headers }, socket("192.168.1.20"));
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({ error: "outside_tailnet" });
+    }
     expect(report).not.toHaveBeenCalled();
-    const wrong = await a.request("/api/doctor/host", { method: "POST", body: "{}", headers: { Authorization: "Bearer nope" } });
-    expect(wrong.status).toBe(401);
-    const ok = await a.request("/api/doctor/host", { method: "POST", body: "{}", headers: { Authorization: "Bearer t0k3n-for-the-test" } });
+    const ok = await a.request("/api/doctor/host", { method: "POST", body: "{}" }, socket("100.64.0.9"));
     expect(ok.status).toBe(200);
     expect(report).toHaveBeenCalledTimes(1);
   });

@@ -1,40 +1,35 @@
-// OPR.0.4.3.02 — session-admin mutation auth guard.
-// The three state-mutating session-admin POSTs (reconcile / clear-attention /
-// unclaim) must carry the SAME terminalAuthGuard() the resume-token write and
-// the preview read already ship. This proves route coverage over the SHIPPED
-// bearer middleware — no new auth model. Mirrors the shipped guard-test shape
-// (resume-token-route.test.ts:122 + terminal-auth.test.ts): 401 without/with a
-// wrong bearer, admitted (200) with the correct bearer, and loopback (null
-// token) pass-through with NO header.
+// OPR.0.4.3.02, carried by workspaces-06u5: the state-mutating session-admin POSTs (reconcile / clear-attention) and their sibling
+// resume-token write and preview read were guarded by the terminal bearer (terminalAuthGuard). Since workspaces-06u5 (Jim, 2026-12-03:
+// "Trust the tailnet"; "writes and reads need no token") the guard is the peer-trust gate createApp mounts on "*": an outside peer is
+// refused 403 outside_tailnet before the handler runs, and a trusted peer reaches it with no token. These rows mount that real gate in
+// front of the real routes and hand each request a socket. They replace the 401 / wrong-bearer / correct-bearer / null-token rows.
 
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
+import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
 
-const TOKEN = "secret-" + "terminal-token-abc123";
+const THIS_HOST_TAILNET = "100.64.7.8";
+const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: THIS_HOST_TAILNET } }, outgoing: {} });
+const OUTSIDE = socket("192.168.1.20");
+const TRUSTED = [["this host", socket(THIS_HOST_TAILNET)], ["another tailnet host", socket("100.64.0.9")]] as const;
 
-// Minimal per-route dep stubs — just enough for each guarded handler to reach a
-// deterministic ok:true (200) once the guard admits the request. The GUARD is
-// what is under test; the handler business logic is covered elsewhere.
-function stubDeps() {
+// Minimal per-route dep stubs: just enough for each handler to reach a deterministic ok:true (200) once the gate admits the request.
+function stubDeps(calls: string[]) {
   return {
-    // reconcile → convergeOp(reconcile_session) calls sessionReconciler.reconcileSession
-    sessionReconciler: { reconcileSession: async () => ({ ok: true, sessionName: "dev1-impl@test-rig", projectionDrift: [], continuity: "unverified" }) },
+    sessionReconciler: { reconcileSession: async () => { calls.push("reconcile"); return { ok: true, sessionName: "dev1-impl@test-rig", projectionDrift: [], continuity: "unverified" }; } },
     podInstantiator: {}, // presence-checked only
-    // clear-attention
-    seatAttentionReconciler: { clearAttention: async () => ({ ok: true, from: "attention_required", clearedBy: "evidence" }) },
-    // unclaim
+    seatAttentionReconciler: { clearAttention: async () => { calls.push("clear-attention"); return { ok: true, from: "attention_required", clearedBy: "evidence" }; } },
     rigLifecycleService: { unclaimSession: async () => ({ ok: true, sessionName: "dev1-impl@test-rig", logicalId: "dev1.impl", rigId: "rig-1" }) },
   };
 }
 
-// Mount sessionAdminRoutes behind a context middleware that sets the terminal
-// bearer token (null = loopback/no-token mode) plus the stubbed deps.
-function mountApp(bearerToken: string | null): { request: (p: string, init?: RequestInit) => Response | Promise<Response> } {
-  const deps = stubDeps();
+function mountApp() {
+  const calls: string[] = [];
+  const deps = stubDeps(calls);
   const app = new Hono();
+  app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c, next) => {
-    c.set("terminalBearerToken" as never, bearerToken);
     c.set("sessionReconciler" as never, deps.sessionReconciler);
     c.set("podInstantiator" as never, deps.podInstantiator);
     c.set("seatAttentionReconciler" as never, deps.seatAttentionReconciler);
@@ -42,69 +37,51 @@ function mountApp(bearerToken: string | null): { request: (p: string, init?: Req
     await next();
   });
   app.route("/api/sessions", sessionAdminRoutes);
-  return app;
+  return { app, calls };
 }
 
-function post(app: { request: (p: string, init?: RequestInit) => Response | Promise<Response> }, path: string, headers?: Record<string, string>) {
-  return app.request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
-    body: JSON.stringify({}),
-  });
-}
+const post = (app: Hono, path: string, env: object, headers: Record<string, string> = {}) =>
+  app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({}) }, env);
 
-const ROUTES: Array<{ name: string; path: string }> = [
+const ROUTES = [
   { name: "reconcile", path: "/api/sessions/dev1-impl%40test-rig/reconcile" },
   { name: "clear-attention", path: "/api/sessions/dev1-impl%40test-rig/clear-attention" },
 ];
 
-describe("session-admin mutation auth guard (OPR.0.4.3.02)", () => {
-  describe("with a bearer token configured (non-loopback)", () => {
-    for (const route of ROUTES) {
-      describe(`POST .../${route.name}`, () => {
-        it("401 without the Authorization header", async () => {
-          const app = mountApp(TOKEN);
-          const res = await post(app, route.path);
-          expect(res.status).toBe(401);
-        });
-
-        it("401 with a WRONG bearer token", async () => {
-          const app = mountApp(TOKEN);
-          const res = await post(app, route.path, { Authorization: "Bearer wrong-token" });
-          expect(res.status).toBe(401);
-        });
-
-        it("200 (admitted) with the correct bearer token", async () => {
-          const app = mountApp(TOKEN);
-          const res = await post(app, route.path, { Authorization: `Bearer ${TOKEN}` });
-          expect(res.status).toBe(200);
-        });
+describe("session-admin mutations behind the peer-trust gate (OPR.0.4.3.02, workspaces-06u5)", () => {
+  for (const route of ROUTES) {
+    describe(`POST .../${route.name}`, () => {
+      it("an outside peer is refused 403 outside_tailnet, with or without a bearer, and the handler never runs", async () => {
+        const { app, calls } = mountApp();
+        for (const headers of [{}, { Authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+          const res = await post(app, route.path, OUTSIDE, headers);
+          expect(res.status).toBe(403);
+          expect(await res.json()).toMatchObject({ error: "outside_tailnet" });
+        }
+        expect(calls).toEqual([]);
       });
-    }
-  });
-
-  describe("loopback / no-token mode (terminalBearerToken = null)", () => {
-    for (const route of ROUTES) {
-      it(`POST .../${route.name} passes through with NO Authorization header`, async () => {
-        const app = mountApp(null);
-        const res = await post(app, route.path);
-        expect(res.status).not.toBe(401);
-        expect(res.status).toBe(200);
+      it.each(TRUSTED)("%s is admitted with no Authorization and the handler runs", async (_name, env) => {
+        const { app, calls } = mountApp();
+        expect((await post(app, route.path, env)).status).toBe(200);
+        expect(calls).toEqual([route.name]);
       });
-    }
-  });
-
-  describe("no regression: sibling routes keep their existing posture", () => {
-    it("the already-guarded resume-token write still 401s without a bearer", async () => {
-      const app = mountApp(TOKEN);
-      const res = await post(app, "/api/sessions/dev1-impl%40test-rig/resume-token");
-      expect(res.status).toBe(401);
     });
+  }
 
-    it("the already-guarded GET preview still 401s without a bearer", async () => {
-      const app = mountApp(TOKEN);
-      const res = await app.request("/api/sessions/dev1-impl%40test-rig/preview");
-      expect(res.status).toBe(401);
+  describe("the sibling resume-token write and preview read", () => {
+    it("an outside peer is refused 403 on both", async () => {
+      const { app } = mountApp();
+      expect((await post(app, "/api/sessions/dev1-impl%40test-rig/resume-token", OUTSIDE)).status).toBe(403);
+      expect((await app.request("/api/sessions/dev1-impl%40test-rig/preview", {}, OUTSIDE)).status).toBe(403);
+    });
+    it("a trusted peer passes the gate on both (the handler answers, not the gate)", async () => {
+      const { app } = mountApp();
+      const write = await post(app, "/api/sessions/dev1-impl%40test-rig/resume-token", TRUSTED[1][1]);
+      const read = await app.request("/api/sessions/dev1-impl%40test-rig/preview", {}, TRUSTED[1][1]);
+      for (const res of [write, read]) {
+        expect(res.status).not.toBe(401);
+        expect(JSON.stringify(await res.json().catch(() => ({})))).not.toContain("outside_tailnet");
+      }
     });
   });
 });

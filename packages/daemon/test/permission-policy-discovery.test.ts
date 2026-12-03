@@ -552,6 +552,8 @@ describe("Seam C permission-policy discovery", () => {
           db: { path: join(home, "openrig.db") },
           transcripts: { path: join(home, "transcripts") },
         }),
+        // workspaces-06u5: SystemPreflight reads where daemon.host came from (an env-sourced host is routing state, never a bind).
+        resolveWithSource: () => ({ value: "127.0.0.1", source: "default", defaultValue: "127.0.0.1" }),
       } as never,
       getDaemonStatus: async () => ({ state: "stopped" }),
       openrigHome: home,

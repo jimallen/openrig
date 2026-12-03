@@ -1,90 +1,70 @@
-// workspaces-lxf5 (option C; Jim, 2026-11-28: every daemon holds a token, and every loopback write presents it): another OS user on
-// the same host reaches 127.0.0.1:<port> like any local process, so a loopback peer is no longer trusted for a write. A write, and a
-// credential read (verify-sec2 F1), needs a bearer for a token the daemon holds from loopback too, as from the tailnet. In-process calls
-// (no listener carried them) stay exempt, reads and the pairing request stay open, and the activity routes keep their own hook-token
-// check in the handler. The peer is the request env @hono/node-server hands every request it accepted (env.incoming), as in
-// tailnet-write-gate.test.ts.
+// workspaces-lxf5 asked every loopback write for a bearer the daemon held. workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"; "writes
+// and reads need no token") replaced it: the daemon holds no token, and the peer-trust gate trusts by socket address alone. A production
+// daemon opens no loopback listener; only a test home's loopback test listener (decision D2) carries loopback connections, and on it a
+// loopback peer is this host. A loopback remote address that arrived on a tailnet listener is outside, as is a socket whose listener
+// address cannot be read. These rows drive the real route table (createTestApp) with the socket @hono/node-server hands every request it
+// accepted (env.incoming). They replace the lxf5 rows: the no/wrong/valid bearer, operator token, hook token and pairing rows are gone
+// with those mechanisms (the activity hook token is deleted, D3; pairing is deleted, D4).
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
-const TERMINAL = "tok-" + "c".repeat(16);
-const OPERATOR = "op-" + "d".repeat(16);
-const HOOK = "hook-" + "e".repeat(16);
 const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"] as const;
-const TAILNET_PEER = "100.64.0.9";
+const THIS_HOST_TAILNET = "100.64.7.8";
 
-const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address } }, outgoing: {} });
+/** A connection from `remote`, accepted by a listener at `local` (undefined: the listener address could not be read). */
+const peer = (remote: string, local: string | undefined) => ({ incoming: { socket: { remoteAddress: remote, localAddress: local } }, outgoing: {} });
 const json = { "content-type": "application/json" };
 
-describe("loopback requests pass the shared token gate", () => {
+describe("workspaces-06u5: loopback peers and the peer-trust gate on the real route table", () => {
   let db: Database.Database;
   beforeEach(() => { db = createFullTestDb(); });
   afterEach(() => db.close());
 
-  const app = (tokens: { terminalBearerToken: string | null; missionControlBearerToken?: string | null; activityHookToken?: string }) =>
-    createTestApp(db, tokens).app;
-  const post = (a: ReturnType<typeof app>, path: string, from: string | null, headers: Record<string, string> = {}) =>
-    a.request(path, { method: "POST", headers: { ...json, ...headers }, body: "{}" }, from === null ? undefined : peer(from));
-  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+  const app = () => createTestApp(db).app;
+  const post = (a: ReturnType<typeof app>, path: string, env: object | undefined, headers: Record<string, string> = {}) =>
+    a.request(path, { method: "POST", headers: { ...json, ...headers }, body: "{}" }, env);
+  const notGated = async (res: Response) => {
+    expect(res.status).not.toBe(403);
+    expect(await res.clone().text()).not.toContain("outside_tailnet");
+  };
 
-  it("loopback writes reach the route with no, wrong, or valid bearer", async () => {
-    const a = app({ terminalBearerToken: TERMINAL });
+  it("on the loopback test listener, a loopback peer is this host: writes, credential reads and reads reach their handlers with no token", async () => {
+    const a = app();
     for (const address of LOOPBACK) {
-      const refused = await post(a, "/api/queue/create", address);
-      expect(refused.status).not.toBe(401);
-      const wrong = await post(a, "/api/queue/create", address, bearer("not-a-token"));
-      expect(wrong.status).not.toBe(401);
-      expect((await post(a, "/api/queue/create", address, bearer(TERMINAL))).status).not.toBe(401);
+      const env = peer(address, address);
+      await notGated(await post(a, "/api/queue/create", env));
+      await notGated(await post(a, "/api/queue/create", env, { authorization: "Bearer stale-leftover" }));
+      await notGated(await post(a, "/api/wake-resolve", env));
+      expect((await a.request("/api/rigs", {}, env)).status).toBe(200);
     }
   });
 
-  it("the operator token passes the gate from loopback when one is configured", async () => {
-    const a = app({ terminalBearerToken: TERMINAL, missionControlBearerToken: OPERATOR });
-    expect((await post(a, "/api/queue/create", "127.0.0.1", bearer(OPERATOR))).status).not.toBe(401);
+  it("an activity hook from a loopback peer reaches its handler with no hook token (D3: the token is deleted)", async () => {
+    const a = app();
+    const res = await post(a, "/api/activity/hooks", peer("127.0.0.1", "127.0.0.1"));
+    await notGated(res);
+    expect(await res.clone().text()).not.toContain("activity_hook_unauthorized");
   });
 
-  it("a credential read (/api/wake-resolve) from loopback reaches its handler without a bearer", async () => {
-    const a = app({ terminalBearerToken: TERMINAL });
-    const refused = await post(a, "/api/wake-resolve", "127.0.0.1");
-    expect(refused.status).not.toBe(401);
-    expect((await post(a, "/api/wake-resolve", "127.0.0.1", bearer(TERMINAL))).status).not.toBe(401);
+  it("a loopback remote address on a tailnet listener is outside: refused 403 for a write and a read", async () => {
+    const a = app();
+    for (const address of LOOPBACK) {
+      const env = peer(address, THIS_HOST_TAILNET);
+      const write = await post(a, "/api/queue/create", env);
+      expect(write.status).toBe(403);
+      expect(await write.json()).toMatchObject({ error: "outside_tailnet" });
+      expect((await a.request("/api/rigs", {}, env)).status).toBe(403);
+    }
   });
 
-  it("loopback read-only POST and GET need no bearer; pairing stays open", async () => {
-    const a = app({ terminalBearerToken: TERMINAL });
-    const validate = await a.request("/api/agents/validate", { method: "POST", headers: { "content-type": "text/plain" }, body: "name: x" }, peer("127.0.0.1"));
-    expect(validate.status).not.toBe(401);
-    expect((await a.request("/api/rigs", {}, peer("127.0.0.1"))).status).toBe(200);
-    expect((await a.request("/api/rigs", { headers: bearer(TERMINAL) }, peer("127.0.0.1"))).status).toBe(200);
-    const pair = await post(a, "/api/hosts/pair-request", "127.0.0.1");
-    expect(await pair.clone().text()).not.toContain("missing Authorization header");
+  it("a loopback peer whose listener address cannot be read is outside (fail closed)", async () => {
+    const a = app();
+    expect((await post(a, "/api/queue/create", peer("127.0.0.1", undefined))).status).toBe(403);
+    expect((await a.request("/api/rigs", {}, peer("127.0.0.1", undefined))).status).toBe(403);
   });
 
-  it("an activity route from loopback reaches its own hook-token check: the gate does not ask it for the terminal token", async () => {
-    const a = app({ terminalBearerToken: TERMINAL, activityHookToken: HOOK });
-    const noHook = await post(a, "/api/activity/hooks", "127.0.0.1");
-    expect(noHook.status).toBe(401);
-    expect(await noHook.json()).toMatchObject({ code: "activity_hook_unauthorized" });
-    const withHook = await post(a, "/api/activity/hooks", "127.0.0.1", { "x-openrig-activity-token": HOOK });
-    expect(withHook.status).not.toBe(401);
-  });
-
-  it("control: an activity route from the tailnet still meets the gate first (unchanged)", async () => {
-    const a = app({ terminalBearerToken: TERMINAL, activityHookToken: HOOK });
-    const refused = await post(a, "/api/activity/hooks", TAILNET_PEER, { "x-openrig-activity-token": HOOK });
-    expect(refused.status).toBe(401);
-    expect(await refused.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
-  });
-
-  it("a daemon holding no token lets loopback reach the route", async () => {
-    const a = app({ terminalBearerToken: null });
-    const refused = await post(a, "/api/queue/create", "127.0.0.1", bearer(TERMINAL));
-    expect(refused.status).not.toBe(401);
-  });
-
-  it("control: an in-process write (no listener carried it) needs no bearer", async () => {
-    const a = app({ terminalBearerToken: TERMINAL });
-    expect((await post(a, "/api/queue/create", null)).status).not.toBe(401);
+  it("control: an in-process write (no listener carried it) is not gated", async () => {
+    await notGated(await post(app(), "/api/queue/create", undefined));
   });
 });

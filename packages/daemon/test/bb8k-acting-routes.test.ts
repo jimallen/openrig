@@ -25,7 +25,6 @@ function world(enforce: string, answer: unknown = { kind: "absent" }) {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("workflowRuntime", runtime); set("missionControlWriteContract", { act: write });
     set("seatCredentialAnswer", answer); set("seatCredentialEnforce", parseSeatCredentialEnforce(enforce).routes);
-    set("heldBearerTokens", ["test-bearer"]); set("localBearerTokens", []);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -66,16 +65,20 @@ describe.each(routes)("acting identity before write on $id", (route) => {
     expect(w.writes).toHaveLength(1);
     expect(w.writes[0]).toMatchObject({ [field]: "me@rig" });
   });
-  it("requires an actor when header, bearer and credential are absent", async () => {
+  // workspaces-06u5: no header, no credential and no actor in the body: nothing names who acts, so the caller is asked for one.
+  it("requires an actor when header, credential and body actor are all absent", async () => {
     const w = world(route.id);
-    const res = await w.call(route, {});
+    const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
+    const { [field]: _named, ...bodyWithoutActor } = route.body as Record<string, unknown>;
+    const res = await w.call(route, {}, bodyWithoutActor);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "actor_required" });
     expect(w.writes).toEqual([]);
   });
-  it("accepts the held-bearer, headerless body actor", async () => {
+  // workspaces-06u5 (named design point): a headerless body actor from a trusted peer acts as claimed:v1; it needed a held bearer before.
+  it("accepts a headerless body actor from a trusted peer, with no bearer", async () => {
     const w = world(route.id);
-    const res = await w.call(route, { Authorization: "Bearer test-bearer" });
+    const res = await w.call(route, {});
     expect(res.status).toBeLessThan(400);
     expect(w.writes).toHaveLength(1);
   });
@@ -87,7 +90,7 @@ describe.each(routes)("acting identity before write on $id", (route) => {
     const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
     expect(w.writes[0]).toMatchObject({ [field]: route.id === "mission-control.action" ? "other@rig" : "me@rig" });
   });
-  it("label mode preserves a headerless body actor without a bearer, even with an unknown credential", async () => {
+  it("label mode preserves a headerless body actor, even with an unknown credential", async () => {
     const w = world("", { kind: "unknown" });
     const res = await w.call(route, {});
     expect(res.status).toBeLessThan(400);
@@ -95,7 +98,7 @@ describe.each(routes)("acting identity before write on $id", (route) => {
     const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
     expect(w.writes[0]).toMatchObject({ [field]: "me@rig" });
   });
-  it("a headerless live credential identifies its own actor without a bearer", async () => {
+  it("a headerless live credential identifies its own actor", async () => {
     const w = world(route.id, { kind: "seat", sessionName: "me@rig" });
     const res = await w.call(route, {});
     expect(res.status).toBeLessThan(400);
@@ -103,13 +106,13 @@ describe.each(routes)("acting identity before write on $id", (route) => {
   });
   it("refuses an unknown headerless credential before mutation", async () => {
     const w = world(route.id, { kind: "unknown" });
-    const res = await w.call(route, { Authorization: "Bearer test-bearer" });
+    const res = await w.call(route, {});
     expect(res.status).toBe(403);
     expect(w.writes).toEqual([]);
   });
   it("refuses a headerless credential naming another actor, before mutation", async () => {
     const w = world(route.id, { kind: "seat", sessionName: "other@rig" });
-    const res = await w.call(route, { Authorization: "Bearer test-bearer" });
+    const res = await w.call(route, {});
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: "seat_credential_mismatch" });
     expect(w.writes).toEqual([]);

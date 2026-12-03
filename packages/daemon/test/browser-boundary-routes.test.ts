@@ -117,24 +117,31 @@ describe("browser boundary on the real route table", () => {
     expect(spyHits).toBe(1);
   });
 
-  it("UI on admits the own UI origin through the real table; a token never waives an origin refusal", async () => {
-    const b = build({ webUiEnabled: true, missionControlBearerToken: "tok-1" });
+  // workspaces-06u5 (C3): the daemon holds no token, so no bearer waives the browser boundary's target-name check any more. The two rows
+  // that pinned the waiver (a mission-control token admitting a custom Host, and a waived name still meeting the route's terminal token)
+  // now pin that a bearer changes nothing: a custom Host is refused before any route runs, with or without one.
+  it("UI on admits the own UI origin through the real table; a bearer never waives the name or the origin check", async () => {
+    const b = build({ webUiEnabled: true });
     expect((await req(b.app, "/api/ps", { Host: "localhost:7433", Origin: "http://localhost:7433" })).status).toBe(200);
-    expect((await req(b.app, "/api/ps", { Host: "custom.example:7433", Authorization: "Bearer tok-1" })).status).toBe(200);
-    const r = await req(b.app, "/api/ps", { Host: "custom.example:7433", Authorization: "Bearer tok-1", Origin: "http://evil.example" });
+    for (const headers of [{ Host: "custom.example:7433" }, { Host: "custom.example:7433", Authorization: "Bearer tok-1" }] as Array<Record<string, string>>) {
+      const r = await req(b.app, "/api/ps", headers);
+      expect(r.status).toBe(403);
+      expect(((await r.json()) as { code: string }).code).toBe("untrusted_host");
+    }
+    const r = await req(b.app, "/api/ps", { Host: "localhost:7433", Authorization: "Bearer tok-1", Origin: "http://evil.example" });
     expect(r.status).toBe(403);
     expect(((await r.json()) as { code: string }).code).toBe("browser_origin_refused");
   });
 
-  it("a waived target name keeps downstream route authorization: wrong-route token still refused by the route", async () => {
-    const b = build({ missionControlBearerToken: "mc-token", terminalBearerToken: "term-token" });
+  it("a bearer does not waive the target name: a custom Host is refused before the route runs; the own name reaches the route", async () => {
+    const b = build();
     const body = { session: "dev-impl@rig", text: "fixture" };
-    // Mission-control token waives the name check, but /api/transport still requires the terminal token.
-    const r = await req(b.app, "/api/transport/send", { Host: "custom.example:7433", Authorization: "Bearer mc-token" }, "POST", body);
-    expect(r.status).toBe(401);
+    const r = await req(b.app, "/api/transport/send", { Host: "custom.example:7433", Authorization: "Bearer anything" }, "POST", body);
+    expect(r.status).toBe(403);
+    expect(((await r.json()) as { code: string }).code).toBe("untrusted_host");
     expect(b.calls).toHaveLength(0);
-    const ok = await req(b.app, "/api/transport/send", { Host: "custom.example:7433", Authorization: "Bearer term-token" }, "POST", body);
-    expect(ok.status).not.toBe(401);
+    const ok = await req(b.app, "/api/transport/send", { Host: "127.0.0.1:7433" }, "POST", body);
+    expect(ok.status).not.toBe(403);
     expect(b.calls.map((c) => c.method)).toEqual(["resolveSessions"]);
   });
 });

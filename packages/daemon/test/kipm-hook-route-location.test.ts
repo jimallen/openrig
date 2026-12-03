@@ -10,12 +10,12 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+// workspaces-06u5 (D3): the hook token, its middleware (auth-bearer-token.ts) and its route list (hook-checked-post-routes.ts) are
+// deleted; the hook routes are guarded by the peer-trust gate like every /api route. What stays is the kipm rule: the hook route
+// literals live on the HTTP adapter side (routes/activity.ts registers them), never in the domain.
 it("keeps hook route literals out of the domain and on the HTTP adapter side", () => {
   const domainDir = fileURLToPath(new URL("../src/domain/", import.meta.url));
-  const middleware = fileURLToPath(new URL("../src/middleware/auth-bearer-token.ts", import.meta.url));
-  const adapter = fileURLToPath(new URL("../src/middleware/hook-checked-post-routes.ts", import.meta.url));
-  expect(existsSync(middleware)).toBe(true);
-  expect(readFileSync(middleware, "utf8")).toContain("isHookCheckedPostRoute");
+  const adapter = fileURLToPath(new URL("../src/routes/activity.ts", import.meta.url));
   const paths = ["pi-usage", "pi-usage-charges", "native-endpoint", "native-ack", "question-wait", "hooks"]
     .map((name) => `"/api/activity/${name}"`);
   const files = sourceFiles(domainDir);
@@ -27,5 +27,7 @@ it("keeps hook route literals out of the domain and on the HTTP adapter side", (
   }
   expect(existsSync(adapter)).toBe(true);
   const adapterSource = readFileSync(adapter, "utf8");
-  for (const route of paths) expect(adapterSource).toContain(route);
+  for (const name of ["pi-usage", "pi-usage-charges", "native-endpoint", "native-ack", "question-wait", "hooks"]) {
+    expect(adapterSource, `routes/activity.ts registers /${name}`).toContain(`activityRoutes.post("/${name}"`);
+  }
 });

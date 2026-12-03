@@ -170,10 +170,13 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
   const post = (a: Hono, path: string, body: unknown, token = "tok") =>
     a.request(`/api/activity/${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
 
-  it("both refuse without the hook token", async () => {
+  // workspaces-06u5 (D3): the hook token is deleted; a missing or stale bearer is ignored, and the peer-trust gate guards the route.
+  it("both answer a post with no Authorization, and one with a stale bearer, as they answer any other", async () => {
     const d = db(); const { inbox } = inboxFor(d);
-    expect((await post(app(d, inbox), "native-endpoint", { sessionName: SEAT, socketPath: "/s" }, "bad")).status).toBe(401);
-    expect((await post(app(d, inbox), "native-ack", { sessionName: SEAT, markers: [] }, "bad")).status).toBe(401);
+    const bare = (path: string, b: unknown) => app(d, inbox).request(`/api/activity/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    expect((await bare("native-endpoint", { sessionName: SEAT, socketPath: "/s" })).status).toBe(200);
+    expect((await bare("native-ack", { sessionName: SEAT, markers: [] })).status).toBe(200);
+    expect((await post(app(d, inbox), "native-endpoint", { sessionName: SEAT, socketPath: "/s" }, "bad")).status).toBe(200);
   });
 
   it("native-endpoint registers the seat's socket and records the launch probe", async () => {

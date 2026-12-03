@@ -86,64 +86,69 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
   });
 }
 
-// workspaces-uxth: the web UI page is served without auth and never carries the terminal token.
-// The peer is the connection's remote address (@hono/node-server's getConnInfo reads env.incoming.socket), given here as a request env.
-describe("the web UI page never hands out the terminal token", () => {
-  const TOKEN = "tok-" + "b".repeat(16);
-  const page = (dir: string) => fs.writeFileSync(nodePath.join(dir, "index.html"), "<!doctype html><html><head><title>OpenRig</title></head><body></body></html>", "utf-8");
-  const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address, remotePort: 50000, remoteFamily: address.includes(":") ? "IPv6" : "IPv4" } } });
+// workspaces-uxth, carried by workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token"): the daemon holds
+// no token, so the page has none to hand out. These rows pin that the page goes out byte for byte as built (nothing injected) to every
+// trusted peer, and that an outside peer gets no page at all: the peer-trust gate refuses it 403 like any request. The peer is the
+// connection @hono/node-server hands every request (env.incoming.socket: the remote address and the listener address it arrived on).
+// They replace the per-address "carries no token" rows, whose loopback cases passed on any body once the gate refused them.
+describe("the web UI page: byte for byte to a trusted peer, refused to an outside one", () => {
+  const PAGE = "<!doctype html><html><head><title>OpenRig</title></head><body></body></html>";
+  const page = (dir: string) => fs.writeFileSync(nodePath.join(dir, "index.html"), PAGE, "utf-8");
+  const THIS_HOST_TAILNET = "100.64.7.8";
+  const peer = (remote: string, local: string | undefined) => ({ incoming: { socket: { remoteAddress: remote, localAddress: local } }, outgoing: {} });
+  const TRUSTED = [
+    ["this host on its tailnet address", peer(THIS_HOST_TAILNET, THIS_HOST_TAILNET)],
+    ["another tailnet device", peer("100.64.1.2", THIS_HOST_TAILNET)],
+    ["loopback on the loopback test listener", peer("127.0.0.1", "127.0.0.1")],
+    ["an in-process request", undefined],
+  ] as const;
+  const OUTSIDE = [
+    ["a LAN device", peer("192.168.1.9", THIS_HOST_TAILNET)],
+    ["loopback arriving on the tailnet listener", peer("127.0.0.1", THIS_HOST_TAILNET)],
+    ["a peer whose listener address cannot be read", peer("100.64.1.2", undefined)],
+  ] as const;
 
-  it.each(["127.0.0.1", "::1", "::ffff:127.0.0.1"])("a page loaded from %s carries no token", async (address) => {
-    const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
-    const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
-    const html = await (await app.request("/topology", {}, peer(address))).text();
-    expect(html).not.toContain(TOKEN);
-    fs.rmSync(dir, { recursive: true, force: true }); db.close();
-  });
-
-  it.each(["100.64.1.2", "192.168.1.9"])("a page loaded from another device (%s) carries no token", async (address) => {
-    const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
-    const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
-    const res = await app.request("/topology", {}, peer(address));
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("<title>OpenRig</title>");
-    expect(html).not.toContain(TOKEN);
-    fs.rmSync(dir, { recursive: true, force: true }); db.close();
-  });
-
-  // `/` and /index.html, like client-route deep links, carry no token to either loopback or remote peers.
-  it.each(["/", "/index.html"])("the page at %s carries no token for any peer", async (path) => {
-    const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
-    const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
-    expect(await (await app.request(path, {}, peer("127.0.0.1"))).text()).not.toContain(TOKEN);
-    const remote = await app.request(path, {}, peer("100.64.1.2"));
-    expect(remote.status).toBe(200);
-    expect(await remote.text()).not.toContain(TOKEN);
-    fs.rmSync(dir, { recursive: true, force: true }); db.close();
-  });
-
-  it("a page whose peer address cannot be read carries no token (fail closed)", async () => {
-    const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
-    const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
-    expect(await (await app.request("/topology")).text()).not.toContain(TOKEN);
-    fs.rmSync(dir, { recursive: true, force: true }); db.close();
-  });
+  for (const path of ["/topology", "/", "/index.html"]) {
+    it.each(TRUSTED)(`${path}: %s gets the page exactly as built`, async (_name, env) => {
+      const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
+      try {
+        const res = await createAppWithUiDist(db, dir).request(path, {}, env);
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe(PAGE);
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); db.close(); }
+    });
+    it.each(OUTSIDE)(`${path}: %s is refused 403 and gets no page`, async (_name, env) => {
+      const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
+      try {
+        const res = await createAppWithUiDist(db, dir).request(path, {}, env);
+        expect(res.status).toBe(403);
+        expect(await res.text()).not.toContain("<title>OpenRig</title>");
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); db.close(); }
+    });
+  }
 });
 
-// workspaces-o9o.78 review F3 (CoS): the terminal-token file is what peers are told to copy, so it must never authorise an operator route.
-describe("the terminal token never authorises an operator (mission-control) route", () => {
-  const OPERATOR = "op-" + "d".repeat(16);
-  const TERMINAL = "tok-" + "e".repeat(16);
-  const post = (app: ReturnType<typeof createAppWithUiDist>, token: string) =>
-    app.request("/api/mission-control/action", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }, { incoming: { socket: { remoteAddress: "100.64.0.9" } } });
+// workspaces-o9o.78 review F3, carried by workspaces-06u5: the operator (mission-control) token and the terminal token are both gone, so
+// a mission-control route is trusted by where the request came from, like every route. No bearer admits an outside peer; a tailnet peer
+// needs none.
+describe("a mission-control write is gated by the peer, not a token", () => {
+  const post = (app: ReturnType<typeof createAppWithUiDist>, remote: string, headers: Record<string, string> = {}) =>
+    app.request("/api/mission-control/action", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" },
+      { incoming: { socket: { remoteAddress: remote, localAddress: "100.64.7.8" } }, outgoing: {} });
 
-  it("a mission-control write with the terminal token is refused; with the operator token it passes the gate", async () => {
+  it("an outside peer is refused 403 with or without a bearer; a tailnet peer passes the gate with none", async () => {
     const db = createFullTestDb(); const dir = createTempUiDist();
-    const app = createAppWithUiDist(db, dir, { terminalBearerToken: TERMINAL, missionControlBearerToken: OPERATOR });
-    expect((await post(app, TERMINAL)).status).toBe(401);
-    expect((await post(app, OPERATOR)).status).not.toBe(401);
-    fs.rmSync(dir, { recursive: true, force: true }); db.close();
+    try {
+      const app = createAppWithUiDist(db, dir);
+      for (const headers of [{}, { authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+        const refused = await post(app, "192.168.1.9", headers);
+        expect(refused.status).toBe(403);
+        expect(await refused.json()).toMatchObject({ error: "outside_tailnet" });
+      }
+      const trusted = await post(app, "100.64.0.9");
+      expect(trusted.status).not.toBe(403);
+      expect(await trusted.text()).not.toContain("outside_tailnet");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); db.close(); }
   });
 });
 
