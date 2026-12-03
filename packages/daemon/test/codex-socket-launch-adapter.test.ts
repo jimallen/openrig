@@ -14,6 +14,7 @@ import { NodeCodexSeatSocketFiles } from "../src/adapters/codex-seat-socket-file
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import type { CodexAdapterFsOps, RunningCodexLaunch } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import type { PrepareCodexTeamWorkspace } from "../src/domain/provider/codex/codex-team-workspace.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -72,11 +73,12 @@ function fixture(opts: { longHome?: boolean } = {}) {
   const tmux = () => seatTmux("hc", ids);
   const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c), exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
 
-  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding> } = {}) {
+  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace } = {}) {
     const { tmux: t, sent } = tmux();
     const adapter = new CodexRuntimeAdapter({
       tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli, extra.codexHome),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
+      ...(extra.prepareTeamWorkspace ? { prepareTeamWorkspace: extra.prepareTeamWorkspace } : {}),
       ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
     });
     await adapter.launchHarness(binding(cwd, extra.binding),
@@ -144,6 +146,26 @@ describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-s
     expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
     expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
     expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+  });
+});
+
+describe("workspaces-dd8q: the socket seat's writable roots are the same value as the paste command's --add-dir words", () => {
+  const addDirs = (argv: string[]) => argv.flatMap((w, i) => (argv[i - 1] === "--add-dir" ? [w] : []));
+  it("a team-workspace seat: the server table, the seat profile and the paste fallback name the team roots, in order", async () => {
+    const f = fixture();
+    const team = [path.join(f.root, "team ws"), path.join(f.root, "team-state")];
+    const extra = { binding: { teamPermissionDefault: true }, prepareTeamWorkspace: () => [...team] };
+    const roots = ["/repo/.git", ...team];
+    const [server] = await f.run(await f.launch("fresh", { on: true }, extra));
+    expect(server?.argv).toContain(`sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`);
+    expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toEqual({ sandbox_mode: "workspace-write", sandbox_workspace_write: { writable_roots: roots } });
+    // The paste fallback of the same launch (its server fails): its --add-dir words are the same roots.
+    const pasted = await f.run(await f.launch("fresh", { on: true }, extra), { FAKE_SERVER_FAILS: "1" });
+    const paste = pasted.find((r) => !r.argv.includes("app-server") && !r.argv.includes("--remote"));
+    expect(paste && addDirs(paste.argv)).toEqual(roots);
+    // Control: without the team default the queue state root is granted instead.
+    const [plain] = await f.run(await f.launch("fresh", { on: true }));
+    expect(plain?.argv).toContain(`sandbox_workspace_write.writable_roots=${JSON.stringify(["/repo/.git", path.join(f.docs, "rigs", "rig", "state", "dev")])}`);
   });
 });
 
