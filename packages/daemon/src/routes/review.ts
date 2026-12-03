@@ -103,8 +103,12 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
   app.get("/slice/:name", (c) => {
     const gatherer = getGatherer(c);
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
-    const composed = gatherer.composeSlice(c.req.param("name"));
-    if (!composed) return c.json({ error: "slice_not_found", name: c.req.param("name") }, 404);
+    const name = c.req.param("name");
+    const mission = c.req.query("mission");
+    const missions = mission === undefined ? gatherer.missionsForSlice(name) : [];
+    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
+    const composed = gatherer.composeSlice(name, mission);
+    if (!composed) return c.json({ error: "slice_not_found", name }, 404);
     return c.json({ ...composed, sourceObservation: proofSourceObservation(c) });
   });
 
@@ -134,13 +138,13 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
         503,
       );
     }
-    let body: { scope?: string; name?: string; actor?: string };
+    let body: { scope?: string; name?: string; actor?: string; mission?: string };
     try {
       body = await c.req.json();
     } catch {
       return c.json({ error: "body_invalid", hint: 'POST JSON {"scope":"slice","name":"<slice>","actor":"<session>"}' }, 400);
     }
-    if (body.scope !== "slice" || !body.name) {
+    if (body.scope !== "slice" || !body.name || (body.mission !== undefined && typeof body.mission !== "string")) {
       // Mission-tier freeze rides the same path once mission approval ships
       // end-to-end (Packet 1 FR-9 mission semantics); slice is the v1 surface.
       return c.json({ error: "freeze_request_invalid", hint: 'required: {"scope":"slice","name":"<slice>","actor":"<session>"}' }, 400);
@@ -152,7 +156,9 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       : resolveActorWithDeferral(c, { verb: "review freeze", bodyClaim: body.actor });
     if (!identity.ok) return identity.response;
     if (!files) return c.json({ error: "review_files_unavailable" }, 503);
-    const ctx = gatherer.composeSliceWithContext(body.name);
+    const missions = body.mission === undefined ? gatherer.missionsForSlice(body.name) : [];
+    if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name: body.name, missions }, 409);
+    const ctx = gatherer.composeSliceWithContext(body.name, body.mission);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);
     const outcome = freezeSliceExport({
       files,

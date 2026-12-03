@@ -152,15 +152,20 @@ export class ReviewGatherer {
     this.now = deps.now ?? (() => new Date().toISOString());
   }
 
-  composeSlice(name: string): ComposedSliceReview | null {
-    const inputs = this.gatherSlice(name);
+  /** Candidate missions for rejecting an ambiguous unqualified review. */
+  missionsForSlice(name: string): string[] {
+    return this.indexer.missionsForSlice(name);
+  }
+
+  composeSlice(name: string, missionId?: string): ComposedSliceReview | null {
+    const inputs = this.gatherSlice(name, missionId);
     return inputs ? composeSliceReview(inputs) : null;
   }
 
   /** Composition plus the on-disk context the freeze renderer needs (FR-6). */
-  composeSliceWithContext(name: string): { composed: ComposedSliceReview; sliceDir: string; mediaRefs: string[] } | null {
-    const slice = this.indexer.get(name);
-    const inputs = this.gatherSlice(name);
+  composeSliceWithContext(name: string, missionId?: string): { composed: ComposedSliceReview; sliceDir: string; mediaRefs: string[] } | null {
+    const slice = this.indexer.get(name, missionId);
+    const inputs = this.gatherSlice(name, missionId);
     if (!slice || !inputs) return null;
     return { composed: composeSliceReview(inputs), sliceDir: slice.slicePath, mediaRefs: inputs.mediaRefs };
   }
@@ -182,7 +187,7 @@ export class ReviewGatherer {
     // altitude completion fact the slice contract no longer carries (§11).
     const composed = slices
       .map((s): MissionSliceEntry | null => {
-        const inputs = this.gatherSlice(s.name);
+        const inputs = this.gatherSlice(s.name, s.missionId);
         if (!inputs) return null;
         return {
           review: composeSliceReview(inputs),
@@ -256,8 +261,8 @@ export class ReviewGatherer {
 
   // -------------------------------------------------------------------------
 
-  gatherSlice(name: string): SliceComposeInputs | null {
-    const slice = this.indexer.get(name);
+  gatherSlice(name: string, missionId?: string | null): SliceComposeInputs | null {
+    const slice = this.indexer.get(name, missionId);
     if (!slice) return null;
 
     const nodeFile = resolveNodeFileVia(slice.slicePath, (p) => this.readFile(p));

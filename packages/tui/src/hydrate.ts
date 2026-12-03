@@ -530,7 +530,7 @@ export async function hydrateSnapshot(
   // A pending pod/agent address needs every rig's seats to resolve.
   const pendingInventory = viewContext?.pendingDrill?.resource === "pod" || viewContext?.pendingDrill?.resource === "agent";
 
-  const [instanceHealth, healthProjection, agg, summaries, library, review, attention, blocked, inProgress, pending, recentlyFinished, scopesRead, executionRead, sliceDetailRead, connectionsRead] = await Promise.all([
+  const [instanceHealth, healthProjection, agg, summaries, library, review, attention, blocked, inProgress, pending, recentlyFinished, scopesRead, executionRead, connectionsRead] = await Promise.all([
     safe<InstanceHealthRead>("health", () => client.health()),
     !healthRequested ? Promise.resolve(null) : safe<HealthProjectionRead>("health-findings", () => client.healthFindings()),
     !broadReads ? Promise.resolve(null) : safe<AttentionAggregateRead>("attention-aggregate", () => client.attentionAggregate()),
@@ -546,11 +546,14 @@ export async function hydrateSnapshot(
     !broadReads ? Promise.resolve(null) : safe<QueueItemRead[]>("queue-recently-finished", () => client.queueRecentlyFinished()),
     !broadReads ? Promise.resolve(null) : safe<{ missions: unknown[]; sourceObservation?: { state: string } }>("scopes", () => client.scopesDetailed() as Promise<{ missions: unknown[] }>),
     !broadReads ? Promise.resolve(null) : safe<{ rows: unknown[] }>("execution", () => client.execution(executionMission ?? undefined) as Promise<{ rows: unknown[] }>),
-    broadReads && sliceDetailName
-      ? safe<SliceDetailSnap>(`slice-detail(${sliceDetailName})`, () => client.sliceDetail(sliceDetailName))
-      : Promise.resolve(null),
     wantsConnections ? safe<ConnectionsRead>("connections", () => client.connections()) : Promise.resolve(null),
   ]);
+
+  const execution = (executionRead?.rows?.[0] ?? null) as FleetSnapshot["execution"];
+  const detailMission = executionMission ?? execution?.mission ?? undefined;
+  const sliceDetailRead = broadReads && sliceDetailName
+    ? await safe<SliceDetailSnap>(`slice-detail(${sliceDetailName})`, () => client.sliceDetail(sliceDetailName, detailMission))
+    : null;
 
   // Optional: an older daemon has no manifest route; the page then points at the CLI instead.
   const slackManifest = wantsConnections
@@ -812,8 +815,6 @@ export async function hydrateSnapshot(
       .map((h) => ({ hostId: h.hostId, status: h.status, ...(h.error ? { error: h.error } : {}) })),
     ...rigsDown,
   ];
-  const execution = (executionRead?.rows?.[0] ?? null) as FleetSnapshot["execution"];
-
   return {
     connections: connectionsRead,
     controlPlane: instanceHealth,

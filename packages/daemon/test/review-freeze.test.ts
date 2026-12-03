@@ -104,6 +104,33 @@ describe("POST /api/review/freeze", () => {
     });
   }
 
+  it("refuses an ambiguous freeze before writing either mission", async () => {
+    for (const mission of ["one", "two"]) writeFixtureSlice(ws, mission, "shared", { id: `OPR.${mission}`, approvedBy: "founder@host", approvedAt: NOW });
+    const snapshot = (dir: string): Array<[string, string]> => fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? [[path.relative(ws.root, full), "<directory>"] as [string, string], ...snapshot(full)] : [[path.relative(ws.root, full), fs.readFileSync(full).toString("base64")] as [string, string]];
+    });
+    const before = snapshot(ws.root);
+    expect(fs.existsSync(path.join(ws.root, "audit.jsonl"))).toBe(false);
+    const response = await freeze("shared");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "slice_name_ambiguous", name: "shared", missions: ["one", "two"] });
+    expect(snapshot(ws.root)).toEqual(before);
+    expect(fs.existsSync(path.join(ws.root, "audit.jsonl"))).toBe(false);
+  });
+
+  it("freezes a duplicate slice only under the named mission", async () => {
+    for (const mission of ["one", "two"]) {
+      const dir = writeFixtureSlice(ws, mission, "shared", { id: `OPR.${mission}`, approvedBy: "founder@host", approvedAt: NOW });
+      insertApproveAudit(`OPR.${mission}`);
+      writeFullGateSet(dir, "shared", "cand");
+    }
+    const response = await app.request("/api/review/freeze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "slice", name: "shared", mission: "two", actor: "approver@host" }) });
+    expect(response.status).toBe(200);
+    expect(fs.readdirSync(ws.sliceDir("one", "shared")).filter((name) => name.endsWith(".html"))).toEqual([]);
+    expect(fs.readdirSync(ws.sliceDir("two", "shared")).filter((name) => name.endsWith(".html"))).toHaveLength(1);
+  });
+
   // P21 I5 — review freeze is a founder-visible surface (the hill-climb): resolveActorWithDeferral.
   function freezeAs(name: string, session: string, bodyActor?: string) {
     return app.request("/api/review/freeze", {

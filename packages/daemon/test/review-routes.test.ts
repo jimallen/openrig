@@ -107,6 +107,28 @@ describe("GET /api/review/*", () => {
     ).run(opts.id, NOW, NOW, opts.dest, opts.state ?? "in-progress", opts.tier ?? null, JSON.stringify(opts.tags ?? []), opts.summary ?? null);
   }
 
+  it("requires a mission for a duplicate slice review", async () => {
+    writeFixtureSlice(ws, "one", "shared", { title: "First mission" });
+    writeFixtureSlice(ws, "two", "shared", { title: "Second mission" });
+    const unqualified = await app.request("/api/review/slice/shared");
+    expect(unqualified.status).toBe(409);
+    expect(await unqualified.json()).toEqual({ error: "slice_name_ambiguous", name: "shared", missions: ["one", "two"] });
+    const qualified = await app.request("/api/review/slice/shared?mission=two");
+    expect(qualified.status).toBe(200);
+    expect(await qualified.json()).toMatchObject({ title: "Second mission", missionId: "two" });
+  });
+
+  it("composes a duplicate slice from the requested mission", async () => {
+    writeFixtureSlice(ws, "one", "shared", { title: "First mission" });
+    writeFixtureSlice(ws, "two", "shared", { title: "Second mission" });
+    const first = await app.request("/api/review/mission/one");
+    const second = await app.request("/api/review/mission/two");
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect((await first.json() as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["First mission"]);
+    expect((await second.json() as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["Second mission"]);
+  });
+
   it("composes the ONE structure on the wire: intent verbatim, DELIVERED verified from the recorded QA comparison, no superseded keys", async () => {
     const dir = writeFixtureSlice(ws, "release-t", "20-green", {
       id: "OPR.T.20",

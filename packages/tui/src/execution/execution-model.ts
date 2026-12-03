@@ -740,6 +740,7 @@ function sliceDetail(
     { text: "" }, ...card("OWNERSHIP", ownership, width),
     { text: "" }, ...card("TOUCHED", touchedRows(detail, width, timeZone), width),
     { text: "" }, ...proofProvenanceLines(slice.readiness, width),
+    ...(detail?.proofAmbiguity ? wrapDetailLines([{ text: `Proof is ambiguous across missions: ${detail.proofAmbiguity.missions.join(", ")}` }], width) : []),
     { text: "" }, ...card(`${slice.readiness?.configured ? "CODE LINEAGE" : "EVIDENCE"} · declared ${declaredText(slice)} · ${evidenceText(slice.cells, slice.rank)}`, evidence, width),
     { text: "" }, ...card("RULING", rulingRows(detail, width, timeZone), width),
     { text: "" }, ...card("NEEDS YOU", [cardField("state", needs ?? "none on current projection")], width),

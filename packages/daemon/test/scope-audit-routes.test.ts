@@ -406,6 +406,19 @@ describe("GET /api/scope/audit", () => {
     });
   });
 
+  it("audits the status of the duplicate slice in the requested mission", async () => {
+    for (const [mission, status] of [["one", "active"], ["two", "done"]]) {
+      const dir = path.join(missionsRoot, mission!, "slices", "shared");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "README.md"), validSliceReadme(`---\nid: ${mission}\nstatus: ${status}\n---`));
+      fs.writeFileSync(path.join(dir, "PROGRESS.md"), "# Progress\n");
+    }
+    const response = await app.request("/api/scope/audit?mission=two");
+    expect(response.status).toBe(200);
+    const body = await response.json() as { slices: Array<{ name: string; findings: Array<{ kind: string }> }> };
+    expect(body.slices.find((slice) => slice.name === "shared")?.findings.some((finding) => finding.kind === "missing_proof")).toBe(true);
+  });
+
   it("done slice without PROOF.md or proof packet returns missing_proof guidance", async () => {
     const missionDir = path.join(missionsRoot, "proof-mission");
     fs.mkdirSync(missionDir, { recursive: true });

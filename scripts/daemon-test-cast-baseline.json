@@ -356,7 +356,7 @@
   "test/scope-approve-append-only.test.ts": 1,
   "test/scope-approve.test.ts": 2,
   "test/scope-audit-routes.test.ts": 3,
-  "test/scope-membership-agreement.test.ts": 6,
+  "test/scope-membership-agreement.test.ts": 5,
   "test/scope-reapprove.test.ts": 5,
   "test/scopes-routes.test.ts": 2,
   "test/seat-activity-retirement-hooks.test.ts": 6,

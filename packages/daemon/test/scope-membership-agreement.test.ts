@@ -304,10 +304,11 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
   it("§3.10a P2 tie-vector: two confirmable rows sharing one ts_created — deterministic id-DESC order across re-runs", () => {
     insertQitem(db, { id: "qtie-a", dest: "a@rig", tags: ["slice:tie-slice"] });
     insertQitem(db, { id: "qtie-b", dest: "b@rig", tags: ["slice:tie-slice"] }); // same ts_created (NOW)
+    writeSlice(missionsRoot, path.join("relx", "slices"), "tie-slice");
     const { indexer } = harness();
-    const mq = indexer as unknown as { matchQitems(s: string, r: string | null, m: string | null): string[] };
-    const first = mq.matchQitems("tie-slice", null, "relx");
-    const second = mq.matchQitems("tie-slice", null, "relx");
+    const first = indexer.get("tie-slice", "relx")?.qitemIds;
+    indexer.invalidate();
+    const second = indexer.get("tie-slice", "relx")?.qitemIds;
     expect(first).toEqual(second); // deterministic under equal timestamps
     expect(first).toEqual(["qtie-b", "qtie-a"]); // qitem_id DESC tiebreak (P2)
   });

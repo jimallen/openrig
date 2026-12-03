@@ -281,6 +281,7 @@ import type { ExecutionViewSnap } from "./execution/execution-model.js";
 
 export interface SliceDetailSnap {
   name: string;
+  proofAmbiguity?: { reason: "proof_ambiguous_across_missions"; missions: string[] };
   status: string;
   rawStatus: string | null;
   qitemIds: string[];

@@ -240,9 +240,19 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(snap.execution).toMatchObject({ view: "execution", mission });
     expect(snap.executionMission).toBe(mission);
   });
+  it("qualifies slice detail by the selected mission", async () => {
+    const detail = { name: "shared", missionId: "two", story: { events: [] }, decisions: { rows: [] } };
+    const snap = await hydrateSnapshot(fixtureClient({}, { "/api/slices/shared?mission=two": detail }), undefined, "two", "shared");
+    expect(snap.sliceDetail).toEqual(detail);
+  });
+  it("qualifies detail using the daemon default mission when none is selected", async () => {
+    const detail = { name: "shared", missionId: "release-0.5.8", story: { events: [] }, decisions: { rows: [] } };
+    const snap = await hydrateSnapshot(fixtureClient({}, { "/api/slices/shared?mission=release-0.5.8": detail }), undefined, undefined, "shared");
+    expect(snap.sliceDetail).toEqual(detail);
+  });
   it("hydrates the existing rich slice detail only for the selected slice directory", async () => {
     const slice = "11-production-tui-composed-system";
-    const route = `/api/slices/${slice}`;
+    const route = `/api/slices/${slice}?mission=release-0.5.9`;
     const detail = {
       name: slice,
       status: "active",
@@ -261,9 +271,9 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
   it("a slice detail that fails with the daemon's named error reports the code in the read error, and serves no detail", async () => {
     const slice = "11-production-tui-composed-system";
     const body = { error: "slice_detail_failed", name: slice, message: "database disk image is malformed" };
-    const snap = await hydrateSnapshot(fixtureClient({ [`/api/slices/${slice}`]: { status: 500, body } }), undefined, "release-0.5.9", slice);
+    const snap = await hydrateSnapshot(fixtureClient({ [`/api/slices/${slice}?mission=release-0.5.9`]: { status: 500, body } }), undefined, "release-0.5.9", slice);
     expect(snap.sliceDetail).toBeNull();
-    expect(snap.readErrors).toContain(`slice-detail(${slice}): daemon read failed: GET /api/slices/${slice} → 500 — slice_detail_failed`);
+    expect(snap.readErrors).toContain(`slice-detail(${slice}): daemon read failed: GET /api/slices/${slice}?mission=release-0.5.9 → 500 — slice_detail_failed`);
   });
   it("maps topology: pods grouped, agent rows VERBATIM from the maintained projection (PIN 2)", async () => {
     const snap = await hydrateSnapshot(fixtureClient());

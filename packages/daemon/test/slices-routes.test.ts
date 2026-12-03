@@ -105,6 +105,94 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     fs.rmSync(cleanupDir, { recursive: true, force: true });
   });
 
+  describe("mission-qualified duplicate names", () => {
+    function twoMissions() {
+      writeSlice(slicesRoot, "one/slices/shared", { "README.md": "---\nstatus: active\n---\n# One" });
+      writeSlice(slicesRoot, "two/slices/shared", { "README.md": "---\nstatus: active\n---\n# Two" });
+    }
+
+    it("lists both mission and name pairs without collapsing either", async () => {
+      twoMissions();
+      const response = await app.request("/api/slices");
+      const body = await response.json() as { slices: Array<{ name: string; missionId: string | null }> };
+      expect(body.slices.map(({ name, missionId }) => [missionId, name]).sort()).toEqual([["one", "shared"], ["two", "shared"]]);
+    });
+
+    it("reports global proof ambiguity for duplicates while preserving unique and scoped proof reads", async () => {
+      twoMissions();
+      writeSlice(slicesRoot, "one/slices/unique", { "README.md": "# Unique" });
+      fs.mkdirSync(path.join(dogfoodRoot, "shared-proof"));
+      fs.mkdirSync(path.join(dogfoodRoot, "unique-proof"));
+      const response = await app.request("/api/slices");
+      const body = await response.json() as { slices: Array<{ name: string; hasProofPacket: boolean; proofAmbiguity?: { reason: string; missions: string[] } }> };
+      const duplicates = body.slices.filter((slice) => slice.name === "shared");
+      expect(duplicates).toHaveLength(2);
+      for (const slice of duplicates) expect(slice).toMatchObject({ hasProofPacket: false, proofAmbiguity: { reason: "proof_ambiguous_across_missions", missions: ["one", "two"] } });
+      expect(body.slices.find((slice) => slice.name === "unique")).toMatchObject({ hasProofPacket: true });
+      expect(body.slices.find((slice) => slice.name === "unique")?.proofAmbiguity).toBeUndefined();
+      const detail = await app.request("/api/slices/shared?mission=two");
+      expect((await detail.json() as { proofAmbiguity?: unknown }).proofAmbiguity).toBeUndefined();
+      expect(indexer.get("shared", "two")?.proofPacket?.dirName).toBe("shared-proof");
+      const scoped = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db, missionId: "one" });
+      expect(scoped.get("shared")?.proofPacket?.dirName).toBe("shared-proof");
+      expect(scoped.get("shared")?.proofAmbiguity).toBeUndefined();
+    });
+
+    it("keeps mission-tagged work with its own duplicate slice", async () => {
+      twoMissions();
+      insertQitem(db, { qitemId: "q-one", body: "work" });
+      insertQitem(db, { qitemId: "q-two", body: "work" });
+      db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(["mission:one", "slice:shared"]), "q-one");
+      db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(["mission:two", "slice:shared"]), "q-two");
+      const first = await app.request("/api/slices/shared?mission=one");
+      const second = await app.request("/api/slices/shared?mission=two");
+      expect((await first.json() as { qitemIds: string[] }).qitemIds).toEqual(["q-one"]);
+      expect((await second.json() as { qitemIds: string[] }).qitemIds).toEqual(["q-two"]);
+    });
+
+    it("refuses an unqualified ambiguous detail, document, or proof request with candidates", async () => {
+      twoMissions();
+      for (const suffix of ["", "/doc/README.md", "/proof-asset/example.png"]) {
+        const response = await app.request(`/api/slices/shared${suffix}`);
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error: "slice_name_ambiguous", name: "shared", missions: ["one", "two"] });
+      }
+    });
+
+    it("keeps unqualified unique and mission-qualified reads available", async () => {
+      twoMissions();
+      writeSlice(slicesRoot, "one/slices/unique", { "README.md": "# Unique" });
+      for (const name of ["shared", "unique"]) {
+        const packet = path.join(dogfoodRoot, `${name}-proof`);
+        fs.mkdirSync(packet);
+        fs.writeFileSync(path.join(packet, "example.png"), "image");
+      }
+      expect((await app.request("/api/slices/unique")).status).toBe(200);
+      expect((await app.request("/api/slices/unique/doc/README.md")).status).toBe(200);
+      expect((await app.request("/api/slices/unique/proof-asset/example.png")).status).toBe(200);
+      expect((await app.request("/api/slices/shared?mission=two")).status).toBe(200);
+      expect((await app.request("/api/slices/shared/doc/README.md?mission=two")).status).toBe(200);
+      expect((await app.request("/api/slices/shared/proof-asset/example.png?mission=two")).status).toBe(200);
+    });
+
+    it("serves the document from the requested mission", async () => {
+      twoMissions();
+      const response = await app.request("/api/slices/shared/doc/README.md?mission=two");
+      expect(response.status).toBe(200);
+      expect((await response.json() as { content: string }).content).toContain("# Two");
+    });
+
+    it("uses the mission on a detail request to select the matching slice", async () => {
+      twoMissions();
+      const first = await app.request("/api/slices/shared?mission=one");
+      const second = await app.request("/api/slices/shared?mission=two");
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect((await first.json() as { missionId: string }).missionId).toBe("one");
+      expect((await second.json() as { missionId: string }).missionId).toBe("two");
+    });
+  });
+
   describe("GET /api/slices (list)", () => {
     it("returns 503 with config-hint when slicesRoot is not configured", async () => {
       const emptyIndexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null, db });

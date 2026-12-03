@@ -257,7 +257,7 @@ export function scopeAuditRoutes(): Hono {
           const sliceReadmeContent = fs.readFileSync(sliceReadme, "utf-8");
           const sliceFm = extractFrontmatterRaw(sliceReadmeContent);
           const readmeOnlyMarker = sliceFm !== null && /^progress_rail\s*:\s*readme-only/m.test(sliceFm);
-          const indexedSlice = indexer.get(entry);
+          const indexedSlice = indexer.get(entry, missionName);
 
           const sliceResult = classifyScopeItem({
             id: null,

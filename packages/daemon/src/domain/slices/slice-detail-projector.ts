@@ -209,6 +209,7 @@ export interface SliceDetailPayload {
   readiness: ScopeReadiness;
   name: string;
   missionId: string | null;
+  proofAmbiguity?: import("./slice-indexer.js").SliceProofAmbiguity;
   slicePath: string;
   displayName: string;
   railItem: string | null;
@@ -315,6 +316,7 @@ export class SliceDetailProjector {
       readiness,
       name: slice.name,
       missionId: slice.missionId,
+      ...(slice.proofAmbiguity ? { proofAmbiguity: slice.proofAmbiguity } : {}),
       slicePath: slice.slicePath,
       displayName: slice.displayName,
       railItem: slice.railItem,
@@ -726,8 +728,8 @@ export class SliceDetailProjector {
   }
 
   /** Read a single doc file from the slice folder for the Docs tab. Returns null if missing or outside the slice folder. */
-  readDoc(sliceName: string, relPath: string): string | null {
-    const slice = this.indexer.get(sliceName);
+  readDoc(sliceName: string, relPath: string, missionId?: string): string | null {
+    const slice = this.indexer.get(sliceName, missionId);
     if (!slice) return null;
     const sliceDir = slice.slicePath;
     const resolved = path.resolve(sliceDir, relPath);

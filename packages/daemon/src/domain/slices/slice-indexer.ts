@@ -63,6 +63,12 @@ export interface WorkflowSpecRef {
   version: string;
 }
 
+/** A legacy proof directory cannot be attributed when the slice name is shared. */
+export interface SliceProofAmbiguity {
+  reason: "proof_ambiguous_across_missions";
+  missions: string[];
+}
+
 export interface SliceRecord {
   /** Folder name (canonical id). */
   name: string;
@@ -84,6 +90,7 @@ export interface SliceRecord {
   commitRefs: string[];
   /** Latest matching dogfood-evidence directory (or null). */
   proofPacket: SliceProofPacket | null;
+  proofAmbiguity?: SliceProofAmbiguity;
   /** Max of slice folder mtimes + matched qitem ts_updated values. */
   lastActivityAt: string | null;
   /** Sources cited in frontmatter (e.g. PRDs, planner-briefs). */
@@ -108,6 +115,7 @@ export interface SliceListEntry {
   description: string | null;
   qitemCount: number;
   hasProofPacket: boolean;
+  proofAmbiguity?: SliceProofAmbiguity;
   lastActivityAt: string | null;
   /** PL-007 — absolute filesystem path of the slice folder. UI resolves
    *  workspace kind by matching this against RigSpec.workspace.repos[].path
@@ -142,6 +150,11 @@ interface CachedSlice {
   expiresAt: number;
 }
 
+/** Stable identity across mission roots, including legacy flat slices. */
+function sliceIdentity(missionId: string | null, name: string): string {
+  return JSON.stringify([missionId, name]);
+}
+
 interface SliceLocation {
   name: string;
   missionId: string | null;
@@ -163,11 +176,11 @@ interface SliceLocation {
  *  typed / fallback EXECUTION failure propagates to the caller rather than
  *  being degraded or cached. */
 interface MembershipIndex {
-  /** slice name -> CONFIRMED typed qitem ids (scan order = ts DESC, id DESC; capped 500/slice). */
+  /** mission and slice identity -> CONFIRMED typed qitem ids (scan order = ts DESC, id DESC; capped 500/slice). */
   typedBySlice: Map<string, string[]>;
-  /** slice name -> its eligible fallback terms in authored precedence order. */
+  /** mission and slice identity -> its eligible fallback terms in authored precedence order. */
   fallbackTermsBySlice: Map<string, string[]>;
-  /** fallback term -> qitem ids in row (rowid) order, capped 500/term. */
+  /** mission and fallback term -> qitem ids in row (rowid) order, capped 500/term. */
   fallbackByTerm: Map<string, string[]>;
   /** location names the index was built from — a get() on a folder created
    *  mid-operation (not in this set) forces a rebuild so fresh folders
@@ -428,7 +441,7 @@ export class SliceIndexer implements SliceIndex {
     let entries: SliceListEntry[];
     try {
       // list() answers every location: served = ALL (null).
-      entries = locations.map((location) => this.toListEntry(location, null));
+      entries = locations.map((location) => this.toListEntry(location, null, locations));
     } finally {
       if (this.batchDepth === 0) this.membershipIndex = null;
     }
@@ -436,15 +449,16 @@ export class SliceIndexer implements SliceIndex {
     return entries;
   }
 
-  get(name: string): SliceRecord | null {
+  get(name: string, missionId?: string | null): SliceRecord | null {
     if (!this.isReady()) return null;
     if (this.batchDepth === 0) this.reconcileComposition();
     const now = Date.now();
-    const cached = this.detailCache.get(name);
+    const key = sliceIdentity(missionId ?? null, name);
+    const cached = this.detailCache.get(key);
     if (cached && cached.expiresAt > now) {
       return cached.record;
     }
-    const location = this.findSliceLocation(name);
+    const location = this.findSliceLocation(name, missionId);
     if (!location) return null;
 
     // Uncached get(): its own operation-scoped batch, dropped afterward so
@@ -455,11 +469,11 @@ export class SliceIndexer implements SliceIndex {
       // A standalone uncached get() answers exactly ONE slice, so it serves
       // {name}; inside an open withMembershipBatch scope the operation is
       // composite and serves ALL (null).
-      record = this.buildRecord(location, this.batchDepth > 0 ? null : new Set([name]));
+      record = this.buildRecord(location, this.batchDepth > 0 ? null : new Set([name]), missionId != null);
     } finally {
       if (this.batchDepth === 0) this.membershipIndex = null;
     }
-    this.detailCache.set(name, { record, expiresAt: now + this.cacheTtlMs });
+    this.detailCache.set(key, { record, expiresAt: now + this.cacheTtlMs });
     return record;
   }
 
@@ -487,8 +501,9 @@ export class SliceIndexer implements SliceIndex {
     const seen = new Set<string>();
     const addLocation = (location: SliceLocation) => {
       if (this.missionId && location.missionId !== this.missionId) return;
-      if (seen.has(location.name)) return;
-      seen.add(location.name);
+      const key = sliceIdentity(location.missionId, location.name);
+      if (seen.has(key)) return;
+      seen.add(key);
       locations.push(location);
     };
 
@@ -530,8 +545,13 @@ export class SliceIndexer implements SliceIndex {
     return locations.filter(location => !this.missionId || location.missionId === this.missionId).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private findSliceLocation(name: string): SliceLocation | null {
-    return this.readSliceLocations().find((location) => location.name === name) ?? null;
+  /** Mission candidates for an unqualified slice name, in stable order. */
+  missionsForSlice(name: string): string[] {
+    return [...new Set(this.readSliceLocations().filter((location) => location.name === name && location.missionId !== null).map((location) => location.missionId!))].sort();
+  }
+
+  private findSliceLocation(name: string, missionId?: string | null): SliceLocation | null {
+    return this.readSliceLocations().find((location) => location.name === name && (missionId == null || location.missionId === missionId)) ?? null;
   }
 
   private isDirectory(absPath: string): boolean {
@@ -555,13 +575,14 @@ export class SliceIndexer implements SliceIndex {
     return out;
   }
 
-  private toListEntry(location: SliceLocation, served: Set<string> | null): SliceListEntry {
+  private toListEntry(location: SliceLocation, served: Set<string> | null, locations: SliceLocation[]): SliceListEntry {
     const { name, missionId, slicePath } = location;
     const frontmatter = this.readPrimaryFrontmatter(slicePath);
     const status = this.mapStatus(frontmatter["status"] as string | undefined);
     const railItem = this.extractRailItem(frontmatter, missionId);
-    const qitemIds = this.matchQitems(name, served);
-    const proofPacket = this.findProofPacket(name);
+    const qitemIds = this.matchQitems(name, missionId, served);
+    const proofAmbiguity = this.proofAmbiguity(location, locations);
+    const proofPacket = proofAmbiguity ? null : this.findProofPacket(name);
     const lastActivityAt = this.computeLastActivity(slicePath, qitemIds, proofPacket);
 
     return {
@@ -580,18 +601,20 @@ export class SliceIndexer implements SliceIndex {
       description: extractDescription(frontmatter),
       qitemCount: qitemIds.length,
       hasProofPacket: proofPacket !== null,
+      ...(proofAmbiguity ? { proofAmbiguity } : {}),
       lastActivityAt,
       slicePath,
     };
   }
 
-  private buildRecord(location: SliceLocation, served: Set<string> | null): SliceRecord {
+  private buildRecord(location: SliceLocation, served: Set<string> | null, missionQualified: boolean): SliceRecord {
     const { name, missionId, slicePath } = location;
     const frontmatter = this.readPrimaryFrontmatter(slicePath);
     const status = this.mapStatus(frontmatter["status"] as string | undefined);
     const railItem = this.extractRailItem(frontmatter, missionId);
-    const qitemIds = this.matchQitems(name, served);
-    const proofPacket = this.findProofPacket(name);
+    const qitemIds = this.matchQitems(name, missionId, served);
+    const proofAmbiguity = missionQualified ? null : this.proofAmbiguity(location, this.readSliceLocations());
+    const proofPacket = proofAmbiguity ? null : this.findProofPacket(name);
     const lastActivityAt = this.computeLastActivity(slicePath, qitemIds, proofPacket);
     const commitRefs = this.extractCommitRefs(frontmatter);
     const files = this.listSliceFiles(slicePath);
@@ -607,6 +630,7 @@ export class SliceIndexer implements SliceIndex {
       qitemIds,
       commitRefs,
       proofPacket,
+      ...(proofAmbiguity ? { proofAmbiguity } : {}),
       lastActivityAt,
       files,
       workflowSpec: parseWorkflowSpecRef(frontmatter["workflow_spec"]),
@@ -715,7 +739,8 @@ export class SliceIndexer implements SliceIndex {
     return "active";
   }
 
-  private matchQitems(sliceName: string, served: Set<string> | null): string[] {
+  private matchQitems(sliceName: string, missionId: string | null, served: Set<string> | null): string[] {
+    const identity = sliceIdentity(missionId, sliceName);
     // V0.3.1 slice 17 founder-walk-workspace-state-correctness (walk item 3): the previous implementation unioned substring matches on
     // [sliceName, railItem, missionId]. The missionId term over-matched
     // — every qitem tagged `mission:<id>` appeared under EVERY slice in
@@ -734,7 +759,7 @@ export class SliceIndexer implements SliceIndex {
     const ids = new Set<string>();
     {
       let index = this.ensureMembershipIndex(served);
-      if (!index.knownSlices.has(sliceName)) {
+      if (!index.knownSlices.has(identity)) {
         // Folder created mid-generation: rebuild so the fresh slice resolves
         // membership immediately (parity with the old per-slice queries).
         this.membershipIndex = null;
@@ -743,7 +768,7 @@ export class SliceIndexer implements SliceIndex {
       // 1. Typed-tag matches (VM-004 authoritative): confirmed rows for this
       // slice, in ts_created DESC/qitem_id DESC scan order, capped at 500
       // confirmed per slice by the builder.
-      const typed = index.typedBySlice.get(sliceName);
+      const typed = index.typedBySlice.get(identity);
       if (typed && typed.length > 0) {
         for (const id of typed) ids.add(id);
       } else {
@@ -752,8 +777,8 @@ export class SliceIndexer implements SliceIndex {
         // exact per-slice eligible terms after it knows whether this mission
         // has adopted typed membership. Term-first assembly preserves the
         // original stable ordering/caps for every eligible term.
-        for (const term of index.fallbackTermsBySlice.get(sliceName) ?? []) {
-          const bucket = index.fallbackByTerm.get(term);
+        for (const term of index.fallbackTermsBySlice.get(identity) ?? []) {
+          const bucket = index.fallbackByTerm.get(sliceIdentity(missionId, term));
           if (bucket) for (const id of bucket) ids.add(id);
         }
       }
@@ -859,7 +884,13 @@ export class SliceIndexer implements SliceIndex {
     // walk, no file reads) and must cover EVERY location regardless of scope:
     // the typed scan and the mission-level verdict below depend on them.
     const locations = this.readSliceLocations();
-    for (const location of locations) knownSlices.add(location.name);
+    const locationsByName = new Map<string, SliceLocation[]>();
+    for (const location of locations) {
+      knownSlices.add(sliceIdentity(location.missionId, location.name));
+      const matches = locationsByName.get(location.name) ?? [];
+      matches.push(location);
+      locationsByName.set(location.name, matches);
+    }
 
     // Scan 1 — typed membership. Runs ONLY when the schema probe found the
     // tags column; its absence is structural and skips the scan (no catch
@@ -872,9 +903,13 @@ export class SliceIndexer implements SliceIndex {
         const scope = parseScopeTags(r.tags);
         if (this.missionId && !inMissionView(scope, this.missionId)) continue;
         for (const tagged of scope.slices) {
-          const bucket = typedBySlice.get(tagged);
-          if (!bucket) typedBySlice.set(tagged, [r.qitemId]);
-          else if (bucket.length < 500) bucket.push(r.qitemId);
+          for (const location of locationsByName.get(tagged) ?? []) {
+            if (location.missionId !== null && !inMissionView(scope, location.missionId)) continue;
+            const identity = sliceIdentity(location.missionId, tagged);
+            const bucket = typedBySlice.get(identity);
+            if (!bucket) typedBySlice.set(identity, [r.qitemId]);
+            else if (bucket.length < 500) bucket.push(r.qitemId);
+          }
         }
       }
     }
@@ -886,7 +921,7 @@ export class SliceIndexer implements SliceIndex {
     // missions with no typed slice preserve the complete old term order.
     const typedMissions = new Set<string>();
     for (const location of locations) {
-      if (location.missionId && (typedBySlice.get(location.name)?.length ?? 0) > 0) {
+      if (location.missionId && (typedBySlice.get(sliceIdentity(location.missionId, location.name))?.length ?? 0) > 0) {
         typedMissions.add(location.missionId);
       }
     }
@@ -907,7 +942,8 @@ export class SliceIndexer implements SliceIndex {
     for (const location of locations) {
       const slice = location.name;
       if (served !== null && !served.has(slice)) continue;
-      const typed = typedBySlice.get(slice);
+      const identity = sliceIdentity(location.missionId, slice);
+      const typed = typedBySlice.get(identity);
       if (typed && typed.length > 0) continue;
       const frontmatter = this.readPrimaryFrontmatter(location.slicePath);
       const railItem = this.extractRailItem(frontmatter, location.missionId);
@@ -920,15 +956,15 @@ export class SliceIndexer implements SliceIndex {
           modernMission ? null : location.missionId,
         ].filter((v): v is string => !!v),
       ));
-      fallbackTermsBySlice.set(slice, terms);
-      for (const term of terms) fallbackTerms.add(term);
+      fallbackTermsBySlice.set(identity, terms);
+      for (const term of terms) fallbackTerms.add(sliceIdentity(location.missionId, term));
     }
     if (!tableAbsent && fallbackTerms.size > 0) {
       const termList = Array.from(fallbackTerms);
-      const matchers = termList.map((term) => ({
-        term,
-        re: new RegExp(likeBoundPatternToRegExpSource(term), LIKE_REGEXP_FLAGS),
-      }));
+      const matchers = termList.map((key) => {
+        const [missionId, term] = JSON.parse(key) as [string | null, string];
+        return { key, missionId, re: new RegExp(likeBoundPatternToRegExpSource(term), LIKE_REGEXP_FLAGS) };
+      });
       const prefilter = new RegExp(matchers.map((m) => `(?:${m.re.source})`).join("|"), LIKE_REGEXP_FLAGS);
       // qitem-18110994 (item 2) — buckets accumulate LOCALLY and are published
       // to the index only after the scan completes. Previously they were
@@ -940,13 +976,15 @@ export class SliceIndexer implements SliceIndex {
       for (const term of termList) localBuckets.set(term, []);
       for (const r of this.queueItems.sliceFallbackMembership(tagsColumnPresent)) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
-        if (this.missionId && !inMissionView(parseScopeTags(r.tags), this.missionId)) continue;
+        const scope = parseScopeTags(r.tags);
+        if (this.missionId && !inMissionView(scope, this.missionId)) continue;
         const hayBody = asciiFold(sqliteVisiblePrefix(r.body));
         const hayTags = r.tags != null ? asciiFold(sqliteVisiblePrefix(r.tags)) : null;
         if (!prefilter.test(hayBody) && !(hayTags !== null && prefilter.test(hayTags))) continue;
         for (const m of matchers) {
+          if (m.missionId !== null && !inMissionView(scope, m.missionId)) continue;
           if (m.re.test(hayBody) || (hayTags !== null && m.re.test(hayTags))) {
-            const bucket = localBuckets.get(m.term)!;
+            const bucket = localBuckets.get(m.key)!;
             if (bucket.length < 500) bucket.push(r.qitemId);
           }
         }
@@ -956,6 +994,12 @@ export class SliceIndexer implements SliceIndex {
 
     this.membershipIndex = { typedBySlice, fallbackTermsBySlice, fallbackByTerm, knownSlices };
     return this.membershipIndex;
+  }
+
+  private proofAmbiguity(location: SliceLocation, locations: SliceLocation[]): SliceProofAmbiguity | null {
+    if (this.missionId || location.missionId === null) return null;
+    const missions = [...new Set(locations.filter((row) => row.name === location.name && row.missionId !== null).map((row) => row.missionId!))].sort();
+    return missions.length > 1 ? { reason: "proof_ambiguous_across_missions", missions } : null;
   }
 
   private findProofPacket(sliceName: string): SliceProofPacket | null {

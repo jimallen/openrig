@@ -31,8 +31,10 @@ for (const typed of [true, false]) {
         expect(index.get("01-shared")?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
       }
       const unscoped = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
-      expect(unscoped.get("01-shared")?.qitemIds.sort()).toEqual(["qitem-both", "qitem-release-a", "qitem-release-b", "qitem-untagged"]);
-      expect(unscoped.list().filter((slice) => slice.name === "01-shared")).toHaveLength(1);
+      for (const mission of ["release-a", "release-b"]) {
+        expect(unscoped.get("01-shared", mission)?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
+      }
+      expect(unscoped.list().filter((slice) => slice.name === "01-shared").map((slice) => slice.missionId).sort()).toEqual(["release-a", "release-b"]);
     } finally {
       db.close();
       rmSync(root, { recursive: true, force: true });

@@ -230,6 +230,13 @@ describe("mission execution story — readable rows over the shipped projections
       expect(detail).toContain(title);
   });
 
+  it("names missions when legacy proof is ambiguous", () => {
+    const detail = { name: "01-slice", status: "active", rawStatus: null, qitemIds: [], commitRefs: [], lastActivityAt: null,
+      story: { events: [] }, decisions: { rows: [] }, proofAmbiguity: { reason: "proof_ambiguous_across_missions" as const, missions: ["one", "two"] } };
+    const body = text(executionContentLines(executionFixture(), executionScopes(), [], "slice:OPR.0.5.8.1", 126, false, detail));
+    expect(body).toContain("Proof is ambiguous across missions: one, two");
+  });
+
   it("stacks every mission node at narrow width and leaves overflow to the content scroller", () => {
     const lines = executionContentLines(executionFixture(12), executionScopes(12), [], null, 58);
     const body = text(lines);
