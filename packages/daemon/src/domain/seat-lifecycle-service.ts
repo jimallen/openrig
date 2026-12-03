@@ -206,6 +206,7 @@ export interface SeatRefusal {
     | "invalid_claude_config_dir" | "claude_home_unsupported_runtime" | "claude_home_unavailable" | "claude_config_dir_missing";
   message: string;
   guidance?: string;
+  previewMessage?: string;
   matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
 }
 
@@ -1402,10 +1403,10 @@ export class SeatLifecycleService {
    * startup text, credentials and process output are not included in the response.
    */
   async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }) {
-    const refusal = (error: SeatRefusal) => ({
+    const refusal = ({ previewMessage, ...error }: SeatRefusal) => ({
       ...error, planOnly: true as const, complete: error.code !== "tmux_probe_failed", launchable: false as const,
       // Parser/probe errors can embed persisted startup content or process output.
-      message: `Fresh launch preview refused: ${error.code}.`,
+      message: previewMessage ?? `Fresh launch preview refused: ${error.code}.`,
     });
     if (!input.fresh) return refusal({ ok: false, code: "fresh_required", message: "--plan requires --fresh." });
     const resolved = this.resolveSeat(input.seatRef);

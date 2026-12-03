@@ -572,8 +572,8 @@ function cutoverNotes(note: string | null): string[] {
 }
 
 /** The refusal a fresh launch gives when the recorded spec source cannot give a seat a startup policy. */
-function startupSourceUnavailable(specSource: string, detail: string): SeatStartupRead {
-  return { kind: "refused", code: "startup_source_unavailable", specSource, message: `This rig's spec source ${specSource} cannot be used for a fresh launch: ${detail}` };
+function startupSourceUnavailable(specSource: string, detail: string, previewReason = "cannot be used for a fresh launch"): SeatStartupRead {
+  return { kind: "refused", code: "startup_source_unavailable", specSource, message: `This rig's spec source ${specSource} cannot be used for a fresh launch: ${detail}`, previewMessage: `This rig's spec source ${specSource} ${previewReason}.` };
 }
 
 export class PodRigInstantiator {
@@ -3038,8 +3038,9 @@ export class PodRigInstantiator {
       yaml = files.readText(specPath);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      return unavailable(code === "ENOENT" ? "the file (or a link on its path) no longer exists."
-        : code === SPEC_SOURCE_REFUSED ? `it was refused (${(err as Error).message}).`
+      if (code === "ENOENT") return startupSourceUnavailable(specSource, "the file (or a link on its path) no longer exists.", "or a link on its path no longer exists");
+      return unavailable(
+        code === SPEC_SOURCE_REFUSED ? `it was refused (${(err as Error).message}).`
         : `it could not be read (${code ?? (err as Error).message}).`);
     }
     let raw: unknown;
@@ -3162,9 +3163,11 @@ export class PodRigInstantiator {
     const identity = this.seatIdentityDrift(member, node, rigRoot);
     if (identity.drift.length > 0) {
       // workspaces-th5v: apply-spec rewrites only agent_ref and profile, so a runtime drift is told the routes that work.
-      return identity.runtime
+      const refusal = identity.runtime
         ? changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity, and rig seat apply-spec cannot change a runtime.`, this.cutoverRecipeFor(rig, node))
         : changed(`it now declares ${identity.drift.join(", ")}; a fresh launch never changes a seat's identity. To adopt the spec's agent_ref and profile, run rig seat apply-spec on this seat (dry run first, then --yes).`);
+      if (refusal.kind === "refused") refusal.previewMessage = `This rig's spec source ${specSource} no longer matches this seat: ${identity.drift.join(", ")}.`;
+      return refusal;
     }
 
     // OF-71: a builtin:terminal seat has no agent to resolve ("Cannot resolve agent_ref" for any non local:/path: ref).
@@ -3235,6 +3238,7 @@ export class PodRigInstantiator {
       // The fresh preflight judges the seat's RECORDED folder, which no command changes, so it is told the spec does
       // not decide the folder (specDecidesSeatCwd above) and offers no "or change the seat's cwd" (OF-79 N2-2, OF-81).
       const refused = unavailable(`it does not pass the launch preflight (${preflight.errors.join("; ")}).`);
+      if (refused.kind === "refused") refused.previewMessage = `This rig's spec source ${specSource} does not pass the launch preflight.`;
       // A missing seat folder is not a spec problem: restoring the spec cannot fix it, and the stored-files route skips
       // this check, so it would start the seat in $HOME. Say what does fix it.
       const fault = node.cwd ? getSeatCwdFault(node.cwd) : null;

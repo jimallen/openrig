@@ -311,6 +311,34 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   });
 
   it.each([
+    ["deleted", () => fs.unlinkSync(path.join(root, "library", "team")), "startup_source_unavailable", ["no longer exists"]],
+    ["preflight", () => fs.writeFileSync(path.join(releaseB, "CULTURE.md"), "x".repeat(300 * 1024)), "startup_source_unavailable", ["preflight"]],
+    ["runtime", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex")), "startup_source_changed", ["runtime", "codex", "claude-code"]],
+    ["agent", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")), "startup_source_changed", ["agent_ref", "local:agents/other", "local:agents/impl"]],
+    ["profile", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other")), "startup_source_changed", ["profile", "other", "default"]],
+  ] as const)("launch preview names the source and cause for %s", async (_label, damage, code, details) => {
+    const seat = await launchRig();
+    retarget("bbbbbbb");
+    damage();
+    const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
+    expect(plan).toMatchObject({ ok: false, code, launchable: false });
+    if (plan.ok) throw new Error("expected a refused preview");
+    expect(plan.message).toContain(linkSpec);
+    for (const detail of details) expect(plan.message).toContain(detail);
+  });
+
+  it("launch preview does not expose malformed spec text", async () => {
+    const seat = await launchRig();
+    retarget("bbbbbbb");
+    fs.writeFileSync(path.join(releaseB, "rig.yaml"), "private-fixture-token: [unclosed");
+    const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
+    expect(plan).toMatchObject({ ok: false, code: "startup_source_unavailable" });
+    if (plan.ok) throw new Error("expected a refused preview");
+    expect(plan.message).toContain(linkSpec);
+    expect(plan.message).not.toContain("private-fixture-token");
+  });
+
+  it.each([
     ["the release folder was deleted", () => fs.rmSync(path.join(root, "releases", "bbbbbbb"), { recursive: true }), "startup_source_unavailable", "no longer exists"],
     ["the library link was removed", () => fs.unlinkSync(path.join(root, "library", "team")), "startup_source_unavailable", "no longer exists"],
     ["the spec no longer parses", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), "pods: [unclosed"), "startup_source_unavailable", "parse"],
