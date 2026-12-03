@@ -206,6 +206,66 @@ describe("hosts other than hc keep paste", () => {
 describe("the seat folders are this user's own (defining test 2: another owner)", () => {
   // The seat home's owner is checked before the run folder is made and before the profile is written. The run folder's own owner check
   // (same uid) is reachable only under a home this user owns, so a run folder of another owner needs root to arrange: not tested here.
+  it("hfdb.3 review N2: an existing seat profile is made 0600 when it is rewritten", () => {
+    const f = fixture();
+    const files = new NodeCodexSeatSocketFiles(f.instance);
+    const home = files.seatPaths(SEAT).home;
+    for (const mode of [0o644, 0o666]) {
+      fs.writeFileSync(f.profileFile, "old = 1\n"); fs.chmodSync(f.profileFile, mode);
+      files.writeSeatProfile(home, "x = 1\n");
+      expect(fs.statSync(f.profileFile).mode & 0o777).toBe(0o600);
+      expect(fs.readFileSync(f.profileFile, "utf8")).toBe("x = 1\n");
+    }
+  });
+
+  it("hfdb.3 review N2: an existing seat profile owned by another user is not written", () => {
+    const f = fixture();
+    const uid = process.getuid?.() ?? -1;
+    fs.writeFileSync(f.profileFile, "old = 1\n", { mode: 0o600 });
+    // The home is the test user's; only the file's owner reads as someone else.
+    const files = new NodeCodexSeatSocketFiles(f.instance, uid, (p) => {
+      const st = fs.lstatSync(p);
+      return p === f.profileFile ? Object.assign(Object.create(Object.getPrototypeOf(st) as object) as fs.Stats, st, { uid: uid + 1 }) : st;
+    });
+    expect(() => { files.writeSeatProfile(files.seatPaths(SEAT).home, "x = 1\n"); }).toThrow(/not this user's/);
+    expect(fs.readFileSync(f.profileFile, "utf8")).toBe("old = 1\n");
+  });
+
+  it.each(["775", "757", "770"])("hfdb.3 review N2: a seat home at %s launches on paste (seat_home_unsafe) and writes nothing", async (mode) => {
+    const f = fixture();
+    fs.chmodSync(f.seatHome, parseInt(mode, 8));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await f.launch("resume", { on: true })).toBe(await f.launch("resume", null));
+    expect(warn.mock.calls.some(([m]) => /Codex socket launch not used \(seat_home_unsafe\)/.test(String(m)))).toBe(true);
+    expect(fs.existsSync(f.profileFile)).toBe(false);
+    expect(fs.existsSync(path.join(f.seatHome, "run"))).toBe(false);
+  });
+
+  it("hfdb.3 review H2: a run folder another user owns, under the user's own home, is refused", () => {
+    const f = fixture();
+    const uid = process.getuid?.() ?? -1;
+    const run = path.join(f.seatHome, "run");
+    fs.mkdirSync(run, { mode: 0o700 });
+    const files = new NodeCodexSeatSocketFiles(f.instance, uid, (p) => {
+      const st = fs.lstatSync(p);
+      return p === run ? Object.assign(Object.create(Object.getPrototypeOf(st) as object) as fs.Stats, st, { uid: uid + 1 }) : st;
+    });
+    expect(files.prepareRunFolder(f.seatHome)).toBe(false);
+    // Positive control: the same folders with the real owner.
+    expect(new NodeCodexSeatSocketFiles(f.instance, uid).prepareRunFolder(f.seatHome)).toBe(true);
+  });
+
+  it("hfdb.3 review H5: a named profile that is a link is not read; the regular file is", () => {
+    const f = fixture();
+    const files = new NodeCodexSeatSocketFiles(f.instance);
+    const target = path.join(f.root, "elsewhere.toml");
+    fs.writeFileSync(target, 'model = "m"\n');
+    fs.symlinkSync(target, path.join(f.seatHome, "team.config.toml"));
+    expect(files.readNamedProfile(f.seatHome, "team")).toBeNull();
+    fs.copyFileSync(target, path.join(f.seatHome, "own.config.toml"));
+    expect(files.readNamedProfile(f.seatHome, "own")).toBe('model = "m"\n');
+  });
+
   it("a seat home owned by another user refuses socket mode and the profile write; the same home under this user is taken", () => {
     const f = fixture();
     const uid = process.getuid?.() ?? -1;

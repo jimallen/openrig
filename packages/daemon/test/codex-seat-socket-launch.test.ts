@@ -90,6 +90,42 @@ describe("codexSeatProfile: the seat profile file and the server's -c keys", () 
   });
 });
 
+describe("hfdb.3 review N1: the server's writable roots are the roots, byte for byte", () => {
+  const floor = (roots: string[]) => codexSeatProfile({ decision: { profile: null, sandbox: "workspace-write", approval: null }, namedProfileText: null,
+    writableRoots: roots, networkAccess: false });
+  const serverRoots = (out: ReturnType<typeof floor>): unknown => {
+    if (!out.ok) throw new Error(out.reason);
+    const word = out.serverArgs.find((w) => w.startsWith("sandbox_workspace_write.writable_roots="))!;
+    return parseToml(`v = ${word.slice("sandbox_workspace_write.writable_roots=".length)}`).v;
+  };
+  it.each(["/a/[ b", "/c/ ]d", '/e/", "f', "/g/[ x ]", "/h/, "])("%s", (root) => {
+    expect(serverRoots(floor([root]))).toEqual([root]);
+  });
+  it("several awkward roots together, in order", () => {
+    const roots = ["/a/[ b", '/e/", "f', "/plain"];
+    expect(serverRoots(floor(roots))).toEqual(roots);
+  });
+});
+
+describe("hfdb.3 review U1: a named profile that narrows beyond the server's keys launches on paste", () => {
+  const named = (text: string) => codexSeatProfile({ decision: { profile: "team", sandbox: null, approval: null }, namedProfileText: text,
+    writableRoots: [], networkAccess: false });
+  it.each([
+    ["exclude_slash_tmp", "[sandbox_workspace_write]\nexclude_slash_tmp = true\n"],
+    ["exclude_tmpdir_env_var", "[sandbox_workspace_write]\nexclude_tmpdir_env_var = true\n"],
+    ["any other sandbox_workspace_write key", "[sandbox_workspace_write]\nfuture_key = 1\n"],
+    ["default_permissions", 'default_permissions = "strict"\n'],
+    ["permissions", "[permissions.strict]\nx = 1\n"],
+    ["shell_environment_policy", '[shell_environment_policy]\ninherit = "core"\n'],
+  ])("%s", (_name, text) => {
+    expect(named(text)).toEqual({ ok: false, reason: "named_profile_narrows_beyond_server" });
+  });
+  it("the four keys the server gets, and keys that restrict nothing, are taken", () => {
+    const out = named('model = "m"\nsandbox_mode = "workspace-write"\napproval_policy = "never"\n[sandbox_workspace_write]\nwritable_roots = ["/own"]\nnetwork_access = false\n');
+    expect(out.ok).toBe(true);
+  });
+});
+
 describe("codexSocketPathFits: sun_path budget (design section 4)", () => {
   const ofBytes = (n: number) => "/" + "a".repeat(n - 1);
   it("Linux: 107 bytes fit, 108 do not", () => {

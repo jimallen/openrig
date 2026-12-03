@@ -723,6 +723,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     if (this.codexHome !== undefined) return paste("codex_home_selected");
     const { home, socket: sock } = socket.files.seatPaths(name);
     if (!codexSocketPathFits(sock, process.platform)) return paste("socket_path_too_long");
+    if (!socket.files.seatHomeSafe(home)) return paste("seat_home_unsafe");
     if (!socket.files.prepareRunFolder(home)) return paste("run_folder_unsafe");
     const decision = codexPostureDecision(prepared.profile || null, process.env, binding.launchPosture);
     const words = splitShellWords(legacy);

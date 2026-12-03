@@ -16,6 +16,11 @@ export const CODEX_SEAT_PROFILE_NAME = "openrig-seat";
 /** Why a seat launches on paste instead of its socket. Recorded with the launch; never a failed launch. */
 export type CodexSocketRefusal =
   | "named_profile_unreadable" | "named_profile_invalid" | "named_profile_reserved"
+  /** hfdb.3 review U1 (CoS ruling: never less restricted than paste): the named profile holds a key that narrows what commands may do
+   *  beyond the four permission keys the server receives (CODEX_NARROWING_KEYS). On paste the TUI applies it; the server would not. */
+  | "named_profile_narrows_beyond_server"
+  /** hfdb.3 review N2: the seat home is not this user's own folder closed to group and world writes. */
+  | "seat_home_unsafe"
   | "socket_path_too_long" | "run_folder_unsafe"
   /** The daemon was started with CODEX_HOME set, and that home wins over the seat's own (#638). The seat profile file would land
    *  in a home other seats share, so the socket is not used. */
@@ -25,17 +30,33 @@ export type CodexSocketRefusal =
 
 type TomlTable = Record<string, unknown>;
 
+/** The keys of a named profile that narrow what a seat's commands may do and that the server would not receive: everything in
+ *  [sandbox_workspace_write] but writable_roots and network_access, and these top-level keys. Read from the Codex 0.166.0 binary's
+ *  profile fields (hfdb.3 review U1): exclude_slash_tmp, exclude_tmpdir_env_var, default_permissions; permissions and
+ *  shell_environment_policy are config keys of the same release. A later Codex key outside this list is not caught. */
+const CODEX_NARROWING_TOP_KEYS = ["default_permissions", "permissions", "shell_environment_policy"] as const;
+const SERVER_SANDBOX_KEYS = ["writable_roots", "network_access"];
+
+function narrowsBeyondServer(table: TomlTable): boolean {
+  if (CODEX_NARROWING_TOP_KEYS.some((key) => key in table)) return true;
+  const ww = table.sandbox_workspace_write;
+  return isTable(ww) && Object.keys(ww).some((key) => !SERVER_SANDBOX_KEYS.includes(key));
+}
+
 /** Outbound port: the seat-home files a socket launch reads and writes. The adapter (adapters/codex-seat-socket-files.ts) touches
  *  the file system; nothing here does. */
 export interface CodexSeatSocketFiles {
   /** The seat's own CODEX_HOME and its app-server socket path (codex-seat-home.ts). */
   seatPaths(sessionName: string): { home: string; socket: string };
+  /** Whether `<home>` is a folder, not a link, owned by this user and not writable by group or world (hfdb.3 review N2). */
+  seatHomeSafe(home: string): boolean;
   /** Make `<home>/run` a folder that is not a link, owned by this user and closed to others (0700). False when it cannot be. */
   prepareRunFolder(home: string): boolean;
   /** The named profile's text from `<home>/<name>.config.toml`: "" when the file is absent (Codex layers nothing then, as on
    *  paste); null when the name is not a plain file name or the file is a link, not a regular file, or unreadable. */
   readNamedProfile(home: string, name: string): string | null;
-  /** Write `<home>/openrig-seat.config.toml` at 0600, never through a link. Throws when it cannot. */
+  /** Write `<home>/openrig-seat.config.toml` at 0600, never through a link, never into a file another user owns; an existing file is
+   *  made 0600. Throws when it cannot. */
   writeSeatProfile(home: string, toml: string): void;
 }
 
@@ -59,6 +80,7 @@ export function codexSeatProfile(input: {
     } catch {
       return { ok: false, reason: "named_profile_invalid" };
     }
+    if (narrowsBeyondServer(table)) return { ok: false, reason: "named_profile_narrows_beyond_server" };
   }
   if (decision.sandbox) table.sandbox_mode = decision.sandbox;
   if (decision.approval) table.approval_policy = decision.approval;
@@ -89,9 +111,11 @@ function serverPermissionArgs(table: TomlTable): string[] {
   return args;
 }
 
-/** One TOML value as the right side of `key = value`: stringify a one-key table and take what follows `v = `. */
+/** One TOML value as the right side of `key = value`, on one line. An array is its items joined with commas, each item stringified
+ *  on its own, so no item's text is edited (hfdb.3 review N1: editing the joined text changed `/a/[ b` to `/a/[b`). */
 function tomlValue(value: unknown): string {
-  return stringifyToml({ v: value }).trim().replace(/^v = /, "").replace(/\[ /g, "[").replace(/ \]/g, "]").replace(/", "/g, '","');
+  if (Array.isArray(value)) return `[${value.map(tomlValue).join(",")}]`;
+  return stringifyToml({ v: value }).trim().replace(/^v = /, "");
 }
 
 function isTable(value: unknown): value is TomlTable {
