@@ -60,7 +60,7 @@ const PENDING: readonly string[] = [
 ];
 
 type Sources = { adapters: Record<string, string>; domain: Record<string, string> };
-type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement> };
+type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement>; bases: string[] };
 type Measure = { ports: string[]; reach: string[]; offenders: string[] };
 
 const TIME_NAME = /(At|Time|Timestamp)$/;
@@ -106,13 +106,16 @@ function measure(sources: Sources): Measure {
   }
   const decls = new Map<string, Decl[]>();
   for (const [file, text] of Object.entries(sources.domain)) {
-    const add = (name: string, members: ts.NodeArray<ts.TypeElement>): void => {
+    const add = (name: string, members: ts.NodeArray<ts.TypeElement>, bases: string[] = []): void => {
       const list = decls.get(name) ?? [];
-      list.push({ file, name, members });
+      list.push({ file, name, members, bases });
       decls.set(name, list);
     };
     const visit = (n: ts.Node): void => {
-      if (ts.isInterfaceDeclaration(n)) add(n.name.text, n.members);
+      if (ts.isInterfaceDeclaration(n)) {
+        const bases = (n.heritageClauses ?? []).flatMap((clause) => clause.types.flatMap((base) => [base.expression.getText(), ...referencedNames(base)]));
+        add(n.name.text, n.members, bases);
+      }
       else if (ts.isTypeAliasDeclaration(n) && ts.isTypeLiteralNode(n.type)) add(n.name.text, n.type.members);
       ts.forEachChild(n, visit);
     };
@@ -123,6 +126,12 @@ function measure(sources: Sources): Measure {
   const queue = [...ports];
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
     for (const d of decls.get(name) ?? []) {
+      for (const base of d.bases) {
+        if (decls.has(base) && !reach.has(base)) {
+          reach.add(base);
+          queue.push(base);
+        }
+      }
       for (const m of d.members) {
         for (const t of referencedNames(m)) {
           if (decls.has(t) && !reach.has(t)) {
@@ -178,6 +187,16 @@ const fixture = (row: string, extra = ""): Sources => ({
 
 describe("port time-field census (pocg.9.9)", () => {
   describe("the instrument (fixtures)", () => {
+    it("follows inherited port and reached types to a fixed point", () => {
+      const sources: Sources = {
+        adapters: { "a.ts": "class A implements Port {}" },
+        domain: {
+          "port.ts": "export interface Port extends Parent { get(): Child; }\nexport interface Parent extends Root {}\nexport interface Child extends Base<Nested>, Other {}\nexport interface Island { ignoredAt: string }",
+          "base.ts": "export interface Root { rootAt: string }\nexport interface Base<T> extends Ancestor {}\nexport interface Ancestor { fooAt: string }\nexport interface Other { barTime: string | null }\nexport interface Nested { nestedAt: string }",
+        },
+      };
+      expect(measure(sources).offenders).toEqual(["base.ts#Ancestor.fooAt", "base.ts#Nested.nestedAt", "base.ts#Other.barTime", "base.ts#Root.rootAt"]);
+    });
     it("flags a bare string time field on a type a port returns", () => {
       expect(measure(fixture("fooAt: string;")).offenders).toEqual(["things.ts#Row.fooAt"]);
     });
