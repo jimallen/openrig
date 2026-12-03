@@ -842,6 +842,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
       outbox.record({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
       expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z")).toBe(true);
+      expect(outbox.completeNativeWrite(id)).toBe(true);
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     }
     const seatDirectory = reason === "removed" ? { fate: () => ({ kind: "removed" as const, reason }) } : x.io.seatDirectory;
