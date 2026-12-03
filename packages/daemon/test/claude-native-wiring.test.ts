@@ -828,6 +828,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
   it.each(["removed", "guard_target_changed"])("logs a handler failure before the note and continues on %s", async (reason) => {
     const x = io({ ok: false, reason });
     const d = db();
+    const outbox = new OutboxHandler(d);
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
@@ -835,20 +836,18 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
       if (id === first.qitemId) throw new Error("recording unavailable");
       repo.recordNativeTargetReplaced(second.qitemId);
     } };
+    for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
+      outbox.record({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
+      expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z")).toBe(true);
+      expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
+    }
     const seatDirectory = reason === "removed" ? { fate: () => ({ kind: "removed" as const, reason }) } : x.io.seatDirectory;
-    const getById = (id: string) => {
-      const row = x.io.getById(id);
-      return row ? { ...row, auditPointer: id === "wake-intent-a" ? first.qitemId : second.qitemId } : undefined;
-    };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const labels: Array<{ id: string; state: string; path: string; evidence: string }> = [];
-    const settleFallback: Parameters<typeof failOverToTmux>[1]["settleFallback"] = (id, state, label) => {
-      labels.push({ id, state, path: label.path, evidence: label.evidence });
-      return true;
-    };
     try {
-      await expect(failOverToTmux(deps, { ...x.io, seatDirectory, getById, settleFallback }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: first.qitemId, wake: true }])).resolves.toBeUndefined();
-      expect(labels).toEqual(["wake-intent-a", "wake-intent-b"].map((id) => ({ id, state: "indeterminate", path: "native", evidence: "target_replaced" })));
+      await expect(failOverToTmux(deps, { ...x.io, seatDirectory, getById: (id) => outbox.getById(id), settleFallback: (id, state, label) => outbox.settleFallback(id, state, label) }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: first.qitemId, wake: true }])).resolves.toBeUndefined();
+      for (const id of ["wake-intent-a", "wake-intent-b"]) {
+        expect(outbox.getById(id)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "native", ackEvidence: "target_replaced" });
+      }
       expect(repo.listTransitions(first.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(0);
       expect(repo.listTransitions(second.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
       expect(warn).toHaveBeenCalledOnce();
