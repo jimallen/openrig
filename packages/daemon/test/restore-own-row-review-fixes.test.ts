@@ -173,7 +173,7 @@ describe("F4: the copy pre-restore validation chose is the copy the seat starts 
 
     expect(r.outcome).toBe("failed");
     expect(r.text).toContain(`snapshot ${s0}, whose copy of its startup files this restore checked before it started, was removed`);
-    expect(r.text).toContain(`--startup-from snapshot:${sOld}`);
+    expect(r.text).toContain(`rig seat launch 'dev.impl@team' --fresh --startup-from snapshot:${sOld} --reason "<why>"`);
     expect(h.delivered).toEqual([]);
   });
 
