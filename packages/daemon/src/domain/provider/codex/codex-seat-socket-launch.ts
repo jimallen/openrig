@@ -17,7 +17,7 @@ export const CODEX_SEAT_PROFILE_NAME = "openrig-seat";
 export type CodexSocketRefusal =
   | "named_profile_unreadable" | "named_profile_invalid" | "named_profile_reserved"
   /** hfdb.3 review U1 (CoS ruling: never less restricted than paste): the named profile holds a key that narrows what commands may do
-   *  beyond the four permission keys the server receives (CODEX_NARROWING_KEYS). On paste the TUI applies it; the server would not. */
+   *  beyond the four permission keys the server receives (narrowsBeyondServer). On paste the TUI applies it; the server would not. */
   | "named_profile_narrows_beyond_server"
   /** hfdb.3 review N2: the seat home is not this user's own folder closed to group and world writes. */
   | "seat_home_unsafe"

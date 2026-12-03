@@ -29,6 +29,27 @@ describe("writeFileNoFollow (the Claude adapter's write for Code Mode's answer)"
     expect(fs.existsSync(target)).toBe(false);
   });
 
+  it("hfdb.3 review N2: options.mode sets an existing file's mode before the write; without it the mode is kept", () => {
+    const file = path.join(root, "mode.toml");
+    fs.writeFileSync(file, "old"); fs.chmodSync(file, 0o644);
+    writeFileNoFollow(file, "kept");
+    expect(fs.statSync(file).mode & 0o777).toBe(0o644);
+    writeFileNoFollow(file, "new", { mode: 0o600 });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(file, "utf8")).toBe("new");
+  });
+
+  it("hfdb.3 review N2: options.owner refuses a file whose owner is not that uid, and leaves it as it was", () => {
+    const file = path.join(root, "owner.toml");
+    fs.writeFileSync(file, "old"); fs.chmodSync(file, 0o644);
+    const uid = process.getuid?.() ?? -1;
+    expect(() => writeFileNoFollow(file, "x", { owner: uid + 1, mode: 0o600 })).toThrow(/not this user's own file/);
+    expect(fs.readFileSync(file, "utf8")).toBe("old");
+    expect(fs.statSync(file).mode & 0o777).toBe(0o644);
+    writeFileNoFollow(file, "mine", { owner: uid, mode: 0o600 });
+    expect(fs.readFileSync(file, "utf8")).toBe("mine");
+  });
+
   it("creates a new file 0600 and replaces an existing regular file's content", () => {
     const fresh = path.join(root, "fresh.json");
     writeFileNoFollow(fresh, '{"a":1}');
