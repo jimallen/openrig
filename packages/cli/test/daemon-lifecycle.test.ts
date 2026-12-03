@@ -380,6 +380,15 @@ describe("Daemon Lifecycle", () => {
   });
 
   // Test 3: start waits for healthz, writes daemon.json with pid+port+db+startedAt
+  it.each([false, true])("start: records absolute launch roots for supervised=%s", async (supervised) => {
+    const deps = startableDeps();
+    const cwd = process.cwd();
+    const state = await startDaemon({ port: 8000, db: "db/data.sqlite", transcriptsPath: "logs/tx",
+      ...(supervised ? { superviseChild: () => {} } : {}) }, deps);
+    expect(state).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
+    expect(writtenState(deps)).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
+  });
+
   it("start: writes daemon.json with pid, port, db, startedAt after healthz", async () => {
     const deps = startableDeps();
     const result = await startDaemon({ port: 8000, db: "test.sqlite" }, deps);

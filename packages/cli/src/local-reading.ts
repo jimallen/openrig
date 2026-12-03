@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
 import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, userLoginPaths, mergeProtectedPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
 import { setOff } from "@openrig/daemon/command-text";
+import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 import { getCompatibleOpenRigPath, getLegacyRiggedHome, getOpenRigHome } from "./openrig-compat.js";
 
@@ -37,6 +38,20 @@ export function localRead(request: LocalRequest) {
   // writes to (transcripts.path, the value `rig daemon start` hands it) and the compatible state path it falls back to.
   const db = resolveLocalDaemonDbPath();
   const home = placed("OPENRIG_HOME", getOpenRigHome());
+  // Only a trusted new launch record can anchor a relative configured path. Match
+  // the recorded root against that anchor so a changed config cannot unprotect it.
+  const recorded = readOwnFile(path.join(home, "daemon.json"), DAEMON_STATE_POLICY);
+  let launch: { launchCwd?: unknown; resolvedDb?: unknown; transcriptsRoot?: unknown } = {};
+  if (recorded.ok) {
+    try { const parsed: unknown = JSON.parse(recorded.content); if (typeof parsed === "object" && parsed !== null) launch = parsed; } catch { /* malformed records cannot anchor a path */ }
+  }
+  const anchored = (key: string, value: string, actual: unknown): string => {
+    if (path.isAbsolute(value)) return value;
+    if (typeof launch.launchCwd === "string" && path.isAbsolute(launch.launchCwd)
+      && typeof actual === "string" && path.isAbsolute(actual)
+      && path.resolve(launch.launchCwd, value) === path.normalize(actual)) return actual;
+    return placed(key, value);
+  };
   const userHome = placed("HOME", os.homedir());
   const override = (key: string, fallback: string): string => {
     const value = process.env[key];
@@ -57,12 +72,16 @@ export function localRead(request: LocalRequest) {
     refusalMessage: "The path is a protected user login file and is not served.",
   });
   const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, mergeProtectedPaths(userPaths, instanceCredentialPaths(home, {
-    dbPath: !db.ok || db.path === ":memory:" ? null : placed("db.path", db.path),
+    dbPath: !db.ok || db.path === ":memory:" ? null : anchored("db.path", db.path, launch.resolvedDb),
     transcriptsRoots: [
-      ...(config.transcripts.path ? [placed("transcripts.path", config.transcripts.path)] : []),
+      ...(config.transcripts.path ? [anchored("transcripts.path", config.transcripts.path, launch.transcriptsRoot)] : []),
       placed("OPENRIG_HOME", getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER)),
     ],
     // workspaces-70be N1: the list always refuses the legacy home's transcripts, as the daemon's does.
+    legacyRiggedHome: getLegacyRiggedHome(),
+  }), instanceCredentialPaths(home, {
+    dbPath: typeof launch.resolvedDb === "string" && path.isAbsolute(launch.resolvedDb) ? launch.resolvedDb : null,
+    transcriptsRoots: typeof launch.transcriptsRoot === "string" && path.isAbsolute(launch.transcriptsRoot) ? [launch.transcriptsRoot] : [],
     legacyRiggedHome: getLegacyRiggedHome(),
   })));
   const roots = safety.allowlist;

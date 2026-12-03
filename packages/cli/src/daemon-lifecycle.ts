@@ -13,7 +13,8 @@ import { ConfigStore } from "./config-store.js";
 import { homeBindRefusal, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { daemonStartRefusal, seatDaemonControlRefusal } from "./seat-daemon-guard.js";
-import { OPENRIG_HOME, LEGACY_RIGGED_HOME, readOpenRigEnv } from "./openrig-compat.js";
+import { OPENRIG_HOME, LEGACY_RIGGED_HOME, getCompatibleOpenRigPath, readOpenRigEnv } from "./openrig-compat.js";
+import { TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
 import {
   ensureDefaultWorkspace,
   ensureOpenRigInstance,
@@ -31,6 +32,9 @@ export interface DaemonState {
   host?: string;
   db: string;
   startedAt: string;
+  launchCwd?: string;
+  resolvedDb?: string;
+  transcriptsRoot?: string;
 }
 
 /**
@@ -769,12 +773,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   }
 
   const logOffset = deps.fileSize?.(LOG_FILE) ?? Buffer.byteLength(deps.readFile(LOG_FILE) ?? "");
-  const logFd = deps.openForAppend(LOG_FILE);
-
-  let child: ChildProcess;
-  try {
-    child = deps.spawn(process.execPath, [daemonEntry], {
-    env: buildDaemonEnv(process.env as Record<string, string>, {
+  const launchCwd = callerCwdOrNull();
+  const daemonEnv = buildDaemonEnv(process.env as Record<string, string>, {
       port,
       host: explicitHost,
       db,
@@ -783,7 +783,13 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       transcriptsLines: opts.transcriptsLines,
       transcriptsPollIntervalSeconds: opts.transcriptsPollIntervalSeconds,
       skipKernelBoot: opts.skipKernelBoot,
-    }),
+    });
+  const transcriptsRoot = daemonEnv.OPENRIG_TRANSCRIPTS_PATH || daemonEnv.RIGGED_TRANSCRIPTS_PATH || getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER);
+  const logFd = deps.openForAppend(LOG_FILE);
+  let child: ChildProcess;
+  try {
+    child = deps.spawn(process.execPath, [daemonEntry], {
+    env: daemonEnv,
     stdio: ["ignore", logFd, logFd],
     detached: opts.superviseChild === undefined,
     cwd: homedir(),
@@ -904,7 +910,10 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     }
     assertChild();
     if (!deps.isProcessAlive(pid!)) throw new Error(`Daemon child ${pid} liveness could not be confirmed; state not published`);
-    const state: DaemonState = { pid: pid!, port, host: probeHost, db, startedAt: new Date().toISOString() };
+    const state: DaemonState = { pid: pid!, port, host: probeHost, db, startedAt: new Date().toISOString(),
+      ...(launchCwd !== null ? { launchCwd } : {}),
+      ...(path.isAbsolute(daemonEnv.OPENRIG_DB ?? "") ? { resolvedDb: daemonEnv.OPENRIG_DB } : {}),
+      ...(path.isAbsolute(transcriptsRoot) ? { transcriptsRoot } : {}) };
     try {
       deps.writeFile(STATE_FILE, JSON.stringify(state, null, 2));
       assertChild();

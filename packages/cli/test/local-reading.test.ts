@@ -219,3 +219,69 @@ it.each(["auth.json", "models.json"])("protects Pi %s through a valid linked ope
   }
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
 });
+
+it("workspaces-54w6: a launch record resolves relative transcript and database paths while protecting both", () => {
+  const instance = path.join(home, "instance-54w6");
+  const started = path.join(home, "started-54w6");
+  const reader = path.join(home, "reader-54w6");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(path.join(started, "tx", "rig"), { recursive: true });
+  fs.mkdirSync(reader, { recursive: true });
+  fs.writeFileSync(path.join(started, "tx", "rig", "pane.log"), "private transcript");
+  fs.writeFileSync(path.join(started, "data.sqlite"), "private database");
+  fs.writeFileSync(path.join(home, "plain.md"), "ordinary");
+  fs.writeFileSync(path.join(instance, "daemon.json"), JSON.stringify({ db: path.join(started, "data.sqlite"), launchCwd: started, resolvedDb: path.join(started, "data.sqlite"), transcriptsRoot: path.join(started, "tx") }));
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "tx");
+  vi.stubEnv("OPENRIG_DB", "data.sqlite");
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  const previous = process.cwd();
+  process.chdir(reader);
+  try {
+    expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
+    for (const name of ["started-54w6/tx/rig/pane.log", "started-54w6/data.sqlite"]) {
+      expect(() => localRead({ op: "read", root: "all", path: name }), name).toThrow(expect.objectContaining({ code: "path_protected" }));
+    }
+  } finally { process.chdir(previous); }
+});
+
+
+it("workspaces-54w6: a refused or mismatched record cannot anchor a relative transcript path", () => {
+  const instance = path.join(home, "instance-54w6-refused");
+  const start = path.join(home, "start-54w6-refused");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(start, { recursive: true });
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "tx");
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  const record = path.join(instance, "daemon.json");
+  const payload = JSON.stringify({ launchCwd: start, transcriptsRoot: path.join(start, "other") });
+  fs.writeFileSync(record, payload);
+  expect(() => localRead({ op: "roots" })).toThrow(/transcripts.path is the relative path/);
+  fs.rmSync(record);
+  const target = path.join(home, "linked-record.json");
+  fs.writeFileSync(target, JSON.stringify({ launchCwd: start, transcriptsRoot: path.join(start, "tx") }));
+  fs.symlinkSync(target, record);
+  expect(() => localRead({ op: "roots" })).toThrow(/transcripts.path is the relative path/);
+});
+
+it("workspaces-54w6: a changed absolute configuration does not expose the daemon's recorded files", () => {
+  const instance = path.join(home, "instance-54w6-changed");
+  const old = path.join(home, "old-54w6");
+  const current = path.join(home, "new-54w6");
+  const database = path.join(home, "old-db-54w6");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(old, { recursive: true });
+  fs.mkdirSync(current, { recursive: true });
+  fs.mkdirSync(database, { recursive: true });
+  fs.writeFileSync(path.join(old, "pane.log"), "private transcript");
+  fs.writeFileSync(path.join(database, "data.sqlite"), "private database");
+  fs.writeFileSync(path.join(instance, "daemon.json"), JSON.stringify({ launchCwd: home, resolvedDb: path.join(database, "data.sqlite"), transcriptsRoot: old }));
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", current);
+  vi.stubEnv("OPENRIG_DB", path.join(current, "data.sqlite"));
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  for (const name of ["old-54w6/pane.log", "old-db-54w6/data.sqlite"]) {
+    expect(() => localRead({ op: "read", root: "all", path: name }), name).toThrow(expect.objectContaining({ code: "path_protected" }));
+  }
+});
