@@ -1,7 +1,7 @@
 // workspaces-o2ic U2: the worktree sweep's use case (src/domain/worktree-sweep-service.ts), driven through in-memory fakes of every outbound
 // port: when it sweeps (the triggers, the settle window, one sweep per rig at a time, boot never waits), what it files (one notice, to the
 // Chief of Staff or human@kernel, only when the rows changed), and how a failure becomes a named error line rather than a thrown sweep.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import type { ProcessCwds, RepoListing, SweepRepo, WorktreeFacts } from "../src/domain/worktree-sweep.js";
 import {
@@ -307,6 +307,64 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     h.service.start();
     expect(h.logs).toEqual(["worktree sweep: the rigs could not be listed at daemon start: db closed"]);
     expect(h.hasListener()).toBe(true);
+  });
+});
+
+describe("worktree sweep service: absent owners", () => {
+  const owned: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=build-old@other\nnode=old-node\n" };
+  async function row(over: Partial<WorktreeSweepPorts> = {}, tree = owned, target: SweepRepo = repo) {
+    const h = harness({ ...over, inventory: { repoOf: () => Promise.resolve(target), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) } });
+    const report = await h.service.report({ rigId: RIG, rigName: "openrig", seatCwds: ["/r/a"] });
+    return { row: report.repos[0]!.rows[0]!, errors: report.errors };
+  }
+
+  it("marks an absent owner safe only when the removal checks pass", async () => {
+    const result = await row();
+    expect(result.row.cls).toBe("SAFE_TO_REMOVE");
+    expect(result.row.why).toContain("removal checks passed at sweep time");
+  });
+
+  it.each([
+    ["node", { sessions: new Set<string>(), nodeIds: new Set(["old-node"]) }],
+    ["session", { sessions: new Set(["build-old@other"]), nodeIds: new Set<string>() }],
+  ])("retains a stopped owner found by %s", async (_label, seats) => {
+    const assess = vi.fn(() => Promise.resolve([]));
+    expect((await row({ existingSeats: () => seats, assessRemoval: assess })).row.cls).toBe("OWNER_STOPPED");
+    expect(assess).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the owner inventory is unavailable", async () => {
+    const result = await row({ existingSeats: () => { throw new Error("database unavailable"); } });
+    expect(result.row.cls).toBe("UNREADABLE");
+    expect(result.row.why).toContain("owner absence is unknown");
+    expect(result.errors).toContain("the existing seats could not be read: database unavailable");
+  });
+
+  it("keeps a candidate if the merge target is unknown", async () => {
+    const result = await row({}, owned, { ...repo, mergeTarget: null });
+    expect(result.row.cls).toBe("OWNER_STOPPED");
+    expect(result.row.why).toContain("no merge target is known");
+  });
+
+  it("keeps a candidate when removal checks find a reason", async () => {
+    const result = await row({ assessRemoval: () => Promise.resolve([{ code: "not-merged", detail: "not merged" }]) });
+    expect(result.row.cls).toBe("OWNER_STOPPED");
+    expect(result.row.why).toContain("not merged");
+  });
+
+  it("fails closed when removal checks throw", async () => {
+    const result = await row({ assessRemoval: () => Promise.reject(new Error("probe failed")) });
+    expect(result.row).toMatchObject({ cls: "UNREADABLE", why: "removal checks failed: probe failed" });
+  });
+
+  it.each([
+    ["missing owner", { ...owned, ownerMarker: null }, "UNKNOWN_OWNER"],
+    ["unreadable owner", { ...owned, factError: "owner denied" }, "UNREADABLE"],
+    ["dirty tree", { ...owned, dirtyEntries: 1 }, "DIRTY"],
+  ])("does not assess a %s", async (_label, tree, cls) => {
+    const assess = vi.fn(() => Promise.resolve([]));
+    expect((await row({ assessRemoval: assess }, tree)).row.cls).toBe(cls);
+    expect(assess).not.toHaveBeenCalled();
   });
 });
 

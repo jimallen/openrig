@@ -8,7 +8,7 @@
 //
 // Removal safety uses the same rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
 // merged into the remote default branch, clean, unlocked, not in use, not freshly touched (CoS, 2026-11-25 20:39Z, option A). This core reports
-// only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement. Every worktree row's next command is
+// the owner, placement and a removal-safety snapshot for a tree whose owner is gone. Every worktree row's next command is
 // `rig worktree gc`'s dry run, which applies that rule and marks each tree REMOVE or KEEP with its reason (workspaces-2kk9 U1, verify-qa F3; it
 // was `rig worktree sweep --repo`, which fails in a repo with no origin/HEAD). It names its target explicitly, --into the repo's origin/HEAD;
 // where the repo has none, the row says no target can be named and how to name one, rather than print a command that fails. OpenRig records
@@ -23,6 +23,7 @@
 //   DIRTY          tracked changes or untracked files
 //   UNKNOWN_OWNER  no owner marker (made before U1, or by a shell the shim does not wrap)
 //   OWNER_STOPPED  none of the above: clean, and its owner seat is not running and no process is inside
+//   SAFE_TO_REMOVE owner absent from all known rigs and removal checks passed at sweep time; gc must recheck
 // plus STRAY: an entry under <repo>/.rig-worktrees that git does not know as a worktree (z3 lists worktrees only, so its command is `ls -la`).
 //
 // The notice's rows are text built here, escaped here (a path or marker field is data from disk, so a control character must not reach a
@@ -35,8 +36,10 @@ import { surelyWithin, within } from "./worktree-removal.js";
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
 /** The longest one field of a row may be before it is cut. */
 export const SWEEP_FIELD_MAX = 240;
-/** `rig worktree gc`'s age floor in the next command: the example its own opt-in error gives. A suggestion only: the command is a dry run. */
-export const SWEEP_GC_OLDER_THAN = "24h";
+/** Age floor for the safety snapshot and the suggested gc dry run. */
+const SWEEP_GC_OLDER_THAN_HOURS = 24;
+export const SWEEP_GC_OLDER_THAN = `${SWEEP_GC_OLDER_THAN_HOURS}h`;
+export const SWEEP_GC_OLDER_THAN_MS = SWEEP_GC_OLDER_THAN_HOURS * 60 * 60 * 1000;
 /** The notice's one line on its gc rows (workspaces-2kk9 U2): what gc's dry run reports, how to remove, and which branch it judges against.
  *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels with a reason under each KEEP only, a run that reads
  *  every tree afresh (so a removal run re-checks, never replays the preview), `git worktree remove` never --force, no branch deleted
