@@ -9,7 +9,7 @@ import { storedTimeOf } from "../domain/time-values.js";
 import type { SessionName } from "../domain/session-name.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "./sqlite-rig-repository-records.js";
 import type {
-  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestartResultEvent, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
+  ActivitySamplingSeat, AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestartResultEvent, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
@@ -133,6 +133,20 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a handle is this connection. */
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  activitySamplingSeats(): ActivitySamplingSeat[] {
+    const rows = this.db.prepare(`
+      SELECT s.session_name as session_name, n.id as node_id, n.runtime as runtime,
+        COALESCE(b.attachment_type, 'tmux') as attachment_type
+      FROM nodes n
+      JOIN sessions s ON s.node_id = n.id
+        AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
+      LEFT JOIN bindings b ON b.node_id = n.id
+      WHERE s.status = 'running'
+        AND s.session_name IS NOT NULL
+    `).all() as Array<{ session_name: SessionName; node_id: NodeId; runtime: string | null; attachment_type: string }>;
+    return rows.map((row) => ({ nodeId: row.node_id, sessionName: row.session_name, runtime: row.runtime, attachmentType: row.attachment_type }));
   }
 
   identityOfNode(node: NodeId): GenerationIdentity | null { return this.seats.identityOfNode(node); }

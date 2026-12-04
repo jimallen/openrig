@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect } from "vitest";
 import type Database from "better-sqlite3";
 import {
@@ -126,7 +127,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
 
   it("a claude seat is auto-declared and the self-report rung DECIDES over contradicting sampling", async () => {
     const { svc, db } = harness({ runtime: "claude-code", selfReport: "busy" });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.hasRungInventory(SEAT)).toBe(true);
     const s = svc.getSeatState(SEAT)!;
     expect(s.activity).toBe("working");
@@ -135,7 +136,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
 
   it("reader null (unreadable file) → SILENT fall to sampling, no error, honest idle", async () => {
     const { svc, db } = harness({ runtime: "claude-code", selfReport: "null" });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(SEAT)!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("window-sampling");
@@ -144,7 +145,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
   it("a tmux-hosted codex seat has no hc status, so its self-report has not answered and sampling decides (workspaces-oqvx)", async () => {
     // "null" is what the codex reader answers with no hc terminal for the seat: the rung is declared, and silent.
     const { svc, db } = harness({ runtime: "codex", selfReport: "null" });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(SEAT)!;
     expect(s.decidedBy).toBe("window-sampling");
     const self = s.rungs.find((r) => r.rung === "self-report")!;

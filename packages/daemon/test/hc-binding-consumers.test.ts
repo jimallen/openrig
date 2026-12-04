@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // hc cutover, package W13: every consumer of a seat's binding must treat a row bound to an hc terminal as it treats a
 // tmux row, wherever the seat matters, and must never read the NULL `tmux_pane` of an hc row (migration 121) as a dead or
 // missing seat. Each test below fails on the consequence the cutover would otherwise have, named in its title.
@@ -228,7 +229,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     const read = vi.fn(async (_target: string) => 1_700_000_000);
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: read }, defaultWindowSeconds: 3, now: () => new Date("2026-01-01T00:00:00Z") });
 
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
     expect(read.mock.calls.map((c) => c[0]).sort()).toEqual(["hc@rig", "tm@rig"]);
   });

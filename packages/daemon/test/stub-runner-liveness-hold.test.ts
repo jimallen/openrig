@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-knd: a stub seat (hooks only, no live state of its own) holds its last hook state until the next event while
 // its runner is alive, and degrades to unknown, visibly (seat.rung_health), the moment that liveness goes stale or the
 // runner records its exit (build-arch's bounded form of (c), workspaces-adn). Liveness is the runner's own self-dated word:
@@ -78,10 +79,10 @@ const idle = { activity: "idle-at-prompt" as const, needsInput: { count: 0, reas
 describe("workspaces-knd: a stub seat's hook state is held while its runner is alive", () => {
   it("a live runner (alive tick 1 s old) holds its Stop's idle past the 15 s hook window", async () => {
     const { svc, db, clock } = harness("stub", (now) => alive(now - 1_000));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now += 30_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("lifecycle-hooks");
@@ -90,14 +91,14 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
   it("the alive tick stops (last stamp 21 s old, window 20 s): unknown, with a seat.rung_health degradation", async () => {
     const t0 = 7_000_000;
     const { svc, db, clock, health } = harness("stub", () => alive(t0));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now = t0 + 10_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity, "inside both windows").toBe("idle-at-prompt");
     expect(health, "no degradation while the runner is alive").toEqual([]);
     clock.now = t0 + 21_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health.map((e) => [e.rung, e.from, e.to])).toEqual([["lifecycle-hooks", "authoritative", "identity-only"]]);
     expect(health[0]!.sourceId).toBe("stub:runner-alive");
@@ -106,11 +107,11 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
   it("the runner records its exit: unknown at once, even with a 2 s old hook, and the degradation is visible", async () => {
     let exited = false;
     const { svc, db, clock, health } = harness("stub", (now) => alive(now - 500, exited));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now += 2_000;
     exited = true;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health.map((e) => [e.from, e.to])).toEqual([["authoritative", "identity-only"]]);
   });
@@ -118,11 +119,11 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
   it("a dead runner is not left waiting on input: its needs-input hook stops counting when its liveness goes stale", async () => {
     const t0 = 7_000_000;
     const { svc, db, clock } = harness("stub", () => alive(t0));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, { needsInput: { count: 1, reason: "permission_prompt" } }));
     expect(svc.getSeatState(mintNodeId(SEAT))!.needsInput.count).toBe(1);
     clock.now = t0 + 21_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.needsInput).toEqual({ count: 0, reason: null });
   });
 
@@ -130,13 +131,13 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     const t0 = 7_000_000;
     let lastAlive = t0;
     const { svc, db, clock, health } = harness("stub", () => alive(lastAlive));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now = t0 + 25_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     lastAlive = clock.now; // the tick resumes (a stalled event loop, not a dead runner)
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
     expect(health.map((e) => [e.from, e.to])).toEqual([["authoritative", "identity-only"], ["identity-only", "authoritative"]]);
   });
@@ -161,11 +162,11 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     });
     quiet.onRungHealth((e) => health.push(e));
     void svc; // the hc harness above is not used by this row
-    await quiet.pollAllRunningTmuxSeats(db);
+    await quiet.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     quiet.reportEvidence(hook(1, clock.now, { activity: "working", needsInput: { count: 0, reason: null } }));
     for (let s = 1; s <= 32; s++) { // one sweep a second, past the 15 s hook window and the 10 s contradiction window after it
       clock.now = t0 + s * 1_000;
-      await quiet.pollAllRunningTmuxSeats(db);
+      await quiet.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     }
     expect(health.map((e) => [e.from, e.to, e.reason.startsWith("cross-rung contradiction")])).toEqual([["authoritative", "identity-only", true]]);
     expect(quiet.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt"); // sampling decides once the hook is degraded
@@ -173,22 +174,22 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
 
   it("control: with no liveness answer (no alive record, or a runner too old to tick) the 15 s hook window applies as before", async () => {
     const { svc, db, clock, health } = harness("stub", () => null);
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now += 10_000;
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
     clock.now += 6_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health).toEqual([]);
   });
 
   it("control: a fixture seat (hooks only, no liveness port of its own) is not read and keeps the 15 s window", async () => {
     const { svc, db, clock, reads } = harness("fixture", (now) => alive(now));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     svc.reportEvidence({ ...hook(1, clock.now, idle), sourceId: "fixture:hooks" });
     clock.now += 16_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(reads).toEqual([]);
   });

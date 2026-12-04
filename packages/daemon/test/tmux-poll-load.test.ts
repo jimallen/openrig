@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OF-176: the daemon's poll loops share one tmux window listing per tick, a seat whose session that listing lacks costs
 // no per-seat read, and an idle pane costs no structural capture. A live 15-seat laptop daemon started ~21 tmux processes
 // a second; 8 seats of an archived rig whose sessions no longer existed cost two thirds of them, read one by one every tick.
@@ -140,7 +141,7 @@ describe("SeatActivityService sweep", () => {
       readPaneLastActivity: async (pane: string) => { reads.push(pane); return null; },
     };
     const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads).toEqual(["nostamp@r"]);
     expect(t.count("list-windows")).toBe(1);
   });
@@ -153,7 +154,7 @@ describe("SeatActivityService sweep", () => {
       readSessionWindowSnapshot: (maxAgeMs: number) => t.adapter.readSessionWindowSnapshot(maxAgeMs),
       readPaneLastActivity: async (pane: string) => { reads.push(pane); return null; },
     };
-    await new SeatActivityService({ tmux, defaultWindowSeconds: 3 }).pollAllRunningTmuxSeats(db);
+    await new SeatActivityService({ tmux, defaultWindowSeconds: 3 }).pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads.sort()).toEqual(["a@r", "b@r"]);
   });
 });

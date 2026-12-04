@@ -12,17 +12,20 @@ const inventoryNames = [
   "sessionClaudeConfigDir", "startupCompletedAt", "bindingAttachmentType", "bindingId", "bindingTmuxPane", "bindingTerminalAddress",
 ];
 const portNames = [
-  "sharesConnectionWith", "inSnapshot", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
+  "sharesConnectionWith", "inSnapshot", "activitySamplingSeats", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
   "restoreEvents", "restartResults", "orientedSeats", "latestStartupFailure", "latestHeldEvent", "restoreReceiptsAfter", "latestSessionCodeMode",
   "latestSessionClaudeConfigDir", "nodeIdOf", "seatOfNode", "nodeIdsOfRig", "binding", "startupContext", "seatRecordColumns", "recentEvents", "edgesOf",
   "assignedWorkBySession", "identityOfNode", "identityOfRig", "identityOfAllRigs",
 ];
 
-type PortCensus = { inventory: string[]; port: string[]; columnFields: string[] };
+const activityNames = ["nodeId", "sessionName", "runtime", "attachmentType"];
+
+type PortCensus = { inventory: string[]; activity: string[]; port: string[]; columnFields: string[] };
 function census(source: string): PortCensus {
   const sf = ts.createSourceFile("seat-inventory-facts.ts", source, ts.ScriptTarget.Latest, true);
   const inventory = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "SeatInventoryFact");
   const port = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "SeatInventoryFacts");
+  const activity = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "ActivitySamplingSeat");
   const names = (node: ts.InterfaceDeclaration | undefined): string[] => node?.members.map((member) => member.name?.getText(sf) ?? "<unnamed>") ?? [];
   const columnFields: string[] = [];
   const visit = (node: ts.Node): void => {
@@ -33,13 +36,14 @@ function census(source: string): PortCensus {
     ts.forEachChild(node, visit);
   };
   if (port) visit(port);
-  return { inventory: names(inventory), port: names(port), columnFields };
+  return { inventory: names(inventory), activity: names(activity), port: names(port), columnFields };
 }
 function rowLeak(source: string): boolean {
   if (/\bBindingRow\b/.test(source)) return true;
   if (!source.includes("interface SeatInventoryFacts")) return false;
   const result = census(source);
   return JSON.stringify(result.inventory) !== JSON.stringify(inventoryNames)
+    || JSON.stringify(result.activity) !== JSON.stringify(activityNames)
     || JSON.stringify(result.port) !== JSON.stringify(portNames) || result.columnFields.length !== 0;
 }
 
@@ -60,12 +64,17 @@ describe("seat inventory binding port census", () => {
     const source = readFileSync(file, "utf8").replace("export interface SeatInventoryFact {", "export interface SeatInventoryFact {\n  extra_column: string;");
     expect(rowLeak(source)).toBe(true);
   });
+  it("refuses an added activity sampling field", () => {
+    const source = readFileSync(file, "utf8").replace("export interface ActivitySamplingSeat {", "export interface ActivitySamplingSeat {\n  extra_column: string;");
+    expect(rowLeak(source)).toBe(true);
+  });
   it("exports a binding value, without the persistence row or migration detail", () => {
     const source = readFileSync(file, "utf8");
     const result = census(source);
     console.log(`seat inventory port census: ${result.port.length} port members, ${result.inventory.length} SeatInventoryFact members; column-field hits:`, result.columnFields);
     expect(result.port).toEqual(portNames);
     expect(result.inventory).toEqual(inventoryNames);
+    expect(result.activity).toEqual(activityNames);
     expect(result.columnFields).toEqual([]);
     expect(rowLeak(source)).toBe(false);
     expect(source).toContain("binding(node: NodeId): Binding | null;");

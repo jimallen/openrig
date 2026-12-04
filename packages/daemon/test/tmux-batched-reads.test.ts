@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // The 1 Hz seat-activity sweep spawned one `tmux display-message` per seat (~85/s, 51.7% of daemon CPU at 87 seats); the
 // identity sweep one getPanePid + one getPaneCommand per seat. Each sweep now reads every seat with ONE tmux call and falls
 // back to the per-seat read only on a miss. Outputs must equal the per-seat path. (#161)
@@ -100,7 +101,7 @@ describe("SeatActivityService sweep with the batch", () => {
       ? { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }
       : { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p) };
     const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: NOW });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const out = Object.fromEntries(SEATS.map(([, s]) => [s, svc.getSeatActivity(s)]));
     db.close();
     return { out, calls };
@@ -122,7 +123,7 @@ describe("SeatActivityService sweep with the batch", () => {
     const { exec } = fakeExec(); const real = new TmuxAdapter(exec as never);
     const readPaneLastActivity = vi.fn((p: string) => real.readPaneLastActivity(p));
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity, readAllSessionWindowActivity: async () => null }, defaultWindowSeconds: 3, now: NOW });
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(readPaneLastActivity).toHaveBeenCalledTimes(5);
     db.close();
   });

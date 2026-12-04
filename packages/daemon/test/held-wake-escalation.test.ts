@@ -84,7 +84,7 @@ function fixture(runtime = "claude-code") {
 }
 
 async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unknown") {
-  await f.oracle().pollAllRunningTmuxSeats(f.db);
+  await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
   const repo = new QueueRepository(f.db, f.bus, sqliteQueuePorts(f.db), { validateRig: () => true });
   const row = await repo.create({ sourceSession: "planner@r1001", destinationSession: f.name,
     body: "finish synthetic assigned work", summary: "synthetic obligation", nudge: false });
@@ -116,7 +116,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
   const targets: string[] = [];
   for (const ageMs of [60_000, 3_600_000, 86_400_000]) {
     f.clock.value = new Date(Date.now() + ageMs);
-    await f.oracle().pollAllRunningTmuxSeats(f.db);
+    await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     // These cases need the gate's evidence: the in-memory oracle alone has none.
     if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), refused!.tsText)).toBe(oracleAlone);
     const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
@@ -157,7 +157,7 @@ it.each([["codex", "PermissionRequest", null], ["claude-code", "Notification", "
     expect(alerts()).toHaveLength(1);
     f.clock.value = new Date(f.clock.value.getTime() + 10_000);
     await f.hook("Stop", null, 0);
-    await f.oracle().pollAllRunningTmuxSeats(f.db);
+    await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect((await f.transport.send(f.name, "synthetic follow-on after Stop")).ok).toBe(true);
     await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState, retryIntervalSeconds: 1,

@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { SeatInventoryFacts } from "./seat/seat-inventory-facts.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatActivity } from "./types.js";
 import type {
@@ -219,7 +219,7 @@ export class SeatActivityService {
    * Drives the per-tick cadence from `start(intervalMs, db)`; callers
    * can also invoke directly for tests or one-shot refresh.
    */
-  async pollAllRunningTmuxSeats(db: Database.Database): Promise<void> {
+  async pollAllRunningTmuxSeats(seats: Pick<SeatInventoryFacts, "activitySamplingSeats">): Promise<void> {
     // SINGLE-FLIGHT and HELD until the reads settle: a new sweep never starts while one is in flight,
     // so a slowed/stuck tmux can never accumulate overlapping whole-fleet window-activity sweeps — at
     // most one sweep's worth is ever in flight. This suppresses OVERLAP only; a non-overlapping tick
@@ -227,19 +227,10 @@ export class SeatActivityService {
     if (this.sweeping) return;
     this.sweeping = true;
     try {
-      const rows = db.prepare(`
-        SELECT s.session_name as session_name, n.id as node_id, n.runtime as runtime,
-          COALESCE(b.attachment_type, 'tmux') as attachment_type
-        FROM nodes n
-        JOIN sessions s ON s.node_id = n.id
-          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-        LEFT JOIN bindings b ON b.node_id = n.id
-        WHERE s.status = 'running'
-          AND s.session_name IS NOT NULL
-      `).all() as Array<{ session_name: SessionName; node_id: NodeId; runtime: string | null; attachment_type: string }>;
+      const rows = seats.activitySamplingSeats();
       // A seat in an hc terminal is sampled like one in a tmux pane: the adapter answers for both.
-      const tmuxRows = rows.filter((r) => r.attachment_type === "tmux" || r.attachment_type === "hc");
-      const liveTmux = new Set<string>(tmuxRows.map((r) => r.session_name));
+      const tmuxRows = rows.filter((r) => r.attachmentType === "tmux" || r.attachmentType === "hc");
+      const liveTmux = new Set<string>(tmuxRows.map((r) => r.sessionName));
       for (const pane of this.latestByPaneId.keys()) {
         if (!liveTmux.has(pane)) this.latestByPaneId.delete(pane);
       }
@@ -247,7 +238,7 @@ export class SeatActivityService {
       // Retire bindings as well as terminal observations: hook-only seats may
       // have oracle evidence without ever producing a sampler observation.
       // Running non-tmux seats retain their hook evidence; only sampling is tmux-only.
-      const live = new Set<string>(rows.map((r) => r.session_name));
+      const live = new Set<string>(rows.map((r) => r.sessionName));
       const observed = new Set([...this.latestByPaneId.keys(), ...this.sessionToSeat.keys()]);
       for (const pane of observed) {
         if (!live.has(pane)) this.forgetSeat(pane);
@@ -258,10 +249,10 @@ export class SeatActivityService {
       // codex hooks-at-trial, generic sampling floor) — production-complete without
       // touching the launch machinery.
       for (const r of tmuxRows) {
-        const known = this.ladder.get(r.node_id);
-        if (!known || known.inventory === null || known.sessionName !== r.session_name) {
+        const known = this.ladder.get(r.nodeId);
+        if (!known || known.inventory === null || known.sessionName !== r.sessionName) {
           this.declareRungInventory(
-            { seatNodeId: r.node_id, sessionName: r.session_name },
+            { seatNodeId: r.nodeId, sessionName: r.sessionName },
             runtimeRungInventory(r.runtime),
           );
         }
@@ -283,7 +274,7 @@ export class SeatActivityService {
       }
       // Best-effort: a single seat's failure does not crash the loop.
       await Promise.all(tmuxRows.map(async (r) => {
-        try { await this.observeSeat(r.session_name, undefined, batch, listed); } catch { /* swallow */ }
+        try { await this.observeSeat(r.sessionName, undefined, batch, listed); } catch { /* swallow */ }
       }));
     } finally {
       this.sweeping = false;
@@ -296,10 +287,10 @@ export class SeatActivityService {
    * Start the scheduler. Polls every running tmux-bound seat once per
    * `intervalMs`. Idempotent — calling twice is a no-op.
    */
-  start(db: Database.Database, intervalMs: number = DEFAULT_POLL_INTERVAL_MS): void {
+  start(seats: Pick<SeatInventoryFacts, "activitySamplingSeats">, intervalMs: number = DEFAULT_POLL_INTERVAL_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      runTimerTask("seat-activity", () => this.pollAllRunningTmuxSeats(db));
+      runTimerTask("seat-activity", () => this.pollAllRunningTmuxSeats(seats));
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
       (this.timer as NodeJS.Timeout).unref();

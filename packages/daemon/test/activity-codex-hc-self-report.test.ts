@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-oqvx: a Codex seat held as an hc terminal has no sampling (hc has no activity clock) and its hooks enter at trial,
 // so before this rung its arbitrated state read unknown forever. Its self-report is Codex's own hc status (OSC 7501), read from
 // HcCoreWatch's view through adapters/codex-hc-self-report.ts. The rows below drive the real SeatActivityService and the real
@@ -77,9 +78,9 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it("RED: working holds through a long silent tool call, past the hooks' window, decided by self-report", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     clock.now += HOOK_AUTHORITY_WINDOW_MS * 20; // 300 s with no new status: the call is still running
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report");
@@ -88,14 +89,14 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it("RED: an approval prompt (blocked) counts one needing input, and the same rung clears it when the call runs", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "blocked", kind: "permission" }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     let s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.needsInput).toEqual({ count: 1, reason: "permission dialog owns input" });
     expect(s.needsInputEvidence?.rung).toBe("self-report");
 
     clock.now += 1_500;
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.needsInput).toEqual({ count: 0, reason: null });
     expect(s.needsInputEvidence?.rung, "an observed clear, not a default zero").toBe("self-report");
@@ -105,7 +106,7 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it.each(["done", "idle"])("RED: a turn that has ended (%s) reads idle at the prompt", async (status) => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: status, kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("self-report");
@@ -116,7 +117,7 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it("RED iejh: a turn that ended in an error reads idle at the prompt, with nothing needing input", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "error", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("self-report");
@@ -126,11 +127,11 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it("RED: a Codex that died (terminal finished) retracts working at once: unknown, never a stale working", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     clock.now += 1_000;
     state.view = viewOf(terminal({ state: "finished", reason: "exited", status: null, finished_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("unknown");
     expect(s.needsInput.count).toBe(0);
@@ -138,9 +139,9 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
 
   it("control: a Codex seat with no hc terminal (tmux-hosted, or no core) is as before: no answer, unknown", async () => {
     const { svc, db, clock, claude } = harness();
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     clock.now += 60_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("unknown");
     expect(s.decidedBy).toBeNull();
@@ -150,7 +151,7 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   it("control: a live terminal that has not reported a status yet is no answer", async () => {
     const { svc, db, state } = harness();
     state.view = viewOf(terminal({ reported: false, status: null, status_ms: null }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.decidedBy).toBeNull();
   });
 
@@ -168,7 +169,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
   it("RED F1: a terminal with the seat's terminal name but another seat's label is not this seat's: no answer", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(foreign({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.decidedBy).toBeNull();
   });
 
@@ -176,7 +177,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
     const { svc, db, clock, state } = harness("codex", { windowActivity: (now) => now / 1000 - 10 }); // silent past the 3 s window
     state.binding = { attachmentType: "tmux", terminalAddress: null };
     state.view = viewOf(foreign({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.decidedBy).toBe("window-sampling");
     expect(s.activity).toBe("idle-at-prompt");
@@ -186,7 +187,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
     const { svc, db, state } = harness("codex", { windowActivity: (now) => now / 1000 - 10 });
     state.binding = { attachmentType: "tmux", terminalAddress: null };
     state.view = viewOf(terminal({ address: "t-old-hc", state: "finished", status: null, finished_ms: 4_990_000 }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.decidedBy).toBe("window-sampling");
     expect(s.activity).toBe("idle-at-prompt");
@@ -196,7 +197,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
     const { svc, db, clock, state } = harness();
     state.binding = { attachmentType: "hc", terminalAddress: "t-current" };
     state.view = viewOf(terminal({ address: "t-previous", status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.getSeatState(mintNodeId(SEAT))!.decidedBy).toBeNull();
   });
 
@@ -205,7 +206,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
     state.binding = { attachmentType: "hc", terminalAddress: "t-current" };
     state.view = viewOf(terminal({ address: "t-previous", status: { state: "idle", kind: null } }),
       terminal({ address: "t-current", status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.decidedBy).toBe("self-report");
     expect(s.activity).toBe("working");
@@ -294,12 +295,12 @@ describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hea
   it("RED: the core goes silent (no heartbeat): working stops deciding once the watch's window passes", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").decidedBy).toBe("self-report");
     const lastHeard = clock.now;
     state.heard = () => lastHeard;                 // the watch hears nothing more; its view stays as it was
     clock.now += CODEX_HC_LIVENESS_WINDOW_MS + 1_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state");
     expect(s.decidedBy, "a frozen view no longer decides").not.toBe("self-report");
     expect(s.activity).not.toBe("working");
@@ -308,18 +309,18 @@ describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hea
   it("RED: the stream has ended (nothing heard): the last claim expires on its own bound", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     state.heard = () => null;                      // the watch's connection ended
     clock.now += CODEX_HC_LIVENESS_WINDOW_MS + 1_000;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").decidedBy).not.toBe("self-report");
   });
 
   it("control: while heartbeats arrive, working holds through a long silent call, decided by self-report", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    for (let i = 0; i < 10; i++) { await svc.pollAllRunningTmuxSeats(db); clock.now += CODEX_HC_LIVENESS_WINDOW_MS / 2; }
-    await svc.pollAllRunningTmuxSeats(db);
+    for (let i = 0; i < 10; i++) { await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db)); clock.now += CODEX_HC_LIVENESS_WINDOW_MS / 2; }
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const s = must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state");
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report");
@@ -328,14 +329,14 @@ describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hea
   it("inside the window the claim still decides; one millisecond past it, it does not", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const lastHeard = clock.now;
     state.heard = () => lastHeard;
     clock.now = lastHeard + CODEX_HC_LIVENESS_WINDOW_MS;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").decidedBy, "at the window's edge").toBe("self-report");
     clock.now += 1;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").decidedBy, "past it").not.toBe("self-report");
   });
 
@@ -343,17 +344,17 @@ describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hea
   it("RED: an approval prompt (blocked) stops counting as needing input once the silent core's window passes", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "blocked", kind: "permission" }, status_ms: clock.now }));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const held = must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state");
     expect(held.needsInput, "control: the dialog counts while the core is heard").toEqual({ count: 1, reason: "permission dialog owns input" });
     expect(held.needsInputEvidence?.rung).toBe("self-report");
     const lastHeard = clock.now;
     state.heard = () => lastHeard;                 // the core goes silent; the view still shows the dialog
     clock.now = lastHeard + CODEX_HC_LIVENESS_WINDOW_MS;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").needsInput.count, "at the window's edge it still counts").toBe(1);
     clock.now += 1;
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     const past = must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state");
     expect(past.needsInput, "a frozen dialog no longer needs input").toEqual({ count: 0, reason: null });
     expect(past.needsInputEvidence?.rung ?? null, "and self-report no longer answers it").not.toBe("self-report");

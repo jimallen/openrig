@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // Slice 15 — SeatActivityService unit tests (TDD).
 //
 // The service is the daemon's owner of the `terminal-active` primitive.
@@ -31,6 +32,14 @@ const FIXED_NOW = new Date("2026-05-16T10:00:00.000Z");
 const FIXED_NOW_EPOCH = FIXED_NOW.getTime() / 1000;
 
 describe("SeatActivityService", () => {
+  it("releases its sweep guard when the seat facts fail", async () => {
+    const svc = new SeatActivityService({ tmux: makeTmuxAdapter({}), defaultWindowSeconds: 3 });
+    const activitySamplingSeats = vi.fn<() => []>().mockImplementationOnce(() => { throw new Error("seat facts unavailable"); }).mockReturnValue([]);
+    await expect(svc.pollAllRunningTmuxSeats({ activitySamplingSeats })).rejects.toThrow("seat facts unavailable");
+    await expect(svc.pollAllRunningTmuxSeats({ activitySamplingSeats })).resolves.toBeUndefined();
+    expect(activitySamplingSeats).toHaveBeenCalledTimes(2);
+  });
+
   it("pollSeat records ACTIVE observation when window_activity is within the silence window", async () => {
     // Activity 1s ago, window 3s → active
     const tmux = makeTmuxAdapter({ "claude@rig": FIXED_NOW_EPOCH - 1 });
@@ -209,11 +218,11 @@ describe("SeatActivityService", () => {
         } as unknown as TmuxAdapter;
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
 
-        const sweep1 = svc.pollAllRunningTmuxSeats(db);       // starts; issues both reads, both hold on the gate
+        const sweep1 = svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));       // starts; issues both reads, both hold on the gate
         await new Promise((r) => setTimeout(r, 0));           // flush so sweep1's reads are issued
         expect(reads).toBe(2);                                // sweep1 is in flight, holding two reads
 
-        const sweep2 = svc.pollAllRunningTmuxSeats(db);       // must be single-flight while sweep1 holds
+        const sweep2 = svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));       // must be single-flight while sweep1 holds
         await new Promise((r) => setTimeout(r, 0));           // give sweep2 a tick to do whatever it will
         expect(reads).toBe(2);                                // WITHOUT the guard sweep2 would add 2 more reads (overlap)
 
@@ -222,7 +231,7 @@ describe("SeatActivityService", () => {
         expect(reads).toBe(2);
 
         // guard resets in finally: a fresh sweep after settle runs normally
-        await svc.pollAllRunningTmuxSeats(db);
+        await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
         expect(reads).toBe(4);
       } finally {
         db.close();
@@ -247,7 +256,7 @@ describe("SeatActivityService", () => {
         });
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
 
-        await svc.pollAllRunningTmuxSeats(db);
+        await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
         expect(svc.getSeatActivity("dev@rig")!.isActiveWithinWindow).toBe(true);
         expect(svc.getSeatActivity("qa@rig")!.isActiveWithinWindow).toBe(false);
@@ -274,7 +283,7 @@ describe("SeatActivityService", () => {
           "qa@rig": FIXED_NOW_EPOCH,
         });
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
-        await svc.pollAllRunningTmuxSeats(db);
+        await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
         expect(svc.getSeatActivity("dev@rig")).not.toBeNull();
         expect(svc.getSeatActivity("qa@rig")).toBeNull(); // detached → skipped
@@ -295,12 +304,12 @@ describe("SeatActivityService", () => {
 
         const tmux = makeTmuxAdapter({ "dev@rig": FIXED_NOW_EPOCH });
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
-        await svc.pollAllRunningTmuxSeats(db);
+        await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
         expect(svc.getSeatActivity("dev@rig")).not.toBeNull();
 
         // Stop the seat; expect the observation to drop on next sweep.
         db.prepare("UPDATE sessions SET status = 'detached' WHERE id = 's1'").run();
-        await svc.pollAllRunningTmuxSeats(db);
+        await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
         expect(svc.getSeatActivity("dev@rig")).toBeNull();
       } finally {
         db.close();

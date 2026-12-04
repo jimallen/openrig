@@ -122,11 +122,21 @@ export interface AssignedWorkCounts {
 /** Which seats a read covers: one rig, a set of rigs, or the whole fleet. Rows come back ordered by rig then creation, so a caller can group them. */
 export type InventoryScope = { rig: RigId } | { rigs: readonly string[] } | "all";
 
+/** The newest running session of a seat, including attachments that are not sampled. */
+export interface ActivitySamplingSeat {
+  nodeId: NodeId;
+  sessionName: SessionName;
+  runtime: string | null;
+  attachmentType: string;
+}
+
 export interface SeatInventoryFacts {
   /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is. */
   sharesConnectionWith(handle: unknown): boolean;
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */
   inSnapshot<T>(read: () => T): T;
+  /** The newest running sessions that the activity observer uses to sample or retire seats. */
+  activitySamplingSeats(): ActivitySamplingSeat[];
   /** The seats in `scope` with their newest session and binding. */
   seatRows(scope: InventoryScope): SeatInventoryFact[];
   /** The rig's latest usable snapshot, or null. */

@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -78,7 +79,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     const host = new HcAdapter(core.client());
     const f = fixture(new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }));
     expect(await host.createSession(f.session.sessionName, "/tmp"), "the first occupant got a terminal").toEqual({ ok: true });
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)?.activity).toBe("idle-at-prompt");
     expect(await host.killSession(f.session.sessionName)).toEqual({ ok: true });
     forceSessionStatus(f.sessions, f.session.id, "exited");
@@ -93,8 +94,8 @@ describe("retired hook evidence through the real HTTP route", () => {
     expect(f.store.getLatestForNode({ nodeId: f.node.id })).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
     expect(f.oracle.getSeatStateBySession(successor)?.needsInput).toEqual({ count: 1, reason: "permission_prompt" });
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)).toBeNull();
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.oracle.getSeatStateBySession(successor)?.needsInput).toEqual({ count: 1, reason: "permission_prompt" });
     await f.hook(); // old occupant remains archival and cannot replace the successor
     expect(f.oracle.getSeatStateBySession(successor)?.needsInput).toEqual({ count: 1, reason: "permission_prompt" });
@@ -105,7 +106,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     await f.hook();
     expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("idle-at-prompt");
     forceSessionStatus(f.sessions, f.session.id, "exited");
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook();
     expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("unknown");
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)).toBeNull();
@@ -116,7 +117,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     forceSessionStatus(f.sessions, f.session.id, "exited");
     const successor = f.sessions.registerSession(f.node.id, mintSessionName("dev-b@retirement-hooks"));
     forceSessionStatus(f.sessions, successor.id, "running");
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook({ sessionName: successor.sessionName, nodeId: f.node.id, hookEvent: "UserPromptSubmit",
       generation: f.sessions.currentOccupantTenure(f.node.id)!.generationUuid });
     expect(f.oracle.getSeatStateBySession(successor.sessionName)!.activity).toBe("working");
@@ -137,19 +138,19 @@ describe("retired hook evidence through the real HTTP route", () => {
     const f = fixture();
     f.sessions.updateBinding(f.node.id, { attachmentType: "external_cli" });
     await f.hook();
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)!.activity).toBe("idle-at-prompt");
   });
 
   it("a delayed registered generation cannot overwrite a same-name successor's current oracle", async () => {
     const f = fixture(); await f.hook();
     forceSessionStatus(f.sessions, f.session.id, "exited");
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     const successor = f.sessions.registerSession(f.node.id, f.session.sessionName, "handover");
     const currentGeneration = f.sessions.currentOccupantTenure(f.node.id)!.generationUuid;
     expect(currentGeneration).not.toBe(f.generation);
     forceSessionStatus(f.sessions, successor.id, "running");
-    await f.oracle.pollAllRunningTmuxSeats(f.db);
+    await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook({ hookEvent: "UserPromptSubmit", generation: currentGeneration });
     expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("working");
     await f.hook({ generation: f.generation });

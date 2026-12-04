@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-bode: a Codex seat in an hc terminal has an authoritative self-report rung (its own hc status, workspaces-oqvx)
 // and hooks at trial. Agreeing with that self-report for an hour promotes the hooks. Codex posts no per-tool hook, so after a
 // PermissionRequest the hook rung's newest needs-input claim stays count 1 until Stop, while the self-report rung has
@@ -79,7 +80,7 @@ function harness() {
   };
   const status = async (s: string) => {
     state.view = viewOf(terminal(s, clock.now));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
   };
   /** An hour of production agreement: Codex's own status and its hooks both say working. */
   const promoteHooks = async () => {

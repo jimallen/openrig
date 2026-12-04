@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -73,13 +74,13 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
   it("a stopped durable seat loses oracle confidence while another running seat stays observable", async () => {
     const f = await fixture();
     await f.add(1, "node-a", "a@fixture"); await f.add(2, "node-b", "b@fixture");
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     const before = f.svc.getSeatState(mintNodeId("node-a"))!;
     expect(f.waiting("a@fixture").liveness.confidence).toBe("oracle");
     const nextState = f.svc.waitForSeatState(mintNodeId("node-a"), { afterSeq: before.seq, timeoutMs: 1000 });
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = 'node-a'").run();
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(await f.adapter.hasSession("a@fixture")).toBe(false);
     expect(f.svc.getSeatActivity("a@fixture")).toBeNull();
     expect(f.waiting("a@fixture").liveness).toMatchObject({ activity: "unknown", confidence: "unknown" });
@@ -90,21 +91,21 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
 
   it("a revived same-name seat gets fresh sampler evidence after retirement", async () => {
     const f = await fixture(); await f.add(1, "node-a", "a@fixture");
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited'").run();
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("unknown");
     await f.add(2, "node-a", "a@fixture");
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.svc.getSeatStateBySession("a@fixture")).toMatchObject({ activity: "idle-at-prompt", decidedBy: "window-sampling" });
   });
 
   it("binds a replacement session and forgetting the old name preserves the current oracle", async () => {
     const f = await fixture(); await f.add(1, "node-a", "old@fixture");
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.add(2, "node-a", "new@fixture");
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.svc.getSeatStateBySession("old@fixture")).toBeNull();
     expect(f.svc.getSeatActivity("new@fixture")).not.toBeNull();
     expect(f.svc.getSeatStateBySession("new@fixture")).toMatchObject({ activity: "idle-at-prompt", decidedBy: "window-sampling" });
@@ -120,7 +121,7 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
       rung: "lifecycle-hooks", seq: 1, observedAt: new Date().toISOString(), activity: "working",
       needsInput: { count: 1, reason: "permission" } });
     expect(f.svc.getSeatActivity("a@fixture")).toBeNull();
-    await f.svc.pollAllRunningTmuxSeats(f.db);
+    await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.svc.getSeatState(mintNodeId("node-a"))).toMatchObject({ activity: "unknown", needsInput: { count: 0, reason: null } });
     expect(f.svc.hasRungInventory(mintNodeId("node-a"))).toBe(false);
   });
