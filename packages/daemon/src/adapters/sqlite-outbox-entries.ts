@@ -1103,7 +1103,7 @@ export class MessageStore implements SeatMessages {
    *  here on the same schedule. A prior proven path becomes uncertain before another attempt can write a different way. The CAS on
    *  `attempts` means one claim per attempt. Leaves `accepted`. */
   private claimAttemptRow(message: StoredMessage, nextAttemptAtMs: number): boolean {
-    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', message_pump_owned = 1, attempts = attempts + 1,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
       WHERE outbox_id = ? AND attempts = ? AND ${OPEN} AND (delivery_state IS NOT 'sending' OR message_pump_owned = 1)`)
       .run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;

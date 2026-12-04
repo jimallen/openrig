@@ -204,7 +204,7 @@ export interface SeatMessages {
   /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
    *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
   claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean;
-  /** One attempt of one text: every row claims it, or none does. */
+  /** One attempt of one text: every row claims it, or none does. A claimed row remains pump-owned through retries until settled. */
   claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): PumpCustody | null;
   /** The nonce every attempt of this message carries, or null before its first. A gate's record is this message's only under it. */
   nonceOf(id: MessageId): string | null;
