@@ -34,6 +34,23 @@ export interface ClaudeRetryInput {
   readonly atRest: boolean;
   /** The composer's text, null when it could not be read. */
   readonly composer: string | null;
+  /** True only when one styled read proved the composer holds nothing but Claude's own suggestion, all of it faint (workspaces-6lw1).
+   *  Typed text is never faint, so this can never be true of a person's draft. Absent is false. */
+  readonly composerIsSuggestion?: boolean;
+}
+
+/** Outbound port (workspaces-6lw1): the composer of a Claude seat, read with its styling from ONE snapshot of the screen, so the text and
+ *  whether it is all faint come from the same instant. `suggestion` is true only when the composer is a single line, has text, and every
+ *  character of it is faint, as Claude draws its suggestion. Anything that cannot be read that way is `unavailable`, which proves nothing. */
+export type ClaudeStyledComposer = { readonly kind: "read"; readonly composer: string; readonly suggestion: boolean } | { readonly kind: "unavailable" };
+export interface ClaudeComposerStyle {
+  read(seat: string, terminalAddress?: string): Promise<ClaudeStyledComposer>;
+}
+
+/** Whether a styled read may stand in for the plain composer the hop decided on: only the same text counts, so a composer that changed
+ *  between the two reads is decided on the plain read, where it stays a draft. */
+export function styledReadIsSuggestionFor(composer: string, styled: ClaudeStyledComposer): boolean {
+  return styled.kind === "read" && styled.suggestion && styled.composer.trim() !== "" && sameText(styled.composer, composer);
 }
 
 /** Whitespace goes: a narrow seat wraps the composer, and that is the only difference it makes. */
@@ -49,7 +66,8 @@ export function decideClaudeRetry(input: ClaudeRetryInput): ClaudeRetryStep {
   if (!input.atRest) return { kind: "paused", reason: "busy" };
   if (input.composer === null) return { kind: "paused", reason: "screen_unreadable" };
   const composer = input.composer.trim();
-  if (composer === "") return { kind: "paste" };
+  // Claude's own suggestion, proven faint, is not text anybody typed: the composer is empty (workspaces-6lw1).
+  if (composer === "" || input.composerIsSuggestion === true) return { kind: "paste" };
   // Only this exact text is ours. Anything else, a collapsed placeholder included, may be a person's draft (Jim's rule): it is never pressed,
   // pasted onto or cleared, and the message goes the moment it clears.
   if (!sameText(composer, input.text.trim())) return { kind: "paused", reason: "draft" };

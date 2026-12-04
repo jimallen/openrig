@@ -14,7 +14,7 @@ import type { HcInput } from "./hc-input.js";
 import type { PiRunnerState } from "./pi-runner-protocol.js";
 import { nativeMarker, type NativeEndpointRow, type NativeEligibility } from "../domain/claude-native-inbox.js";
 import type { InputPoint } from "../domain/seat-messaging/input-point.js";
-import { decideClaudeRetry } from "../domain/seat-messaging/claude-last-hop.js";
+import { decideClaudeRetry, styledReadIsSuggestionFor, type ClaudeComposerStyle } from "../domain/seat-messaging/claude-last-hop.js";
 import { decideCodexSocketAttempt, type CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
 import { LONG_INLINE_AFTER_MS, inlinePartNote, inlineParts, partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
@@ -351,6 +351,8 @@ export interface ClaudeHopDeps {
   spoolRoute?: boolean;
   /** How long a long message waits for a socket before it goes in inline parts. Default `LONG_INLINE_AFTER_MS`. */
   inlineAfterMs?: number;
+  /** The composer read with its styling (workspaces-6lw1), asked only when the plain read says "draft". Absent: the draft stands. */
+  composerStyle?: ClaudeComposerStyle | undefined;
   /** OF-285: has the seat passed a point where Claude takes queued socket lines since `sinceMs`? Absent: every repeat goes, as before. */
   inputPoint?(nodeId: NodeId, sinceMs: number): InputPoint;
 }
@@ -526,10 +528,16 @@ export class ClaudeSeatHop implements LastHop {
       const oneText = one === message ? whole : markedText(one, this.deps.rows);
       if (oneText === null) return unmarked;
       const text = prepareLongPaste(one, oneText, this.deps.rows, spool);
-      const step = decideClaudeRetry({
+      const input = {
         text, socketEligible: false, nowMs: this.now(), lastSocketAttemptMs: null, gateSeen: false,
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
-      });
+      };
+      let step = decideClaudeRetry(input);
+      // workspaces-6lw1: a "draft" may be Claude's own faint suggestion. Only a styled read of the same text, all of it faint, says so.
+      if (step.kind === "paused" && step.reason === "draft" && input.composer !== null && this.deps.composerStyle) {
+        const styled = await this.deps.composerStyle.read(message.seat, target?.terminalAddress);
+        if (styledReadIsSuggestionFor(input.composer, styled)) step = decideClaudeRetry({ ...input, composerIsSuggestion: true });
+      }
       switch (step.kind) {
         case "paste": return carrying(sentOrRefused(await this.deps.input.submitText(message.seat, text, target ? { target } : undefined), !!target), one, message);
         case "enter_only": return carrying(sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"], target), !!target), one, message);

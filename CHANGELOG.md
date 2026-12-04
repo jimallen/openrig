@@ -10,6 +10,16 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Claude's own faint suggestion no longer holds a message as a draft (workspaces-6lw1)
+
+The Claude paste route read Claude's grey suggestion in the composer (a startup `Try "..."` hint, or the post-turn suggestion) as a
+person's draft, paused with `draft`, and waited out its timeout. A composer the plain screen read calls a draft is now read once more,
+with its styling, from one observer first paint: when that paint shows the same text and every character of it is faint, the paste
+goes. Anything else (other text, any cell not faint, a body of more than one line, a paint not of the measured shape) stays a draft,
+so a person's draft is still never pressed or overwritten. Measured live: the post-turn suggestion on a Claude seat, and the startup
+placeholder on a private Claude 2.1.351, both all faint. A pasted-text placeholder, an image placeholder, a multi-line paste and typed
+text were measured with no faint cell, so they stay drafts.
+
 ### Enabling human delivery records the reason its caller gave (workspaces-43k2.11)
 
 - `POST /api/gateway/slack/enable` now refuses a request without a reason (`400 reason_required`) before any change, as disable already did. Before, the route recorded "enable human delivery" in the lifecycle receipt for a caller that gave no reason.

@@ -18,7 +18,7 @@ import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
 import { promptMarkers, spooledNote, type SeatMarker } from "../src/adapters/seat-gate-marker.js";
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import type { NativeEligibility, NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
-import { CLAUDE_SOCKET_REPEAT_WINDOW_MS } from "../src/domain/seat-messaging/claude-last-hop.js";
+import { CLAUDE_SOCKET_REPEAT_WINDOW_MS, type ClaudeStyledComposer } from "../src/domain/seat-messaging/claude-last-hop.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { RESEND_LABEL_GATE_VERSION } from "../src/adapters/hook-gate-version.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -272,6 +272,20 @@ describe("the hops", () => {
       expect(readTargets[0]).toBe(`terminal.get:${hcTerminalName(SEAT)}`);
       expect(readTargets.slice(1).every((call) => call.endsWith(":t1"))).toBe(true);
       expect(sentTargets).toEqual([{ terminalAddress: "t1", guardIdentity: target.nodeId }]);
+    });
+
+    it("6lw1: a node-addressed Claude draft is read for its styling at the verified address, not by the seat's name", async () => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
+      const hc = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+        ? { address: "t1", state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" } }
+        : { text: "❯ Try this\n──────────────\n" }) as T) };
+      const reads: [string, string | undefined][] = [];
+      const hop = new ClaudeSeatHop({ rows: store, guard: nodeGuard, client: hc, input, now: () => now,
+        eligibility: () => Promise.resolve({ ok: false as const, reason: "no socket" }), writeToSeat: () => Promise.resolve("none" as const),
+        composerStyle: { read: (seat, address) => { reads.push([seat, address]); return Promise.resolve({ kind: "read" as const, composer: "Try this", suggestion: true }); } } });
+      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind: "sent" });
+      expect(reads).toEqual([[SEAT, "t1"]]);
     });
 
     it.each([["t1", "seat_stopped"], ["t2", "target_ambiguous"]] as const)("reports a finished recorded target at %s without writing", async (address, outcome) => {
@@ -600,6 +614,46 @@ describe("the hops", () => {
       screen = "❯ one line draft\n──────────────\n";
       await expect(claude().attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
       expect(calls).toEqual([]);
+    });
+    // workspaces-6lw1: a "draft" that one styled read shows is wholly Claude's faint suggestion, of the same text, is no draft.
+    const styledHop = (styled: ClaudeStyledComposer, reads: [string, string | undefined][]) => new ClaudeSeatHop({
+      rows: store, guard, client, input, now: () => now,
+      eligibility: () => Promise.resolve({ ok: false as const, reason: "no" }),
+      writeToSeat: () => Promise.resolve("none" as const),
+      composerStyle: { read: (seat, address) => { reads.push([seat, address]); return Promise.resolve(styled); } },
+    });
+    it("6lw1: a draft the styled read shows is all Claude's faint suggestion, of the same text, takes the paste", async () => {
+      screen = "❯ one line draft\n──────────────\n";
+      const reads: [string, string | undefined][] = [];
+      await expect(styledHop({ kind: "read", composer: "one line draft", suggestion: true }, reads).attempt(message)).resolves.toEqual({ kind: "sent" });
+      expect(calls).toEqual([`paste:${text()}`]);
+      expect(reads).toEqual([[SEAT, undefined]]);
+    });
+    it("6lw1: a styled read of other text, not all faint, empty, or unavailable keeps the draft: nothing is typed", async () => {
+      screen = "❯ one line draft\n──────────────\n";
+      for (const styled of [
+        { kind: "read", composer: "another line", suggestion: true },
+        { kind: "read", composer: "one line draft", suggestion: false },
+        { kind: "read", composer: "", suggestion: true },
+        { kind: "unavailable" },
+      ] as ClaudeStyledComposer[]) {
+        const reads: [string, string | undefined][] = [];
+        await expect(styledHop(styled, reads).attempt(message), JSON.stringify(styled)).resolves.toEqual({ kind: "paused", reason: "draft" });
+        expect(reads).toHaveLength(1);
+      }
+      expect(calls).toEqual([]);
+    });
+    it("6lw1: the styled read is taken only for a draft: an empty composer, a busy seat and an unreadable screen are decided without it", async () => {
+      const reads: [string, string | undefined][] = [];
+      const hop = styledHop({ kind: "read", composer: "x", suggestion: true }, reads);
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
+      status = "working";
+      screen = "❯ one line draft\n──────────────\n";
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "paused", reason: "busy" });
+      status = "idle";
+      screen = "Welcome\n";
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+      expect(reads).toEqual([]);
     });
     it("a collapsed paste is a draft, whatever its size: no Enter, no clear, no paste on top", async () => {
       eligible = false;

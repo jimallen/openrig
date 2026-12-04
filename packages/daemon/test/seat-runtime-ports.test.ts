@@ -117,6 +117,20 @@ describe("the seats the pump serves", () => {
     expect(paste).not.toHaveBeenCalled();
   });
 
+  it("6lw1: a Claude seat's hop asks the composer-style reader the ports were given, for a draft, and pastes on a same-text suggestion", async () => {
+    const name = seat("claude-code").name; declareHook(name);
+    const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" } }
+      : { text: "❯ Try this\n──────────────\n" }) as T) };
+    const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const read = vi.fn(() => Promise.resolve({ kind: "read" as const, composer: "Try this", suggestion: true }));
+    ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, input: { submitText: paste, sendKeys: paste }, claudeComposerStyle: { read } });
+    expect(await must(ports.hopFor(name)).attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m1")]))).toEqual({ kind: "sent" });
+    expect(read).toHaveBeenCalledOnce();
+    expect(paste).toHaveBeenCalledOnce();
+  });
+
   it("a Pi seat is gated when its runner says it carries the gate, and not on an older runner", () => {
     for (const runtime of ["pi"] as const) {
       const { name } = seat(runtime);

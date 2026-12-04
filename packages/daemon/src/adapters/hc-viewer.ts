@@ -367,6 +367,16 @@ export class HcViewer {
       throw err;
     }
     if (ref === null) return null;
+    return this.snapshotOf(ref);
+  }
+
+  /** The first paint of the terminal at `address` (an hc terminal address or name), as `snapshot` takes it, for a caller that has
+   *  already resolved and checked which terminal it means (workspaces-6lw1: a node-addressed delivery). Read-only: an observer. */
+  async snapshotAddress(address: string): Promise<{ paint: Buffer; cols: number; rows: number } | null> {
+    return this.snapshotOf(address);
+  }
+
+  private async snapshotOf(ref: string): Promise<{ paint: Buffer; cols: number; rows: number } | null> {
     const painted = new PaintCollector(this.paint);
     let attachment: HcAttachment;
     try {

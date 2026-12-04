@@ -171,6 +171,9 @@ import { resolveOnPath } from "./adapters/tmux-exec.js";
 import { createHerdrAppCli } from "./adapters/herdr-app-cli.js";
 import { HcAdapter } from "./adapters/hc-adapter.js";
 import { HcClient } from "./adapters/hc-client.js";
+import { HcAttach } from "./adapters/hc-attach.js";
+import { HcViewer } from "./adapters/hc-viewer.js";
+import { HcClaudeComposerStyle } from "./adapters/hc-claude-composer-style.js";
 import { connectHcCore, pinCallsToCore, type HcCoreWatch } from "./adapters/hc-core-watch.js";
 import { HcDelivery } from "./adapters/hc-delivery.js";
 import { createSeatTerminalStatusReader } from "./adapters/hc-seat-terminal-status.js";
@@ -1789,6 +1792,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
     rolloutOf: currentSessionCodexRollout,
     input: hcHopInput(hcAdapter),
+    // workspaces-6lw1: an observer of its own, with no input, so this read can never type into a seat.
+    claudeComposerStyle: new HcClaudeComposerStyle(new HcViewer({ client: hcClient, opener: new HcAttach(hcClient.socketPath) })),
   }) : NO_SEAT_MESSAGING_PORTS);
   const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });
   const realSeatMessagingPorts = withFarSeats(localSeatMessagingPorts, farDaemons, (id) => seatMessages.senderOf(id));

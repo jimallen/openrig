@@ -23,6 +23,7 @@ import type { TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { PiSeatRunner } from "../domain/runner-ports.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import type { CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
+import type { ClaudeComposerStyle } from "../domain/seat-messaging/claude-last-hop.js";
 
 /** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
 type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;
@@ -49,6 +50,8 @@ export interface RuntimeSeatPortsDeps {
   bodyGraceMs?: number | undefined;
   /** Tests of the Claude hop's clock (its 40 s repeat window and the time a repeat is held against). Production takes the wall clock. */
   now?: () => number;
+  /** A Claude composer read with its styling, so the hop can tell Claude's faint suggestion from a draft (workspaces-6lw1). Absent: a draft. */
+  claudeComposerStyle?: ClaudeComposerStyle;
 }
 
 /** Which gate a seat declared at launch. Only these runtimes have one: terminal and stub seats are not the pump's, and a seat of a
@@ -64,7 +67,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     const { rows, guard, client, input } = deps;
     this.claudeHop = new ClaudeSeatHop({
       rows, guard, client, input, spool: deps.hookStore,
-      foregroundGroup: deps.foregroundGroup, now: deps.now,
+      foregroundGroup: deps.foregroundGroup, now: deps.now, composerStyle: deps.claudeComposerStyle,
       inputPoint: (nodeId, sinceMs) => seatInputPoint(deps.eventLog, nodeId, sinceMs),
       eligibility: (seat) => deps.inbox().eligibility(seat),
       writeToSeat: (endpoint, sender, text) => deps.inbox().writeToSeat(endpoint, sender, text),

@@ -369,6 +369,11 @@ function styledLines(styledPane: string): StyledCell[][] {
   });
 }
 
+/** A styled capture's text with its styling gone, line for line, from the same cells `promptTextIsFaint` reads (workspaces-6lw1). */
+export function styledPaneText(styledPane: string): string {
+  return styledLines(styledPane).map((cells) => cells.map((cell) => cell.ch).join("")).join("\n");
+}
+
 /** The last line that starts with a prompt glyph (`❯` or `›`), or -1. */
 function lastPromptLine(lines: string[]): number {
   for (let i = lines.length - 1; i >= 0; i--) {
