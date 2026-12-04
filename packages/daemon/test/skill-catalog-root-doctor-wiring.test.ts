@@ -1,7 +1,7 @@
 // workspaces-n31: the daemon gives `rig doctor`'s host check the configured skill catalog root (skills.root, here through
 // OPENRIG_SKILLS_ROOT), so its skill_catalog_root row judges the root a skill loadout would read. The battery found this wiring
 // unpinned: a startup without it drops the row silently. A real daemon (createDaemon), its real doctor route, and a real fixture
-// folder under the temp root, which every user can write, so the row must fail and name the root.
+// folder with an explicitly group-writable ancestor, so the row must fail and name that ancestor.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,8 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
   it("a skills root set outside the OpenRig home, under the temp root, is reported unprotected and named", async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "openrig-n31-doctor-")));
     made.push(root);
+    // Do not assume TMPDIR has a writable ancestor: make this fixture's own ancestor unprotected.
+    fs.chmodSync(root, 0o770);
     const catalog = path.join(root, "skills");
     fs.mkdirSync(catalog);
     vi.stubEnv("OPENRIG_SKILLS_ROOT", catalog);
@@ -30,7 +32,7 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
       const row = rows.find((r) => r.name === "skill_catalog_root");
       expect(row, JSON.stringify(rows.map((r) => r.name))).toBeDefined();
       expect(row).toMatchObject({ status: "fail" });
-      expect(row!.reason).toContain(`the managed skill catalog root ${catalog} is not protected`);
+      expect(row!.reason).toContain(`the managed skill catalog root ${catalog} is not protected: ${root} is writable by group or others`);
     } finally {
       db.close();
     }
