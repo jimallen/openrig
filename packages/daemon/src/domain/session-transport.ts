@@ -3286,7 +3286,7 @@ export class SessionTransport {
     }
     const latest = store.getLatestForNode({ sessionName, now: this.now() });
     if (!latest || latest.evidenceSource !== "runtime_hook") {
-      return withEnv(`no activity hook is stored for this seat — which link failed is not identified: the relay may never have posted (it needs OPENRIG_RUNTIME, the relay URL and the token in the agent process), Codex hook-trust may be uncleared, or ingest may have rejected posts (401 token mismatch, 503 unconfigured)`);
+      return withEnv(`no activity hook is stored for this seat — which link failed is not identified: the relay may never have posted (it needs OPENRIG_RUNTIME and the relay URL in the agent process), Codex hook-trust may be uncleared, or ingest may have refused posts (a 4xx refusal, or 503 unconfigured)`);
     }
     const ageMs = latest.eventAt ? this.now().getTime() - Date.parse(latest.eventAt) : NaN;
     const ageText = Number.isFinite(ageMs) ? `${Math.round(ageMs / 1000)}s ago` : "at an unknown time";

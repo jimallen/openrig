@@ -898,7 +898,7 @@ describe("createDaemon startup composition", () => {
     }
   });
 
-  it("OF-46: the production composition keeps the activity-hook token off the new-session command line and delivers it through the credential file", async () => {
+  it("OF-46 / 06u5 D3: an activity-hook token left in the daemon's environment reaches no seat; the seat credential goes by the credential file", async () => {
     const token = "synthetic-of46-" + "hook-token-7d21";
     vi.stubEnv("OPENRIG_ACTIVITY_HOOK_TOKEN", token);
     const { tmuxExec, credentials } = credentialCapturingTmux();
@@ -909,8 +909,11 @@ describe("createDaemon startup composition", () => {
       expect((await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"))).ok).toBe(true);
       const everyTmuxCommand = tmuxExec.mock.calls.map((call) => call[0]);
       expect(everyTmuxCommand.some((cmd) => cmd.includes("tmux new-session"))).toBe(true);
-      expect(everyTmuxCommand.filter((cmd) => cmd.includes(token))).toEqual([]);
-      expect(credentials()).toContain(`OPENRIG_ACTIVITY_HOOK_TOKEN '${token}'`);
+      // Positive control: the capture sees the one launch credential, delivered through the credential file.
+      expect(credentials()).toContain("OPENRIG_SEAT_CREDENTIAL");
+      expect(everyTmuxCommand.filter((cmd) => cmd.includes(token) || cmd.includes("OPENRIG_ACTIVITY_HOOK_TOKEN"))).toEqual([]);
+      expect(credentials()).not.toContain(token);
+      expect(credentials()).not.toContain("OPENRIG_ACTIVITY_HOOK_TOKEN");
       db.close();
     } finally {
       vi.unstubAllEnvs();

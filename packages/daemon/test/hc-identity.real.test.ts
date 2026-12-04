@@ -91,10 +91,10 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
   });
 
   it("reads the launch environment back from the labels the launch wrote", async () => {
-    await core.client.call("terminal.label", { terminal: hcTerminalName("qa@rig"), labels: sessionEnvLabels({ OPENRIG_NODE_ID: "node-qa", OPENRIG_ACTIVITY_HOOK_TOKEN: "t0ken" }) });
+    await core.client.call("terminal.label", { terminal: hcTerminalName("qa@rig"), labels: sessionEnvLabels({ OPENRIG_NODE_ID: "node-qa", OPENRIG_SEAT_CREDENTIAL: "t0ken" }) });
     await expect(identity.getSessionEnv("qa@rig", "OPENRIG_NODE_ID")).resolves.toBe("node-qa");
     await expect(identity.getSessionEnv("qa@rig", "CODEX_HOME")).resolves.toBeUndefined();
-    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_SEAT_CREDENTIAL")).resolves.toBe(true);
     expect(JSON.stringify((await get("qa@rig")).labels)).not.toContain("t0ken");
   });
 

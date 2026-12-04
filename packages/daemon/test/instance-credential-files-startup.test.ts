@@ -3,7 +3,7 @@
 // home and a database configured outside it (OPENRIG_DB / db.path), then reads through GET /api/files/read: the terminal token, the
 // home's database, the configured database with its live WAL sidecars and a login in each seat runtime home (codex-seats, state/pi,
 // state/omp) answer 403 path_protected; an ordinary file under each root still reads.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -282,6 +282,8 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     mkdirSync(dirname(paneLog), { recursive: true });
     writeFileSync(paneLog, "secret-home-pane-output\n");
     writeFileSync(join(startedIn, "home-rel", "terminal-token"), "secret-terminal-token\n", { mode: 0o600 });
+    // An older daemon's activity hook token, left in the home (06u5 D3: no daemon writes one now, but the file routes still refuse it).
+    writeFileSync(join(startedIn, "home-rel", "activity-hook-token"), "secret-activity-hook-token\n", { mode: 0o600 });
     writeFileSync(join(startedIn, "plain.md"), "# plain\n");
     vi.stubEnv("OPENRIG_HOME", "home-rel");
     vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", undefined);
@@ -293,8 +295,9 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       const { createDaemon } = await import("../src/startup.js");
       const { app, db } = await createDaemon({ dbPath: join(startedIn, "home-rel", "openrig.sqlite") });
       try {
-        // The daemon used the relative home: it wrote its activity hook token there, under its working directory.
-        expect(existsSync(join(startedIn, "home-rel", "activity-hook-token"))).toBe(true);
+        // 06u5 D3: the daemon writes no activity hook token now; the one seeded above is an older daemon's. That the daemon used the relative
+        // home is shown below: the seeded transcript and tokens there are refused while plain.md beside them, in the same root, is served.
+        expect(readFileSync(join(startedIn, "home-rel", "activity-hook-token"), "utf8")).toBe("secret-activity-hook-token\n");
         const get = (op: "read" | "list", path: string) => app.request(`/api/files/${op}?root=started&path=${encodeURIComponent(path)}`);
         for (const [op, path] of [
           ["read", "home-rel/transcripts/rig/qa.log"], ["list", "home-rel/transcripts"], ["read", "home-rel/openrig.sqlite"], ["read", "home-rel/terminal-token"], ["read", "home-rel/activity-hook-token"],

@@ -335,8 +335,8 @@ export function buildPiChildEnv(
     // runner resolves the OMP binary before this HOME applies.
     env.HOME = nodePath.dirname(opts.agentDir);
     // OMP seats also pin their managed identity and daemon locator from the
-    // runner's own arguments (never the hook token, which belongs to the
-    // runner's POST client).
+    // runner's own arguments (never a credential: the runner's POST client
+    // sends none, 06u5 D3).
     if (opts.sessionName) env.OPENRIG_SESSION_NAME = opts.sessionName;
     env.OPENRIG_RUNTIME = "omp";
     if (opts.nodeId) env.OPENRIG_NODE_ID = opts.nodeId;

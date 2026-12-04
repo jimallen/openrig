@@ -9,7 +9,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
-// OF-46. The activity-hook token (and every provider key) is a credential. A process's command line is readable by every local user
+// OF-46. The seat credential (and every provider key) is a credential (06u5 D3: the activity-hook token is gone). A process's command line is readable by every local user
 // through `ps`, and a core that keeps its clients' argv would keep it. These tests pin the consequence on hc: no process the adapter
 // starts ever has a credential in its argv, no terminal label (shown by `hc ls` and the app) holds one, and the seat still receives
 // it in its environment. On tmux the same invariant needed a partition of the launch environment into an argv-safe allowlist and a
@@ -19,7 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 //
 // All values are synthetic. No test prints one.
 
-const HOOK = "synthetic-hook-token-4f9a1c7e22";
+const CREDENTIAL = "synthetic-seat-credential-4f9a1c7e22";
 const PROVIDER = "synthetic-provider-key-b83d5e0a91";
 const LAUNCH_ENV = {
   OPENRIG_NODE_ID: "node-1",
@@ -27,7 +27,7 @@ const LAUNCH_ENV = {
   OPENRIG_RUNTIME: "claude-code",
   OPENRIG_HOME: "/state/instance",
   OPENRIG_URL: "http://127.0.0.1:7433",
-  OPENRIG_ACTIVITY_HOOK_TOKEN: HOOK,
+  OPENRIG_SEAT_CREDENTIAL: CREDENTIAL,
   ANTHROPIC_API_KEY: PROVIDER,
 };
 
@@ -71,11 +71,11 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
     try {
       // What later reads of the launch see: identity names, never the credential.
       expect(await adapter.getSessionEnv(name, "OPENRIG_NODE_ID")).toBe("node-1");
-      expect(await adapter.getSessionEnv(name, "OPENRIG_ACTIVITY_HOOK_TOKEN")).toBeUndefined();
-      expect(await adapter.hasSessionEnv(mintSessionName(name), "OPENRIG_ACTIVITY_HOOK_TOKEN")).toBe(true);
+      expect(await adapter.getSessionEnv(name, "OPENRIG_SEAT_CREDENTIAL")).toBeUndefined();
+      expect(await adapter.hasSessionEnv(mintSessionName(name), "OPENRIG_SEAT_CREDENTIAL")).toBe(true);
       // The pane's own shell (the process the seat launch types into). One printenv per name: BSD printenv (macOS) prints only the first.
-      const got = await inSeat(name, "printenv OPENRIG_ACTIVITY_HOOK_TOKEN; printenv ANTHROPIC_API_KEY");
-      expect(got.split("\n").filter(Boolean)).toEqual([HOOK, PROVIDER]);
+      const got = await inSeat(name, "printenv OPENRIG_SEAT_CREDENTIAL; printenv ANTHROPIC_API_KEY");
+      expect(got.split("\n").filter(Boolean)).toEqual([CREDENTIAL, PROVIDER]);
       // What `ps` could ever have shown, what `hc ls` and the app show (labels), and the terminal's recorded argv.
       // Positive control: the instrument sees a process by its argv, so an absent secret is absent from a table that can show it.
       const canary = spawn("sleep", ["987654"], { stdio: "ignore" });
@@ -84,7 +84,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
       expect(table, "the process table lists argv").toContain("sleep 987654");
       const labels = JSON.stringify(await labelsOf(name));
       const argv = JSON.stringify(await argvOf(name));
-      for (const secret of [HOOK, PROVIDER]) {
+      for (const secret of [CREDENTIAL, PROVIDER]) {
         expect(table).not.toContain(secret);
         expect(labels).not.toContain(secret);
         expect(argv).not.toContain(secret);
@@ -116,14 +116,14 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
     const out = path.join(home, "resp.out");
     try {
       const before = await scratch.client().call<{ address: string }>("terminal.get", { terminal: hcTerminalName("of46-resp") });
-      const result = await adapter.respawnPane("of46-resp", `printenv OPENRIG_ACTIVITY_HOOK_TOKEN > '${out}'; sleep 5`, { env: { OPENRIG_NODE_ID: "n", OPENRIG_ACTIVITY_HOOK_TOKEN: HOOK } });
+      const result = await adapter.respawnPane("of46-resp", `printenv OPENRIG_SEAT_CREDENTIAL > '${out}'; sleep 5`, { env: { OPENRIG_NODE_ID: "n", OPENRIG_SEAT_CREDENTIAL: CREDENTIAL } });
       expect(result.ok).toBe(true);
-      expect((await until(() => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : undefined))).trim()).toBe(HOOK);
+      expect((await until(() => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : undefined))).trim()).toBe(CREDENTIAL);
       const after = await scratch.client().call<{ address: string; argv: string[]; labels: Record<string, string> }>("terminal.get", { terminal: hcTerminalName("of46-resp") });
       expect(after.address, "a respawn is a new terminal under the same name").not.toBe(before.address);
-      expect(JSON.stringify(after.argv)).not.toContain(HOOK);
-      expect(JSON.stringify(after.labels)).not.toContain(HOOK);
-      expect(processTable()).not.toContain(HOOK);
+      expect(JSON.stringify(after.argv)).not.toContain(CREDENTIAL);
+      expect(JSON.stringify(after.labels)).not.toContain(CREDENTIAL);
+      expect(processTable()).not.toContain(CREDENTIAL);
     } finally { await adapter.killSession("of46-resp"); }
   }, 20_000 * MAX_LOAD_SCALE);
 
@@ -147,15 +147,15 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("an undeliverable credential fails the launch and leaves no half-credentialed seat, naming no value", async () => {
-    const result = await adapter.createSession("of46-bad", home, { OPENRIG_NODE_ID: "n", OPENRIG_ACTIVITY_HOOK_TOKEN: `${HOOK}\0kill` });
+    const result = await adapter.createSession("of46-bad", home, { OPENRIG_NODE_ID: "n", OPENRIG_SEAT_CREDENTIAL: `${CREDENTIAL}\0kill` });
     expect(result).toMatchObject({ ok: false, code: "invalid_env" });
-    expect(JSON.stringify(result)).not.toContain(HOOK);
+    expect(JSON.stringify(result)).not.toContain(CREDENTIAL);
     expect((await adapter.probeSession("of46-bad")).state).toBe("absent");
     expect((await adapter.listSessions()).map((s) => s.name)).not.toContain("of46-bad");
   });
 
   it("a respawn refused for its environment leaves the seat as it was (OF-113)", async () => {
-    expect((await adapter.createSession("of113-resp", home, { OPENRIG_NODE_ID: "n", OPENRIG_ACTIVITY_HOOK_TOKEN: HOOK })).ok).toBe(true);
+    expect((await adapter.createSession("of113-resp", home, { OPENRIG_NODE_ID: "n", OPENRIG_SEAT_CREDENTIAL: CREDENTIAL })).ok).toBe(true);
     try {
       const before = await scratch.client().call<{ address: string; pid: number; labels: Record<string, string> }>("terminal.get", { terminal: hcTerminalName("of113-resp") });
       const result = await adapter.respawnPane("of113-resp", "sleep 5", { env: { OPENRIG_NODE_ID: "n", "BAD NAME": PROVIDER } });

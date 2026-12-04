@@ -123,7 +123,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   function makeTransport(tmux: TmuxAdapter, opts?: {
     withBus?: boolean;
     now?: () => Date;
-    activityEndpointFile?: () => { baseUrl: string; token: string } | null;
+    activityEndpointFile?: () => { baseUrl: string } | null;
   }) {
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore,
@@ -651,7 +651,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // target_activity_unknown. Hooks are advisory telemetry, not send authority.
   // B1 (honest seat status): no stored hook does not prove ingest rejected one — the relay may
   // never have posted. The advisory names the gap without blaming a link it did not observe.
-  it("Part C (inverted): unknown PROCEEDS with an advisory that no hook is stored, without claiming ingest is DOWN (no token leak)", async () => {
+  it("Part C (inverted): unknown PROCEEDS with an advisory that no hook is stored, without claiming ingest is DOWN, and names no token (06u5 D3)", async () => {
     const { sendText } = spies();
     const t = makeTransport(mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }));
     const r = await t.send("dev-impl@my-rig", "hi");
@@ -659,6 +659,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     expect(r.warning).toContain("producer-link:");
     expect(r.warning).toContain("no activity hook is stored for this seat");
     expect(r.warning).toContain("which link failed is not identified");
+    expect(r.warning, "06u5 D3: the relay needs no token, and ingest refuses for no token").not.toMatch(/token/i);
     expect(r.warning).not.toContain("daemon-ingest link DOWN");
     expect(sendText).toHaveBeenCalled();
   });
@@ -672,19 +673,20 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
-    expect(r.warning).toContain("seat-env UNKNOWN — relay URL, activity token, OPENRIG_RUNTIME absent from the tmux session environment");
+    expect(r.warning).toContain("seat-env UNKNOWN — relay URL, OPENRIG_RUNTIME absent from the tmux session environment");
     expect(r.warning).toContain("the agent process environment was not inspected");
+    expect(r.warning, "06u5 D3: a seat needs no activity token, so none is named missing").not.toContain("activity token");
     expect(r.warning).not.toContain("DOWN");
     expect(r.warning).not.toContain("Relaunch");
     expect(sendText).toHaveBeenCalled();
   });
 
-  it("uses a valid activity-endpoint file for the URL and token; the runtime is still named (the file never carries it)", async () => {
+  it("uses a valid activity-endpoint file for the URL; the runtime is still named (the file never carries it)", async () => {
     const { sendText } = spies();
     const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
     const tmux = Object.assign({}, base, { hasSessionEnv: async () => false }) as unknown as TmuxAdapter;
     const t = makeTransport(tmux, {
-      activityEndpointFile: () => ({ baseUrl: "http://127.0.0.1:7433", token: "present-but-never-rendered" }),
+      activityEndpointFile: () => ({ baseUrl: "http://127.0.0.1:7433" }),
     });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
@@ -703,18 +705,18 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
-    expect(r.warning).toContain("seat-env UNKNOWN — session-environment lookup failed for relay URL, activity token, OPENRIG_RUNTIME");
+    expect(r.warning).toContain("seat-env UNKNOWN — session-environment lookup failed for relay URL, OPENRIG_RUNTIME");
     expect(r.warning).not.toContain("absent from");
     expect(r.warning).not.toContain("Relaunch");
     expect(sendText).toHaveBeenCalled();
   });
 
-  it("recognizes the relay's supported port plus legacy-token env route", async () => {
+  it("recognizes the relay's supported port plus legacy RIGGED_ runtime env route", async () => {
     const { sendText } = spies();
     const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
     const tmux = Object.assign({}, base, {
       hasSessionEnv: async (_sessionName: string, varName: string) =>
-        varName === "OPENRIG_PORT" || varName === "RIGGED_ACTIVITY_HOOK_TOKEN" || varName === "RIGGED_RUNTIME",
+        varName === "OPENRIG_PORT" || varName === "RIGGED_RUNTIME",
     }) as unknown as TmuxAdapter;
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
@@ -725,12 +727,12 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     expect(sendText).toHaveBeenCalled();
   });
 
-  it("B1: names a missing OPENRIG_RUNTIME (the relay posts nothing without it) when the URL and token are present", async () => {
+  it("B1: names a missing OPENRIG_RUNTIME (the relay posts nothing without it) when the URL is present", async () => {
     const { sendText } = spies();
     const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
     const tmux = Object.assign({}, base, {
       hasSessionEnv: async (_sessionName: string, varName: string) =>
-        varName === "OPENRIG_URL" || varName === "OPENRIG_ACTIVITY_HOOK_TOKEN",
+        varName === "OPENRIG_URL",
     }) as unknown as TmuxAdapter;
     const r = await makeTransport(tmux).send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
@@ -783,7 +785,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     // LIVE occupant's says nothing about this occupant's producer, so the env uncertainty stays.
     it("keeps missing-runtime uncertainty when a recent prior-generation hook is stored", async () => {
       const w = await adviseWith(storeWith({ generation: "dead-gen", live: "live-gen" }), 20_000, "dead-gen",
-        async (_s, name) => name === "OPENRIG_URL" || name === "OPENRIG_ACTIVITY_HOOK_TOKEN");
+        async (_s, name) => name === "OPENRIG_URL");
       expect(w).toContain("PRIOR occupant generation");
       expect(w).toContain("seat-env UNKNOWN — OPENRIG_RUNTIME absent from the tmux session environment");
       expect(w).not.toContain("producer link OK");
@@ -793,7 +795,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       const w = await adviseWith(storeWith({ generation: "some-gen", live: null }), 20_000, "some-gen",
         async () => { throw new Error("synthetic unavailable lookup"); });
       expect(w).toContain("generation UNRESOLVABLE");
-      expect(w).toContain("seat-env UNKNOWN — session-environment lookup failed for relay URL, activity token, OPENRIG_RUNTIME");
+      expect(w).toContain("seat-env UNKNOWN — session-environment lookup failed for relay URL, OPENRIG_RUNTIME");
       expect(w).toContain("the agent process environment was not inspected");
       expect(w).not.toContain("producer link OK");
     });

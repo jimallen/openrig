@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -24,7 +24,10 @@ async function stop(child: ChildProcess) {
 }
 
 for (const runner of ["stub", "pi"] as const) {
-  it.runIf(process.platform === "linux")(`${runner} runner withholds its activity token when /proc/net/tcp is unreadable`, async () => {
+  // workspaces-06u5 D3 (was: the runner withholds its activity token when ownership cannot be read): the token is gone, so the report carries
+  // no credential at all, and there is nothing to withhold. With /proc/net/tcp unreadable the runner still reports, and a token left in an
+  // older launch env is never sent.
+  it.runIf(process.platform === "linux")(`${runner} runner reports with no credential, even with /proc/net/tcp unreadable`, async () => {
     const home = mkdtempSync(join(tmpdir(), `qdlz-${runner}-`));
     const seen: Array<string | undefined> = [];
     const server = http.createServer((req, res) => { seen.push(req.headers.authorization); res.end("{}"); });
@@ -56,17 +59,12 @@ for (const runner of ["stub", "pi"] as const) {
       return child;
     };
     try {
-      const refused = start(true);
-      await waitUntil(() => existsSync(marker) || seen.length > 0, () => output);
-      await new Promise(resolveWait => setTimeout(resolveWait, 150));
-      expect(seen).toEqual([]);
-      expect(readFileSync(marker, "utf8")).toContain("read\n");
-      expect(output).not.toMatch(/EACCES|Could not verify|ownership could not be verified/i);
-      await stop(refused);
-      const allowed = start(false);
+      const denied = start(true);
       await waitUntil(() => seen.length > 0, () => output);
-      expect(seen[0]).toBe("Bearer synthetic-token");
-      await stop(allowed);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every((auth) => auth === undefined), `authorization headers seen: ${JSON.stringify(seen)}`).toBe(true);
+      expect(output).not.toMatch(/EACCES|Could not verify|ownership could not be verified/i);
+      await stop(denied);
     } finally {
       for (const child of children) await stop(child);
       await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));

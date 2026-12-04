@@ -73,7 +73,7 @@ describe("workspaces-pocg.3 / egy6.13: the default OpenRig home comes from the h
 });
 
 describe("the daemon wires it to its host", () => {
-  it("a daemon built with the hc host rebuilds a seat's respawn env from its own launch env: the identity, the activity-hook token, the shim first on PATH", async () => {
+  it("a daemon built with the hc host rebuilds a seat's respawn env from its own launch env: the identity and the shim first on PATH, and no activity-hook token (06u5 D3)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "seat-restart-env-"));
     const daemon = await createDaemon({ dbPath: join(dir, "openrig.sqlite") });
     try {
@@ -88,7 +88,7 @@ describe("the daemon wires it to its host", () => {
       daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s1', 'node-omp', 'dev-omp@wired', 'running')").run();
       expect((adapter as HcAdapter).restartEnvOf({ OPENRIG_NODE_ID: "node-omp", OPENRIG_SESSION_NAME: "dev-omp@wired", OPENRIG_RUNTIME: "codex" })["OPENRIG_RUNTIME"]).toBe("omp");
       expect((adapter as HcAdapter).restartEnvOf({ OPENRIG_NODE_ID: "node-omp", OPENRIG_SESSION_NAME: "someone-else@wired", OPENRIG_RUNTIME: "codex" })["OPENRIG_RUNTIME"], "a name the record does not pair with the node").toBe("codex");
-      expect(env["OPENRIG_ACTIVITY_HOOK_TOKEN"], "the token the daemon launches seats with").toMatch(/\S{8,}/);
+      expect(env["OPENRIG_ACTIVITY_HOOK_TOKEN"], "06u5 D3: the daemon launches seats with no activity token").toBeUndefined();
       expect(env["PATH"]!.split(":")[0]).toMatch(/\/rig-bin$/);
     } finally {
       daemon.hcCoreWatch?.stop();

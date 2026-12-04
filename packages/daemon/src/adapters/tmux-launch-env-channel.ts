@@ -4,7 +4,7 @@ import { SEAT_PUBLIC_ENV_KEYS } from "../domain/seat-launch-environment.js";
 // everything else reaches the seat without ever appearing in a process argv.
 //
 // A tmux argv is readable by every local user through `ps`, and a server that
-// new-session starts keeps the client's argv as its own. Hook tokens and
+// new-session starts keeps the client's argv as its own. The seat credential and
 // provider keys therefore never go there: they are written to a 0600 file that
 // the tmux server itself reads (`source-file`), as `set-environment` lines.
 //

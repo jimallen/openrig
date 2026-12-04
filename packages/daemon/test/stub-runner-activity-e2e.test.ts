@@ -17,6 +17,7 @@ import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNNER = resolve(HERE, "../src/adapters/stub-runner.ts");
 const SEAT = "dev-worker@activity-e2e";
+// An older launch env may still hold an activity token: the runner must never send it (06u5 D3).
 const TOKEN = "test-activity-" + "token-r2";
 const INJECTED_ISO = "2021-06-06T06:06:06.000Z";
 
@@ -44,7 +45,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
     dir = undefined;
   });
 
-  it("POSTs SessionStart → UserPromptSubmit → Stop with runtime=stub + Bearer auth to /api/activity/hooks", async () => {
+  it("POSTs SessionStart → UserPromptSubmit → Stop with runtime=stub and no Authorization header to /api/activity/hooks", async () => {
     dir = mkdtempSync(join(tmpdir(), "stub-activity-e2e-"));
     const captured: Captured[] = [];
     server = createServer((req, res) => {
@@ -78,10 +79,10 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
     const events = () => captured.map((c) => String(c.body.hookEvent));
     await waitFor(() => events().includes("SessionStart") && events().includes("UserPromptSubmit") && events().includes("Stop"));
 
-    // Every POST hit the canonical path, authenticated, runtime-tagged, seat-keyed.
+    // Every POST hit the canonical path, runtime-tagged, seat-keyed, and with no Authorization header (06u5 D3).
     for (const c of captured) {
       expect(c.url).toBe("/api/activity/hooks");
-      expect(c.auth).toBe(`Bearer ${TOKEN}`);
+      expect(c.auth).toBeUndefined();
       expect(c.body.runtime).toBe("stub");
       expect(c.body.sessionName).toBe(SEAT);
       expect(c.body.nodeId).toBe("node-xyz");
