@@ -1,4 +1,5 @@
 import { PackageInstallService } from "../src/domain/package-install-service.js";
+import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
@@ -323,7 +324,7 @@ const ROWS: Row[] = [
     } },
 
   { site: "domain/view-projector.ts", text: "ViewProjector: Queue items must use the same database connection as db",
-    act: (db, other) => new ViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
+    act: (db, other) => new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
 
   { site: "domain/slices/slice-indexer.ts", text: "SliceIndexer: Queue items must use the same database connection as db",
     act: (db, other) => new SliceIndexer({ db, queueItems: on(other).items, slicesRoot: "", dogfoodEvidenceRoot: null }) },

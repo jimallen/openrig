@@ -1,5 +1,7 @@
+import { parseInstant } from "./time-values.js";
 import type { ProjectRead } from "./workspace/project-read.js";
-import type Database from "better-sqlite3";
+import type { CustomView, CustomViews } from "./custom-views.js";
+export type { CustomView } from "./custom-views.js";
 import type { QueueItems } from "./queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
@@ -60,28 +62,6 @@ interface ViewShowOptions {
   project?: ProjectRead | null;
 }
 
-export interface CustomView {
-  viewId: string;
-  viewName: string;
-  definition: string;
-  registeredBySession: string;
-  registeredAt: string;
-  lastEvaluatedAt: string | null;
-}
-
-interface CustomViewRow {
-  view_id: string;
-  view_name: string;
-  definition: string;
-  registered_by_session: string;
-  registered_at: string;
-  last_evaluated_at: string | null;
-}
-
-function customDefinitionHasLimit(definition: string): boolean {
-  return definition.toLowerCase().includes("limit");
-}
-
 export class ViewProjectorError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
@@ -91,7 +71,7 @@ export class ViewProjectorError extends Error {
 }
 
 export class ViewProjector {
-  readonly db: Database.Database;
+  private readonly customViews: CustomViews;
   private readonly eventBus: EventBus;
   private readonly now: () => Date;
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
@@ -103,14 +83,14 @@ export class ViewProjector {
   private readonly includeFixtures: boolean;
 
   constructor(
-    db: Database.Database,
+    customViews: CustomViews,
     transitions: QueueTransitions,
     items: Pick<QueueItems, "pickupQueueItemsForView" | "podLoadForView" | "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">,
     eventBus: EventBus,
     opts?: { now?: () => Date; settings?: SettingsReader; includeFixtures?: boolean },
   ) {
-    if (!items.sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
-    this.db = db;
+    if (!customViews.sharesQueueSnapshot(items)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
+    this.customViews = customViews;
     this.items = items;
     this.transitions = transitions;
     this.eventBus = eventBus;
@@ -166,7 +146,7 @@ export class ViewProjector {
     if (viewName === "execution") return false;
     if ((BUILT_IN_VIEW_NAMES as readonly string[]).includes(viewName)) return true;
     const custom = this.getCustomView(viewName);
-    return custom !== null && !customDefinitionHasLimit(custom.definition);
+    return custom !== null && this.customViews.acceptsLimit(custom.definition);
   }
 
   list(): { builtIn: BuiltInViewName[]; custom: CustomView[] } {
@@ -258,25 +238,16 @@ export class ViewProjector {
   }
 
   private runCustom(view: CustomView, limit: number): ViewQueryResult {
-    // Custom view definitions are operator-supplied SQL. Append LIMIT if
-    // the operator's SQL does not already include one. We do not parse SQL;
-    // operators are responsible for the definition's correctness.
-    const sql = customDefinitionHasLimit(view.definition)
-      ? view.definition
-      : `${view.definition.trim().replace(/;$/, "")} LIMIT ${limit}`;
     let rows: Record<string, unknown>[];
     try {
-      rows = this.db.prepare(sql).all() as Record<string, unknown>[];
+      rows = this.customViews.runDefinition(view.definition, limit);
     } catch (err) {
       throw new ViewProjectorError(
         "view_query_failed",
         `custom view '${view.viewName}' query failed: ${(err as Error).message}`,
       );
     }
-    // Touch last_evaluated_at (best-effort; not transactional).
-    this.db
-      .prepare(`UPDATE views_custom SET last_evaluated_at = ? WHERE view_id = ?`)
-      .run(this.now().toISOString(), view.viewId);
+    this.customViews.markEvaluated(view.viewId, parseInstant(this.now().toISOString()));
     return {
       viewName: view.viewName,
       generatedAt: this.now().toISOString(),
@@ -301,43 +272,20 @@ export class ViewProjector {
         `view name '${input.viewName}' is a reserved built-in name; choose a different name`,
       );
     }
-    const existing = this.db
-      .prepare(`SELECT * FROM views_custom WHERE view_name = ?`)
-      .get(input.viewName) as CustomViewRow | undefined;
-    const registeredAt = this.now().toISOString();
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE views_custom
-             SET definition = ?, registered_by_session = ?, registered_at = ?
-           WHERE view_id = ?`,
-        )
-        .run(input.definition, input.registeredBySession, registeredAt, existing.view_id);
-      return this.getCustomViewByIdOrThrow(existing.view_id);
-    }
-    const viewId = ulid();
-    this.db
-      .prepare(
-        `INSERT INTO views_custom (
-          view_id, view_name, definition, registered_by_session, registered_at
-        ) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(viewId, input.viewName, input.definition, input.registeredBySession, registeredAt);
+    const existing = this.customViews.getByName(input.viewName);
+    const registeredAt = parseInstant(this.now().toISOString());
+    const viewId = existing?.viewId ?? ulid();
+    this.customViews.save({ viewId, viewName: input.viewName, definition: input.definition,
+      registeredBySession: input.registeredBySession, registeredAt }, existing ? "update" : "insert");
     return this.getCustomViewByIdOrThrow(viewId);
   }
 
   getCustomView(viewName: string): CustomView | null {
-    const row = this.db
-      .prepare(`SELECT * FROM views_custom WHERE view_name = ?`)
-      .get(viewName) as CustomViewRow | undefined;
-    return row ? this.rowToCustomView(row) : null;
+    return this.customViews.getByName(viewName);
   }
 
   listCustomViews(): CustomView[] {
-    const rows = this.db
-      .prepare(`SELECT * FROM views_custom ORDER BY view_name ASC`)
-      .all() as CustomViewRow[];
-    return rows.map((r) => this.rowToCustomView(r));
+    return this.customViews.list();
   }
 
   /**
@@ -354,23 +302,10 @@ export class ViewProjector {
   }
 
   private getCustomViewByIdOrThrow(viewId: string): CustomView {
-    const row = this.db
-      .prepare(`SELECT * FROM views_custom WHERE view_id = ?`)
-      .get(viewId) as CustomViewRow | undefined;
-    if (!row) {
+    const view = this.customViews.getById(viewId);
+    if (!view) {
       throw new ViewProjectorError("view_not_found", `custom view ${viewId} not found after write`);
     }
-    return this.rowToCustomView(row);
-  }
-
-  private rowToCustomView(row: CustomViewRow): CustomView {
-    return {
-      viewId: row.view_id,
-      viewName: row.view_name,
-      definition: row.definition,
-      registeredBySession: row.registered_by_session,
-      registeredAt: row.registered_at,
-      lastEvaluatedAt: row.last_evaluated_at,
-    };
+    return view;
   }
 }

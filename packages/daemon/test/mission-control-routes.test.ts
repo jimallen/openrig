@@ -1,3 +1,4 @@
+import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -68,7 +69,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
+    const viewProjector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     const streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
@@ -283,7 +284,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       probeRig: testCase.probe,
     });
     const readLayer = new MissionControlReadLayer({
-      queueRepo, viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
+      queueRepo, viewProjector: new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
       fleetCliCapability: fleetCli,
     });
     const capabilityApp = buildApp({

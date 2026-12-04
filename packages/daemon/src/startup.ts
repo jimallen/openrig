@@ -3,6 +3,7 @@ import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.j
 import { SqliteInboxEntries } from "./adapters/sqlite-inbox-entries.js";
 import { SqliteRuntimeVerifications } from "./adapters/sqlite-runtime-verifications.js";
 import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
+import { SqliteCustomViews } from "./adapters/sqlite-custom-views.js";
 import { SqliteAgentActivitySessions } from "./adapters/sqlite-agent-activity-sessions.js";
 import { readPersonaRoleBytes } from "./adapters/node-guarded-file-reader.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
@@ -682,7 +683,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
-  const viewProjectorInstance = new ViewProjector(db, queuePorts.transitions, queuePorts.items, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
+  const viewProjectorInstance = new ViewProjector(new SqliteCustomViews(db), queuePorts.transitions, queuePorts.items, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
   // PL-004 Phase B R1 (closes guard BLOCKER 2): wire the view event bridge
   // so queue/inbox/project mutations emit view.changed for affected built-in
   // views. SSE consumers on /api/views/:name/sse now receive change events

@@ -108,7 +108,6 @@ src/domain/terminal/terminal-views-store.ts node:fs value upstream
 src/domain/topology-defaults-installer.ts node:fs value upstream
 src/domain/topology/topology-manifest.ts node:fs value upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
-src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork
 src/domain/whoami-service.ts better-sqlite3 type upstream
 src/domain/workflow-exception-escalation.ts better-sqlite3 type upstream

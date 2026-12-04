@@ -1,3 +1,4 @@
+import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -340,7 +341,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       await tick();
       ageMarkers(baton.qitemId, 10);
     }
-    const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
+    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -1184,7 +1185,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows).toHaveLength(1);
     expect(escRows[0]!.state).toBe("pending");
     expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
-    const view = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db))).show("escalations");
+    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db))).show("escalations");
     expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });
