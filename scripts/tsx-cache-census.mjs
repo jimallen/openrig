@@ -6,9 +6,77 @@ import { createHash } from 'node:crypto';
 const literal = (node) => ts.isStringLiteralLike(node) ? node.text : null;
 const EXEC_NAMES = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'execute'];
 const SHELLS = new Set(['sh', 'bash', '/bin/sh', '/bin/bash']);
-const hasUnquotedTsx = (command) => /(?:^|[\s;&|=])(?:[^/\s]*\/)*tsx(?:\/[^\s;&|]+)?(?:\s|$|[;&|])/.test(command);
+// Tokenize literal shell words without evaluating shell expansions or executing the text.
+// This intentionally handles words and command separators, not dynamic shell programs.
+function shellWords(command) {
+  const words = [];
+  let text = '', quote = null, quoted = false, dynamic = false, active = false;
+  const flush = () => {
+    if (active) words.push({ text, quoted, dynamic });
+    text = ''; quoted = false; dynamic = false; active = false;
+  };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else text += c;
+      continue;
+    }
+    if (c === '"') { quote = quote === '"' ? null : '"'; quoted = true; active = true; continue; }
+    if (quote === null && c === "'") { quote = "'"; quoted = true; active = true; continue; }
+    if (c === '\\') {
+      quoted = true; active = true;
+      if (++i >= command.length) return [];
+      const next = command[i];
+      if (next !== '\n') text += quote === '"' && !'"\\$`'.includes(next) ? '\\' + next : next;
+      continue;
+    }
+    if (quote === null && !active && c === '#') {
+      while (i + 1 < command.length && command[i + 1] !== '\n') i++;
+      continue;
+    }
+    if (quote === null && (' \t\n;&|()<>'.includes(c))) {
+      flush();
+      if ('\n;&|()'.includes(c)) words.push(null);
+      continue;
+    }
+    if (c === '$' || c === '`') dynamic = true;
+    text += c; active = true;
+  }
+  if (quote !== null) return [];
+  flush();
+  return words;
+}
 
-/** Literal test-process launches only; dynamically assembled argv and terminal routes are outside this guard. */
+function isTsxWord(text) {
+  const components = text.split('/');
+  const index = components.lastIndexOf('tsx');
+  return index !== -1 && (index === components.length - 1 || components.slice(index + 1).every(Boolean));
+}
+
+function hasLiteralTsx(command) {
+  const words = shellWords(command);
+  let commandWords = [];
+  for (const word of [...words, null]) {
+    if (word !== null) { commandWords.push(word); continue; }
+    const hasNode = commandWords.some((part) => !part.dynamic && (part.text === 'node' || part.text.endsWith('/node')));
+    for (let i = 0; i < commandWords.length; i++) {
+      const part = commandWords[i];
+      if (part.dynamic) continue;
+      const value = part.text.includes('=') ? part.text.slice(part.text.indexOf('=') + 1) : part.text;
+      if (!isTsxWord(part.text) && !isTsxWord(value)) continue;
+      // Preserve the existing conservative unquoted census. A quoted word counts when
+      // it is the executable or the literal --import operand of a node command.
+      if (!part.quoted || i === 0 || (hasNode && (commandWords[i - 1]?.text === '--import' || part.text.startsWith('--import=')))) return true;
+    }
+    commandWords = [];
+  }
+  return false;
+}
+
+/** Literal test-process launches only; dynamically assembled argv and terminal routes are outside this guard.
+ * Shell comments and here-document bodies may be over-reported: classify such inventory entries as not a launch,
+ * with the reason, before adding them to the reviewed baseline. */
 export function literalTsxLaunches(file, source) {
   // Python and shell test helpers are rare here. Conservatively review each literal token,
   // including prose, rather than silently miss a launch in those languages.
@@ -39,10 +107,10 @@ export function literalTsxLaunches(file, source) {
           && callee.arguments.length === 1 && ts.isIdentifier(callee.arguments[0]) ? callee.arguments[0].text : null;
       if (!name || !aliases.has(name)) { ts.forEachChild(node, visit); return; }
       const first = node.arguments[0] && literal(node.arguments[0]);
-      const command = first && hasUnquotedTsx(first);
+      const command = first && hasLiteralTsx(first);
       const shellCommand = first && SHELLS.has(first) && node.arguments.some((arg) => ts.isArrayLiteralExpression(arg)
         && arg.elements.some((element, index) => literal(element) === '-c'
-          && arg.elements[index + 1] && hasUnquotedTsx(literal(arg.elements[index + 1]) ?? '')));
+          && arg.elements[index + 1] && hasLiteralTsx(literal(arg.elements[index + 1]) ?? '')));
       const argv = node.arguments.some((arg) => ts.isArrayLiteralExpression(arg) && arg.elements.some((element, index) => {
         const value = literal(element);
         return (value !== null && /^--import=tsx(?:\/.+)?$/.test(value)) || (value === 'tsx' && first && /(?:^|\/)npx$/.test(first))

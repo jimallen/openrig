@@ -46,9 +46,9 @@ for (const launcher of ["spawn", "execFile"]) {
   }
 }
 
-test('quoted shell tsx operands are deliberately outside this lexical guard (8rgx)', () => {
+test('quoted shell tsx operands are inventoried (8rgx)', () => {
   const source = `spawn('sh', ['-c', "node --import 'tsx/esm' child.ts"], {env: {PATH: '/bin'}});`;
-  assert.deepEqual(literalTsxLaunches('fixture.ts', source), []);
+  assert.equal(literalTsxLaunches('fixture.ts', source).length, 1);
 });
 
 test('a non-shell executable or a shell without -c is not a shell command launch', () => {
