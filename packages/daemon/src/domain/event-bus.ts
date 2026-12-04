@@ -94,7 +94,7 @@ export class EventBus {
     this.drainScheduled = true;
     queueMicrotask(() => {
       this.drainScheduled = false;
-      if (!this.db.inTransaction && !this.activeEnvelope) {
+      if (this.db.open && !this.db.inTransaction && !this.activeEnvelope) {
         this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
       }
     });

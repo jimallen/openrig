@@ -307,8 +307,11 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
   });
 
   it("W2b keeps drain-time delivery failures outside the bridge best-effort persist catch", () => {
-    vi.spyOn(bus.eventLog, "eventsAfter").mockImplementation(() => {
-      throw new Error("drain delivery failed");
+    const bridge = vi.spyOn(projector, "notifyViewChanged");
+    const read = bus.eventLog.eventsAfter.bind(bus.eventLog);
+    vi.spyOn(bus.eventLog, "eventsAfter").mockImplementation((seq) => {
+      if (bridge.mock.calls.length > 0) throw new Error("drain delivery failed");
+      return read(seq);
     });
 
     expect(() =>
@@ -324,6 +327,8 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
         }));
       }),
     ).toThrow("drain delivery failed");
+    expect(bridge).toHaveBeenCalledWith("recently-active", "queue.created");
+    expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = ?").get("view.changed")).toMatchObject({ n: 4 });
   });
 
   it("unsubscribe stops the bridge", async () => {
