@@ -141,6 +141,8 @@ interface WatchdogPolicyEngineDeps {
   /** Queue-side observer for a wake attempt. It appends resume evidence to
    *  every HELD row armed to this job; delivery outcome is preserved. */
   resolveQueueWait?: (input: { jobId: string }) => PolicyEvaluation | null | undefined;
+  /** Queue owns the lifecycle and schedule of its generated park timers. */
+  isParkGeneratedTimer?: (input: { jobId: string }) => boolean;
   onWakeAttempt?: (attempt: { jobId: string; deliveryStatus: string }) => void;
   /** Where the engine names a failure it survives (default console.warn). Writes no history row, event or receipt. */
   log?: (line: string) => void;
@@ -243,6 +245,7 @@ export class WatchdogPolicyEngine {
   private readonly resolveTargetGeneration?: (sessionName: string) => string | null;
   private readonly resolvePreDeliveryTerminalReason?: (input: { jobId: string }) => string | null;
   private readonly resolveQueueWait?: WatchdogPolicyEngineDeps["resolveQueueWait"];
+  private readonly isParkGeneratedTimer?: WatchdogPolicyEngineDeps["isParkGeneratedTimer"];
   private readonly onWakeAttempt?: (attempt: { jobId: string; deliveryStatus: string }) => void;
   private readonly log: (line: string) => void;
 
@@ -258,6 +261,7 @@ export class WatchdogPolicyEngine {
     this.onWakeAttempt = deps.onWakeAttempt;
     this.log = deps.log ?? ((line) => console.warn(line));
     this.resolveQueueWait = deps.resolveQueueWait;
+    this.isParkGeneratedTimer = deps.isParkGeneratedTimer;
     this.parseSpec = deps.parseSpec ?? parseWatchdogSpec;
     this.now = deps.now ?? (() => new Date());
     this.policies = new Map();
@@ -593,7 +597,7 @@ export class WatchdogPolicyEngine {
     });
     runAfterRecorded(outcome.afterRecorded, history, job, this.log);
     if (!isContextUsageThreshold) {
-      const retryEligible = job.policy === "periodic-reminder" && !isQueueWait(job.specYaml);
+      const retryEligible = job.policy === "periodic-reminder" && !isQueueWait(job.specYaml) && !this.isParkGeneratedTimer?.({ jobId: job.jobId });
       this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, delivery.status !== "failed" || !retryEligible);
       if (delivery.status === "failed" && retryEligible) {
         const previous = job.deliveryRetryDueAt && job.deliveryRetryAnchor === job.lastFireAtText ? job.deliveryRetryCount ?? 0 : 0;

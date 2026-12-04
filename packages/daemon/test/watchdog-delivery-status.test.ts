@@ -31,4 +31,7 @@ describe("the daemon's watchdog deliver uses it", () => {
     expect(closure).toContain("return watchdogDeliveryOutcome(result, continuityActionCompleted);");
     expect(closure).not.toMatch(/status: "(ok|failed)"[^\n]*result\.(ok|error)/);
   });
+  it("asks the queue whether a timer owns its own schedule", () => {
+    expect(startup).toContain("isParkGeneratedTimer: ({ jobId }) => queueRepoInstance.isParkGeneratedTimer(jobId)");
+  });
 });

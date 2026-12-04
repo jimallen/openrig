@@ -3224,6 +3224,11 @@ export class QueueRepository {
     return this.wakeRepo.currentParkTimerIds();
   }
 
+  /** Generated timers remain queue-owned even when a watchdog attachment outlives their original park. */
+  isParkGeneratedTimer(jobId: string): boolean {
+    return this.wakeRepo.findQitemsByGeneratedTimer(jobId).length > 0;
+  }
+
   /** Generated jobs end when neither their original park nor an unfired
    *  attachment still owns them. Standalone operator jobs keep their lifecycle. */
   resolveWatchdogPreDeliveryTerminalReason(jobId: string): string | null {

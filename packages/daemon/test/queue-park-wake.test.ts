@@ -214,7 +214,13 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const jobId = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
       deliver: () => Promise.resolve({ status: "failed" }),
-      onWakeAttempt: ({ jobId: id, deliveryStatus }) => repo.recordWatchdogWakeAttempt(id, deliveryStatus) });
+      isParkGeneratedTimer: ({ jobId: id }) => repo.isParkGeneratedTimer(id),
+      onWakeAttempt: ({ jobId: id, deliveryStatus }) => {
+        const beforeQueueWriter = jobs.getByIdOrThrow(id);
+        expect(beforeQueueWriter.deliveryRetryDueAt).toBeNull();
+        expect(beforeQueueWriter.lastFireAt).not.toBeNull();
+        repo.recordWatchdogWakeAttempt(id, deliveryStatus);
+      } });
     await engine.evaluate(jobs.getByIdOrThrow(jobId));
     expect(jobs.getByIdOrThrow(jobId)).toMatchObject({ state: "terminal", deliveryRetryDueAt: null, deliveryRetryCount: null });
     expect(wakes(row.qitemId)).toEqual(expect.arrayContaining([expect.objectContaining({ phase: "fired", delivery_status: "failed" })]));
