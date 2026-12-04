@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { instantOf, timeTextOf } from "./time-values.js";
-import { isQueueWait } from "./watchdog-due.js";
+import { deliveryRetryDelay, isQueueWait } from "./watchdog-due.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
 import type { EventBus } from "./event-bus.js";
@@ -56,6 +56,7 @@ export interface DeliveryRequest {
 }
 
 export interface DeliveryOutcome {
+  /** `failed` means no text reached the seat and none can still arrive. */
   /** `unconfirmed`: an hc send the core may still deliver (or whose reply was lost). Not a failure and not a delivery: it is not
    *  sent again, and its condition receipt is banked, because the next scan would otherwise queue the same wake a second time. */
   status: "ok" | "failed" | "retained" | "unconfirmed";
@@ -602,7 +603,7 @@ export class WatchdogPolicyEngine {
       if (delivery.status === "failed" && retryEligible) {
         const previous = job.deliveryRetryDueAt && job.deliveryRetryAnchor === job.lastFireAtText ? job.deliveryRetryCount ?? 0 : 0;
         if (previous < 6) {
-          const delay = Math.min(60 * 2 ** previous, 3600, job.scanIntervalSeconds ?? job.intervalSeconds);
+          const delay = deliveryRetryDelay(previous, job.scanIntervalSeconds ?? job.intervalSeconds);
           this.jobsRepo.recordDeliveryRetry(job.jobId, job.lastFireAtText, instantOf(new Date(Date.parse(evaluatedAt) + delay * 1000)), previous + 1);
         } else this.jobsRepo.clearDeliveryRetry(job.jobId);
       } else this.jobsRepo.clearDeliveryRetry(job.jobId);

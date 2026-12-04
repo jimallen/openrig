@@ -8,6 +8,11 @@ export function isQueueWait(specYaml: string): boolean {
   catch { return false; }
 }
 
+/** Seconds until a definite delivery failure is retried, bounded by the job's ordinary cadence. */
+export function deliveryRetryDelay(previousRetries: number, intervalSeconds: number): number {
+  return Math.min(60 * 2 ** previousRetries, 3600, intervalSeconds);
+}
+
 /**
  * Upgrade bridge (#860): builds predating the first-interval rule marked a
  * pending wake by writing a null lastEvaluationAt. Fresh arms always start

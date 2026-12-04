@@ -13,7 +13,7 @@ import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
-import { nextDueAt } from "../src/domain/watchdog-due.js";
+import { deliveryRetryDelay, nextDueAt } from "../src/domain/watchdog-due.js";
 import { watchdogDeliveryOutcome, watchdogThrownOutcome } from "../src/domain/watchdog-delivery-status.js";
 
 const databases: Database.Database[] = [];
@@ -47,6 +47,9 @@ async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml
 }
 
 describe("periodic reminder delivery retries", () => {
+  it.each([[0, 604800, 60], [1, 604800, 120], [10, 604800, 3600], [0, 30, 30]])("bounds retry %i by cadence %i", (count, cadence, expected) => {
+    expect(deliveryRetryDelay(count, cadence)).toBe(expected);
+  });
   it("retries a definitely failed weekly reminder within a bounded minute, not a week", async () => {
     expect((await run("failed")).deliveries).toBe(2);
   });
