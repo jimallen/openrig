@@ -387,9 +387,12 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       counts[key] = (counts[key] ?? 0) + 1;
       expect(["hint kept", "hint lost", "not applicable"]).toContain(row.classification);
       if (row.classification === "hint lost") {
-        const surface = typeof row.follow_up_surface === "string" && row.follow_up_surface.length > 0;
-        const resolved = typeof row.resolution === "string" && row.resolution.length > 0;
+        const surface = Object.hasOwn(row, "follow_up_surface");
+        const resolved = Object.hasOwn(row, "resolution");
         expect(Number(surface) + Number(resolved), `${row.file}:${row.line}:${row.site}`).toBe(1);
+        if (surface) expect(row.follow_up_surface).toEqual(expect.any(String));
+        if (resolved) expect(row.resolution).toEqual(expect.any(String));
+        expect(surface ? row.follow_up_surface : row.resolution).not.toBe("");
       }
     }
     expect(counts).toEqual(census);
