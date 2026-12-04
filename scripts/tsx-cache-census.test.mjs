@@ -34,6 +34,28 @@ for (const [name, source] of [
   });
 }
 
+for (const launcher of ["spawn", "execFile"]) {
+  for (const shell of ["sh", "bash", "/bin/sh", "/bin/bash"]) {
+    test(`census catches ${launcher} of ${shell} with an unquoted tsx import in -c`, () => {
+      const option = shell.endsWith("bash") ? "--import=tsx/esm" : "--import tsx/esm";
+      const source = `${launcher}(${JSON.stringify(shell)}, ['-c', 'node ${option} child.ts'], {env: {PATH: '/bin'}});`;
+      const launches = literalTsxLaunches('fixture.ts', source);
+      assert.equal(launches.length, 1);
+      assert.deepEqual(unreviewedLaunches(launches, []), launches);
+    });
+  }
+}
+
+test('quoted shell tsx operands are deliberately outside this lexical guard (8rgx)', () => {
+  const source = `spawn('sh', ['-c', "node --import 'tsx/esm' child.ts"], {env: {PATH: '/bin'}});`;
+  assert.deepEqual(literalTsxLaunches('fixture.ts', source), []);
+});
+
+test('a non-shell executable or a shell without -c is not a shell command launch', () => {
+  assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('other', ['-c', 'node --import tsx/esm child.ts']);`), []);
+  assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('sh', ['script.sh', 'node --import tsx/esm child.ts']);`), []);
+});
+
 test('census does not confuse similarly named packages with tsx', () => {
   assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('node', ['--import', 'tsx-other', 'child.ts'], {env: {PATH: '/bin'}});`), []);
 });
