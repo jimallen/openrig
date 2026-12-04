@@ -1,11 +1,15 @@
-import type { InboxClaim, InboxDropRecord, InboxEntries, StoredInboxEntry } from "../../src/domain/inbox-entries.js";
-import { qitemId } from "../../src/domain/qitem-id.js";
-import { timeTextOf } from "../../src/domain/time-values.js";
+import type { InboxDropRecord, InboxEntries, StoredInboxEntry } from "../../src/domain/inbox-entries.js";
+import { InboxHandlerError } from "../../src/domain/inbox-handler.js";
+import { decideInboxAbsorption, decideInboxDenial } from "../../src/domain/inbox-decisions.js";
+import { qitemId, type QitemId } from "../../src/domain/qitem-id.js";
+import { instantOf, timeTextOf } from "../../src/domain/time-values.js";
 
 /** A deterministic mailbox fake. A failed claim restores its prior records. */
 export class FakeInboxEntries implements InboxEntries {
   private rows = new Map<string, StoredInboxEntry>();
   private usable = true;
+  private promotionFails = false;
+  failPromotion(): void { this.promotionFails = true; }
   close(): void { this.usable = false; }
   dropTable(): void { this.usable = false; }
   private check(): void { if (!this.usable) throw new Error("inbox storage unavailable"); }
@@ -27,15 +31,26 @@ export class FakeInboxEntries implements InboxEntries {
       .sort((a, b) => a.row.tsDropped < b.row.tsDropped ? 1 : a.row.tsDropped > b.row.tsDropped ? -1 : b.index - a.index)
       .slice(0, limit).map(({ row }) => ({ ...row, tags: row.tags ? [...row.tags] : null }));
   }
-  claim<T>(_id: string, _lostCode: "inbox_absorb_lost" | "inbox_deny_lost", action: (claim: InboxClaim) => T): T {
-    this.check(); const prior = new Map(this.rows);
-    const claim: InboxClaim = {
-      getById: (id) => this.getById(id),
-      claimAbsorbed: (id, at) => { const row = this.rows.get(id); if (!row || row.state !== "pending") return false; this.rows.set(id, { ...row, state: "absorbed", absorbedAt: timeTextOf(at) }); return true; },
-      claimDenied: (id, at, reason) => { const row = this.rows.get(id); if (!row || row.state !== "pending") return false; this.rows.set(id, { ...row, state: "denied", deniedAt: timeTextOf(at), deniedReason: reason }); return true; },
-      promote: (entry) => { const id = qitemId(`fake-${entry.inboxId}`); const row = this.rows.get(entry.inboxId); if (!row) throw new Error("entry missing"); this.rows.set(entry.inboxId, { ...row, absorbedQitemId: id }); return id; },
-      recordDenied: () => {},
-    };
-    try { return action(claim); } catch (error) { this.rows = prior; throw error; }
+  absorb(inboxId: string, receiverSession: string): { entry: StoredInboxEntry; qitemId: QitemId } {
+    this.check();
+    const decision = decideInboxAbsorption({ inboxId, receiverSession, entry: this.getById(inboxId) });
+    if (decision.kind === "refuse") throw new InboxHandlerError(decision.code, decision.message);
+    if (decision.kind === "already_absorbed") return { entry: decision.entry, qitemId: decision.qitemId };
+    const previous = decision.entry;
+    const id = qitemId(`fake-${inboxId}`);
+    const absorbedAt = timeTextOf(instantOf(new Date()));
+    try {
+      this.rows.set(inboxId, { ...previous, state: "absorbed", absorbedAt });
+      if (this.promotionFails) throw new Error("promotion refused");
+      this.rows.set(inboxId, { ...previous, state: "absorbed", absorbedAt, absorbedQitemId: id });
+      return { entry: this.getById(inboxId)!, qitemId: id };
+    } catch (error) { this.rows.set(inboxId, previous); throw error; }
+  }
+  deny(inboxId: string, receiverSession: string, reason: string): StoredInboxEntry {
+    this.check();
+    const decision = decideInboxDenial({ inboxId, receiverSession, entry: this.getById(inboxId) });
+    if (decision.kind === "refuse") throw new InboxHandlerError(decision.code, decision.message);
+    const row = { ...decision.entry, state: "denied" as const, deniedAt: timeTextOf(instantOf(new Date())), deniedReason: reason };
+    this.rows.set(inboxId, row); return this.getById(inboxId)!;
   }
 }

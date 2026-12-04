@@ -15,12 +15,13 @@ function entry(id: string, time: string, destinationSession = "owner@rig"): Inbo
   return { inboxId: id, destinationSession, senderSession: "sender@rig", body: id, tags: ["work"], urgency: "routine",
     tsDropped: parseInstant(time), auditPointer: null, identityProvenance: null };
 }
-type Fixture = { entries: InboxEntries; close(): void; drop(): void };
+type Fixture = { entries: InboxEntries; close(): void; drop(): void; failPromotion(): void };
 const cases: Array<[string, () => Fixture]> = [
-  ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => entries.close(), drop: () => entries.dropTable() }; }],
+  ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => entries.close(), drop: () => entries.dropTable(), failPromotion: () => entries.failPromotion() }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]); const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const entries = new SqliteInboxEntries(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
-    return { entries, close: () => db.close(), drop: () => { db.exec("DROP TABLE inbox_entries"); } }; }],
+    let allowPromotion = true;
+    const entries = new SqliteInboxEntries(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => allowPromotion }));
+    return { entries, close: () => db.close(), drop: () => { db.exec("DROP TABLE inbox_entries"); }, failPromotion: () => { allowPromotion = false; } }; }],
 ];
 describe.each(cases)("InboxEntries contract: %s", (_name, make) => {
   it("retains the first duplicate and orders pending and destination listings", () => {
@@ -45,15 +46,13 @@ describe.each(cases)("InboxEntries contract: %s", (_name, make) => {
       expect(f.entries.getById("a")?.tags).toEqual(["work"]);
     } finally { f.close(); }
   });
-  it("rolls a claim back when its action fails", () => {
+  it("rolls a claim back when promotion fails", () => {
     const f = make();
     try {
       f.entries.insertIfAbsent(entry("a", "2000-01-01T00:00:00.000Z"));
-      expect(() => f.entries.claim("a", "inbox_deny_lost", (claim) => {
-        expect(claim.claimDenied("a", parseInstant("2001-01-01T00:00:00.000Z"), "no")).toBe(true);
-        throw new Error("rollback");
-      })).toThrow("rollback");
-      expect(f.entries.getById("a")).toMatchObject({ state: "pending", deniedAt: null, deniedReason: null });
+      f.failPromotion();
+      expect(() => f.entries.absorb("a", "owner@rig", null)).toThrow();
+      expect(f.entries.getById("a")).toMatchObject({ state: "pending", absorbedAt: null, absorbedQitemId: null });
     } finally { f.close(); }
   });
   it("reports missing and closed storage", () => {

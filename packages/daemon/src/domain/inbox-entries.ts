@@ -42,19 +42,12 @@ export interface InboxDropRecord {
   identityProvenance: string | null;
 }
 
-export interface InboxClaim {
-  getById(inboxId: string): StoredInboxEntry | null;
-  claimAbsorbed(inboxId: string, at: Instant): boolean;
-  claimDenied(inboxId: string, at: Instant, reason: string): boolean;
-  promote(entry: StoredInboxEntry, identityProvenance: string | null): QitemId;
-  recordDenied(entry: StoredInboxEntry, reason: string): void;
-}
-
 /** Mailbox records and the atomic claim that promotes or denies one entry. */
 export interface InboxEntries {
   insertIfAbsent(entry: InboxDropRecord): boolean;
   getById(inboxId: string): StoredInboxEntry | null;
   listPending(destinationSession: string): StoredInboxEntry[];
   listForDestination(destinationSession: string, limit: number): StoredInboxEntry[];
-  claim<T>(inboxId: string, lostCode: "inbox_absorb_lost" | "inbox_deny_lost", action: (claim: InboxClaim) => T): T;
+  absorb(inboxId: string, receiverSession: string, identityProvenance: string | null): { entry: StoredInboxEntry; qitemId: QitemId };
+  deny(inboxId: string, receiverSession: string, reason: string): StoredInboxEntry;
 }

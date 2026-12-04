@@ -86,16 +86,7 @@ export class InboxHandler {
   }
 
   private absorbNow(inboxId: string, receiverSession: string, identityProvenance?: string | null): { entry: InboxEntry; qitemId: QitemId } {
-    const result = this.entries.claim(inboxId, "inbox_absorb_lost", (claim) => {
-      const entry = claim.getById(inboxId);
-      if (!entry) throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-      if (entry.destinationSession !== receiverSession) throw new InboxHandlerError("absorb_destination_mismatch", `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`);
-      if (entry.state === "absorbed") return { entry, qitemId: entry.absorbedQitemId!, changed: false };
-      if (entry.state === "denied") throw new InboxHandlerError("inbox_already_denied", `inbox ${inboxId} was denied; cannot absorb`);
-      if (!claim.claimAbsorbed(inboxId, instantOf(new Date()))) throw new InboxHandlerError("inbox_absorb_lost", `inbox ${inboxId} was no longer pending when absorb claimed it; nothing was created`);
-      return { entry, qitemId: claim.promote(entry, identityProvenance ?? null), changed: true };
-    });
-    return { entry: result.changed ? this.getByIdOrThrow(inboxId) : result.entry, qitemId: result.qitemId };
+    return this.entries.absorb(inboxId, receiverSession, identityProvenance ?? null);
   }
 
   /**
@@ -105,15 +96,7 @@ export class InboxHandler {
    * overwrite an absorb.
    */
   deny(inboxId: string, receiverSession: string, reason: string): InboxEntry {
-    this.entries.claim(inboxId, "inbox_deny_lost", (claim) => {
-      const entry = claim.getById(inboxId);
-      if (!entry) throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-      if (entry.destinationSession !== receiverSession) throw new InboxHandlerError("deny_destination_mismatch", `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`);
-      if (entry.state !== "pending") throw new InboxHandlerError("inbox_not_pending", `inbox ${inboxId} is in state ${entry.state}; only pending entries can be denied`);
-      if (!claim.claimDenied(inboxId, instantOf(new Date()), reason)) throw new InboxHandlerError("inbox_deny_lost", `inbox ${inboxId} was no longer pending when deny claimed it; nothing was written`);
-      claim.recordDenied(entry, reason);
-    });
-    return this.getByIdOrThrow(inboxId);
+    return this.entries.deny(inboxId, receiverSession, reason);
   }
 
   getById(inboxId: string): InboxEntry | null { return this.entries.getById(inboxId); }
