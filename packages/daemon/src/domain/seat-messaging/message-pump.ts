@@ -440,10 +440,11 @@ export class MessagePump {
     }
     if (result.kind === "gone") return this.end(message, result.reason);
     if (result.kind === "target_replaced") return this.end(message, result.reason, true, "target_replaced");
-    for (const { id } of rows) {
+    for (const row of rows) {
+      const { id } = row;
       if (result.kind === "sent") {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
-        else this.deps.store.recordSent(id, result.delivery);
+        else this.deps.store.recordSent(id, result.delivery, row.state === "accepted" && row.attempts === 0 && row.pauseReason === null && row.partsDone === 0);
       } else if (result.kind === "refused") {
         if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
         else this.deps.store.recordRefusal(id, result.reason);

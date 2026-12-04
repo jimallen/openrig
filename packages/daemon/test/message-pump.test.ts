@@ -1,6 +1,7 @@
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { sameIdRetryIsUnsafe } from "../src/domain/session-transport.js";
 import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 // Seat Messaging S3, the pump core, against a stub gate (census-delivery-guarantees-20261101, part 2, "The pump"). A database is real;
 // the gate and the hop are stubs, because which runtimes have a real gate waits on M1-M10. Clocks start far from wall clock, so a pump
@@ -104,6 +105,22 @@ describe("the message pump", () => {
   });
 
   describe("id10 delivery path after the gate receipt", () => {
+    it("keeps the existing retry decision while a first write awaits receipt", async () => {
+      accept("pending-retry-decision");
+      const outbox = new OutboxHandler(db);
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      expect(sameIdRetryIsUnsafe(outbox.getById("pending-retry-decision"))).toBe(false);
+    });
+    it("retains the operational label and retry safety of a multiply attempted cancelled row", () => {
+      accept("cancel-overlap");
+      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("cancel-overlap");
+      expect(store.cancel(messageId("cancel-overlap"), "cancelled", new Date(T0).toISOString())).toBe(true);
+      expect(outbox.getById("cancel-overlap")).toMatchObject({ deliveryPath: "none", ackEvidence: "superseded" });
+      expect(sameIdRetryIsUnsafe(outbox.getById("cancel-overlap"))).toBe(true);
+    });
     it.each([
       { mode: "socket", path: "native", fallback: null },
       { mode: "paste", path: "hc", fallback: null },
@@ -133,6 +150,65 @@ describe("the message pump", () => {
       await pump.tick();
       expect(new OutboxHandler(db).getById("id10-path")).toMatchObject({ deliveryState: "delivered", deliveryPath: path, ackEvidence: "gate_seen", ackDetail: fallback });
     });
+    it("leaves native settlement unattributed after a direct retry overlaps a pump claim", () => {
+      accept("overlap-native");
+      const head = store.headOf(SEAT)!;
+      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("overlap-native");
+      expect(outbox.claimNative("overlap-native", "direct-nonce", new Date(T0).toISOString())).toBe(true);
+      expect(outbox.completeNativeWrite("overlap-native")).toBe(true);
+      expect(outbox.isNativePending("overlap-native")).toBe(true);
+      expect(outbox.listNativePending().map((entry) => entry.outboxId)).toContain("overlap-native");
+      expect(outbox.getById("overlap-native")).toMatchObject({ deliveryPath: "native", ackEvidence: "native_written" });
+      expect(sameIdRetryIsUnsafe(outbox.getById("overlap-native"))).toBe(true);
+      outbox.closeMessageState("overlap-native");
+      expect(outbox.settleNative("overlap-native", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
+      expect(outbox.getById("overlap-native")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, attempts: 2 });
+      expect(sameIdRetryIsUnsafe(outbox.getById("overlap-native"))).toBe(true);
+      expect(outbox.listNativePending().map((entry) => entry.outboxId)).not.toContain("overlap-native");
+    });
+
+    it("keeps retry decisions for a multi-attempt pump-owned failure", () => {
+      accept("overlap-refused");
+      const head = store.headOf(SEAT)!;
+      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("overlap-refused");
+      const row = outbox.markFailed("overlap-refused", { path: "tmux", evidence: "send_failed" });
+      expect(row).toMatchObject({ deliveryState: "failed", deliveryPath: "tmux", attempts: 2 });
+      expect(sameIdRetryIsUnsafe(row)).toBe(false);
+    });
+
+    it("keeps hc sweep operational before settling a multiply attempted row without attribution", () => {
+      accept("overlap-hc");
+      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("overlap-hc");
+      const pending = outbox.markIndeterminate("overlap-hc", { path: "hc", evidence: "outcome_unknown" });
+      expect(pending).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc" });
+      expect(sameIdRetryIsUnsafe(pending)).toBe(true);
+      expect(outbox.listHcSweepable().map((entry) => entry.outboxId)).toContain("overlap-hc");
+      expect(outbox.settleHcUnsettled("overlap-hc", "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(true);
+      expect(outbox.getById("overlap-hc")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(sameIdRetryIsUnsafe(outbox.getById("overlap-hc"))).toBe(true);
+    });
+
+    it("preserves native fallback custody but not an ambiguous final path", () => {
+      accept("overlap-fallback");
+      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("overlap-fallback");
+      expect(outbox.claimNative("overlap-fallback", "direct-nonce", new Date(T0).toISOString())).toBe(true);
+      expect(outbox.completeNativeWrite("overlap-fallback")).toBe(true);
+      expect(outbox.settleNative("overlap-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
+      expect(outbox.getById("overlap-fallback")).toMatchObject({ deliveryState: "failed", deliveryPath: "native" });
+      expect(sameIdRetryIsUnsafe(outbox.getById("overlap-fallback"))).toBe(true);
+      expect(outbox.settleFallback("overlap-fallback", "delivered", { path: "hc", evidence: "render_verified" })).toBe(true);
+      expect(outbox.getById("overlap-fallback")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(sameIdRetryIsUnsafe(outbox.getById("overlap-fallback"))).toBe(true);
+    });
+
     it("does not trust an unproven legacy path without a recorded write", () => {
       accept("legacy-label");
       const head = store.headOf(SEAT)!;
@@ -166,13 +242,47 @@ describe("the message pump", () => {
       accept("in-flight-retry");
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
-      expect(new OutboxHandler(db).getById("in-flight-retry")?.deliveryPath).toBe("native");
+      expect(new OutboxHandler(db).getById("in-flight-retry")?.deliveryPath).toBeNull();
       const head = store.headOf(SEAT)!;
       expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
-      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: "delivery_path_uncertain" });
+      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: null });
       const nonce = store.nonceOf(messageId("in-flight-retry"));
       expect(store.recordReceived(gateRecordAt(messageId("in-flight-retry"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
       expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it.each([false, true])("keeps path unknown after a prior busy pause (possible write: %s)", async (writeUncertain) => {
+      accept("busy-before-write");
+      w.hop.result = { kind: "paused", reason: "busy", ...(writeUncertain ? { writeUncertain: true } : {}) };
+      await pump.tick();
+      w.now += 2 * MIN;
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      w.gate.record(messageId("busy-before-write"), store.nonceOf(messageId("busy-before-write")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("busy-before-write")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, ackDetail: null });
+    });
+
+    it("keeps path unknown after a given-back claim", async () => {
+      accept("given-back");
+      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      store.releaseClaim(messageId("given-back"));
+      expect(store.headOf(SEAT)).toMatchObject({ state: "attempting", attempts: 0 });
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      w.gate.record(messageId("given-back"), store.nonceOf(messageId("given-back")));
+      await pump.tick();
+      expect(new OutboxHandler(db).getById("given-back")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+
+    it("does not restore path proof after the message store restarts", async () => {
+      accept("store-restart");
+      w.hop.result = { kind: "sent", delivery: { path: "native" } };
+      await pump.tick();
+      const nonce = store.nonceOf(messageId("store-restart"));
+      const restarted = new MessageStore(db);
+      expect(restarted.recordReceived(gateRecordAt(messageId("store-restart"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
+      expect(new OutboxHandler(db).getById("store-restart")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("does not assign a path after an uncertain write is retried successfully", async () => {

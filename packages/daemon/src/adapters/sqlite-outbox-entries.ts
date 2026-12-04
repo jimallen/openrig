@@ -112,9 +112,10 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */
-  private labelSet(label: OutboxOutcomeLabel | undefined): { sql: string; values: Array<string | null> } {
+  private labelSet(label: OutboxOutcomeLabel | undefined, guardPumpRetry = false): { sql: string; values: Array<string | null> } {
     if (!label || !this.hasOutcomeLabelColumns) return { sql: "", values: [] };
-    return { sql: ", delivery_path = ?, ack_evidence = ?, ack_detail = ?", values: [label.path, label.evidence, label.detail ?? null] };
+    const path = guardPumpRetry && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned")) ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
+    return { sql: `, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?`, values: [label.path, label.evidence, label.detail ?? null] };
   }
 
   /** The agent an ordinary message is sent to: the seat's conversation now (not its generation: a launch that resumes it is the same agent), so the
@@ -334,7 +335,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry {
     const ts = new Date().toISOString();
-    const set = this.labelSet(label);
+    const set = this.labelSet(label, true);
     const result = this.db
       .prepare(
         `UPDATE outbox_entries
@@ -431,7 +432,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
   settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
+      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND ((delivery_state = 'sending' AND ack_evidence = 'native_written') OR
         (? = 'indeterminate' AND delivery_state = 'indeterminate' AND delivery_path = 'native' AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'))`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId, state).changes === 1;
@@ -441,7 +444,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   settleFallback(outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
     if (state === "sending" && (label.path !== "native" || label.evidence !== "native_written")) return false;
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
+      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND delivery_state = 'failed' AND ack_evidence = 'native_unconfirmed'`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
   }
@@ -543,7 +548,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    *  state a retry may follow). Only a row still waiting moves; a second settle finds nothing. */
   settleHcUnsettled(outboxId: string, state: "delivered" | "failed", label: OutboxOutcomeLabel): boolean {
     if (!this.hasOutcomeLabelColumns) return false;
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
+    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
+      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
   }
@@ -629,7 +636,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    */
   finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry {
     const deliveredAt = state === "delivered" ? new Date().toISOString() : null;
-    const set = this.labelSet(label);
+    const set = this.labelSet(label, state === "delivered");
     const result = this.db
       .prepare(
         `UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?${set.sql}
@@ -928,6 +935,8 @@ const IN_KEY_SCOPE = "sender_session = @sender AND destination_session = @seat A
   + " AND rowid < (SELECT rowid FROM outbox_entries WHERE outbox_id = @id)";
 
 export class MessageStore implements SeatMessages {
+  /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
+  private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
   private readonly outbox: OutboxHandler;
   constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); }
 
@@ -987,7 +996,7 @@ export class MessageStore implements SeatMessages {
         next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'failed', delivery_path = 'none', ack_evidence = 'superseded', ack_detail = NULL,
         retired_by = @sender, retired_at = @at, retirement_reason = @reason, superseded_by = @id
       WHERE outbox_id = @target`);
-    for (const target of decision.superseded) close.run({ id, sender, reason, at: atIso, target });
+    for (const target of decision.superseded) { close.run({ id, sender, reason, at: atIso, target }); this.firstWrites.delete(target); }
     return decision;
   }
 
@@ -1021,11 +1030,11 @@ export class MessageStore implements SeatMessages {
    *  here on the same schedule. A prior proven path becomes uncertain before another attempt can write a different way. The CAS on
    *  `attempts` means one claim per attempt. Leaves `accepted`. */
   claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean {
-    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
-        ack_detail = CASE WHEN ack_evidence IS NULL AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN 'delivery_path_uncertain' ELSE ack_detail END,
-        delivery_path = CASE WHEN ack_evidence IS NULL AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN NULL ELSE delivery_path END,
+    const claimed = this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
       WHERE outbox_id = ? AND attempts = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
+    if (claimed) this.firstWrites.delete(message.id);
+    return claimed;
   }
 
   /** One attempt of one text: every row claims it, or none does. */
@@ -1102,8 +1111,10 @@ export class MessageStore implements SeatMessages {
 
   /** A part arrived, so the next is due at once, on a backoff of its own. Compare-and-set: a restart that sees the same record changes nothing. */
   recordPartsDone(message: StoredMessage, done: number): boolean {
-    return this.db.prepare(`UPDATE outbox_entries SET message_parts_done = ?, attempts = 0, next_attempt_at = NULL, message_pause_reason = NULL
+    const advanced = this.db.prepare(`UPDATE outbox_entries SET message_parts_done = ?, attempts = 0, next_attempt_at = NULL, message_pause_reason = NULL
       WHERE outbox_id = ? AND coalesce(message_parts_done, 0) = ? AND ${OPEN}`).run(done, message.id, message.partsDone).changes === 1;
+    if (advanced) this.firstWrites.delete(message.id);
+    return advanced;
   }
 
   lastSocketWriteMs(id: MessageId): number | null {
@@ -1171,21 +1182,19 @@ export class MessageStore implements SeatMessages {
     })();
   }
 
-  /** The hop reports a complete write, not receipt. Store its proof in the existing detail column until the gate settles the row.
-   *  A prior attempt or uncertain outcome cannot identify which copy arrived, so its path remains null. */
-  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }): void {
+  /** A complete write is attributable only to a row's first claim, observed before it is claimed. */
+  recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim = false): void {
     if (!delivery) {
       this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
       return;
     }
-    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL,
-        delivery_path = CASE WHEN attempts = 1 AND ack_evidence IS NULL AND ack_detail IS NULL THEN ? ELSE NULL END,
-        ack_detail = CASE WHEN attempts = 1 AND ack_evidence IS NULL AND ack_detail IS NULL THEN ? ELSE 'delivery_path_uncertain' END
-      WHERE outbox_id = ? AND ${OPEN}`).run(delivery.path, delivery.fallback ? `fallback:${delivery.fallback}` : 'delivery_path_proven', id);
+    const written = this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    if (written.changes === 1 && firstClaim) this.firstWrites.set(id, delivery);
+    else this.firstWrites.delete(id);
   }
 
   markPathUncertain(id: MessageId): void {
-    this.db.prepare(`UPDATE outbox_entries SET delivery_path = NULL, ack_detail = 'delivery_path_uncertain' WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    this.firstWrites.delete(id);
   }
 
   get isOpen(): boolean { return this.db.open; }
@@ -1194,17 +1203,20 @@ export class MessageStore implements SeatMessages {
   recordReceived(record: GateRecord, gateVersion: number): boolean {
     // A long message is received only when every numbered part is (the pump reads them all), so its count is its total here: the counter alone
     // moves when the pump sees a part arrive and the next is due, and read short at `received` (OF-203).
-    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
+    const write = this.firstWrites.get(record.id);
+    const received = this.db.prepare(`UPDATE outbox_entries SET message_state = 'received', gate_recorded_at = ?, message_gate_version = ?, gate_nonce = ?,
         message_parts_done = coalesce(message_parts, message_parts_done),
         next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'delivered', delivered_at = ?,
-        ack_detail = CASE WHEN ack_evidence IS NULL AND substr(ack_detail, 1, 9) = 'fallback:' THEN substr(ack_detail, 10)
-          WHEN ack_evidence IS NULL AND ack_detail = 'delivery_path_uncertain' THEN ack_detail ELSE NULL END,
-        delivery_path = CASE WHEN ack_evidence IS NULL AND delivery_path IN ('native', 'hc') AND (ack_detail = 'delivery_path_proven' OR substr(ack_detail, 1, 9) = 'fallback:') THEN delivery_path ELSE NULL END, ack_evidence = ?
-      WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, record.evidence ?? "gate_seen", record.id).changes === 1;
+        ack_detail = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END,
+        delivery_path = CASE WHEN ack_evidence IS NULL AND attempts = 1 AND delivery_path IS NULL THEN ? ELSE NULL END, ack_evidence = ?
+      WHERE outbox_id = ? AND ${OPEN}`).run(record.recordedAtText, gateVersion, record.nonce, record.recordedAtText, write?.fallback ?? null, write?.path ?? null, record.evidence ?? "gate_seen", record.id).changes === 1;
+    if (received) this.firstWrites.delete(record.id);
+    return received;
   }
 
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
   recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence: "seat_gone" | "target_replaced" | "far_unbound" = "seat_gone"): boolean {
+    this.firstWrites.delete(id);
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
         message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, evidence, returnQitem, id).changes === 1;
@@ -1214,6 +1226,7 @@ export class MessageStore implements SeatMessages {
    *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
    *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
   cancel(id: MessageId, reason: string, atIso: string, actor: string | null = null): boolean {
+    this.firstWrites.delete(id);
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
         message_pause_reason = NULL, delivery_state = 'failed', delivery_path = 'none', ack_evidence = 'superseded', ack_detail = NULL,
         retired_by = coalesce(?, retired_by), retired_at = coalesce(?, retired_at), retirement_reason = coalesce(?, retirement_reason)
@@ -1237,6 +1250,7 @@ export class MessageStore implements SeatMessages {
 
   /** Decision 1: the same id and body, now for the successor. Attempt history stays with the message. */
   moveToSuccessor(id: MessageId, successor: string, target: TargetNode): boolean {
+    this.firstWrites.delete(id);
     return this.db.prepare(`UPDATE outbox_entries SET destination_session = ?, target_node_id = ?, target_node_recorded = ?, next_attempt_at = NULL, message_pause_reason = NULL
       WHERE outbox_id = ? AND ${OPEN}`).run(successor, target.kind === "node" ? target.nodeId : null, target.kind === "unrecorded" ? 0 : 1, id).changes === 1;
   }
