@@ -802,10 +802,13 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
     expect(fs.existsSync(tree)).toBe(true);
   });
 
-  it.each(commands)("%s keeps a tree whose owner marker is missing", async (_name, args) => {
+  it.each(commands.flatMap(([name, args]) => (["missing", "invalid UTF-8", "malformed session"] as const)
+    .map((kind) => [name, kind, args] as const)))("%s keeps a tree whose owner marker is %s", async (_name, kind, args) => {
     const f = makeFixture();
     const tree = f.add("owner-unknown");
-    fs.unlinkSync(path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"));
+    const marker = path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    if (kind === "missing") fs.unlinkSync(marker);
+    else fs.writeFileSync(marker, kind === "invalid UTF-8" ? Buffer.from([0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x3d, 0xff, 0x0a]) : "session=@rig\n");
     f.age(tree);
     const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) };
     const report = await run(args, f.repo, inventory);
