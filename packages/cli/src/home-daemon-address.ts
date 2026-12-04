@@ -94,7 +94,7 @@ export function isLoopbackDaemonUrl(raw: string): boolean {
 
 /** What to do about a loopback OPENRIG_URL this host's daemon does not answer, for an error's action line. */
 export const LOOPBACK_URL_ACTION =
-  "Unset OPENRIG_URL in this shell (rig finds this home's daemon without it), or relaunch this seat at its next rotation so it gets the daemon's current address.";
+  "Unset OPENRIG_URL in this shell, since rig finds this home's daemon without it, or relaunch this seat at its next rotation so it gets the daemon's current address.";
 
 /**
  * workspaces-06u5 F2 (verify-sec review 1; CoS ruling 2026-12-04): an address given through OPENRIG_URL (or a caller), as this home
