@@ -1,0 +1,26 @@
+schema: openrig.bundle-configurations/v1
+recommended: recommended
+seats:
+  dev.build:
+    runtimes:
+      claude-code: default
+      codex: default
+      pi: default
+  dev.review:
+    runtimes:
+      codex: default
+      claude-code: default
+      pi: default
+presets:
+  recommended:
+    dev.build: claude-code
+    dev.review: codex
+  all-claude:
+    dev.build: claude-code
+    dev.review: claude-code
+  all-codex:
+    dev.build: codex
+    dev.review: codex
+  all-pi:
+    dev.build: pi
+    dev.review: pi

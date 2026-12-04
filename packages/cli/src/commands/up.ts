@@ -1,6 +1,8 @@
 import nodePath from "node:path";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { isGitHubBundleLink, importGitHubBundle, bundleIdentityLines, printBundleLinkError } from "../lib/bundle-source.js";
+import { authoredMapping, readDeclaredConfigurations, resolveConfiguration, stageConfiguration, ConfigurationError } from "../lib/bundle-configuration.js";
+import { removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import { bundleRoutingSummary, bundleInstallError, startupAttentionSummary } from "./bundle.js";
 import { buildUpBody } from "../up-request.js";
 import { showBundleBehaviourBeforeAction } from "../bundle-behaviour.js";
@@ -129,15 +131,16 @@ release rather than from the repository.
     .option("--yes", "Auto-approve trusted actions")
     .option("--cwd <path>", "Override launch working directory for all members for this run only")
     .option("--target <root>", "Install target for a .rigbundle (default: current directory). A v2 bundle is materialized there and relative member cwds resolve against it; --cwd still overrides launch cwd")
-    .option("--preset <name>", "For a GitHub bundle link, choose a declared configuration")
-    .option("--seat <member=runtime>", "For a GitHub bundle link, choose a declared seat runtime; repeatable", (v: string, all: string[]) => [...all, v], [] as string[])
+    .option("--preset <name>", "Choose a declared configuration preset from configurations.yaml (GitHub bundle links, library specs, and local YAML specs)")
+    .option("--seat <member=runtime>", "Choose a declared seat runtime from configurations.yaml; repeatable", (v: string, all: string[]) => [...all, v], [] as string[])
+    .option("--runtime <runtime>", "Choose one declared runtime for every non-terminal seat from configurations.yaml")
     .option("--existing", "Treat <source> as an existing rig name; bypass library-spec name resolution")
     .option("--on-existing <choice>", "What to do when the name is already taken. fresh archives the existing team and starts a new one: for a project rig whose project already has a stopped rig, and for a spec or bundle whose existing team has lost every seat terminal (a bundle is installed in the --target folder; a team installed in another folder leaves that folder as it is). resume brings a stopped project rig back. Without it, rig up asks on a terminal for a project rig, and refuses a spec or bundle over a team that has lost its terminals (resume that team with rig up <name> --existing)")
     .option("--fresh <seats...>", "Deliberately fresh-prime the named seats (logical ids) instead of resuming their original sessions (operation B; reported as fresh-primed)")
     .option("--startup-from <source>", "With an existing rig: where the seats you list with --fresh (and any seat you accept a fresh start for) take their startup files from: spec (default; the rig's spec as it is now), stored (the files saved at the seat's last successful launch) or snapshot:<snapshot-id> (that snapshot's copy of each listed seat's files, checked before the seat is started). Every other seat comes back on its saved files")
     .option("--json", "JSON output for agents")
     .option("--host <id>", "Run on a remote host declared in ~/.openrig/hosts.yaml")
-    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string; preset?: string; seat?: string[]; onExisting?: string; startupFrom?: string; skipVersionCheck?: boolean }) => {
+    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string; preset?: string; seat?: string[]; runtime?: string; onExisting?: string; startupFrom?: string; skipVersionCheck?: boolean }) => {
       // OF-32 stage 3: the restore's escape from re-reading the spec, checked before anything is sent.
       if (opts.startupFrom !== undefined && parseStartupFromArg(opts.startupFrom) === null) {
         const error = { ok: false, code: "invalid_startup_from", message: `--startup-from takes ${STARTUP_FROM_HELP} (got "${opts.startupFrom}").` };
@@ -519,10 +522,61 @@ release rather than from the repository.
         process.exitCode = 1;
       };
 
+      const hasConfigChoice = opts.preset !== undefined || (opts.seat?.length ?? 0) > 0 || opts.runtime !== undefined;
+      let configurationStaging: string | undefined;
+      let chosenConfiguration: { id: string; preset?: string } | undefined;
+      if (hasConfigChoice) {
+        if (opts.existing || (isRigName && sourceRef === source)) {
+          const msg = "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig.";
+          if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "configuration_not_applicable" }));
+          else console.error(msg);
+          process.exitCode = 1;
+          return;
+        }
+        if (isRigBundle) {
+          const msg = "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec.";
+          if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "configuration_not_applicable" }));
+          else console.error(msg);
+          process.exitCode = 1;
+          return;
+        }
+        try {
+          const rigDir = nodePath.dirname(sourceRef);
+          const declared = readDeclaredConfigurations(rigDir);
+          if (!declared) {
+            throw new ConfigurationError(`This spec has no configurations.yaml beside ${sourceRef}; add configurations.yaml or launch without --preset/--seat/--runtime.`);
+          }
+          const chosen = resolveConfiguration(declared, authoredMapping(sourceRef), {
+            preset: opts.preset,
+            seats: opts.seat,
+            runtime: opts.runtime,
+          });
+          const staged = stageConfiguration(rigDir, sourceRef, declared, chosen, { anchorEscapingLocalRefs: true });
+          configurationStaging = staged.stagingDir;
+          if (!opts.cwd && defaultLibraryCwdOverride === undefined) {
+            defaultLibraryCwdOverride = rigDir;
+          }
+          sourceRef = staged.rigSpecPath;
+          specSourceRef = undefined;
+          chosenConfiguration = { id: chosen.configurationId, ...(chosen.preset ? { preset: chosen.preset } : {}) };
+          if (!opts.json) {
+            console.log(`Configuration: ${chosen.preset ? `${chosen.preset} (${chosen.configurationId})` : chosen.configurationId}`);
+          }
+        } catch (err) {
+          if (configurationStaging) removeOwnedTemp(configurationStaging);
+          const msg = err instanceof Error ? err.message : String(err);
+          if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "invalid_configuration" }));
+          else console.error(msg);
+          process.exitCode = 1;
+          return;
+        }
+      }
+
       const behaviour = isRigBundle ? await showBundleBehaviourBeforeAction(() => client.post<Record<string, unknown>>(
         "/api/bundles/inspect", { bundlePath: sourceRef },
       )) : undefined;
       if (opts.onExisting !== undefined && opts.onExisting !== "resume" && opts.onExisting !== "fresh") {
+        if (configurationStaging) removeOwnedTemp(configurationStaging);
         console.error(`--on-existing takes resume or fresh (got "${opts.onExisting}").`);
         process.exitCode = 1;
         return;
@@ -594,9 +648,18 @@ release rather than from the repository.
           return;
         }
         throw err;
+      } finally {
+        if (configurationStaging) removeOwnedTemp(configurationStaging);
       }
 
       if (behaviour) res.data = { ...res.data, behaviour };
+      if (chosenConfiguration) {
+        res.data = {
+          ...res.data,
+          configurationId: chosenConfiguration.id,
+          ...(chosenConfiguration.preset ? { preset: chosenConfiguration.preset } : {}),
+        };
+      }
 
       if (opts.json) {
         console.log(JSON.stringify(infoRefusal ? { ...res.data, infoRefusal } : res.data));

@@ -272,6 +272,7 @@ export interface BundleLinkOptions {
   bundleVersion?: string;
   preset?: string;
   seat?: string[];
+  runtime?: string;
   minDaemonVersion?: string;
   minCliVersion?: string;
   includePackages?: string[];
@@ -296,10 +297,10 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
     compatibility = authoredCompatibility(folder);
     if (opts.minDaemonVersion) compatibility.minDaemonVersion = opts.minDaemonVersion;
     if (opts.minCliVersion) compatibility.minCliVersion = opts.minCliVersion;
-    if (opts.preset !== undefined || (opts.seat?.length ?? 0) > 0) {
+    if (opts.preset !== undefined || (opts.seat?.length ?? 0) > 0 || opts.runtime !== undefined) {
       const declared = readDeclaredConfigurations(folder);
       if (!declared) throw new ConfigurationError("This bundle has no configurations.yaml; build it as authored or choose a bundle with declared configurations.");
-      const chosen = resolveConfiguration(declared, authoredMapping(specPath), { preset: opts.preset, seats: opts.seat });
+      const chosen = resolveConfiguration(declared, authoredMapping(specPath), { preset: opts.preset, seats: opts.seat, runtime: opts.runtime });
       // Preserve monorepo-relative refs when a preset changes the selected rig.
       const staged = stageConfiguration(realpathSync(prepared.checkoutDir), specPath, declared, chosen);
       configurationStaging = staged.stagingDir;

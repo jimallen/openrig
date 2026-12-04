@@ -115,20 +115,34 @@ export function checkDeclaredConfigurations(declared: DeclaredConfigurations, au
 }
 
 /**
- * Resolve a preset plus per-seat choices into a full mapping, checked against what the bundle
- * declares. Throws ConfigurationError naming the allowed set when a choice isn't declared.
+ * Resolve a preset or --runtime plus per-seat choices into a full mapping, checked against what the
+ * bundle declares. Throws ConfigurationError naming the allowed set when a choice isn't declared.
  */
 export function resolveConfiguration(
   declared: DeclaredConfigurations,
   authored: Record<string, string>,
-  choice: { preset?: string; seats?: string[] },
+  choice: { preset?: string; seats?: string[]; runtime?: string },
 ): ChosenConfiguration {
   checkDeclaredConfigurations(declared, authored);
+  if (choice.preset !== undefined && choice.runtime !== undefined) {
+    throw new ConfigurationError("cannot combine --preset and --runtime; choose one or add --seat overrides");
+  }
   let mapping: Record<string, string>;
   if (choice.preset !== undefined) {
     const preset = declared.presets[choice.preset];
     if (!preset) throw new ConfigurationError(`preset '${choice.preset}' isn't declared; declared presets: ${Object.keys(declared.presets).join(", ")}`);
     mapping = { ...preset };
+  } else if (choice.runtime !== undefined) {
+    mapping = { ...authored };
+    for (const [member, currentRuntime] of Object.entries(authored)) {
+      if (currentRuntime === "terminal") continue;
+      if (!allowedRuntimes(declared, authored, member).includes(choice.runtime)) {
+        throw new ConfigurationError(declared.seats[member]
+          ? `seat '${member}' can't use '${choice.runtime}'; it can use: ${Object.keys(declared.seats[member].runtimes).join(", ")}`
+          : `seat '${member}' doesn't declare '${choice.runtime}' (stays on '${currentRuntime}'); seats that can change: ${Object.keys(declared.seats).join(", ")}`);
+      }
+      mapping[member] = choice.runtime;
+    }
   } else {
     mapping = { ...authored };
   }
@@ -166,11 +180,19 @@ export function listConfigurations(declared: DeclaredConfigurations, authored: R
  * Links are copied as the files they point to, so nothing in the copy leads back to the author's
  * files. If staging fails, the copy is removed and a ConfigurationError says why.
  */
-export function stageConfiguration(rigDir: string, rigSpecFile: string, declared: DeclaredConfigurations, chosen: ChosenConfiguration): { stagingDir: string; rigSpecPath: string } {
+export function stageConfiguration(
+  rigDir: string,
+  rigSpecFile: string,
+  declared: DeclaredConfigurations,
+  chosen: ChosenConfiguration,
+  opts?: { anchorEscapingLocalRefs?: boolean },
+): { stagingDir: string; rigSpecPath: string } {
   const specInRig = nodePath.relative(rigDir, rigSpecFile);
   if (!specInRig || specInRig === ".." || specInRig.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(specInRig)) {
     throw new ConfigurationError(`${rigSpecFile} isn't inside the rig folder ${rigDir}, so a configuration can't be staged from it`);
   }
+  const origSpecDir = nodePath.dirname(nodePath.resolve(rigSpecFile));
+  const resolvedRigDir = nodePath.resolve(rigDir);
   // workspaces-42t: the caller removes stagingDir later; removeOwnedTemp takes only a directory made here.
   const stagingDir = makeOwnedTemp(nodePath.join(os.tmpdir(), "rig-configuration-"));
   try {
@@ -184,12 +206,25 @@ export function stageConfiguration(rigDir: string, rigSpecFile: string, declared
       if (!isSeq(members)) continue;
       for (const member of members.items) {
         if (!isMap(member)) continue;
+        if (opts?.anchorEscapingLocalRefs) {
+          const agentRef = member.get("agent_ref");
+          if (typeof agentRef === "string" && agentRef.startsWith("local:")) {
+            const target = nodePath.resolve(origSpecDir, agentRef.slice("local:".length));
+            const relToRig = nodePath.relative(resolvedRigDir, target);
+            if (relToRig === ".." || relToRig.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relToRig)) {
+              member.set("agent_ref", `path:${target}`);
+            }
+          }
+        }
         const key = `${pod.get("id")}.${member.get("id")}`;
         const runtime = chosen.mapping[key];
         if (!runtime || runtime === member.get("runtime")) continue;
         member.set("runtime", runtime);
         const profile = declared.seats[key]?.runtimes[runtime];
         if (profile) member.set("profile", profile);
+        // A model authored for the previous runtime (e.g. gpt-6-astra for codex) is
+        // invalid on another runtime; clear it when switching runtimes.
+        if (member.has("model")) member.delete("model");
       }
     }
     // Replace rather than write in place, so the write can only ever land in the copy

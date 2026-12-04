@@ -35,6 +35,8 @@ import {
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
+import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
+import { buildPiTuiCommand, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -85,6 +87,11 @@ export interface PiRuntimeAdapterDeps {
   linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
   /** The clock `sendReadiness` judges the sidecar's alive tick against (tests inject; defaults to the wall clock). */
   now?: () => Date;
+  /** HarnessTax 3B-tui: "tui" launches interactive `pi` directly in the pane (with openrig-tui-bridge.cjs);
+   *  "rpc" launches the legacy `pi-runner` wrapper. Live daemon wiring passes `resolvePiLaunchMode()` ("tui" default). */
+  launchMode?: PiLaunchMode;
+  /** Test seam for interactive TUI extension discovery. */
+  tuiAssetsDir?: string;
 }
 
 export class PiRuntimeAdapter implements RuntimeAdapter {
@@ -104,6 +111,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private operatorLoginDirFor: () => string | undefined;
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
   private now: () => Date;
+  private launchMode: PiLaunchMode;
+  private tuiAssetsDir?: string;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -124,6 +133,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     this.trustPosture = deps.trustPosture ?? "no-approve";
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.newLaunchId = deps.newLaunchId ?? (() => randomUUID());
+    this.launchMode = deps.launchMode ?? "rpc";
+    this.tuiAssetsDir = deps.tuiAssetsDir;
   }
 
   /** The pi-runner sidecar reader shape resume-token-capture consumes
@@ -294,11 +305,12 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // and only trust sidecar states stamped with THIS attempt's launchId.
     // The prior record is read FIRST so the durable catch-up cursor
     // (lastEntryId, FR-5) survives the reset.
+    const useTui = this.runtime === "pi" && this.launchMode === "tui";
     const launchId = this.newLaunchId();
     const prior = this.readRunnerState(sessionName);
     this.fs.writeFile(
       paths.runnerStatePath,
-      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior)),
+      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior, { includeSeatGate: !useTui })),
     );
 
     const trust = this.runtime === "omp"
@@ -307,26 +319,56 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const appliedLaunch = this.runtime === "omp"
       ? observeOmpApprovalMode(`--approval-mode ${trust === "approve" ? "yolo" : "always-ask"}`)
       : observePiResourceTrust(trust);
-    const cmd = buildPiRunnerCommand({
-      runtime: this.runtime,
-      runnerEntryPath: this.runnerEntryPath,
-      sessionName,
-      stateRoot: this.stateRoot,
-      cwd: binding.cwd,
-      model: binding.model,
-      // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). YOLO forces `approve` on every
-      // seat; otherwise the configured posture. Same decision used on the restore path (pi-resume).
-      trust,
-      sessionFile: opts.resumeToken,
-      forkRef,
-      launchId,
-      usageFacts: this.runtime === "pi" && this.usageFactsEnabled(),
-      openRouterCharge: this.runtime === "pi" && this.openRouterChargeEnabled(),
-      envPassthrough: this.envPassthroughFor(sessionName),
-      modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
-      operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
-      linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
-    });
+    let cmd: string;
+    if (useTui) {
+      const prepared = preparePiTuiSeatAgentDir({
+        stateRoot: this.stateRoot,
+        sessionName,
+        modelOverrides: this.modelOverridesFor(sessionName),
+        operatorLoginDir: this.operatorLoginDirFor(),
+        linkOperatorModels: this.linkOperatorModelsFor(sessionName),
+      });
+      if (!prepared.ok) {
+        return { ok: false, error: `pi tui launch: ${prepared.error}` };
+      }
+      const built = buildPiTuiCommand({
+        sessionName,
+        stateRoot: this.stateRoot,
+        cwd: binding.cwd,
+        model: binding.model,
+        trust,
+        sessionFile: opts.resumeToken,
+        forkRef,
+        launchId,
+        envPassthrough: this.envPassthroughFor(sessionName),
+        assetsDir: this.tuiAssetsDir,
+      });
+      if (!built.ok) {
+        return { ok: false, error: `pi tui launch: ${built.error}` };
+      }
+      cmd = built.command;
+    } else {
+      cmd = buildPiRunnerCommand({
+        runtime: this.runtime,
+        runnerEntryPath: this.runnerEntryPath,
+        sessionName,
+        stateRoot: this.stateRoot,
+        cwd: binding.cwd,
+        model: binding.model,
+        // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). YOLO forces `approve` on every
+        // seat; otherwise the configured posture. Same decision used on the restore path (pi-resume).
+        trust,
+        sessionFile: opts.resumeToken,
+        forkRef,
+        launchId,
+        usageFacts: this.runtime === "pi" && this.usageFactsEnabled(),
+        openRouterCharge: this.runtime === "pi" && this.openRouterChargeEnabled(),
+        envPassthrough: this.envPassthroughFor(sessionName),
+        modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
+        operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
+        linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
+      });
+    }
 
     const command = this.runtime === "pi" && this.seatLaunchEnvironment
       ? await this.seatLaunchEnvironment.command(sessionName, cmd, { nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
