@@ -18,6 +18,7 @@ import { peerTrustGateMiddleware } from "../../daemon/src/middleware/peer-trust-
 import type { StatusDeps } from "../src/commands/status.js";
 import { refusalHintLine } from "../src/daemon-refusal.js";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -375,6 +376,46 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-yvkm: classify daemon callers and guard the existing call-site baseline", () => {
+  it("keeps every audited occurrence classified and every loss accounted for", () => {
+    type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown };
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const rows = (JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as { occurrences: AuditRow[] }).occurrences;
+    const census = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-sites.json"), "utf8")) as Record<string, number>;
+    const counts: Record<string, number> = {};
+    for (const row of rows) {
+      const key = `${row.file}:${row.site}`;
+      counts[key] = (counts[key] ?? 0) + 1;
+      expect(["hint kept", "hint lost", "not applicable"]).toContain(row.classification);
+      if (row.classification === "hint lost") {
+        const surface = typeof row.follow_up_surface === "string" && row.follow_up_surface.length > 0;
+        const resolved = typeof row.resolution === "string" && row.resolution.length > 0;
+        expect(Number(surface) + Number(resolved), `${row.file}:${row.line}:${row.site}`).toBe(1);
+      }
+    }
+    expect(counts).toEqual(census);
+
+    // The audited base classifications are pinned per occurrence, not merely by their grand totals.
+    const classified = rows.map((row) => `${row.file}:${row.line}:${row.site}:${row.classification}`).sort().join("\n");
+    expect(createHash("sha256").update(classified, "utf8").digest("hex"))
+      .toBe("10c1443e0e02798a64f6aa5731cbe62e60ee550ce88bcb8eca5f3f8a4823e618");
+
+    // These are the base call sites whose output paths the t0hf change actually repairs.
+    const resolved = rows.filter((row) => row.resolution !== undefined)
+      .map((row) => `${row.file}:${row.line}:${row.site}`).sort();
+    const seat = "packages/cli/src/commands/seat.ts";
+    const rig = "packages/cli/src/commands/rig.ts";
+    expect(resolved).toEqual([
+      `${rig}:48:rigCommand:get`, `${rig}:58:rigCommand:getText`,
+      `${seat}:562:seatCommand:get`, `${seat}:608:seatCommand:runSeatHandover`, `${seat}:654:seatCommand:post`,
+      `${seat}:746:runLifecycleVerb:post`, `${seat}:750:runLifecycleVerb:post`, `${seat}:751:runLifecycleVerb:post`,
+      `${seat}:815:seatCommand:runLifecycleVerb`, `${seat}:845:seatCommand:runLifecycleVerb`, `${seat}:886:seatCommand:runLifecycleVerb`,
+      `${seat}:931:seatCommand:runLifecycleVerb`, `${seat}:977:seatCommand:runLifecycleVerb`, `${seat}:1012:seatCommand:get`,
+      `${seat}:1040:seatCommand:runLifecycleVerb`, `${seat}:1121:seatCommand:runLifecycleVerb`, `${seat}:1184:seatCommand:runLifecycleVerb`,
+      `${seat}:1243:seatCommand:runLifecycleVerb`, `${seat}:1251:seatCommand:runLifecycleVerb`, `${seat}:1263:seatCommand:runLifecycleVerb`,
+      `${seat}:1292:seatCommand:runLifecycleVerb`, `${seat}:1335:seatCommand:runLifecycleVerb`, `${seat}:1479:runSeatHandover:post`,
+      `${seat}:1480:runSeatHandover:post`, `${seat}:1561:handoverCommand:runSeatHandover`,
+    ].sort());
+  });
   it.each(["get", "getText", "post", "postText", "postExpectText", "put", "delete", "homeFetch"])("recognises DaemonClient.%s", (method) => {
     expect(isDaemonMethod("packages/cli/src/client.ts", "DaemonClient", method)).toBe(true);
     expect(isDaemonMethod("packages/cli/src/client.ts", "UnrelatedClient", method)).toBe(false);
