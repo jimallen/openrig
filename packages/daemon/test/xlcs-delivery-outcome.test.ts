@@ -8,6 +8,7 @@ describe("a watchdog retries only a definitely unsent reminder", () => {
     ["future_reason", undefined, "unconfirmed"],
     ["delivery_outcome_unknown", false, "unconfirmed"],
     ["waiting_on_person", false, "unconfirmed"],
+    ["delivery_already_attempted", false, "unconfirmed"],
     ["send_failed", undefined, "failed"],
     ["session_missing", false, "failed"],
   ] as const)("records %s with sent=%s as %s", (reason, sent, status) => {

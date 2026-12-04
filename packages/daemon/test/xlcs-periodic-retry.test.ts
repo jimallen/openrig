@@ -68,6 +68,13 @@ describe("periodic reminder delivery retries", () => {
     expect(staged.notes[0]).toMatchObject({ transportReason: "submit_failed" });
     expect(unsent.notes[0]).toMatchObject({ transportReason: "send_failed" });
   });
+  it("does not schedule another attempt when custody was already delivered or indeterminate", async () => {
+    const outcome = watchdogDeliveryOutcome({ ok: false, sent: false, reason: "delivery_already_attempted" }, false);
+    const result = await run(outcome);
+    expect(result.deliveries).toBe(1);
+    expect(result.job.deliveryRetryDueAt).toBeNull();
+    expect(result.notes[0]).toMatchObject({ transportReason: "delivery_already_attempted" });
+  });
   it("keeps the normal interval and records the evaluation after success", async () => {
     const result = await run("ok");
     expect(result.deliveries).toBe(1);

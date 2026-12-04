@@ -29,7 +29,7 @@ export function watchdogDeliveryOutcome(result: WatchdogSendResult, continuityAc
   if (result.outcome === "retained") return { status: "retained", ...(result.outboxIds ? { outboxIds: result.outboxIds } : {}), ...details };
   if (result.ok) return { status: "ok", ...details };
   // An explicit unknown can describe a previous attempt even when this invocation says sent:false.
-  if (isUnconfirmedHcSend(result) || result.reason === "submit_failed" || result.sent === true) return { status: "unconfirmed", ...details };
+  if (isUnconfirmedHcSend(result) || result.reason === "submit_failed" || result.reason === "delivery_already_attempted" || result.sent === true) return { status: "unconfirmed", ...details };
   if (result.sent === false || (result.reason !== undefined && DEFINITELY_UNSENT_REASONS.has(result.reason))) return { status: "failed", ...details };
   return { status: "unconfirmed", ...details };
 }
