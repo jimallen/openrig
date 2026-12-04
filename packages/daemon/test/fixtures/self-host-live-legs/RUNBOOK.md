@@ -99,11 +99,15 @@ VERBATIM REPLY to run FROM H_B back to H_A — which needs H_A resolvable from H
 the reverse direction with the SAME adopt-by-read procedure, opposite direction; a leg that
 only registers one way dies at the reply step, not at the send.
 
+Since workspaces-06u5 a host is added by its URL alone (`--bearer-env` is no longer an option) and the daemon trusts a
+caller by its address: its own host or a tailnet peer. Unverified: whether a caller across the docker bridge between H_A and
+H_B is accepted under that rule; the next live run of these legs settles it, and a `403 outside_tailnet` there is that answer.
+
 ```bash
 # forward (H_B known to H_A) — as L5.2 does:
-docker exec H_A bash -lc "rig host add --id '${ID_B}' --transport http --url http://H_B:7433 --bearer-env OPENRIG_AUTH_BEARER_TOKEN && rig host ls --json"
+docker exec H_A bash -lc "rig host add --id '${ID_B}' --transport http --url http://H_B:7433 && rig host ls --json"
 # REVERSE (H_A known to H_B) — required by the reply half of both legs:
-docker exec H_B bash -lc "rig host add --id '${ID_A}' --transport http --url http://H_A:7433 --bearer-env OPENRIG_AUTH_BEARER_TOKEN && rig host ls --json"
+docker exec H_B bash -lc "rig host add --id '${ID_A}' --transport http --url http://H_A:7433 && rig host ls --json"
 ```
 
 ## LEG A — CROSS-HOST STAMPED TRIPLE: TWO SURFACES, TWO VERBS

@@ -9,46 +9,22 @@ import { safeCredentialFetch } from "@openrig/daemon/credential-transport";
 // convergence, arch ruling); reads resolve from the local ConfigStore
 // (env > file > default — zero new daemon lookups on read paths).
 //
-// Secret hygiene (FR-1): every render carries bearer POINTERS (env var /
-// file NAMES) only — no code path in this file resolves a bearer value
-// for display.
+// Since workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet") a host is
+// added by its URL alone: no bearer pointer, no pairing, no token file.
 
 import { Command } from "commander";
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { hostname as osHostname, userInfo } from "node:os";
+import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { getOpenRigHome } from "../openrig-compat.js";
-import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, validateHostRegistry, hostDisplayTarget, resolveHost, resolveRemoteBearer, bearerAuthHeaders, type HostEntry, type HttpHostEntry } from "../host-registry.js";
+import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTarget, resolveHost, type HostEntry, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
-import { connectionErrorCode, DaemonClient, DaemonConnectionError, requestProvablyNotSent } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
 import { bindHealthOf, loopbackOnlyWarning, type DaemonBindHealth } from "../daemon-listening.js";
 import { getDaemonStatus, getDaemonUrl } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
-
-// ---------------------------------------------------------------------------
-// rig host pair — the approval wait is BOUNDED.
-// ---------------------------------------------------------------------------
-
-/** The largest poll deadline honored: the 32-bit signed millisecond cap that
- *  Node timers and `rig ask --wake-timeout` already use (2_147_483_647 ms,
- *  ~24.8 days). Node runs a delay above it after 1 ms, and an `Infinity`
- *  deadline would make the retry loop in `pair` never exit. */
-export const MAX_PAIR_TIMEOUT_MS = 2_147_483_647;
-
-/** Resolve `--timeout <seconds>` to a bounded millisecond offset. Preserves
- *  today's accepted values — a blank value or `0` keeps the 600 s default, a
- *  negative value keeps the 1 s floor — and clamps a non-finite or
- *  millisecond-overflowing value to `MAX_PAIR_TIMEOUT_MS`, so the wait can
- *  never be infinite. */
-export function resolvePairTimeoutMs(raw: string | undefined): number {
-  const seconds = Number(raw ?? "600") || 600;
-  return Math.min(Math.max(1, seconds) * 1000, MAX_PAIR_TIMEOUT_MS);
-}
 
 // ---------------------------------------------------------------------------
 // rig host doctor — stepwise, honest, three-valued (FR-1 + FR-2).
@@ -67,10 +43,6 @@ export interface CheckRow {
 export interface DoctorDeps {
   run: (host: HostEntry, argv: readonly string[]) => Promise<CrossHostResult>;
   httpGet: (url: string, headers?: Record<string, string>) => Promise<{ status: number; body: string }>;
-  /** OPR.0.4.6.MH1 FR-6: bounded JSON POST for the pair handshake.
-   *  Optional so existing DoctorDeps fixtures keep compiling; the pair
-   *  verb falls back to plain fetch when absent. */
-  httpPost?: (url: string, body: unknown) => Promise<{ status: number; body: string }>;
   /** TCP connect probe: "open" (connected) | "closed" (refused/filtered/timeout) | "unknown" (probe itself failed). */
   tcpProbe: (target: string, port: number, timeoutMs: number) => Promise<"open" | "closed" | "unknown">;
   /** Slice 14 Source-1: record an observed `/healthz` selfHostId for a registry alias in the learned
@@ -104,15 +76,6 @@ function defaultDoctorDeps(): DoctorDeps {
     run: (host, argv) => runCrossHostCommand(host, argv),
     httpGet: async (url, headers) => {
       const res = await safeCredentialFetch(fetch, undefined, { trustLoopback: true })(url, { headers, signal: AbortSignal.timeout(10_000) });
-      return { status: res.status, body: await res.text() };
-    },
-    httpPost: async (url, body) => {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(10_000),
-      });
       return { status: res.status, body: await res.text() };
     },
     tcpProbe: (target, port, timeoutMs) =>
@@ -247,17 +210,11 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
   }
 
   // http transport
-  const bearer = resolveRemoteBearer(host as HttpHostEntry);
-  if (!bearer.ok) {
-    rows.push({ step: "transport-reachability", status: "fail", detail: bearer.error, fix: "set the bearer env var / file the registry entry points at (pointer names: rig host list)" });
-    return rows;
-  }
   try {
-    const health = await deps.httpGet(`${(host as HttpHostEntry).url}/healthz`, bearerAuthHeaders(bearer.token));
+    const health = await deps.httpGet(`${(host as HttpHostEntry).url}/healthz`);
     if (health.status === 401 || health.status === 403) {
-      rows.push(bearer.token
-        ? { step: "transport-reachability", status: "fail", detail: `daemon reachable but rejected the bearer (HTTP ${health.status})`, fix: "registry is reachable but the token is wrong — rotate/set the bearer the entry points at" }
-        : { step: "transport-reachability", status: "fail", detail: `daemon reachable but requires Authorization (HTTP ${health.status}); this host entry is anonymous (no bearer configured)`, fix: "the remote daemon enforces a bearer — add a bearer_env or bearer_file pointer to this host's entry in ~/.openrig/hosts.yaml, then set that env var / file" });
+      // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
@@ -312,9 +269,9 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
     fix: "verify via an ssh-transport entry for this host, or on the host directly: rig --version",
   });
   try {
-    const ps = await deps.httpGet(`${(host as HttpHostEntry).url}/api/ps`, bearerAuthHeaders(bearer.token));
+    const ps = await deps.httpGet(`${(host as HttpHostEntry).url}/api/ps`);
     rows.push(ps.status >= 200 && ps.status < 300
-      ? { step: "remote-identity", status: "pass", detail: bearer.token ? "authenticated daemon API answers (/api/ps)" : "daemon API answers (/api/ps; anonymous — no bearer configured)" }
+      ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
       : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
   } catch (err) {
     rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${(err as Error).message}`, fix: "check remote daemon logs" });
@@ -505,7 +462,8 @@ function renderRows(rows: CheckRow[], json: boolean | undefined): void {
 
 function authPointer(h: HostEntry): string {
   if (h.transport === "ssh") return "ssh-key";
-  return h.bearer_env ? `env:${h.bearer_env}` : h.bearer_file ? `file:${h.bearer_file}` : "—";
+  // workspaces-06u5: an http host is trusted by its tailnet address; there is no token to point at.
+  return "tailnet";
 }
 
 export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
@@ -519,17 +477,13 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
     .option("--target <target>", "SSH target (DNS name, ssh-config alias, or IP) — ssh transport")
     .option("--user <user>", "SSH user — ssh transport")
     .option("--url <url>", "Remote daemon base URL — http transport")
-    .option("--bearer-env <name>", "Env var NAME holding the bearer token — http transport (optional pointer, never a value; omit both bearer flags for a tokenless daemon)")
-    .option("--bearer-file <path>", "File PATH holding the bearer token — http transport (optional pointer, never a value; at most one bearer flag)")
     .option("--notes <text>", "Free-form operator note")
     .option("--json", "JSON output")
-    .action((opts: { id: string; transport: string; target?: string; user?: string; url?: string; bearerEnv?: string; bearerFile?: string; notes?: string; json?: boolean }) => {
+    .action((opts: { id: string; transport: string; target?: string; user?: string; url?: string; notes?: string; json?: boolean }) => {
       const rawEntry: Record<string, unknown> = { id: opts.id, transport: opts.transport };
       if (opts.target !== undefined) rawEntry["target"] = opts.target;
       if (opts.user !== undefined) rawEntry["user"] = opts.user;
       if (opts.url !== undefined) rawEntry["url"] = opts.url;
-      if (opts.bearerEnv !== undefined) rawEntry["bearer_env"] = opts.bearerEnv;
-      if (opts.bearerFile !== undefined) rawEntry["bearer_file"] = opts.bearerFile;
       if (opts.notes !== undefined) rawEntry["notes"] = opts.notes;
 
       const res = addHostEntry(rawEntry);
@@ -660,187 +614,6 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
     });
 
   cmd
-    .command("pair")
-    .description("Pair with a remote host from one pasted address — one approval on the target, done (FR-6)")
-    .argument("<url>", "The target daemon's address (http[s]://host:port, or host:port)")
-    .option("--id <id>", "Registry id for the new host (default: derived from the hostname)")
-    .option("--timeout <seconds>", "How long to wait for the target-side approval", "600")
-    .option("--human <address>", "Registered @external approval recipient on the target (required when several exist)")
-    .option("--json", "JSON output")
-    .action(async (rawUrl: string, opts: { id?: string; timeout?: string; json?: boolean; human?: string }) => {
-      // OPR.0.4.6.MH1 FR-6 — THE founder-simple add path: one pasted
-      // address, one approval ON the target, done. The flag-heavy
-      // `rig host add` stays as the unchanged advanced path. B1: the CLI
-      // keeps its direct-fs write (addHostEntry); the browser surface
-      // pairs through its local daemon — both converge on the ONE write
-      // contract.
-      let target: URL;
-      try {
-        target = new URL(/^https?:\/\//.test(rawUrl.trim()) ? rawUrl.trim() : `http://${rawUrl.trim()}`);
-      } catch {
-        console.error(`'${rawUrl}' is not a usable address. Paste the target daemon's URL, e.g. http://vps-a:7433`);
-        process.exitCode = 1;
-        return;
-      }
-      const targetBase = target.origin;
-      const deps = doctorDepsOverride ?? defaultDoctorDeps();
-
-      // B1 fixback (guard code-review 2026-07-07): PREFLIGHT before any
-      // network call or credential mutation. The candidate entry runs the
-      // SAME validation contract the add will use (duplicate ids, reserved
-      // ids, invalid existing registry all fail HERE — before the target
-      // is asked for approval), and a pre-existing token file is
-      // pre-existing CREDENTIAL STATE: rejected, never overwritten, and
-      // never deleted by this request's cleanup.
-      const id = (opts.id ?? "").trim() || target.hostname.toLowerCase().replace(/[^a-z0-9.-]/g, "-").replace(/\./g, "-").replace(/^-+|-+$/g, "") || "paired-host";
-      const secretsDir = join(getOpenRigHome(), "secrets");
-      const tokenPath = join(secretsDir, `host-${id}.token`);
-      {
-        const registryPath = defaultHostRegistryPath();
-        let existing: HostEntry[] = [];
-        if (existsSync(registryPath)) {
-          const loaded = loadHostRegistry(registryPath);
-          if (!loaded.ok) {
-            console.error(`cannot pair: ${loaded.error}`);
-            process.exitCode = 1;
-            return;
-          }
-          existing = loaded.registry.hosts;
-        }
-        const preflight = validateHostRegistry(
-          { hosts: [...existing, { id, transport: "http", url: targetBase, bearer_file: tokenPath }] },
-          registryPath,
-        );
-        if (!preflight.ok) {
-          console.error(`cannot pair as '${id}': ${preflight.error}`);
-          process.exitCode = 1;
-          return;
-        }
-        if (existsSync(tokenPath)) {
-          console.error(`a credential file already exists at ${tokenPath} — pre-existing credential state is never overwritten. Pass --id <different-id>, or remove the file yourself if you know it is stale.`);
-          process.exitCode = 1;
-          return;
-        }
-      }
-
-      const httpPost = deps.httpPost ?? (async (url: string, payload: unknown) => {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(10_000),
-        });
-        return { status: res.status, body: await res.text() };
-      });
-      const parseJson = (s: string): Record<string, unknown> => {
-        try { return JSON.parse(s) as Record<string, unknown>; } catch { return {}; }
-      };
-
-      let issued: { pairId?: string; code?: string; approvalQitemId?: string; error?: string; message?: string };
-      try {
-        const res = await httpPost(`${targetBase}/api/hosts/pair-request`, {
-          requester: `${userInfo().username}@${osHostname()}`,
-          ...(opts.human ? { human: opts.human } : {}),
-        });
-        issued = parseJson(res.body) as typeof issued;
-        if (res.status !== 200 || !issued.pairId || !issued.code) {
-          console.error(issued.message ?? `pairing refused: target responded HTTP ${res.status}${issued.error ? ` (${issued.error})` : ""}`);
-          process.exitCode = 1;
-          return;
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        const cause = connectionErrorCode(err);
-        if (requestProvablyNotSent(err)) {
-          console.error(`could not reach ${targetBase}: ${message} (${cause})`);
-        } else {
-          // workspaces-o9o.169: the request may have reached the target, which then holds a pairing item for it.
-          console.error(`the pair request to ${targetBase} lost its reply: ${message}${cause ? ` (${cause})` : ""}`);
-          console.error("  The pair request's outcome is UNKNOWN — the target may have created its pairing item.");
-          console.error(`  Before pairing again, re-read the target's attention queue for a pending pairing item with ${setOff("rig queue list -A --source host-pair@kernel --json")}, and approve or deny that one.`);
-        }
-        process.exitCode = 1;
-        return;
-      }
-
-      if (!opts.json) {
-        console.log(`Pairing code: ${issued.code}`);
-        console.log(`Waiting for approval on the target (its attention queue carries item ${issued.approvalQitemId ?? "?"}).`);
-        console.log(`On the target: rig queue update ${issued.approvalQitemId ?? "<qitem-id>"} --state done --closure-reason no-follow-on`);
-      }
-
-      // The wait is BOUNDED: a non-finite or overflowing --timeout is clamped to
-      // MAX_PAIR_TIMEOUT_MS, so a target that stops answering can never spin the
-      // retry loop forever. Values that work today keep their wait. A note names
-      // the bound actually used so a clamped value is not silently absorbed.
-      const timeoutMs = resolvePairTimeoutMs(opts.timeout);
-      if (!opts.json && timeoutMs === MAX_PAIR_TIMEOUT_MS) {
-        console.log(`Waiting up to ~${(MAX_PAIR_TIMEOUT_MS / 86_400_000).toFixed(1)} days for approval on the target (--timeout capped at the maximum).`);
-      }
-      const deadline = Date.now() + timeoutMs;
-      let outcome: { status?: string; token?: string } = {};
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 2000));
-        try {
-          const res = await deps.httpGet(`${targetBase}/api/hosts/pair-request/${issued.pairId}`);
-          outcome = parseJson(res.body) as typeof outcome;
-        } catch {
-          continue; // transient poll failure: keep waiting until the deadline
-        }
-        if (outcome.status && outcome.status !== "pending") break;
-      }
-
-      if (outcome.status !== "approved" || !outcome.token) {
-        const why = outcome.status === "denied" ? "the target DENIED the pairing"
-          : outcome.status === "expired" ? "the pairing EXPIRED on the target"
-          : "no approval arrived before the timeout";
-        console.error(`pairing failed: ${why}. Nothing was persisted (no registry entry, no token file).`);
-        process.exitCode = 1;
-        return;
-      }
-
-      // Approved: token → EXCLUSIVE-CREATE 0600 file (open flag "wx" —
-      // rev1-r2 B3: check-then-rename had a window where a concurrent
-      // same-id pair could clobber the winner's file and then delete it
-      // on its own add failure; "wx" is atomic at the filesystem, so
-      // creation SUCCESS is the proof of ownership the cleanup relies
-      // on), then the registry entry via the ONE shipped write path.
-      // addHostEntry re-validates authoritatively (the registry may have
-      // changed since preflight).
-      try {
-        mkdirSync(secretsDir, { recursive: true, mode: 0o700 });
-        writeFileSync(tokenPath, `${outcome.token}\n`, { mode: 0o600, flag: "wx" });
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-          console.error(`a credential file appeared at ${tokenPath} during pairing — refusing to overwrite it. Nothing was persisted by this request.`);
-        } else {
-          console.error(`failed to store the pairing token: ${(err as Error).message}`);
-        }
-        process.exitCode = 1;
-        return;
-      }
-      const added = addHostEntry({
-        id,
-        transport: "http",
-        url: targetBase,
-        bearer_file: tokenPath,
-        notes: `paired ${new Date().toISOString().slice(0, 10)}`,
-      });
-      if (!added.ok) {
-        rmSync(tokenPath, { force: true });
-        console.error(`pairing approved but the registry write failed: ${added.error}. The token file (created by this request) was removed — nothing persisted.`);
-        process.exitCode = 1;
-        return;
-      }
-      if (opts.json) {
-        console.log(JSON.stringify({ ok: true, entry: added.entry }));
-        return;
-      }
-      console.log(`Paired. Host '${id}' registered (${targetBase}, bearer_file ${tokenPath}).`);
-      console.log(`Verify it: rig host doctor ${id}`);
-    });
-
-  cmd
     .command("list")
     // OPR.0.4.6.MH1 QA fixback: the PRD/proof contract spells the verb
     // `rig host ls` (FR-3); `list` stays the canonical name, `ls` is the
@@ -855,7 +628,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
           console.log(JSON.stringify([]));
           return;
         }
-        console.log(`No hosts registered in ${registryPath}. Pair one from a single address: rig host pair <url> (advanced/manual path: rig host add --id <id> --transport <ssh|http> ...)`);
+        console.log(`No hosts registered in ${registryPath}. Add one by its address: rig host add --id <id> --transport http --url <url> (or --transport ssh --target <target>)`);
         return;
       }
       const loaded = loadHostRegistry(registryPath);
@@ -873,7 +646,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         loaded.registry.hosts.map((h) => probeHostStatus(h, probeDeps.tcpProbe)),
       );
       if (opts.json) {
-        // Entries as validated: bearer fields are NAMES by construction.
+        // Entries as validated (since workspaces-06u5 they carry no bearer pointer).
         // ADDITIVE ONLY (the shipped bare-array shape is a contract —
         // pre-MH1 consumers keep working): each row gains `selected` +
         // `status`; the scriptable selection pointer is the true row (or
@@ -894,7 +667,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (loaded.registry.hosts.length === 0) {
-        console.log(`No hosts registered in ${registryPath}. Pair one from a single address: rig host pair <url> (advanced/manual path: rig host add --id <id> --transport <ssh|http> ...)`);
+        console.log(`No hosts registered in ${registryPath}. Add one by its address: rig host add --id <id> --transport http --url <url> (or --transport ssh --target <target>)`);
         return;
       }
       // OPR.0.4.6.MH1 FR-4: the own-host name renders here when RENAMED;

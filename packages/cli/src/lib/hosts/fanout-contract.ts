@@ -75,7 +75,7 @@ export function resolvesToLocalHost(
 /** CLOSED enum (arch pin A). `unsupported-transport` is R15-2's explicit
  *  class (an SSH-declared host is never a silently thinner payload);
  *  `auth-failed` is distinct from `unreachable` because the operator fix
- *  differs (rotate/set the bearer vs check the host). Extending this set =
+ *  differs (the target refused this host — reach it over the tailnet — vs check the host). Extending this set =
  *  a cross-PRD contract change (slices 15 AND 21 re-review). */
 export type PerHostStatusKind = "ok" | "unreachable" | "unsupported-transport" | "auth-failed";
 

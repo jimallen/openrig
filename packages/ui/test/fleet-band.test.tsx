@@ -19,7 +19,7 @@ const HOSTS_EMPTY: HostsResponse = { ownName: "studio", selected: "local", hosts
 const HOSTS_ONE_REMOTE: HostsResponse = {
   ownName: "studio",
   selected: "local",
-  hosts: [{ id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "A", selected: false, status: "reachable" }],
+  hosts: [{ id: "vps-a", transport: "http", url: "http://vps-a:7433", selected: false, status: "reachable" }],
 };
 
 function fleetFixture(over: Partial<ComposedFleet> = {}): ComposedFleet {

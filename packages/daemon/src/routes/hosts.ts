@@ -18,8 +18,9 @@ import { nodeCredentialFileReader } from "../adapters/node-credential-file-reade
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
-// P2 — hosts.yaml carries bearer POINTERS only; any secret-value-shaped
-// field on the add body is rejected loudly BEFORE any write.
+// P2 — hosts.yaml carries no secret; any secret-value-shaped field on the
+// add body is rejected loudly BEFORE any write. Since workspaces-06u5 it
+// carries no bearer pointer either (addHostEntry refuses bearer_env / bearer_file).
 const SECRET_SHAPED_FIELDS = ["bearer_value", "bearer_token", "token", "secret", "password"];
 
 export function hostsRoutes(): Hono {
@@ -28,8 +29,8 @@ export function hostsRoutes(): Hono {
   // ---------------------------------------------------------------------
   // Pointers-only READ for the dashboard host-config component (FR-5).
   // Not a write surface (P1's cap is the write family); rows mirror the
-  // CLI's `rig host ls --json` additive shape: entry fields (bearer
-  // POINTERS by construction) + `selected` + a bounded coarse `status`.
+  // CLI's `rig host ls --json` additive shape: entry fields (no
+  // secret by construction) + `selected` + a bounded coarse `status`.
   // ---------------------------------------------------------------------
 
   function probeHost(host: HostEntry, timeoutMs = 1500): Promise<"reachable" | "unreachable" | "unknown"> {
@@ -88,7 +89,7 @@ export function hostsRoutes(): Hono {
     if (secretField) {
       return c.json({
         error: "no_secret_values",
-        message: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries bearer POINTERS only (bearer_env / bearer_file). Nothing was written.`,
+        message: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries no secrets (a host is added by its URL alone). Nothing was written.`,
       }, 400);
     }
     const res = addHostEntry(nodeCredentialFileReader, body, getDefaultOpenRigPath("hosts.yaml"));

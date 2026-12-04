@@ -51,7 +51,8 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
 afterEach(() => { vi.unstubAllEnvs(); process.exitCode = undefined; });
 
 describe("rig ps --host HTTP", () => {
-  it("calls /api/ps with remote bearer header", async () => {
+  // workspaces-06u5: no bearer is sent. The rows still put a token in the environment, so each also pins that it is never read.
+  it("calls /api/ps with no Authorization header", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-secret-123");
     const client = mockClient({
       "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "test-rig" }] },
@@ -60,7 +61,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://192.168.64.97:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://192.168.64.97:7433" },
       ]),
     };
     await captureLogs(async () => {
@@ -68,10 +69,10 @@ describe("rig ps --host HTTP", () => {
     });
     expect(client._calls.length).toBeGreaterThanOrEqual(1);
     expect(client._calls[0]!.path).toContain("/api/ps");
-    expect(client._calls[0]!.headers?.Authorization).toBe("Bearer remote-secret-123");
+    expect(client._calls[0]!.headers?.Authorization).toBeUndefined();
   });
 
-  it("--nodes calls /api/rigs/:rigId/nodes with bearer", async () => {
+  it("--nodes calls /api/rigs/:rigId/nodes with no Authorization header", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-secret");
     const client = mockClient({
       "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "test-rig" }] },
@@ -81,7 +82,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     await captureLogs(async () => {
@@ -91,23 +92,23 @@ describe("rig ps --host HTTP", () => {
     });
     const nodesCalls = client._calls.filter((c) => c.path.includes("/nodes"));
     expect(nodesCalls.length).toBe(1);
-    expect(nodesCalls[0]!.headers?.Authorization).toBe("Bearer remote-secret");
+    expect(nodesCalls[0]!.headers?.Authorization).toBeUndefined();
   });
 
-  it("missing bearer => no HTTP request", async () => {
-    delete process.env.MISSING_TOKEN;
-    const client = mockClient({});
+  it("no token anywhere => the request still goes out, with no Authorization (workspaces-06u5)", async () => {
+    const client = mockClient({ "/api/ps": { status: 200, data: [] } });
     const deps: PsDeps = {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "MISSING_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--json"]);
     });
-    expect(client._calls.length).toBe(0);
+    expect(client._calls.length).toBeGreaterThan(0);
+    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
   });
 
   it("--summary returns summary object", async () => {
@@ -119,7 +120,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -136,7 +137,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {
@@ -158,7 +159,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -174,7 +175,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {
@@ -194,7 +195,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -220,7 +221,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -247,7 +248,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -269,7 +270,7 @@ describe("rig ps --host HTTP", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -286,7 +287,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => mockClient({}),
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "TOK" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {
@@ -305,7 +306,7 @@ describe("rig ps --all-hosts fan-out", () => {
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "ssh-host", transport: "ssh", target: "vm.local" },
-        { id: "http-host", transport: "http", url: "http://x", bearer_env: "TOK" },
+        { id: "http-host", transport: "http", url: "http://x" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -324,17 +325,17 @@ describe("rig ps --all-hosts fan-out", () => {
   // (fanout-contract.ts): items stamped with origin hostId + the per-host
   // structured status array covering EVERY targeted host.
   it("fan-out --json emits AggregatedPayload: hostId-stamped items + closed-enum statuses", async () => {
-    vi.stubEnv("TOK_B", "secret-b");
-    delete process.env.TOK_C; // host-c bearer missing -> auth-failed
+    // workspaces-06u5: no bearer is resolved; host-c's own daemon refuses this host (403 outside_tailnet) -> auth-failed.
     const client = mockClient({
       "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "remote-rig", nodeCount: 2, runningCount: 2, status: "running" }] },
     });
+    const refusing = mockClient({ "/api/ps": { status: 403, data: { error: "outside_tailnet" } } });
     const deps: PsDeps = {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
-      clientFactory: () => client,
+      clientFactory: (url: string) => (url.startsWith("http://c") ? refusing : client),
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
-        { id: "host-c", transport: "http", url: "http://c", bearer_env: "TOK_C" },
+        { id: "host-b", transport: "http", url: "http://b" },
+        { id: "host-c", transport: "http", url: "http://c" },
         { id: "ssh-d", transport: "ssh", target: "d.local" },
       ]),
     };
@@ -362,7 +363,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => mockClient({}),
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
+        { id: "host-b", transport: "http", url: "http://b" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {
@@ -389,7 +390,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
+        { id: "host-b", transport: "http", url: "http://b" },
         { id: "ssh-d", transport: "ssh", target: "d.local" },
       ]),
     };
@@ -426,7 +427,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
+        { id: "host-b", transport: "http", url: "http://b" },
       ]),
     };
     const { stdout } = await captureLogs(async () => {
@@ -455,8 +456,8 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
-        { id: "host-c", transport: "http", url: "http://c", bearer_env: "TOK_C" },
+        { id: "host-b", transport: "http", url: "http://b" },
+        { id: "host-c", transport: "http", url: "http://c" },
       ]),
     };
     // --filter status=running: 2 hosts × 1 matching rig each
@@ -480,7 +481,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => mockClient({}),
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
+        { id: "host-b", transport: "http", url: "http://b" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {
@@ -495,7 +496,7 @@ describe("rig ps --all-hosts fan-out", () => {
       lifecycleDeps: {} as PsDeps["lifecycleDeps"],
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://b", bearer_env: "TOK_B" },
+        { id: "host-b", transport: "http", url: "http://b" },
       ]),
     };
     const { stderr } = await captureLogs(async () => {

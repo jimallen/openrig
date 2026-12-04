@@ -440,7 +440,7 @@ describe("an arrival from another host", () => {
 describe("the sender's daemon", () => {
   const registry: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "sparky", transport: "http", url: "http://far:1" }] } };
   let farSide: Side; let near: Side; let farDown: boolean; let requests: string[];
-  const daemons = (fetchImpl: typeof fetch) => new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }), capabilityTtlMs: 0 });
+  const daemons = (fetchImpl: typeof fetch) => new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), capabilityTtlMs: 0 });
   const bridge = (app: () => Hono): typeof fetch => async (input, init) => {
     const url = String(input);
     requests.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
@@ -932,7 +932,7 @@ describe("the sender's daemon", () => {
 
   it("answers far_legacy for an ssh host and for text the pump can't carry", async () => {
     const ssh: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "sparky", transport: "ssh", target: "s" }] } };
-    const local = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => ssh, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl: bridge(() => farSide.app) }) }) });
+    const local = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => ssh, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: bridge(() => farSide.app) }) }) });
     expect(await (await sendFar({ deliveryId: "m10" }, local.app)).json()).toMatchObject({ outcome: "far_legacy" });
     expect(await (await sendFar({ deliveryId: "m11", text: "/compact" })).json()).toMatchObject({ outcome: "far_legacy" });
     expect(rowCount(local.db) + rowCount(near.db)).toBe(0);
@@ -1030,7 +1030,7 @@ describe("the sender's daemon reads its far daemon", () => {
 
   it("treats a status-only health response as unknown, never legacy, and does not cache it", async () => {
     const { fetchImpl, requests } = answering((app) => { app.get("/healthz", (c) => c.json({ status: "ok" })); });
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) });
     expect(await far.capability("sparky")).toBe("unknown");
     expect(await far.capability("sparky")).toBe("unknown");
     expect(requests).toEqual(["/healthz", "/healthz"]);
@@ -1039,7 +1039,7 @@ describe("the sender's daemon reads its far daemon", () => {
   it("reads the capability once per TTL", async () => {
     const { fetchImpl, requests } = answering(capable);
     let now = 0;
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }), clock: () => now, capabilityTtlMs: 1000 });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), clock: () => now, capabilityTtlMs: 1000 });
     expect(await far.capability("sparky")).toBe("capable");
     now = 999;
     expect(await far.capability("sparky")).toBe("capable");
@@ -1051,7 +1051,7 @@ describe("the sender's daemon reads its far daemon", () => {
 
   it("this host with no id yet carries nothing: the send is far_legacy, the gate cannot say, the hop refuses", async () => {
     const { fetchImpl, requests } = answering(capable);
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => null, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => null, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) });
     const near = side({ gated: false, far });
     const res = await post(near.app, "/api/messages/send-far", { host: "sparky", session: FAR_SEAT, text: "x" });
     expect(await res.json()).toMatchObject({ outcome: "far_legacy" });
@@ -1068,14 +1068,14 @@ describe("the sender's daemon reads its far daemon", () => {
       capable(app);
       app.get("/api/messages/takes", (c) => c.json({ takes: true, seat: "canon@far" }));
     });
-    const near = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }) }) });
+    const near = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) }) });
     await post(near.app, "/api/messages/send-far", { host: "sparky", session: "short", text: "x", deliveryId: "m1", waitMs: 0 });
     expect(rowOf(near.db, "m1")?.destination_session).toBe(farSeatName("sparky", "canon@far"));
   });
 
   it("health names a far seat's held message and why, once it is stuck", async () => {
     const down: typeof fetch = async () => { throw new Error("connection refused"); };
-    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl: down }) });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: down }) });
     const near = side({ gated: false, far });
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ id: messageId("m1"), seat, sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));

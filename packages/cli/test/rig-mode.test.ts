@@ -4,8 +4,8 @@
 //   - HG-7: `rig policy set <mode>` WITHOUT --confirm restates the
 //     proposed binding and exits 2; daemon is NOT called.
 //   - HG-7: bare-word + `mode:` prefix BOTH normalize to a valid mode.
-//   - HG-4: with --confirm + --bearer, an Authorization header is sent
-//     on the PUT.
+//   - HG-4, carried by workspaces-06u5 (Jim, 2026-12-03: no tokens): the PUT carries no
+//     Authorization header, and --bearer is no longer an option.
 //   - HG-3: `rig policy effective` surfaces Q6 unknown_posture cleanly
 //     when no binding matches.
 //   - Citation helper format matches convention §Citation Rules
@@ -188,12 +188,17 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     expect(logs.join("\n")).toContain("Operating in `debug` mode at `qitem:q-1`");
   });
 
-  it("HG-4: --bearer forwards Authorization: Bearer <token>", async () => {
-    const { client, calls } = fakeClient({});
-    const cmd = rigModeCommand(deps(client));
-    await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--confirm", "--bearer", "operator-token"]);
-    const put = calls.find((c) => c.method === "PUT")!;
-    expect(put.options?.headers?.Authorization).toBe("Bearer operator-token");
+  it("HG-4 (workspaces-06u5): set sends no Authorization header, even with OPENRIG_AUTH_BEARER_TOKEN set", async () => {
+    vi.stubEnv("OPENRIG_AUTH_BEARER_TOKEN", "synthetic-06u5-operator");
+    try {
+      const { client, calls } = fakeClient({});
+      const cmd = rigModeCommand(deps(client));
+      await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--confirm"]);
+      const put = calls.find((c) => c.method === "PUT")!;
+      expect(put.path).toBe("/api/rig-mode/bindings/qitem/q-1");
+      expect(put.options?.headers?.Authorization).toBeUndefined();
+      expect(cmd.commands.find((c) => c.name() === "set")!.options.map((o) => o.long)).not.toContain("--bearer");
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("HG-7 mode:<name> prefix: works the same as bare word", async () => {
@@ -216,12 +221,13 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     expect(errs.join("\n")).toMatch(/Unknown mode/);
   });
 
-  it("forwards 401 from daemon with operator hint", async () => {
-    const { client } = fakeClient({ putResponse: { status: 401, data: { error: "unauthorized" } } });
+  it("prints the daemon's refusal as sent (workspaces-06u5: the peer-trust gate's 403), with no token hint", async () => {
+    const { client } = fakeClient({ putResponse: { status: 403, data: { error: "outside_tailnet" } } });
     const cmd = rigModeCommand(deps(client));
     await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--confirm"]);
     expect(process.exitCode).toBe(1);
-    expect(errs.join("\n")).toMatch(/Unauthorized/);
+    expect(errs.join("\n")).toContain("outside_tailnet");
+    expect(errs.join("\n")).not.toMatch(/bearer/i);
   });
 });
 
@@ -385,13 +391,14 @@ describe("BLOCKING re-verify-2 (qitem-20260518045300): explicit --scope global_h
 });
 
 describe("rig policy unset — operator-only DELETE", () => {
-  it("calls DELETE with Authorization when --bearer is provided", async () => {
+  it("calls DELETE with no Authorization header (workspaces-06u5), and --bearer is no longer an option", async () => {
     const { client, calls } = fakeClient({});
     const cmd = rigModeCommand(deps(client));
-    await cmd.parseAsync(["node", "rig", "unset", "qitem", "q-1", "--bearer", "operator-token"]);
+    await cmd.parseAsync(["node", "rig", "unset", "qitem", "q-1"]);
     const del = calls.find((c) => c.method === "DELETE")!;
     expect(del.path).toBe("/api/rig-mode/bindings/qitem/q-1");
-    expect(del.options?.headers?.Authorization).toBe("Bearer operator-token");
+    expect(del.options?.headers?.Authorization).toBeUndefined();
+    expect(cmd.commands.find((c) => c.name() === "unset")!.options.map((o) => o.long)).not.toContain("--bearer");
   });
 
   it("rejects unknown scope with exit=1; daemon NOT called", async () => {

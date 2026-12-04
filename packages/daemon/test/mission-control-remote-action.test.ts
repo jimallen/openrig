@@ -15,7 +15,7 @@ import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js"
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "B" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "ssh-1", transport: "ssh", target: "x.local" },
   ],
 };
@@ -59,7 +59,7 @@ function post(app: Hono, body: Record<string, unknown>) {
   });
 }
 
-// Bearer env for the forward legs.
+// workspaces-06u5: no bearer is sent. A token stays in the environment so the forward rows also pin that it is never read.
 process.env["B"] = "remote-token";
 
 describe("POST /action — FR-4 remote forwarding", () => {
@@ -78,7 +78,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(localActs).toHaveLength(1);
   });
 
-  it("remote hostId: forwards the SAME body (minus hostId) with the bearer; origin's SUCCESS response passes through verbatim; LOCAL write contract untouched", async () => {
+  it("remote hostId: forwards the SAME body (minus hostId) with no Authorization (workspaces-06u5); origin's SUCCESS response passes through verbatim; LOCAL write contract untouched", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
     const { app, localActs } = makeApp({
       fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
@@ -95,7 +95,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(await res.json()).toEqual({ ok: true, actionId: "origin-act-9", audited: "on-origin" });
     expect(capture.url).toBe("http://vps-b:7433/api/mission-control/action");
     const fwdHeaders = capture.init?.headers as Record<string, string>;
-    expect(fwdHeaders["Authorization"]).toBe("Bearer remote-token");
+    expect(Object.keys(fwdHeaders).filter((k) => k.toLowerCase() === "authorization")).toEqual([]);
     // P21 I2 cross-host RE-STAMP: the forward carries THIS daemon's derived actor + a relay marker,
     // and DROPS the inbound body actorSession claim — the origin derives the re-stamped actor.
     expect(fwdHeaders["X-OpenRig-Session"]).toBe("human@host"); // re-stamped from the derived actor
@@ -119,7 +119,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
         });
       }) as typeof fetch,
     });
-    // Browser UI: NO X-OpenRig-Session header (bearer only), a body actorSession, targeting a REMOTE item.
+    // Browser UI: NO X-OpenRig-Session header, a body actorSession, targeting a REMOTE item.
     const res = await app.request("/api/mission-control/action", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

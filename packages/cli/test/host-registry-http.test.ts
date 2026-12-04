@@ -1,16 +1,15 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   validateHostRegistry,
-  resolveRemoteBearer,
   classifyHttpFailedStep,
   classifyHttpError,
   type HttpHostEntry,
 } from "../src/host-registry.js";
 
 describe("host-registry HTTP transport validation", () => {
-  it("accepts valid http entry with bearer_env", () => {
+  it("accepts an http entry by its URL alone", () => {
     const r = validateHostRegistry({
-      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433", bearer_env: "HOST_B_TOKEN" }],
+      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433" }],
     }, "test.yaml");
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -19,36 +18,23 @@ describe("host-registry HTTP transport validation", () => {
     }
   });
 
-  it("accepts valid http entry with bearer_file", () => {
+  // workspaces-06u5: an entry written before the change keeps loading; its bearer pointers (one, the other, or both — the old
+  // "never both" rule went with them) are dropped, never resolved.
+  it.each([
+    { bearer_env: "HOST_B_TOKEN" },
+    { bearer_file: "/tmp/token" },
+    { bearer_env: "TOK", bearer_file: "/tmp/tok" },
+  ])("an old entry with %o still loads, the pointer dropped", (legacy) => {
     const r = validateHostRegistry({
-      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433", bearer_file: "/tmp/token" }],
+      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433", ...legacy }],
     }, "test.yaml");
     expect(r.ok).toBe(true);
-  });
-
-  it("accepts http entry with NO bearer source (anonymous/tokenless daemon)", () => {
-    const r = validateHostRegistry({
-      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433" }],
-    }, "test.yaml");
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      const h = r.registry.hosts[0] as HttpHostEntry;
-      expect(h.bearer_env).toBeUndefined();
-      expect(h.bearer_file).toBeUndefined();
-    }
-  });
-
-  it("rejects http entry with both bearer sources (never both)", () => {
-    const r = validateHostRegistry({
-      hosts: [{ id: "host-b", transport: "http", url: "http://192.168.64.97:7433", bearer_env: "TOK", bearer_file: "/tmp/tok" }],
-    }, "test.yaml");
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain("not both");
+    if (r.ok) expect(r.registry.hosts[0]).toEqual({ id: "host-b", transport: "http", url: "http://192.168.64.97:7433" });
   });
 
   it("rejects http entry with empty url", () => {
     const r = validateHostRegistry({
-      hosts: [{ id: "host-b", transport: "http", url: "", bearer_env: "TOK" }],
+      hosts: [{ id: "host-b", transport: "http", url: "" }],
     }, "test.yaml");
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain("url");
@@ -65,47 +51,11 @@ describe("host-registry HTTP transport validation", () => {
     const r = validateHostRegistry({
       hosts: [
         { id: "vm", transport: "ssh", target: "vm.local" },
-        { id: "host-b", transport: "http", url: "http://192.168.64.97:7433", bearer_env: "TOK" },
+        { id: "host-b", transport: "http", url: "http://192.168.64.97:7433" },
       ],
     }, "test.yaml");
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.registry.hosts).toHaveLength(2);
-  });
-});
-
-describe("resolveRemoteBearer", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
-
-  it("resolves from bearer_env when set", () => {
-    vi.stubEnv("HOST_B_TOKEN", "secret-token-123");
-    const r = resolveRemoteBearer({ id: "b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.token).toBe("secret-token-123");
-  });
-
-  it("returns permission-gate when env var unset", () => {
-    delete process.env.MISSING_VAR;
-    const r = resolveRemoteBearer({ id: "b", transport: "http", url: "http://x", bearer_env: "MISSING_VAR" });
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.failedStep).toBe("permission-gate");
-      expect(r.error).not.toContain("secret");
-    }
-  });
-
-  it("returns anonymous ok (no token) when no source configured", () => {
-    const r = resolveRemoteBearer({ id: "b", transport: "http", url: "http://x" });
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.token).toBeUndefined();
-  });
-
-  it("no token appears in error output", () => {
-    vi.stubEnv("HOST_B_TOKEN", "");
-    const r = resolveRemoteBearer({ id: "b", transport: "http", url: "http://x", bearer_env: "HOST_B_TOKEN" });
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.error).not.toContain("secret");
-    }
   });
 });
 

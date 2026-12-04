@@ -52,23 +52,14 @@ describe("rig host add/list", () => {
     expect(out.join("\n")).toContain("rig host doctor vps-1");
   });
 
-  it("add surfaces the loader's own validation error at add-time (both bearers)", async () => {
-    const { err, exitCode } = await capture(() => run(["add", "--id", "h1", "--transport", "http", "--url", "http://x", "--bearer-env", "A", "--bearer-file", "/b"]));
+  it("add surfaces the loader's own validation error at add-time (an http host with an empty URL)", async () => {
+    const { err, exitCode } = await capture(() => run(["add", "--id", "h1", "--transport", "http", "--url", ""]));
     expect(exitCode).toBe(1);
-    expect(err.join("\n")).toContain("not both");
+    expect(err.join("\n")).toContain(".url: required non-empty string");
   });
 
-  it("list renders pointers and NEVER a resolved secret value (qa1 hygiene guard)", async () => {
-    vi.stubEnv("FACTORY_TOKEN", "super-secret-bearer-value");
-    await capture(() => run(["add", "--id", "f1", "--transport", "http", "--url", "http://100.64.0.9:7433", "--bearer-env", "FACTORY_TOKEN"]));
-    const { out } = await capture(() => run(["list"]));
-    const text = out.join("\n");
-    expect(text).toContain("env:FACTORY_TOKEN");
-    expect(text).not.toContain("super-secret-bearer-value");
-    const { out: jsonOut } = await capture(() => run(["list", "--json"]));
-    expect(jsonOut.join("")).toContain("FACTORY_TOKEN");
-    expect(jsonOut.join("")).not.toContain("super-secret-bearer-value");
-  });
+  // workspaces-06u5: the old "list renders pointers, never a resolved secret" row went with the pointers. A host carries no
+  // secret and no pointer now; host-add-by-url.test.ts pins that list shows the URL and the tailnet and no bearer key.
 
   it("list on an empty registry teaches add", async () => {
     const { out } = await capture(() => run(["list"]));
@@ -285,42 +276,36 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
   });
 
   it("posture over http transport: EVERY item unknown with the ssh fix (honest, no shell)", async () => {
-    const httpHost: HostEntry = { id: "h1", transport: "http", url: "http://x", bearer_env: "T" };
+    const httpHost: HostEntry = { id: "h1", transport: "http", url: "http://x" };
     const rows = await postureCheck(httpHost, { run: async () => okRun(""), httpGet: async () => ({ status: 200, body: "" }), tcpProbe: async () => "closed" });
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r: CheckRow) => r.status === "unknown")).toBe(true);
   });
 
-  it("doctor over http: anonymous (URL-only) host with an answering daemon passes auth-neutrally (no 'authenticated' claim)", async () => {
+  it("doctor over http: a host (URL only) with an answering daemon passes, with no token named (workspaces-06u5)", async () => {
     const anonHost: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
     const rows = await doctorLegs(anonHost, { run: async () => okRun(""), httpGet: async () => ({ status: 200, body: "ok" }), tcpProbe: async () => "closed" });
     const reach = rows.find((r) => r.step === "transport-reachability")!;
     expect(reach.status).toBe("pass");
     const identity = rows.find((r) => r.step === "remote-identity")!;
     expect(identity.status).toBe("pass");
-    expect(identity.detail).toContain("anonymous");
-    expect(identity.detail).not.toContain("authenticated");
+    expect(identity.detail).toBe("daemon API answers (/api/ps)");
+    expect(identity.detail).not.toMatch(/bearer|token|anonymous|authenticated/i);
   });
 
-  it("doctor over http: anonymous host that gets 401 is told to add a bearer to the hosts.yaml entry, NOT that a token is wrong", async () => {
-    const anonHost: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
-    const rows = await doctorLegs(anonHost, { run: async () => okRun(""), httpGet: async () => ({ status: 401, body: "no" }), tcpProbe: async () => "closed" });
-    const reach = rows.find((r) => r.step === "transport-reachability")!;
-    expect(reach.status).toBe("fail");
-    expect(reach.detail).toContain("requires Authorization");
-    expect(reach.fix).toContain("hosts.yaml");
-    expect(reach.fix).not.toContain("token is wrong");
-    expect(reach.fix).not.toContain("rig host add");
-  });
-
-  it("doctor over http: a CONFIGURED-token host that gets 401 keeps the wrong-token guidance (unchanged branch)", async () => {
+  // workspaces-06u5: no host carries a token, so a 401 or 403 on healthz means the daemon refused this host (it is not a tailnet
+  // peer); the fix is to reach it over the tailnet, never to add or correct a token. A token in the environment changes nothing.
+  it.each([401, 403])("doctor over http: a host that gets %i is told to reach it over the tailnet, never about a token", async (status) => {
     vi.stubEnv("DOCTOR_TOK", "tok-1");
-    const cfgHost: HostEntry = { id: "cfg-h", transport: "http", url: "http://x", bearer_env: "DOCTOR_TOK" };
-    const rows = await doctorLegs(cfgHost, { run: async () => okRun(""), httpGet: async () => ({ status: 401, body: "no" }), tcpProbe: async () => "closed" });
-    const reach = rows.find((r) => r.step === "transport-reachability")!;
-    expect(reach.status).toBe("fail");
-    expect(reach.detail).toContain("rejected the bearer");
-    expect(reach.fix).toContain("token is wrong");
+    try {
+      const host: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
+      const rows = await doctorLegs(host, { run: async () => okRun(""), httpGet: async () => ({ status, body: "no" }), tcpProbe: async () => "closed" });
+      const reach = rows.find((r) => r.step === "transport-reachability")!;
+      expect(reach.status).toBe("fail");
+      expect(reach.detail).toBe(`daemon reachable but refused this host (HTTP ${status})`);
+      expect(reach.fix).toContain("reach it over the tailnet");
+      expect(`${reach.detail} ${reach.fix}`).not.toMatch(/bearer|token|hosts\.yaml|Authorization/i);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("doctor CLI: unknown host id is the DISTINCT registry error", async () => {

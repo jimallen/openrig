@@ -1,12 +1,11 @@
-// workspaces-o9o.151: the daemon reads hosts.yaml and a host's bearer file through the CredentialFileReader port, under the one
-// credential rule. Real files through the production reader; every fixture sets its own mode, so the rows hold under any umask.
+// workspaces-o9o.151: the daemon reads hosts.yaml through the CredentialFileReader port, under the one credential rule (since
+// workspaces-06u5 there is no host bearer file to read). Real files through the production reader; every fixture sets its own mode, so the rows hold under any umask.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
-import { loadHostRegistry, type HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
-import { resolveBearer } from "../src/adapters/remote-daemon-http.js";
+import { loadHostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 
 let dir: string;
 beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daemon-cred-"))); });
@@ -19,39 +18,7 @@ function file(name: string, content: string, mode: number): string {
   return p;
 }
 
-const TOKEN = "t" + "0".repeat(15);
 const reader = nodeCredentialFileReader;
-
-describe("resolveBearer reads a bearer_file under the rule (o9o.151)", () => {
-  const host = (bearer_file: string): HttpHostEntry => ({ id: "vps", transport: "http", url: "http://vps:7433", bearer_file });
-
-  it("resolves a 0600 bearer file of ours", () => {
-    expect(resolveBearer(host(file("b", `${TOKEN}\n`, 0o600)), { credentialFiles: reader, env: {} })).toEqual({ ok: true, token: TOKEN });
-  });
-
-  it("refuses one others can read, naming the file and the fix, never the token", () => {
-    const p = file("b", TOKEN, 0o644);
-    const r = resolveBearer(host(p), { credentialFiles: reader, env: {} });
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.detail).toContain(p);
-    expect(r.detail).toContain("chmod 600");
-    expect(r.detail).not.toContain(TOKEN);
-  });
-
-  it("refuses a symlinked bearer file", () => {
-    fs.symlinkSync(file("real", TOKEN, 0o600), path.join(dir, "link"));
-    const r = resolveBearer(host(path.join(dir, "link")), { credentialFiles: reader, env: {} });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.detail).toContain("symbolic link");
-  });
-
-  it("keeps the not-readable failure for a missing bearer file", () => {
-    const r = resolveBearer(host(path.join(dir, "nope")), { credentialFiles: reader, env: {} });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.detail).toContain("not readable");
-  });
-});
 
 describe("loadHostRegistry reads hosts.yaml under the registry rule (o9o.151)", () => {
   const YAML = "hosts:\n  - id: vps\n    transport: http\n    url: http://vps:7433\n";

@@ -1,12 +1,12 @@
-// workspaces-o9o.151: the CLI reads a host's bearer file and hosts.yaml under the one credential rule (workspaces-06u5: it no longer
-// reads a terminal token)
+// workspaces-o9o.151: the CLI reads hosts.yaml under the one credential rule (workspaces-06u5: it no longer reads a terminal
+// token, nor a host's bearer file: a host is reached by its URL alone)
 // (@openrig/daemon/credential-file): a symlink, a file others can read (a secret) or change (the registry) is refused, and the
 // refusal names the file and the fix. Every fixture sets its own mode, so the rows hold under any umask.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadHostRegistry, resolveRemoteBearer, type HttpHostEntry } from "../src/host-registry.js";
+import { loadHostRegistry } from "../src/host-registry.js";
 
 let dir: string;
 beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cli-cred-"))); });
@@ -18,30 +18,6 @@ function file(name: string, content: string, mode: number): string {
   fs.chmodSync(p, mode);
   return p;
 }
-
-const TOKEN = "t" + "0".repeat(15);
-
-describe("resolveRemoteBearer reads a bearer_file under the rule (o9o.151)", () => {
-  const host = (bearer_file: string): HttpHostEntry => ({ id: "vps", transport: "http", url: "http://vps:7433", bearer_file });
-
-  it("resolves a 0600 bearer file of ours", () => {
-    expect(resolveRemoteBearer(host(file("b", `${TOKEN}\n`, 0o600)))).toEqual({ ok: true, token: TOKEN });
-  });
-
-  it("refuses one others can read, naming the file and the fix, never the token", () => {
-    const p = file("b", TOKEN, 0o644);
-    const r = resolveRemoteBearer(host(p));
-    expect(r).toMatchObject({ ok: false, failedStep: "permission-gate" });
-    expect(JSON.stringify(r)).toContain(p);
-    expect(JSON.stringify(r)).toContain("chmod 600");
-    expect(JSON.stringify(r)).not.toContain(TOKEN);
-  });
-
-  it("refuses a symlinked bearer file", () => {
-    fs.symlinkSync(file("real", TOKEN, 0o600), path.join(dir, "link"));
-    expect(resolveRemoteBearer(host(path.join(dir, "link")))).toMatchObject({ ok: false, failedStep: "permission-gate" });
-  });
-});
 
 describe("loadHostRegistry reads hosts.yaml under the registry rule (o9o.151)", () => {
   const YAML = "hosts:\n  - id: vps\n    transport: http\n    url: http://vps:7433\n";

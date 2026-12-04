@@ -55,7 +55,7 @@ export type FarAcceptAnswer = { readonly ok: true } | { readonly ok: false; read
 export interface FarDaemonsDeps {
   selfHost: () => string | null;
   loadRegistry?: () => HostRegistryLoadResult;
-  /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
+  /** workspaces-o9o.151: reads hosts.yaml under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;

@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  BEARER_REDACTED,
   groupUsageAcrossHosts,
   isSeat,
   isUsageRow,
@@ -137,13 +136,11 @@ describe("the grouping rule", () => {
 });
 
 describe("refresh legs", () => {
-  it("map each kind of host answer to a leg; a bearer that can't be resolved is never named", () => {
+  it("map each kind of host answer to a leg", () => {
     const at = NOW;
     expect(remoteRefreshLeg({ ok: false, kind: "timeout", phase: "request", detail: "" }, "codex", 50_000, at)).toEqual({
       at, outcome: "failed", reason: "timeout", detail: "no answer within 50000 ms; the host may still finish its read, and its next served reading will show it",
     });
-    expect(remoteRefreshLeg({ ok: false, kind: "bearer", detail: "bearer file /secret/path not readable for host a" }, "codex", 1, at).detail)
-      .toBe("the bearer configured for this host couldn't be resolved");
     expect(remoteRefreshLeg({ ok: false, kind: "http", status: 409, detail: "" }, "codex", 1, at).reason).toBe("usage_windows_off");
     expect(remoteRefreshLeg({ ok: false, kind: "http", status: 404, detail: "" }, "codex", 1, at).reason).toBe("older");
     expect(remoteRefreshLeg({ ok: true, status: 200, payload: { refresh: { at: "T", outcome: "ok", coalesced: true } } }, "codex", 1, at))
@@ -352,26 +349,39 @@ describe("GET /api/provider/usage/hosts", () => {
     expect(reads([hub, a])).toEqual([["hub", 0, 0], ["a", 0, 0]]);
   });
 
-  it("no bearer, bearer variable or bearer file reaches the served body", async () => {
+  // workspaces-06u5: hosts take no token. A registry written before then still loads through the real reader with its bearer
+  // pointers dropped: every host answers, nothing is sent as Authorization, and no pointer reaches the served body.
+  it("an old registry's bearer pointers are loaded past: never sent, never served, and every host answers", async () => {
     const a = await host("a");
     const b = await host("b");
     const c = await host("c");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-hosts-legacy-"));
+    const registryPath = path.join(dir, "hosts.yaml");
+    fs.writeFileSync(registryPath, [
+      "hosts:",
+      "  - id: a", "    transport: http", `    url: ${a.url}`, "    bearer_env: XHOST_TEST_BEARER",
+      "  - id: b", "    transport: http", `    url: ${b.url}`, "    bearer_env: XHOST_UNSET_BEARER_VAR",
+      "  - id: c", "    transport: http", `    url: ${c.url}`, "    bearer_file: /nonexistent/xhost-bearer-file",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    const sentAuthorization: Array<string | null> = [];
+    const recording: typeof fetch = async (input, init) => {
+      sentAuthorization.push(new Headers(init?.headers).get("authorization"));
+      return fetch(input, init);
+    };
     process.env["XHOST_TEST_BEARER"] = "s3cret-bearer-value";
     try {
-      const hub = await host("hub", {
-        registry: [
-          a.entry({ bearer_env: "XHOST_TEST_BEARER" } as never),
-          b.entry({ bearer_env: "XHOST_UNSET_BEARER_VAR" } as never),
-          c.entry({ bearer_file: "/nonexistent/xhost-bearer-file" } as never),
-        ],
-      });
+      const hub = await host("hub", { registry: { path: registryPath }, remoteFetch: recording });
       const text = JSON.stringify((await view(hub)).body) + JSON.stringify((await refreshVia(hub, { provider: "codex" })).body);
       for (const secret of ["s3cret-bearer-value", "XHOST_TEST_BEARER", "XHOST_UNSET_BEARER_VAR", "/nonexistent/xhost-bearer-file", "bearer_env", "bearer_file"]) {
         expect(text).not.toContain(secret);
       }
-      expect((await view(hub)).body.hosts.map((h) => [h.hostId, h.status])).toEqual([["local", "ok"], ["a", "ok"], ["b", "auth-failed"], ["c", "auth-failed"]]);
+      expect((await view(hub)).body.hosts.map((h) => [h.hostId, h.status])).toEqual([["local", "ok"], ["a", "ok"], ["b", "ok"], ["c", "ok"]]);
+      expect(sentAuthorization.length).toBeGreaterThan(0);
+      expect(sentAuthorization.every((v) => v === null)).toBe(true);
     } finally {
       delete process.env["XHOST_TEST_BEARER"];
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -530,31 +540,6 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
     expect(body.items.flatMap((g) => g.observations.map((o) => o.hostId)).sort()).toEqual(["good", "good", "local", "local"]);
   });
 
-  it("F4: a host echoing its configured bearer in a row or a refresh detail has it replaced, in the answer and the kept record", async () => {
-    const marker = "SYNTHETIC-BEARER-MARKER-7f3a9c";
-    process.env["XHOST_MARKER_BEARER"] = marker;
-    try {
-      const echo = await host("echo", {
-        rewrite: (p, b) => {
-          if (p === "/api/provider/status") {
-            return { ...(b as object), usage: ((b as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, identityNote: `seen ${marker} here`, [`k-${marker}`]: 1 })) };
-          }
-          if (p === "/api/provider/usage/refresh") return { refresh: { at: NOW, outcome: "failed", reason: "rpc_error", detail: `token was ${marker}`, coalesced: false } };
-          return b;
-        },
-      });
-      const hub = await host("hub", { registry: [echo.entry({ bearer_env: "XHOST_MARKER_BEARER" } as never)] });
-      const first = JSON.stringify((await view(hub)).body);
-      const refreshed = JSON.stringify((await refreshVia(hub, { provider: "codex" })).body);
-      const later = (await view(hub)).body;
-      for (const text of [first, refreshed, JSON.stringify(later)]) expect(text).not.toContain(marker);
-      expect(first).toContain(BEARER_REDACTED);
-      expect(later.hosts.find((h) => h.hostId === "echo")!.lastRefresh!.codex).toMatchObject({ outcome: "failed", reason: "rpc_error", detail: BEARER_REDACTED });
-    } finally {
-      delete process.env["XHOST_MARKER_BEARER"];
-    }
-  });
-
   it("F5: an answer over the byte bound is not read further; that host is unavailable, or its leg failed, and the rest are served", async () => {
     const big = "x".repeat(2 * 1024 * 1024);
     const good = await host("good");
@@ -674,60 +659,21 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
     expect(body.hosts.find((h) => h.hostId === "odd")).toMatchObject({ usage: "off", usageReason: "usage windows are off on this host (provider.usage_windows = an unrecognized value)" });
   });
 
-  it("an answer nested 2,000 deep, with a configured bearer: that host unavailable, its leg failed; the rest served", async () => {
+  it("an answer nested 2,000 deep: that host unavailable, its leg failed; the rest served", async () => {
     let deep: unknown = "leaf";
     for (let i = 0; i < 2_000; i++) deep = { d: deep };
-    process.env["XHOST_DEEP_BEARER"] = "SYNTHETIC-DEEP-MARKER-0c1e";
-    try {
-      const good = await host("good");
-      const nested = await host("nested", { rewrite: (p, b) => (p === "/api/provider/status" || p === "/api/provider/usage/refresh") ? { ...(b as Body), deep } : b });
-      const hub = await host("hub", { registry: [good.entry(), nested.entry({ bearer_env: "XHOST_DEEP_BEARER" } as never)] });
-      const { status, body } = await view(hub);
-      expect(status).toBe(200);
-      expect(body.hosts.map((h) => [h.hostId, h.usage, h.usageReason ?? null])).toEqual([
-        ["local", "served", null], ["good", "served", null], ["nested", "unavailable", "this host's answer is nested deeper than 32 levels"],
-      ]);
-      const refreshed = await refreshVia(hub, { provider: "codex" });
-      expect(refreshed.status).toBe(200);
-      expect(refreshed.body.refresh.find((l) => l["hostId"] === "nested")).toMatchObject({ outcome: "failed", reason: "too_deep", detail: "the host's answer is nested deeper than 32 levels" });
-      expect(refreshed.body.refresh.find((l) => l["hostId"] === "good")).toMatchObject({ outcome: "ok" });
-    } finally {
-      delete process.env["XHOST_DEEP_BEARER"];
-    }
-  });
-
-  it("each exchange is scrubbed with the bearer it sent: a refresh echoing the sent A after a rotation to B, and settings echoing the newer B", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-hosts-bearer-"));
-    const file = path.join(dir, "bearer");
-    const A = "SYNTHETIC-ROTATE-A-91f0", B = "SYNTHETIC-ROTATE-B-27c4";
-    try {
-      fs.writeFileSync(file, A, { mode: 0o600 }); // o9o.151: a bearer file others can read is refused
-      // The refresh: the handler rotates the file to B, then answers with the A it was sent.
-      const leg = await host("leg", { rewrite: (p, b) => {
-        if (p !== "/api/provider/usage/refresh") return b;
-        fs.writeFileSync(file, B, { mode: 0o600 });
-        return { refresh: { at: NOW, outcome: "failed", reason: "rpc_error", detail: `sent ${A}`, coalesced: false } };
-      } });
-      const hub = await host("hub", { registry: [leg.entry({ bearer_file: file } as never)] });
-      const refreshed = JSON.stringify((await refreshVia(hub, { provider: "codex" })).body);
-      const later = (await view(hub)).body;
-      for (const text of [refreshed, JSON.stringify(later)]) expect(text).not.toContain(A);
-      expect(later.hosts.find((h) => h.hostId === "leg")!.lastRefresh!.codex!.detail).toBe(BEARER_REDACTED);
-
-      // The read: the status answer rotates the file to B before the settings fallback, which echoes B.
-      fs.writeFileSync(file, A, { mode: 0o600 });
-      const read = await host("read", { usageWindows: false, rewrite: (p, b) => {
-        if (p === "/api/provider/status") fs.writeFileSync(file, B, { mode: 0o600 });
-        if (p !== "/api/config") return b;
-        return { ...(b as Body), entries: ((b as { entries: Body[] }).entries).map((e) => (e["key"] === "provider.usage_windows" ? { ...e, value: `off ${B}` } : e)) };
-      } });
-      const hub2 = await host("hub2", { registry: [read.entry({ bearer_file: file } as never)] });
-      const seen = (await view(hub2)).body;
-      expect(JSON.stringify(seen)).not.toContain(B);
-      expect(seen.hosts.find((h) => h.hostId === "read")!.usageReason).toBe(`usage windows are off on this host (provider.usage_windows = ${BEARER_REDACTED})`);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    const good = await host("good");
+    const nested = await host("nested", { rewrite: (p, b) => (p === "/api/provider/status" || p === "/api/provider/usage/refresh") ? { ...(b as Body), deep } : b });
+    const hub = await host("hub", { registry: [good.entry(), nested.entry()] });
+    const { status, body } = await view(hub);
+    expect(status).toBe(200);
+    expect(body.hosts.map((h) => [h.hostId, h.usage, h.usageReason ?? null])).toEqual([
+      ["local", "served", null], ["good", "served", null], ["nested", "unavailable", "this host's answer is nested deeper than 32 levels"],
+    ]);
+    const refreshed = await refreshVia(hub, { provider: "codex" });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.refresh.find((l) => l["hostId"] === "nested")).toMatchObject({ outcome: "failed", reason: "too_deep", detail: "the host's answer is nested deeper than 32 levels" });
+    expect(refreshed.body.refresh.find((l) => l["hostId"] === "good")).toMatchObject({ outcome: "ok" });
   });
 
   it("an empty Codex login email is no evidence either: it links to nothing", () => {

@@ -117,7 +117,7 @@ export function configValue(entry: ConfigEntry, defaultValue = false): string {
   if (entry.visibility === "withheld") return "Contents withheld";
   const v = defaultValue ? entry.defaultValue : entry.value;
   if (entry.key === "slack.outboundDestinations" && v === "") return "All registered humans";
-  if (typeof v === "boolean" && /(?:credentialFile|credentialReference|bearer_env|bearer_file)$/.test(entry.key)) return v ? "Present" : "Missing";
+  if (typeof v === "boolean" && /(?:credentialFile|credentialReference)$/.test(entry.key)) return v ? "Present" : "Missing";
   if (v === null || v === "") return "Unset";
   if (typeof v === "boolean") return v ? "On" : "Off";
   if (typeof v === "number") {

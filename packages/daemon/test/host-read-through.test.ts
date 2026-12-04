@@ -9,7 +9,6 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // handler with no forward attempted.
 
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
-import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import {
@@ -26,7 +25,7 @@ import type { HostRegistry, HttpHostEntry } from "../src/domain/hosts/hosts-regi
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "VPS_A_TOKEN" },
+    { id: "vps-a", transport: "http", url: "http://vps-a:7433" },
     { id: "vm-ssh", transport: "ssh", target: "vm.local" },
   ],
 };
@@ -55,8 +54,8 @@ function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, st
         });
   }) as typeof fetch;
 
-  // The bearer resolves from process.env inside the transport; the tests
-  // that reach a dial set the env var themselves (and restore after).
+  // workspaces-06u5: no bearer is resolved or sent. The rows that reach a dial still put a token in the environment
+  // (withStrayToken), so each one also pins that it is never read.
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
@@ -85,7 +84,7 @@ function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, st
   return { app, fetchCalls, localHits };
 }
 
-function withBearerEnv<T>(fn: () => Promise<T>): Promise<T> {
+function withStrayToken<T>(fn: () => Promise<T>): Promise<T> {
   process.env["VPS_A_TOKEN"] = "test-token";
   return fn().finally(() => {
     delete process.env["VPS_A_TOKEN"];
@@ -236,8 +235,8 @@ describe("hostReadThrough — registry validated BEFORE any dial (arch P2)", () 
 });
 
 describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 verbatim)", () => {
-  it("happy path: same path forwarded, host param GONE, other params intact, bearer server-side, origin body verbatim", () =>
-    withBearerEnv(async () => {
+  it("happy path: same path forwarded, host param GONE, other params intact, no Authorization (workspaces-06u5), origin body verbatim", () =>
+    withStrayToken(async () => {
       const { app, fetchCalls, localHits } = makeApp();
       const res = await app.request("/api/slices?filter=current&refresh=1&host=vps-a");
       expect(res.status).toBe(200);
@@ -249,11 +248,11 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(call.url).toBe("http://vps-a:7433/api/slices?filter=current&refresh=1");
       expect(call.url).not.toContain("host");
       expect(call.method).toBe("GET");
-      expect(call.authorization).toBe("Bearer test-token");
+      expect(call.authorization).toBeNull();
     }));
 
   it("origin 404 passes through VERBATIM — status, content-type, body; never re-wrapped", () =>
-    withBearerEnv(async () => {
+    withStrayToken(async () => {
       const originBody = JSON.stringify({ error: "mission_not_found", missionId: "nope" });
       const { app } = makeApp({
         fetchResponse: () => new Response(originBody, { status: 404, headers: { "Content-Type": "application/json; charset=utf-8" } }),
@@ -264,17 +263,16 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(await res.text()).toBe(originBody); // byte-verbatim, not re-shaped
     }));
 
-  it("missing bearer env → structured auth-failed (edge taxonomy is for the FORWARD failing only)", async () => {
-    // VPS_A_TOKEN deliberately unset.
+  it("no token anywhere (workspaces-06u5): the read is forwarded, with no Authorization, and the origin answer comes back", async () => {
     const { app, fetchCalls } = makeApp();
     const res = await app.request("/api/rigs/summary?host=vps-a");
-    expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({ error: "remote_read_failed", hostId: "vps-a", failureClass: "auth-failed" });
-    expect(fetchCalls).toEqual([]); // bearer resolution precedes the dial
+    expect(res.status).toBe(200);
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0]!.authorization).toBeNull();
   });
 
   it("network failure → structured unreachable", () =>
-    withBearerEnv(async () => {
+    withStrayToken(async () => {
       const { app } = makeApp({
         fetchResponse: () => {
           throw new TypeError("fetch failed: ECONNREFUSED");
@@ -287,17 +285,17 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
 });
 
 describe("remoteRawRequest — the transport leg's own discipline", () => {
-  const HOST: HttpHostEntry = { id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "RAW_TOKEN" };
+  const HOST: HttpHostEntry = { id: "vps-a", transport: "http", url: "http://vps-a:7433" };
 
   it("deadline is required + armed: a hanging origin yields a structured timeout, never a hang", async () => {
     const hangingFetch = ((_: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
       })) as typeof fetch;
-    const res = await remoteRawRequest(HOST, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES,
+    const res = await remoteRawRequest(HOST, "/api/ps", {
       timeoutMs: 25,
       fetchImpl: hangingFetch,
-      env: { RAW_TOKEN: "tok" },
+      
     });
     expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "request" });
   });
@@ -305,7 +303,7 @@ describe("remoteRawRequest — the transport leg's own discipline", () => {
   it("non-2xx origin statuses are ok:true passthrough results (P3), with content-type + body text", async () => {
     const fakeFetch = (async () =>
       new Response("<h1>origin 500</h1>", { status: 500, headers: { "Content-Type": "text/html" } })) as typeof fetch;
-    const res = await remoteRawRequest(HOST, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES, timeoutMs: 1000, fetchImpl: fakeFetch, env: { RAW_TOKEN: "tok" } });
+    const res = await remoteRawRequest(HOST, "/api/ps", { timeoutMs: 1000, fetchImpl: fakeFetch });
     expect(res).toEqual({ ok: true, status: 500, contentType: "text/html", bodyText: "<h1>origin 500</h1>" });
   });
 });

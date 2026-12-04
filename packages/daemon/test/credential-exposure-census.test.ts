@@ -20,11 +20,10 @@ describe("workspaces-lxf5 R4: no token in argv, no token file without mode 0600"
     expect(scan.execCalls).toBeGreaterThan(50);
     expect(scan.writeCalls).toBeGreaterThan(100);
     const okWriters = new Set(scan.findings.filter((f) => f.rule === "credential-write-ok").map((f) => f.file));
-    // workspaces-06u5 (C3): terminal-token-file.ts is deleted with the terminal token, and routes/hosts.ts no longer writes a bearer file
-    // (pairing is deleted, D4); the remaining writers keep the reach control.
+    // workspaces-06u5 (C3): terminal-token-file.ts is deleted with the terminal token, and neither routes/hosts.ts nor
+    // cli/src/commands/host.ts writes a bearer file any more (pairing is deleted, D4); the remaining writer keeps the reach control.
     for (const file of [
       "packages/daemon/src/adapters/activity-endpoint-file.ts",
-      "packages/cli/src/commands/host.ts",
     ]) expect(okWriters, file).toContain(file);
   });
 

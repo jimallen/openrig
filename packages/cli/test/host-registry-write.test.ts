@@ -27,15 +27,15 @@ describe("addHostEntry (rig host add write path)", () => {
     }
   });
 
-  it("round-trip: http entry with bearer_env survives identically", () => {
-    const res = addHostEntry({ id: "h1", transport: "http", url: "http://100.1.2.3:7433", bearer_env: "H1_TOKEN", notes: "factory" }, regPath);
+  it("round-trip: http entry by its URL survives identically", () => {
+    const res = addHostEntry({ id: "h1", transport: "http", url: "http://100.1.2.3:7433", notes: "factory" }, regPath);
     expect(res.ok).toBe(true);
     const loaded = loadHostRegistry(regPath);
-    expect(loaded.ok && loaded.registry.hosts[0]).toEqual({ id: "h1", transport: "http", url: "http://100.1.2.3:7433", bearer_env: "H1_TOKEN", notes: "factory" });
+    expect(loaded.ok && loaded.registry.hosts[0]).toEqual({ id: "h1", transport: "http", url: "http://100.1.2.3:7433", notes: "factory" });
   });
 
   it("validation parity: add-time errors ARE the loader's errors (same fixture, same message)", () => {
-    const badEntry = { id: "h1", transport: "http", url: "http://x", bearer_env: "A", bearer_file: "/b" };
+    const badEntry = { id: "h1", transport: "http", url: "" };
     const addRes = addHostEntry(badEntry, regPath);
     const loadRes = validateHostRegistry({ hosts: [badEntry] }, regPath);
     expect(addRes.ok).toBe(false);
@@ -60,7 +60,7 @@ describe("addHostEntry (rig host add write path)", () => {
 
   it("appends to an existing valid registry, preserving prior entries", () => {
     addHostEntry({ id: "a", transport: "ssh", target: "a.host" }, regPath);
-    addHostEntry({ id: "b", transport: "http", url: "http://b", bearer_file: "/tok" }, regPath);
+    addHostEntry({ id: "b", transport: "http", url: "http://b" }, regPath);
     const loaded = loadHostRegistry(regPath);
     expect(loaded.ok && loaded.registry.hosts.map((h) => h.id)).toEqual(["a", "b"]);
   });

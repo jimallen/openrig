@@ -6,7 +6,7 @@
 // out-of-band host envelope (MH-1 BR-1 rail — host never rides in a path or
 // session identity). The daemon edge consumes the envelope: resolve the
 // registry, forward the SAME path (envelope stripped) to the origin daemon
-// over the shared bearer transport, and return the origin's response
+// over the shared daemon-to-daemon transport, and return the origin's response
 // VERBATIM — status + content-type + body untouched (arch P3). Origin
 // shapes stay the law: no AggregatedPayload wrapping on single-host reads.
 //
@@ -151,7 +151,7 @@ export async function forwardReadThrough(hostId: string, req: Pick<ReadThroughRe
   const resolved = resolveHost(reg.registry, hostId);
   if (!resolved.ok) return fail(resolved.error, "unknown-host");
   if (resolved.host.transport !== "http") {
-    return fail(`host '${hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url; bearer optional)`, "unsupported-transport");
+    return fail(`host '${hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`, "unsupported-transport");
   }
 
   // Arch P2 leg 2: STRIP IS TOTAL — the forwarded request carries no host
@@ -170,8 +170,6 @@ export async function forwardReadThrough(hostId: string, req: Pick<ReadThroughRe
     return { kind: "answer", status: res.status, contentType: res.contentType, bodyText: res.bodyText };
   }
   switch (res.kind) {
-    case "bearer":
-      return fail(res.detail, "auth-failed");
     case "timeout":
       return fail(
         res.phase === "body"

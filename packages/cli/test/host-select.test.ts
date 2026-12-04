@@ -77,7 +77,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   }
 
   function seedRegistry() {
-    expect(addHostEntry({ id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "VPS_A_TOKEN" }).ok).toBe(true);
+    expect(addHostEntry({ id: "vps-a", transport: "http", url: "http://vps-a:7433" }).ok).toBe(true);
   }
 
   it("selects a registered id: validates against the registry, then ONE daemon config write", async () => {

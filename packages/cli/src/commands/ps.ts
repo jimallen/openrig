@@ -8,7 +8,7 @@ import { DaemonClient, remoteDaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { loadHostRegistry, resolveHost, hostDisplayTarget, resolveRemoteBearer, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
+import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
@@ -1568,22 +1568,11 @@ async function runCrossHostPs(
   emitCrossHostFailure(host.id, hostDisplayTarget(host), result, false);
 }
 
-function buildRemoteHeaders(token: string | undefined): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function runHttpPs(
   host: HttpHostEntry,
   opts: PsCliOptions,
   deps: PsDeps,
 ): Promise<void> {
-  const bearerResult = resolveRemoteBearer(host);
-  if (!bearerResult.ok) {
-    emitCrossHostError(host.id, bearerResult.failedStep, bearerResult.error, opts.json);
-    process.exitCode = 1;
-    return;
-  }
-
   const controls = parsePsControls(opts);
   if ("error" in controls) {
     console.error(controls.error);
@@ -1595,19 +1584,18 @@ async function runHttpPs(
   // A4: stamp the origin triple on this remote read (fail-open to 2-part when unavailable).
   const originSelfHostId = await resolveOriginSelfHostId(deps.lifecycleDeps);
   const client = remoteDaemonClient(deps.clientFactory, host.url, originSelfHostId);
-  const headers = buildRemoteHeaders(bearerResult.token);
 
   try {
     if (opts.resources) {
-      await handleResources(client, opts.json, headers, host.id);
+      await handleResources(client, opts.json, undefined, host.id);
       return;
     }
     if (opts.nodes) {
-      await handleNodes(client, opts, parsedFilter, limit, fields, useEnvelope, headers);
+      await handleNodes(client, opts, parsedFilter, limit, fields, useEnvelope);
       return;
     }
 
-    const res = await client.get<PsEntry[]>(psApiPath(opts), { headers });
+    const res = await client.get<PsEntry[]>(psApiPath(opts));
     const failedStep = classifyHttpFailedStep(res.status);
     if (failedStep !== "none") {
       emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
@@ -1722,15 +1710,10 @@ async function runFanOutPs(
         return { host: id, ok: false, failedStep: "unsupported-transport", error: `host ${id} uses transport ${host.transport}; HTTP fan-out requires transport: http` };
       }
       const httpHost = host as HttpHostEntry;
-      const bearerResult = resolveRemoteBearer(httpHost);
-      if (!bearerResult.ok) {
-        return { host: id, ok: false, failedStep: bearerResult.failedStep, error: bearerResult.error };
-      }
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
-      const headers = buildRemoteHeaders(bearerResult.token);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
-        const res = await client.get<unknown>(`/api/ps${psQuery}`, { headers });
+        const res = await client.get<unknown>(`/api/ps${psQuery}`);
         const failedStep = classifyHttpFailedStep(res.status);
         if (failedStep !== "none") {
           return { host: id, ok: false, failedStep, error: `HTTP ${res.status}` };
@@ -1744,7 +1727,7 @@ async function runFanOutPs(
         const rigs = Array.isArray(res.data) ? (res.data as PsEntry[]) : [];
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
-          const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`, { headers });
+          const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
           if (nodesRes.status >= 400) {
             return { host: id, ok: false, failedStep: classifyHttpFailedStep(nodesRes.status), error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}` };
           }

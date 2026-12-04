@@ -25,7 +25,7 @@ import {
 import type { SshHostEntry } from "../src/host-registry.js";
 
 const VPS: SshHostEntry = { id: "vps-a", transport: "ssh", target: "vps-a.tail.net", user: "openrig" };
-const REGISTRY_OK = () => ({ ok: true as const, registry: { hosts: [VPS, { id: "http-1", transport: "http" as const, url: "http://h:7433", bearer_env: "T" }] } });
+const REGISTRY_OK = () => ({ ok: true as const, registry: { hosts: [VPS, { id: "http-1", transport: "http" as const, url: "http://h:7433" }] } });
 
 function local(p: string): CopySide {
   return { kind: "local", path: p };

@@ -59,8 +59,8 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
 
   const SEQUENCE: Array<Record<string, unknown>> = [
     { id: "vm-a", transport: "ssh", target: "vm-a.local", user: "admin" },
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "VPS_B_TOKEN" },
-    { id: "vps-c", transport: "http", url: "http://vps-c:7433", bearer_file: "/tmp/tok", notes: "paired 2026-07-07" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
+    { id: "vps-c", transport: "http", url: "http://vps-c:7433", notes: "added 2026-07-07" },
   ];
 
   it("same entry sequence in → identical yaml bytes out", () => {
@@ -73,15 +73,15 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
     expect(readFileSync(pathB, "utf8")).toBe(readFileSync(pathA, "utf8"));
   });
 
-  it("identical validation verdicts: reserved id + both-bearer rejected by BOTH, same error text", () => {
+  it("identical validation verdicts: reserved id, escaping id and an old bearer pointer rejected by BOTH, same error text", () => {
     const pathA = join(dirA, "hosts.yaml");
     const pathB = join(dirB, "hosts.yaml");
     for (const bad of [
       { id: "local", transport: "ssh", target: "a" },
       { id: "../escape", transport: "ssh", target: "a" },
-      // NOTE: a URL-only http entry (no bearer) is now VALID (anonymous/
-      // tokenless daemon) — only BOTH pointers together is rejected.
-      { id: "x", transport: "http", url: "http://x", bearer_env: "T", bearer_file: "/f" },
+      // workspaces-06u5: a host is added by its URL alone; either old bearer pointer is refused by both writer twins.
+      { id: "x", transport: "http", url: "http://x", bearer_env: "T" },
+      { id: "x", transport: "http", url: "http://x", bearer_file: "/f" },
     ]) {
       const a = cliAddHostEntry(bad, pathA);
       const b = daemonAddHostEntry(nodeCredentialFileReader, bad, pathB);
@@ -125,12 +125,26 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     const res = await app.request("/api/hosts/add", {
       method: "POST",
       headers: auth,
-      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "VPS_A_TOKEN" }),
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433" }),
     });
     expect(res.status).toBe(200);
     const yaml = readFileSync(join(home, "hosts.yaml"), "utf8");
     expect(yaml).toContain("vps-a");
-    expect(yaml).toContain("bearer_env: VPS_A_TOKEN");
+    expect(yaml).toContain("url: http://vps-a:7433");
+    expect(yaml).not.toMatch(/bearer/);
+  });
+
+  it.each(["bearer_env", "bearer_file"])("an add naming the old %s pointer is refused with the writer's reason, and nothing is written (workspaces-06u5)", async (key) => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "vps-a", transport: "http", url: "http://vps-a:7433", [key]: "X" }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json() as { error: string; message: string };
+    expect(body.error).toBe("invalid_host_entry");
+    expect(body.message).toContain(`'${key}' is no longer a host field`);
+    expect(existsSync(join(home, "hosts.yaml"))).toBe(false);
   });
 
   it("P2 named negative: a secret-value-shaped field is rejected and NOTHING is written", async () => {

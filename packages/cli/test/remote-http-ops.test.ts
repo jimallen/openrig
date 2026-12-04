@@ -52,7 +52,7 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("rig up --host HTTP", () => {
-  it("sends correct body shape with remote bearer and the long-running timeout", async () => {
+  it("sends correct body shape with no Authorization (workspaces-06u5) and the long-running timeout", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-tok");
     const client = mockClient({ "/api/up": { status: 200, data: { ok: true, rigId: "r1" } } });
     const { upCommand } = await import("../src/commands/up.js");
@@ -62,7 +62,7 @@ describe("rig up --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -71,7 +71,7 @@ describe("rig up --host HTTP", () => {
     const postCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/up");
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.body).toMatchObject({ sourceRef: "my-rig.yaml", autoApprove: true, cwdOverride: "/work" });
-    expect(postCalls[0]!.headers?.Authorization).toBe("Bearer remote-tok");
+    expect(postCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
     expect(postCalls[0]!.timeoutMs).toBe(120_000);
   });
 
@@ -85,7 +85,7 @@ describe("rig up --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -101,8 +101,7 @@ describe("rig up --host HTTP", () => {
     expect(body.freshLogicalIds).toEqual(["dev.impl", "dev.qa"]);
   });
 
-  it("missing bearer exits nonzero under --json", async () => {
-    delete process.env.MISSING_TOK;
+  it("no token anywhere (workspaces-06u5): the request still goes out, with no Authorization", async () => {
     const client = mockClient({});
     const { upCommand } = await import("../src/commands/up.js");
     const prog = new Command();
@@ -111,14 +110,15 @@ describe("rig up --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "MISSING_TOK" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "spec.yaml", "--host", "host-b", "--json"]);
     });
-    expect(client._calls.length).toBe(0);
-    expect(exitCode).toBe(1);
+    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
+    expect(client._calls.length).toBeGreaterThan(0);
+    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
   });
 });
 
@@ -136,7 +136,7 @@ describe("rig down --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -145,7 +145,7 @@ describe("rig down --host HTTP", () => {
     const downCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/down");
     expect(downCalls.length).toBe(1);
     expect(downCalls[0]!.body).toMatchObject({ rigId: "rig-abc" });
-    expect(downCalls[0]!.headers?.Authorization).toBe("Bearer remote-tok");
+    expect(downCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("ambiguous name exits nonzero with no /api/down request", async () => {
@@ -163,7 +163,7 @@ describe("rig down --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { exitCode } = await captureLogs(async () => {
@@ -190,7 +190,7 @@ describe("rig down --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -201,8 +201,7 @@ describe("rig down --host HTTP", () => {
     expect((downCalls[0]!.body as Record<string, unknown>).rigId).toBe("my-rig");
   });
 
-  it("missing bearer exits nonzero with no /api/down or /api/ps request", async () => {
-    delete process.env.MISSING_TOK;
+  it("no token anywhere (workspaces-06u5): the remote read still goes out, with no Authorization", async () => {
     const client = mockClient({});
     const { downCommand } = await import("../src/commands/down.js");
     const prog = new Command();
@@ -211,19 +210,20 @@ describe("rig down --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "MISSING_TOK" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "some-rig", "--host", "host-b", "--json"]);
     });
-    expect(client._calls.length).toBe(0);
-    expect(exitCode).toBe(1);
+    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
+    expect(client._calls.length).toBeGreaterThan(0);
+    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
   });
 });
 
 describe("rig whoami --host HTTP", () => {
-  it("returns remote identity from /api/info + /api/ps with bearer", async () => {
+  it("returns remote identity from /api/info + /api/ps with no Authorization (workspaces-06u5)", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-tok");
     const client = mockClient({
       "/api/info": { status: 200, data: { installRoot: "/opt/openrig" } },
@@ -236,7 +236,7 @@ describe("rig whoami --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { stdout } = await captureLogs(async () => {
@@ -247,7 +247,7 @@ describe("rig whoami --host HTTP", () => {
     expect(parsed.installRoot).toBe("/opt/openrig");
     expect(parsed.rigs).toEqual([{ id: "r1", name: "my-rig" }]);
     const infoCalls = client._calls.filter((c) => c.path === "/api/info");
-    expect(infoCalls[0]!.headers?.Authorization).toBe("Bearer remote-tok");
+    expect(infoCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("non-2xx /api/info fails without fake identity", async () => {
@@ -262,7 +262,7 @@ describe("rig whoami --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { stdout, exitCode } = await captureLogs(async () => {
@@ -286,7 +286,7 @@ describe("rig whoami --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { stdout, exitCode } = await captureLogs(async () => {
@@ -312,8 +312,8 @@ describe("rig whoami --all-hosts fan-out", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-a", transport: "http", url: "http://a:7433", bearer_env: "HOST_B_TOKEN" },
-        { id: "host-b", transport: "http", url: "http://b:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-a", transport: "http", url: "http://a:7433" },
+        { id: "host-b", transport: "http", url: "http://b:7433" },
       ]),
     } as any));
     const { stdout } = await captureLogs(async () => {
@@ -340,7 +340,7 @@ describe("rig whoami --all-hosts fan-out", () => {
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "ssh-host", transport: "ssh", target: "vm.local" },
-        { id: "http-host", transport: "http", url: "http://x", bearer_env: "TOK" },
+        { id: "http-host", transport: "http", url: "http://x" },
       ]),
     } as any));
     const { stdout } = await captureLogs(async () => {
@@ -360,7 +360,7 @@ describe("rig whoami --all-hosts fan-out", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => mockClient({}),
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://x", bearer_env: "TOK" },
+        { id: "host-b", transport: "http", url: "http://x" },
       ]),
     } as any));
     const { stderr, exitCode } = await captureLogs(async () => {
@@ -372,7 +372,7 @@ describe("rig whoami --all-hosts fan-out", () => {
 });
 
 describe("rig launch --host HTTP", () => {
-  it("single-node launch sends correct API path with bearer", async () => {
+  it("single-node launch sends correct API path with no Authorization (workspaces-06u5)", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-tok");
     const client = mockClient({
       "/api/rigs/rig-1/nodes/dev.impl/launch": { status: 200, data: { ok: true, sessionName: "dev-impl@rig" } },
@@ -384,7 +384,7 @@ describe("rig launch --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -393,7 +393,7 @@ describe("rig launch --host HTTP", () => {
     const launchCalls = client._calls.filter((c) => c.path.includes("/launch"));
     expect(launchCalls.length).toBe(1);
     expect(launchCalls[0]!.path).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
-    expect(launchCalls[0]!.headers?.Authorization).toBe("Bearer remote-tok");
+    expect(launchCalls[0]!.headers?.Authorization).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("single-node launch with --hold-reason refuses before remote mutation", async () => {
@@ -408,7 +408,7 @@ describe("rig launch --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const output = await captureLogs(async () => {
@@ -432,7 +432,7 @@ describe("rig launch --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     await captureLogs(async () => {
@@ -453,7 +453,7 @@ describe("rig launch --host HTTP", () => {
         lifecycleDeps: {} as any,
         clientFactory: () => client,
         hostRegistryLoader: mockRegistry([
-          { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "HOST_B_TOKEN" },
+          { id: "host-b", transport: "http", url: "http://remote:7433" },
         ]),
       } as any));
       return { prog, client };
@@ -563,8 +563,7 @@ describe("rig launch --host HTTP", () => {
     expect(stdout.join("\n")).not.toContain("Plan only");
   });
 
-  it("missing bearer exits nonzero with no HTTP request", async () => {
-    delete process.env.MISSING_TOK;
+  it("no token anywhere (workspaces-06u5): the launch request still goes out, with no Authorization", async () => {
     const client = mockClient({});
     const { launchCommand } = await import("../src/commands/launch.js");
     const prog = new Command();
@@ -573,14 +572,15 @@ describe("rig launch --host HTTP", () => {
       lifecycleDeps: {} as any,
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433", bearer_env: "MISSING_TOK" },
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
     } as any));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "dev.impl", "--host", "host-b", "--json"]);
     });
-    expect(client._calls.length).toBe(0);
-    expect(exitCode).toBe(1);
+    void exitCode; // the mock answers no path, so the exit status says nothing about the bearer
+    expect(client._calls.length).toBeGreaterThan(0);
+    for (const call of client._calls) expect(call.headers?.Authorization).toBeUndefined();
   });
 });
 
@@ -631,27 +631,21 @@ describe("runRemoteHttpOp — anonymous (URL-only) host omits Authorization", ()
     expect(call!.headers && "Authorization" in call!.headers).toBeFalsy();
   });
 
-  it("configured bearer_env host: still sends Authorization", async () => {
+  // workspaces-06u5 (Jim, 2026-12-03: "no tokens"): there is no configured bearer any more. A token sitting in the environment
+  // (the old pointer's variable, or the operator bearer) is never read and never sent, and the request still goes out.
+  it("a token in the environment is never sent: no Authorization, and the request goes out", async () => {
     vi.stubEnv("ANON_CFG_TOKEN", "tok-xyz");
-    const client = mockClient({ "/api/ps": { status: 200, data: [] } });
-    const res = await runRemoteHttpOp("cfg-b", "GET", "/api/ps", undefined, {
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([{ id: "cfg-b", transport: "http", url: "http://cfg-b:7433", bearer_env: "ANON_CFG_TOKEN" }]),
-    }, {});
-    expect(res.ok).toBe(true);
-    const call = client._calls.find((c) => c.path === "/api/ps");
-    expect(call!.headers?.Authorization).toBe("Bearer tok-xyz");
-  });
-
-  it("configured-but-missing bearer_env: fails BEFORE any request (fail-closed)", async () => {
-    delete process.env.ANON_MISSING_TOKEN;
-    const client = mockClient({ "/api/ps": { status: 200, data: [] } });
-    const res = await runRemoteHttpOp("cfg-miss", "GET", "/api/ps", undefined, {
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([{ id: "cfg-miss", transport: "http", url: "http://cfg-miss:7433", bearer_env: "ANON_MISSING_TOKEN" }]),
-    }, {});
-    expect(res.ok).toBe(false);
-    expect(res.failedStep).toBe("permission-gate");
-    expect(client._calls.length).toBe(0);
+    vi.stubEnv("OPENRIG_AUTH_BEARER_TOKEN", "tok-operator");
+    try {
+      const client = mockClient({ "/api/ps": { status: 200, data: [] } });
+      const res = await runRemoteHttpOp("cfg-b", "GET", "/api/ps", undefined, {
+        clientFactory: () => client,
+        hostRegistryLoader: mockRegistry([{ id: "cfg-b", transport: "http", url: "http://cfg-b:7433" }]),
+      }, {});
+      expect(res.ok).toBe(true);
+      const call = client._calls.find((c) => c.path === "/api/ps");
+      expect(call).toBeDefined();
+      expect(JSON.stringify(call!.headers ?? {})).not.toMatch(/authorization|tok-xyz|tok-operator/i);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

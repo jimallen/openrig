@@ -1,6 +1,6 @@
 // Slice 01 (OPR.0.7.0.1) — usage windows across registered hosts. This daemon joins its own read model with each
-// registered http host's served GET /api/provider/status, over the shared bearer transport (bearers never leave
-// this daemon). Each host's rows are kept verbatim inside an observation stamped with the registry host id and the
+// registered http host's served GET /api/provider/status, over the shared daemon-to-daemon transport (since workspaces-06u5
+// it sends no bearer). Each host's rows are kept verbatim inside an observation stamped with the registry host id and the
 // time this daemon read it: nothing is re-aged, recomputed, merged or summed. Rows are grouped by the allowance
 // identity each host already keys them by; the groups say whether hosts saw the same allowance, saw it disagree,
 // or can't be linked. Every selected host appears with its transport status and whether it serves usage windows.
@@ -13,8 +13,7 @@
 import type { AggregatedPayload, PerHostStatus } from "../hosts/fanout-contract.js";
 import { LOCAL_HOST_ID, resolvesToLocalHost } from "../hosts/fanout-contract.js";
 import type { HostEntry, HostRegistryLoadResult, HttpHostEntry } from "../hosts/hosts-registry-reader.js";
-import type { CredentialFileReader } from "../credential-file.js";
-import { resolveBearer, type RemoteJsonResult, type RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
+import type { RemoteJsonResult, RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { claudeUsageIdentityKey } from "./claude-usage-windows.js";
 import { codexUsageIdentityKey } from "./codex-usage-windows.js";
 import type {
@@ -45,8 +44,6 @@ export const USAGE_HOSTS_MAX_BYTES = 1024 * 1024;
  *  window, disagreeing seat); past 32 the answer is malformed, and that host is unavailable. */
 export const USAGE_HOSTS_MAX_DEPTH = 32;
 
-/** What replaces any string from a host that contains the bearer configured for that host. */
-export const BEARER_REDACTED = "[redacted: contained this host's bearer]";
 
 /** A refresh leg waits for the host's own bounded native read plus stopping what it started (Codex 35 s + ~8 s;
  *  Claude's auth status 10 s + ~3 s), with a margin for the network. Never the 5 s read class. */
@@ -217,10 +214,6 @@ export interface UsageHostsDeps {
   lastRefresh?: (hostId: string) => Partial<Record<ProviderKind, UsageRefreshLeg>> | undefined;
   /** workspaces-o9o.161: the remote daemons, through the domain's port. */
   remoteDaemons: RemoteDaemonClient;
-  env: Record<string, string | undefined>;
-  /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts); here also
-   *  for resolveBearer, so this module knows which token each call sent and scrubs it from the answer. */
-  credentialFiles: CredentialFileReader;
   readTimeoutMs?: number;
   viewDeadlineMs?: number;
   concurrency?: number;
@@ -359,20 +352,13 @@ export const isSeat = record({
 });
 
 /**
- * A host's answer with any string that contains the bearer configured for that host replaced, and any key that
- * contains it dropped, so a host echoing it can't put it in the view, the CLI or the kept refresh record (the same
- * rule as the Pi charge lookup's key echo). The bearer is resolved by the transport's own resolver and never logged.
+ * A host's answer, walked to check its depth: past USAGE_HOSTS_MAX_DEPTH the answer is malformed (contained by the caller).
+ * Before workspaces-06u5 the same walk also scrubbed the host's bearer; no bearer is sent now, so there is nothing to scrub.
  */
-export function scrubBearer(value: unknown, bearer: string | undefined, depth = 0): unknown {
-  // The walk is also the depth bound, with or without a bearer: past it the answer is malformed (contained by the caller).
+export function boundAnswerDepth(value: unknown, depth = 0): unknown {
   if (depth > USAGE_HOSTS_MAX_DEPTH) throw new AnswerTooDeep();
-  if (typeof value === "string") return bearer && value.includes(bearer) ? BEARER_REDACTED : value;
-  if (Array.isArray(value)) return value.map((v) => scrubBearer(v, bearer, depth + 1));
-  if (isRecord(value)) {
-    return Object.fromEntries(Object.entries(value)
-      .filter(([k]) => !(bearer && k.includes(bearer)))
-      .map(([k, v]) => [k, scrubBearer(v, bearer, depth + 1)]));
-  }
+  if (Array.isArray(value)) return value.map((v) => boundAnswerDepth(v, depth + 1));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, boundAnswerDepth(v, depth + 1)]));
   return value;
 }
 
@@ -386,26 +372,18 @@ export class AnswerTooDeep extends Error {
 /** The transport options every call to a host makes here: bounded bytes, redirects not followed. */
 const HOST_CALL = { maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual" as const };
 
-/**
- * One call to a host, scrubbed with the bearer that call sent: the bearer is resolved by the transport's own resolver
- * right before the call, handed to the transport to send, and the same token scrubs the answer. A rotated bearer file
- * is read again on the next call; nothing is cached.
- */
+/** One call to a host, its answer depth-bounded before anything reads it. */
 async function exchange(host: HttpHostEntry, path: string, opts: { method: "GET" | "POST"; body?: unknown; timeoutMs: number },
-  deps: Pick<UsageHostsDeps, "remoteDaemons" | "env" | "credentialFiles">): Promise<RemoteJsonResult> {
-  const resolvedBearer = resolveBearer(host, { env: deps.env, credentialFiles: deps.credentialFiles });
-  const res = await deps.remoteDaemons.requestJson(host, path, { ...opts, ...HOST_CALL, resolvedBearer });
-  const sent = resolvedBearer.ok ? resolvedBearer.token : undefined;
-  return res.ok ? { ...res, payload: scrubBearer(res.payload, sent) } : { ...res, detail: scrubBearer(res.detail, sent) as string };
+  deps: Pick<UsageHostsDeps, "remoteDaemons">): Promise<RemoteJsonResult> {
+  const res = await deps.remoteDaemons.requestJson(host, path, { ...opts, ...HOST_CALL });
+  return res.ok ? { ...res, payload: boundAnswerDepth(res.payload) } : res;
 }
 const isRedirect = (res: RemoteJsonResult): boolean => !res.ok && res.kind === "http" && res.status !== undefined && res.status >= 300 && res.status < 400;
 
-/** A transport failure as a host status. A bearer that can't be resolved is named, never its env var or file. */
+/** A transport failure as a host status. */
 function transportFailure(hostId: string, res: Exclude<RemoteJsonResult, { ok: true }>, timeoutMs: number): UsageHostStatus {
   const base = { hostId, usage: "unavailable" as const, readAt: null };
   switch (res.kind) {
-    case "bearer":
-      return { ...base, status: "auth-failed", error: "the bearer configured for this host couldn't be resolved", usageReason: "not read" };
     case "timeout":
       return {
         ...base,
@@ -435,7 +413,7 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
       status: {
         hostId,
         status: "unsupported-transport",
-        error: `host '${hostId}' is ssh-declared; usage across hosts needs an http registry entry (url; bearer optional)`,
+        error: `host '${hostId}' is ssh-declared; usage across hosts needs an http registry entry (url)`,
         usage: "unavailable",
         usageReason: "not read",
         readAt: null,
@@ -595,8 +573,6 @@ export function remoteRefreshLeg(res: RemoteJsonResult, provider: ProviderKind, 
   }
   const failed = (reason: string, detail: string): LegResult => ({ at, outcome: "failed", reason, detail });
   switch (res.kind) {
-    case "bearer":
-      return failed("auth_failed", "the bearer configured for this host couldn't be resolved");
     case "timeout":
       return failed("timeout", `no answer within ${deadlineMs} ms; the host may still finish its read, and its next served reading will show it`);
     case "network":
@@ -657,14 +633,13 @@ export class UsageRefreshLegs {
   }
 
   /** One leg to a registry host's own refresh route, bounded by the provider's refresh deadline. */
-  remote(host: HostEntry, provider: ProviderKind, deps: Pick<UsageHostsDeps, "remoteDaemons" | "env" | "credentialFiles">): Promise<UsageRefreshLeg> {
+  remote(host: HostEntry, provider: ProviderKind, deps: Pick<UsageHostsDeps, "remoteDaemons">): Promise<UsageRefreshLeg> {
     const now = this.opts.now ?? (() => new Date().toISOString());
     return this.run(host.id, provider, async () => {
       if (host.transport !== "http") {
         return { at: now(), outcome: "failed", reason: "unsupported_transport", detail: "ssh-declared host; a refresh across hosts needs an http registry entry" };
       }
       const deadlineMs = this.deadlineFor(provider);
-      // Scrubbed with the bearer this call sent, before it's mapped, so neither the answer nor the kept record carries it.
       const res = await exchange(host, "/api/provider/usage/refresh", { method: "POST", body: { provider }, timeoutMs: deadlineMs }, deps);
       return remoteRefreshLeg(res, provider, deadlineMs, now());
     });

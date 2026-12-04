@@ -112,8 +112,6 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   });
   const hostsDeps = (c: Context, only: string[] | undefined): UsageHostsDeps => ({
     loadRegistry: (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml"))),
-    credentialFiles: nodeCredentialFileReader,
-    env: process.env,
     selfHostId: getSelfHostId(),
     ...(only ? { only } : {}),
     lastRefresh: (hostId) => legs.lastFor(hostId),

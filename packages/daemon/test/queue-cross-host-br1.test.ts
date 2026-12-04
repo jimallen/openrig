@@ -35,7 +35,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
-  hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" }],
+  hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433" }],
 };
 process.env["MH3B"] = "remote-token";
 

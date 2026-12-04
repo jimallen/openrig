@@ -8,6 +8,7 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { resolveRigHandle } from "../rig-handle.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 export function specSourceCommand(depsOverride?: StatusDeps): Command {
@@ -64,7 +65,6 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
     .argument("<rig>", "Rig name or ID")
     .argument("<path>", "Rig spec file (rig.yaml); a link keeps its spelling")
     .option("--operator <address>", "Operator recorded on the audit event when no session identity is present")
-    .option("--bearer <token>", "Operator bearer token, needed only when the daemon was started with one (or set OPENRIG_AUTH_BEARER_TOKEN).")
     .option("--json", "JSON output")
     .description("Record or replace the rig's spec source (trusted spec folders only; audited; changes no seat, session or saved startup context)")
     .addHelpText("after", `
@@ -85,8 +85,7 @@ that no longer qualifies refuses that seat's launch with startup_source_untruste
 falls back to the saved files by itself). "rig spec-source show" says whether a launch would refuse it. A path inside
 another OpenRig install's packaged specs (.../@openrig/cli/daemon/specs/...) is refused, because a launch always
 reads a packaged spec from the running install.
-If the daemon was started with OPENRIG_AUTH_BEARER_TOKEN, the call must also carry that token (--bearer or the
-same variable); a daemon without one is gated by the folder rule alone.
+No token is involved: the daemon takes the call from this host or a tailnet peer, and the folder rule gates it.
 
 AFTER THIS, startup files come from the spec by default: a plain "rig seat launch <seat> --fresh" and every
 seat listed with --fresh in a restore or "rig up --existing" re-read the spec instead of replaying the saved
@@ -95,31 +94,26 @@ files (not only --startup-from spec). Pass --startup-from stored to replay the s
 Examples:
   rig spec-source set kernel ~/.openrig/shared-docs/rigs/kernel/rig.yaml --operator me@kernel
   rig seat launch operator.agent@kernel --fresh --stop --startup-from spec --reason "re-read spec"`)
-    .action(async (rig: string, path: string, opts: { operator?: string; bearer?: string; json?: boolean }) => {
+    .action(async (rig: string, path: string, opts: { operator?: string; json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(status)) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = await resolveRig(client, rig, opts.json);
       if (!rigId) return;
-      const bearer = opts.bearer ?? process.env.OPENRIG_AUTH_BEARER_TOKEN;
       const res = await client.post<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
         path: nodePath.resolve(path), ...(opts.operator ? { operator: opts.operator } : {}),
-      }, { headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} });
+      });
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
-        return;
-      }
-      if (res.status === 401) {
-        console.error("Unauthorized. This daemon requires its operator bearer token: pass --bearer <token> or export OPENRIG_AUTH_BEARER_TOKEN, then re-run.");
-        process.exitCode = 1;
         return;
       }
       if (res.status >= 400) {
         console.error(String(res.data["message"] ?? res.data["error"] ?? `Failed (HTTP ${res.status})`));
         const mismatches = res.data["mismatches"];
         if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${String(m)}`);
+        printRefusalHint(res.data);
         process.exitCode = res.status >= 500 ? 2 : 1;
         return;
       }

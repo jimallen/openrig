@@ -245,7 +245,7 @@
   "test/provider-c4-reactive-tap.test.ts": 2,
   "test/provider-precheck.test.ts": 1,
   "test/provider-routes.test.ts": 1,
-  "test/provider-usage-across-hosts.test.ts": 10,
+  "test/provider-usage-across-hosts.test.ts": 3,
   "test/provider-usage-route.test.ts": 1,
   "test/provider-usage-windows-service.test.ts": 1,
   "test/ps-projection.test.ts": 12,

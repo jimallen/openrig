@@ -1,8 +1,8 @@
 // OPR.0.4.4.15 FR-1 — daemon-side attention aggregation (the SEE architecture,
 // call A): the LOCAL daemon fans out server-side to each subscribed host's
-// shipped GET /api/queue/list?attention=1 over the registered HTTP+bearer
-// transport, merges, and returns ONE AggregatedPayload. Bearer tokens never
-// reach the browser — this module is the only place remote hosts are
+// shipped GET /api/queue/list?attention=1 over the registered HTTP
+// transport, merges, and returns ONE AggregatedPayload. The browser never
+// contacts a remote host — this module is the only place remote hosts are
 // contacted for the feed.
 //
 // Reuse, not reimplementation: the LOCAL leg invokes the SAME
@@ -41,7 +41,7 @@ export interface AttentionAggregatorDeps {
   listSubscriptions: () => Array<{ hostId: string; enabled: boolean }>;
   /** S11's shared reader — called lazily, only when a remote sub exists. */
   loadRegistry: () => HostRegistryLoadResult;
-  /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch and the bearer sources). */
+  /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch). */
   remoteDaemons: RemoteDaemonClient;
   /** Test override; production uses ATTENTION_READ_TIMEOUT_MS. */
   timeoutMs?: number;
@@ -68,7 +68,7 @@ async function readHostAttention(hostId: string, reg: HostRegistryLoadResult, de
     // R15-2 (the whoami --all-hosts precedent): SSH-declared hosts are a
     // structured per-host status, never a silently thinner feed.
     return {
-      status: { hostId, status: "unsupported-transport", error: `host '${hostId}' is SSH-declared; the aggregated feed read requires an http-transport registry entry (url; bearer optional)` },
+      status: { hostId, status: "unsupported-transport", error: `host '${hostId}' is SSH-declared; the aggregated feed read requires an http-transport registry entry (url)` },
       items: [],
     };
   }
@@ -81,8 +81,6 @@ async function readHostAttention(hostId: string, reg: HostRegistryLoadResult, de
     return { status: { hostId, status: "ok" }, items: arr.map((i) => ({ ...i, hostId })) };
   }
   switch (res.kind) {
-    case "bearer":
-      return { status: { hostId, status: "auth-failed", error: res.detail, failedStep: "permission-gate" }, items: [] };
     case "http":
       if (res.status === 401 || res.status === 403) {
         return { status: { hostId, status: "auth-failed", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "permission-gate" }, items: [] };

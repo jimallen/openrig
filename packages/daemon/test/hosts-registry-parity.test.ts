@@ -24,28 +24,30 @@ const SRC = "/fixture/hosts.yaml";
 
 const SHARED_FIXTURES: Array<{ label: string; parsed: unknown; ok: boolean }> = [
   {
-    label: "valid: one ssh + one http (bearer_env)",
+    label: "valid: one ssh + one http (by URL)",
     parsed: { hosts: [
       { id: "vm-a", transport: "ssh", target: "vm-a.local", user: "admin" },
-      { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "VPS_B_TOKEN" },
+      { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     ] },
     ok: true,
   },
-  { label: "valid: http with bearer_file", parsed: { hosts: [{ id: "h", transport: "http", url: "http://h:7433", bearer_file: "/tmp/tok" }] }, ok: true },
+  // workspaces-06u5: an entry written before hosts took no token still loads in BOTH twins, its pointers dropped alike.
+  { label: "valid: old http entry with bearer_env (pointer dropped)", parsed: { hosts: [{ id: "h", transport: "http", url: "http://h:7433", bearer_env: "T" }] }, ok: true },
+  { label: "valid: old http entry with bearer_file (pointer dropped)", parsed: { hosts: [{ id: "h", transport: "http", url: "http://h:7433", bearer_file: "/tmp/tok" }] }, ok: true },
+  { label: "valid: old http entry with BOTH pointers (both dropped)", parsed: { hosts: [{ id: "x", transport: "http", url: "http://x", bearer_env: "T", bearer_file: "/f" }] }, ok: true },
   { label: "valid: empty hosts array", parsed: { hosts: [] }, ok: true },
   { label: "invalid: not an object", parsed: "nope", ok: false },
   { label: "invalid: hosts not an array", parsed: { hosts: {} }, ok: false },
   { label: "invalid: duplicate id", parsed: { hosts: [{ id: "x", transport: "ssh", target: "a" }, { id: "x", transport: "ssh", target: "b" }] }, ok: false },
   { label: "invalid: unknown transport", parsed: { hosts: [{ id: "x", transport: "carrier-pigeon", target: "a" }] }, ok: false },
   { label: "invalid: ssh missing target", parsed: { hosts: [{ id: "x", transport: "ssh" }] }, ok: false },
-  { label: "invalid: http missing url", parsed: { hosts: [{ id: "x", transport: "http", bearer_env: "T" }] }, ok: false },
-  { label: "valid: http with NO bearer (anonymous/tokenless daemon)", parsed: { hosts: [{ id: "x", transport: "http", url: "http://x" }] }, ok: true },
-  { label: "invalid: http with BOTH bearers (never both)", parsed: { hosts: [{ id: "x", transport: "http", url: "http://x", bearer_env: "T", bearer_file: "/f" }] }, ok: false },
+  { label: "invalid: http missing url (an old pointer does not stand in for it)", parsed: { hosts: [{ id: "x", transport: "http", bearer_env: "T" }] }, ok: false },
+  { label: "valid: http by URL alone", parsed: { hosts: [{ id: "x", transport: "http", url: "http://x" }] }, ok: true },
   { label: "invalid: empty id", parsed: { hosts: [{ id: "  ", transport: "ssh", target: "a" }] }, ok: false },
   // OPR.0.4.6.MH1 FR-7 — reserved host ids rejected in BOTH twins.
   { label: "invalid: reserved id 'kernel' (human-seat collision)", parsed: { hosts: [{ id: "kernel", transport: "ssh", target: "a" }] }, ok: false },
   { label: "invalid: reserved id 'host' (human-seat collision)", parsed: { hosts: [{ id: "host", transport: "ssh", target: "a" }] }, ok: false },
-  { label: "invalid: reserved id 'local' (LOCAL_HOST_ID shadow)", parsed: { hosts: [{ id: "local", transport: "http", url: "http://x", bearer_env: "T" }] }, ok: false },
+  { label: "invalid: reserved id 'local' (LOCAL_HOST_ID shadow)", parsed: { hosts: [{ id: "local", transport: "http", url: "http://x" }] }, ok: false },
   // M1 A1 — the A2 virtual-domain tokens are reserved in BOTH twins (a host 'external'
   // would collide with the <local>@external classifier). Sourced from VIRTUAL_DOMAIN_TOKENS.
   { label: "invalid: reserved id 'external' (M1 A1 virtual-domain token collision)", parsed: { hosts: [{ id: "external", transport: "ssh", target: "a" }] }, ok: false },
@@ -82,6 +84,9 @@ describe("hosts-registry reader — CLI/daemon validator parity (shared fixtures
       expect(c.ok).toBe(f.ok); // both twins, same verdict
       if (d.ok && c.ok) {
         expect(d.registry).toEqual(c.registry); // and the same normalized shape
+        // workspaces-06u5: neither twin keeps an old bearer pointer on a loaded entry.
+        for (const h of [...d.registry.hosts, ...c.registry.hosts]) expect(Object.keys(h)).not.toEqual(expect.arrayContaining(["bearer_env"]));
+        for (const h of [...d.registry.hosts, ...c.registry.hosts]) expect(Object.keys(h)).not.toEqual(expect.arrayContaining(["bearer_file"]));
       }
     });
   }
@@ -97,7 +102,7 @@ describe("hosts-registry reader — daemon behaviors", () => {
   it("loads + validates a real file from disk", () => {
     const dir = mkdtempSync(join(tmpdir(), "hosts-reg-"));
     const p = join(dir, "hosts.yaml");
-    writeFileSync(p, "hosts:\n  - id: vps-1\n    transport: http\n    url: http://vps-1:7433\n    bearer_env: VPS1_TOKEN\n");
+    writeFileSync(p, "hosts:\n  - id: vps-1\n    transport: http\n    url: http://vps-1:7433\n");
     const res = loadHostRegistry(nodeCredentialFileReader, p);
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.registry.hosts[0]).toMatchObject({ id: "vps-1", transport: "http" });
@@ -118,7 +123,7 @@ describe("hosts-registry reader — daemon behaviors", () => {
     const reg = {
       hosts: [
         { id: "ssh-host", transport: "ssh" as const, target: "x.local" },
-        { id: "http-host", transport: "http" as const, url: "http://y:7433", bearer_env: "T" },
+        { id: "http-host", transport: "http" as const, url: "http://y:7433" },
       ],
     };
     const sshRes = resolvePlacementHost(reg, "ssh-host");

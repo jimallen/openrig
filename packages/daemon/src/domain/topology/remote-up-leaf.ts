@@ -4,7 +4,7 @@
 // surface: POST {host.url}/api/up with the same body shape the CLI's
 // --host path sends. Since OPR.0.4.4.15 this is a THIN CONSUMER of the
 // shared daemon→daemon transport core (the RemoteDaemonClient port, domain/hosts/remote-daemon-client.ts; its HTTP adapter is adapters/remote-daemon-http.ts
-// — arch cell 1: ONE copy of the security-adjacent bearer/bounded-abort/
+// — arch cell 1: ONE copy of the security-adjacent bounded-abort/
 // classification code for the whole P3/P4 family). This module keeps its
 // shipped error-string surface byte-for-byte; only the transport plumbing
 // moved. The failure classes remain the EXISTING ones ([permission-gate] /
@@ -15,7 +15,7 @@ import type { HttpHostEntry } from "../hosts/hosts-registry-reader.js";
 import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 
 export interface RemoteUpLeafDeps {
-  /** workspaces-o9o.161: the remote daemon, through the domain's port (the HTTP adapter carries fetch and the bearer sources). */
+  /** workspaces-o9o.161: the remote daemon, through the domain's port (the HTTP adapter carries fetch). */
   remoteDaemons: RemoteDaemonClient;
   /** Bounded remote-up deadline (rev1-r2 R2-B1). Defaults to the
    *  long-running rig-up budget — remote bootstrap legitimately runs
@@ -50,8 +50,6 @@ export async function remoteUpLeaf(
   if (res.ok) return { ok: true };
 
   switch (res.kind) {
-    case "bearer":
-      return { ok: false, error: `[permission-gate] ${res.detail}` };
     case "timeout":
       // R2-B1 / G-R2B1-1: a stalled remote /api/up — before OR after
       // headers — is a STRUCTURED per-entry failure, never a hung walk.

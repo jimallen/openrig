@@ -5,7 +5,6 @@
 // no-clock/no-random purity pin. The fan-out shell vectors mirror the
 // shipped attention-aggregator's per-host outcome discipline.
 
-import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -272,8 +271,8 @@ describe("fleet-compose purity pin — no clock, no random (arch/C5)", () => {
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "A" },
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "B" },
+    { id: "vps-a", transport: "http", url: "http://vps-a:7433" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "ssh-1", transport: "ssh", target: "x.local" },
   ],
 };
@@ -304,15 +303,15 @@ function localComposed(items: NeedsYouItem[]): ComposedRigAgents {
 /** The rows still set (and some later swap) the fetch they want; workspaces-o9o.161: it reaches composeFleet through the port, as
  *  the real HTTP client, whose fetch reads this object's current `fetchImpl` on every call. */
 type TestDeps = FleetComposeDeps & { fetchImpl?: typeof fetch };
-function fanoutDeps(overrides: Partial<FleetComposeDeps> & { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> } = {}): TestDeps {
-  const { env = { A: "ta", B: "tb" }, ...rest } = overrides;
+function fanoutDeps(overrides: Partial<FleetComposeDeps> & { fetchImpl?: typeof fetch } = {}): TestDeps {
+  const rest = overrides;
   const out: TestDeps = {
     composeLocalRig: () => localComposed([item({ identity: "qi-local-1" })]),
     loadRegistry: () => ({ ok: true, registry: REGISTRY }),
     registryExists: () => true,
     nowIso: NOW,
     remoteDaemons: new HttpRemoteDaemonClient({
-      credentialFiles: NO_CREDENTIAL_FILES, env, fetchImpl: ((url, init) => (out.fetchImpl ?? fetch)(url, init)) as typeof fetch,
+      fetchImpl: ((url, init) => (out.fetchImpl ?? fetch)(url, init)) as typeof fetch,
       protection: fakeCredentialProtection,
     }),
     ...rest,

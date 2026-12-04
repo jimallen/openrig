@@ -49,7 +49,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "ssh-1", transport: "ssh", target: "x.local" },
   ],
 };

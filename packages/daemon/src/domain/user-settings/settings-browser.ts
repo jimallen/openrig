@@ -209,14 +209,13 @@ export function settingsBrowser(audit: ConnectionAuditLog, humans: HumanRegistry
     path: safePath(hostPath), detail: "Authored registered targets only; no connection or readiness probe." });
   if (hosts.ok) hosts.registry.hosts.forEach((host) => {
     const prefix = "hosts." + subjectKey(host.id) + ".";
-    const optional = host.transport === "http" ? { bearer_env: null, bearer_file: null } : { user: null };
+    // workspaces-06u5: an http host carries no bearer pointer any more, so there is no authentication reference to show.
+    const optional = host.transport === "http" ? {} : { user: null };
     for (const [key, value] of Object.entries({ hostId: null, notes: null, ...optional, ...host })) {
-      const credential = key === "bearer_env" || key === "bearer_file";
-      add(prefix + key, "hosts", credential ? Boolean(value) : value, null, "file",
-        credential ? "scalar" : key === "notes" ? "withheld" : key === "url" ? "url" : "identity",
+      add(prefix + key, "hosts", value, null, "file",
+        key === "notes" ? "withheld" : key === "url" ? "url" : "identity",
         "Registered target metadata; displayed instance owns this declaration");
       entries.at(-1)!.subject = safeValue(host.id, "identity", redact).value as string | null ?? "Target";
-      if (credential) entries.at(-1)!.reason = "Authentication reference presence only; reference and contents withheld.";
       if (key === "notes") entries.at(-1)!.reason = "Free-form notes withheld.";
     }
   });

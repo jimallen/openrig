@@ -6,7 +6,6 @@
 // never silent thinning), the registry is lazy, and the local leg INVOKES
 // the injected query (reuse, not reimplementation).
 
-import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect } from "vitest";
 import { aggregateAttention, ATTENTION_READ_TIMEOUT_MS } from "../src/domain/feed/attention-aggregator.js";
 import type { AttentionAggregatorDeps } from "../src/domain/feed/attention-aggregator.js";
@@ -17,8 +16,8 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "B" },
-    { id: "vps-c", transport: "http", url: "http://vps-c:7433", bearer_env: "C" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
+    { id: "vps-c", transport: "http", url: "http://vps-c:7433" },
     { id: "ssh-1", transport: "ssh", target: "x.local" },
   ],
 };
@@ -27,13 +26,13 @@ function attentionResponse(items: unknown[]): Response {
   return new Response(JSON.stringify(items), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-/** The rows still set the transport they want (fetch, env); workspaces-o9o.161: it reaches the aggregator through the port, as the
+/** The rows still set the transport they want (fetch); workspaces-o9o.161: it reaches the aggregator through the port, as the
  *  real HTTP client built over that transport. */
-type TestDeps = Partial<AttentionAggregatorDeps> & { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> };
+type TestDeps = Partial<AttentionAggregatorDeps> & { fetchImpl?: typeof fetch };
 function deps(overrides: TestDeps = {}): AttentionAggregatorDeps {
-  const { fetchImpl, env = { B: "tb", C: "tc" }, ...rest } = overrides;
+  const { fetchImpl, ...rest } = overrides;
   return {
-    remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env, ...(fetchImpl ? { fetchImpl, protection: fakeCredentialProtection } : {}) }),
+    remoteDaemons: new HttpRemoteDaemonClient({ ...(fetchImpl ? { fetchImpl, protection: fakeCredentialProtection } : {}) }),
     listLocalAttention: () => [{ qitemId: "local-1" }],
     listSubscriptions: () => [],
     loadRegistry: () => ({ ok: true, registry: REGISTRY }),
@@ -130,19 +129,18 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
     expect(hostsCovered(res, [LOCAL_HOST_ID, "ssh-1", "ghost"])).toBe(true);
   });
 
-  it("auth failures classify auth-failed (bearer missing AND remote 401), with the FailedStep detail riding additively", async () => {
+  // workspaces-06u5: no bearer is resolved, so nothing fails before the dial; a refusal is the remote's own 401/403.
+  it("a remote 401 or 403 classifies auth-failed, with the FailedStep detail riding additively", async () => {
     const res = await aggregateAttention(
       deps({
-        env: { C: "tc" }, // B missing → bearer failure for vps-b
         listSubscriptions: () => [
           { hostId: "vps-b", enabled: true },
           { hostId: "vps-c", enabled: true },
         ],
-        fetchImpl: (async () => new Response("{}", { status: 401 })) as typeof fetch, // vps-c reaches the wire → 401
+        fetchImpl: (async (u: string | URL | Request) => new Response("{}", { status: (typeof u === "string" ? u : u instanceof URL ? u.href : u.url).includes("vps-b") ? 401 : 403 })) as typeof fetch,
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "vps-b", status: "auth-failed", failedStep: "permission-gate" });
-    expect(res.hosts[1]!.error).toContain("bearer env var B");
     expect(res.hosts[2]).toMatchObject({ hostId: "vps-c", status: "auth-failed", failedStep: "permission-gate" });
   });
 

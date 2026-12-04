@@ -1115,13 +1115,11 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .description("Resolve a leg-1 parked qitem (state=blocked on a human seat): records the decision text durably in queue_transitions, unparks blocked -> in-progress, and nudges the owner. Non-closure.")
     .requiredOption("--decision <text>", "The human's decision text (non-empty; lands in transition_note + the audit row)")
     .option("--actor <session>", "(deprecated, ignored) resolver is derived from the seat env (X-OpenRig-Session)")
-    .option("--bearer <token>", "Operator bearer token for the mission-control write gate (or set OPENRIG_AUTH_BEARER_TOKEN; loopback requests need none)")
     .option("--no-notify", "Skip the best-effort owner nudge (the unpark still commits)")
     .option("--json", "JSON output for agents")
     .action(async (qitemId: string, opts: {
       decision: string;
       actor?: string;
-      bearer?: string;
       notify?: boolean;
       json?: boolean;
     }) => {
@@ -1130,7 +1128,6 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       // daemon returns 400 actor_required (no seat identity to record; P18 retired the 401 refusal).
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
-      const bearer = opts.bearer ?? process.env.OPENRIG_AUTH_BEARER_TOKEN;
       await withItemClient(qitemId, deps, async (client) => {
         const res = await client.post<unknown>(
           "/api/mission-control/action",
@@ -1141,7 +1138,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
             decision: opts.decision,
             notify: opts.notify,
           },
-          { timeoutMs: transportWakingWriteBudgetMs(), ...(bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {}) },
+          { timeoutMs: transportWakingWriteBudgetMs() },
         );
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
       });

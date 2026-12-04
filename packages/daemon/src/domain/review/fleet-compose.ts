@@ -225,7 +225,7 @@ export interface FleetComposeDeps {
   registryExists: () => boolean;
   /** View-time fact, passed in — the union never derives time state. */
   nowIso: string;
-  /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch and the bearer sources). */
+  /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch). */
   remoteDaemons: RemoteDaemonClient;
   /** Test override for the TOTAL elapsed budget; never per-host/per-wave. */
   timeoutMs?: number;
@@ -261,7 +261,7 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
   }
   if (resolved.host.transport !== "http") {
     return {
-      status: { hostId, status: "unsupported-transport", error: `host '${hostId}' is SSH-declared; the fleet composed read requires an http-transport registry entry (url; bearer optional)` },
+      status: { hostId, status: "unsupported-transport", error: `host '${hostId}' is SSH-declared; the fleet composed read requires an http-transport registry entry (url)` },
       input: null,
     };
   }
@@ -295,8 +295,6 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
     };
   }
   switch (res.kind) {
-    case "bearer":
-      return { status: { hostId, status: "auth-failed", error: res.detail, failedStep: "permission-gate" }, input: null };
     case "http":
       if (res.status === 401 || res.status === 403) {
         return { status: { hostId, status: "auth-failed", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "permission-gate" }, input: null };

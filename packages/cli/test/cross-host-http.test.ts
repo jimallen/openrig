@@ -66,13 +66,14 @@ const REGISTRY: HostRegistryLoadResult = {
   ok: true,
   registry: {
     hosts: [
-      { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH4_TEST_BEARER" },
-      { id: "vps-c", transport: "http", url: "http://vps-c:7433", bearer_env: "MH4_TEST_BEARER" },
+      { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
+      { id: "vps-c", transport: "http", url: "http://vps-c:7433" },
       { id: "anon-b", transport: "http", url: "http://anon-b:7433" },
       { id: "vm-ssh", transport: "ssh", target: "vm-ssh.local" },
     ],
   },
 };
+// workspaces-06u5: no bearer is sent. A token stays in the environment so the rows also pin that it is never read.
 process.env["MH4_TEST_BEARER"] = "test-token";
 
 interface RecordedCall {
@@ -210,7 +211,7 @@ describe("send --host (http branch)", () => {
     expect(body.session).toBe("dev-impl@my-rig"); // BR-1: never member@rig@host
     expect(String(body.text)).toContain("To: dev-impl@my-rig");
     expect(String(body.text)).toContain("hello");
-    expect(call.options?.headers?.Authorization).toBe("Bearer test-token");
+    expect(call.options?.headers?.Authorization).toBeUndefined();
     expect(captured.stdoutLines).toContain("[via host=vps-b (http://vps-b:7433)]");
     expect(captured.stdoutLines).toContain("Sent to dev-impl@my-rig");
     expect(process.exitCode).toBeUndefined();
@@ -641,10 +642,11 @@ describe("capture --host outcome status", () => {
 // ---------------------------------------------------------------------------
 
 describe("transcript --host (net-new, CLI-direct GET)", () => {
-  // Model a remote daemon with a configured terminal bearer for every transcript route.
-  const transcriptRemote = (call: RecordedCall) => call.options?.headers?.["Authorization"] === "Bearer test-token"
+  // Model a remote daemon that answers every transcript route. workspaces-06u5: it would refuse any request that carried an
+  // Authorization, so a row that renders the answer also pins that none was sent.
+  const transcriptRemote = (call: RecordedCall) => call.options?.headers?.["Authorization"] === undefined
     ? { status: 200, data: { content: "line1\nline2", matches: ["hit one", "hit two"] } }
-    : { status: 401, data: { error: "terminal bearer mismatch" } };
+    : { status: 400, data: { error: "unexpected Authorization" } };
 
   it("tail: GETs the exact local route path against the remote and renders origin shape verbatim", async () => {
     const h = mockClient(transcriptRemote);
@@ -696,16 +698,13 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     expect(h.calls[0]!.url).toBe("http://vps-b:7433");
   });
 
-  it.each([
-    ["missing", "anon-b"],
-    ["wrong", "vps-b"],
-  ])("transcript rejects a %s bearer with HTTP 401", async (_label, host) => {
-    if (_label === "wrong") vi.stubEnv("MH4_TEST_BEARER", "wrong-token");
-    const h = mockClient(transcriptRemote);
-    await transcriptCommand(httpDeps(h)).parseAsync(["--host", host, "dev-impl@my-rig", "--tail", "5"], { from: "user" });
+  // workspaces-06u5: no bearer is sent, so a refusal is the remote's own (a 403 outside_tailnet, or an old daemon's 401).
+  it.each([401, 403])("transcript surfaces a remote refusal as HTTP %s, and sent no Authorization", async (status) => {
+    const h = mockClient(() => ({ status, data: { error: status === 403 ? "outside_tailnet" : "unauthorized" } }));
+    await transcriptCommand(httpDeps(h)).parseAsync(["--host", "anon-b", "dev-impl@my-rig", "--tail", "5"], { from: "user" });
     expect(h.calls).toHaveLength(1);
-    expect(h.calls[0]!.options?.headers?.["Authorization"]).toBe(_label === "wrong" ? "Bearer wrong-token" : undefined);
-    expect(captured.stderrLines.join("\n")).toContain("HTTP 401");
+    expect(h.calls[0]!.options?.headers?.["Authorization"]).toBeUndefined();
+    expect(captured.stderrLines.join("\n")).toContain(`HTTP ${status}`);
     expect(process.exitCode).toBe(1);
   });
 });

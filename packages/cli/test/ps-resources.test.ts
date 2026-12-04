@@ -83,7 +83,7 @@ async function remoteFixture(status: 200 | 401 | 403 | 404 | 429 | 500) {
   const command = new Command().addCommand(psCommand({
     clientFactory: (url) => new DaemonClient(url),
     lifecycleDeps: { exists: () => false, readFile: () => null } as never,
-    hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture-host", transport: "http", url: `http://127.0.0.1:${port}`, bearer_env: "OPENRIG_RESOURCE_TEST_BEARER" }] } }),
+    hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture-host", transport: "http", url: `http://127.0.0.1:${port}` }] } }),
   }));
   return { command, authorization: () => authorization };
 }
@@ -96,7 +96,7 @@ it("names the registered remote host in successful human resource output", async
   expect(log.mock.calls.flat().join("\n")).toContain("6000 ms idle ceiling");
 });
 
-it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON classification and exit status through actual bearer transport", async (status) => {
+it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON classification and exit status through the actual transport, which sends no bearer (workspaces-06u5)", async (status) => {
   const { command, authorization } = await remoteFixture(status);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -104,7 +104,7 @@ it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON c
   process.exitCode = undefined;
   try {
     await command.parseAsync(["node", "rig", "ps", "--host", "fixture-host", "--resources", "--json"]);
-    expect(authorization()).toBe("Bearer public-fixture-token");
+    expect(authorization()).toBeUndefined(); // the stubbed token in the environment is never read or sent
     expect(process.exitCode).toBe(1);
     expect(error).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledTimes(1);

@@ -4,53 +4,9 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultOpenRigPath } from "./openrig-compat.js";
 import { VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import type { FailedStep } from "./cross-host-types.js";
-import { BEARER_FILE_POLICY, HOSTS_REGISTRY_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
+import { HOSTS_REGISTRY_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
 
 export type { FailedStep };
-
-export interface RemoteBearerResolution {
-  ok: true;
-  /** Absent for an anonymous (URL-only) host — a tokenless daemon, no
-   *  Authorization header is sent. Present when bearer_env/bearer_file resolves. */
-  token?: string;
-}
-
-export interface RemoteBearerFailure {
-  ok: false;
-  failedStep: FailedStep;
-  error: string;
-}
-
-export function resolveRemoteBearer(host: HttpHostEntry): RemoteBearerResolution | RemoteBearerFailure {
-  if (host.bearer_env) {
-    const token = process.env[host.bearer_env]?.trim();
-    if (token) return { ok: true, token };
-    return { ok: false, failedStep: "permission-gate", error: `bearer env var ${host.bearer_env} is not set or empty for host ${host.id}` };
-  }
-  if (host.bearer_file) {
-    // workspaces-o9o.151: under the credential rule, as the daemon reads it (remote-daemon-http.ts resolveBearer).
-    const read = readCredentialFile(host.bearer_file, BEARER_FILE_POLICY);
-    if (!read.ok) {
-      return read.problem === "missing"
-        ? { ok: false, failedStep: "permission-gate", error: `bearer file ${host.bearer_file} not readable for host ${host.id}` }
-        : { ok: false, failedStep: "permission-gate", error: `bearer file refused for host ${host.id}: ${read.message}` };
-    }
-    const token = read.content.trim();
-    if (token) return { ok: true, token };
-    return { ok: false, failedStep: "permission-gate", error: `bearer file ${host.bearer_file} is empty for host ${host.id}` };
-  }
-  // No bearer configured is now a VALID anonymous host — a tokenless daemon
-  // (host+VM are one founder-owned trust domain; the mesh is the auth
-  // boundary). No token means no Authorization header downstream. A
-  // configured-but-unresolvable pointer still fails above (fail-closed).
-  return { ok: true };
-}
-
-/** Build the Authorization header for a resolved remote bearer. An anonymous
- *  (URL-only) host resolves to no token → no header (tokenless daemon). */
-export function bearerAuthHeaders(token: string | undefined): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
 
 export function classifyHttpFailedStep(status: number, body?: { error?: string }): FailedStep {
   if (status >= 200 && status < 300) return "none";
@@ -86,8 +42,6 @@ export interface HttpHostEntry {
   hostId?: string;
   transport: "http";
   url: string;
-  bearer_env?: string;
-  bearer_file?: string;
   notes?: string;
 }
 
@@ -146,7 +100,7 @@ export function loadHostRegistry(path: string = defaultHostRegistryPath()): Host
   if (!read.ok && read.problem === "missing") {
     return {
       ok: false,
-      error: `host registry not found at ${path}. Create it with a 'hosts:' array; transport: ssh (target + user) or http (url; optional bearer_env or bearer_file — omit both for a tokenless daemon).`,
+      error: `host registry not found at ${path}. Create it with a 'hosts:' array; transport: ssh (target + user) or http (url).`,
     };
   }
   if (!read.ok) return { ok: false, error: `refusing to read the host registry: ${read.message}` };
@@ -192,13 +146,14 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
         error: `${prefix}.id: '${id}' is a reserved host id (reserved set: ${[...RESERVED_HOST_IDS].sort().join(", ")}). 'kernel' and 'host' collide with human-seat session classification (@kernel/@host), and 'local' is the local host itself — pick a different id.`,
       };
     }
-    // OPR.0.4.6.MH1 rev1-r2 B1 — host ids name FILES (the pair verb's
-    // bearer_file path embeds the id) and render in tables: path-bearing
-    // ids are rejected at the registry door, same home as reserved ids.
+    // OPR.0.4.6.MH1 rev1-r2 B1 — host ids render in tables and once named
+    // files (the pair verb's token file, deleted with pairing in
+    // workspaces-06u5): path-bearing ids are still rejected at the registry
+    // door, same home as reserved ids.
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
       return {
         ok: false,
-        error: `${prefix}.id: '${id}' is not a valid host id — allowed: letters, digits, dot, underscore, dash (starting with a letter or digit). Host ids name credential files; path characters are not allowed.`,
+        error: `${prefix}.id: '${id}' is not a valid host id — allowed: letters, digits, dot, underscore, dash (starting with a letter or digit). Path characters are not allowed.`,
       };
     }
     seenIds.add(id);
@@ -256,29 +211,14 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       if (typeof url !== "string" || url.trim() === "") {
         return { ok: false, error: `${prefix}.url: required non-empty string (the remote daemon's base URL)` };
       }
-      const bearerEnv = entry["bearer_env"];
-      const bearerFile = entry["bearer_file"];
-      const hasEnv = bearerEnv !== undefined;
-      const hasFile = bearerFile !== undefined;
-      // bearer_env / bearer_file are OPTIONAL: omit both for an
-      // anonymous/tokenless daemon (no Authorization sent). At most one may
-      // be set — never both.
-      if (hasEnv && hasFile) {
-        return { ok: false, error: `${prefix}: specify at most one of bearer_env or bearer_file, not both (omit both for an anonymous/tokenless daemon)` };
-      }
-      if (hasEnv && (typeof bearerEnv !== "string" || bearerEnv.trim() === "")) {
-        return { ok: false, error: `${prefix}.bearer_env: must be a non-empty env var name` };
-      }
-      if (hasFile && (typeof bearerFile !== "string" || bearerFile.trim() === "")) {
-        return { ok: false, error: `${prefix}.bearer_file: must be a non-empty file path` };
-      }
+      // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): a host is reached by its URL alone and no bearer is sent.
+      // A registry written before then may still carry bearer_env / bearer_file: they are read past and dropped (the
+      // next add rewrites the file without them), so an old registry keeps loading. A new add refuses them (LEGACY_BEARER_KEYS).
       validated.push({
         id,
         ...(hostId !== undefined ? { hostId: hostId as string } : {}),
         transport: "http",
         url: url as string,
-        ...(hasEnv ? { bearer_env: bearerEnv as string } : {}),
-        ...(hasFile ? { bearer_file: bearerFile as string } : {}),
         ...(notes !== undefined ? { notes: notes as string } : {}),
       });
     }
@@ -323,11 +263,14 @@ export function resolveHost(
 // ONE validation source: the candidate registry (existing entries + the new
 // raw entry) is validated by the SAME validateHostRegistry the loader uses —
 // add-time errors are load-time errors, verbatim (incl. duplicate ids,
-// transport-appropriate fields, at-most-one-bearer — bearer optional for a
-// tokenless daemon, never both). The standard path never
+// transport-appropriate fields; since workspaces-06u5 no bearer pointer).
+// The standard path never
 // hand-edits YAML; note: add REWRITES the file canonically (hand-authored
 // comments are not preserved — hand-editing remains the path for exotica).
 // ---------------------------------------------------------------------------
+
+/** The bearer pointers a host entry carried before workspaces-06u5. A new add refuses them; a load reads past them. */
+export const LEGACY_BEARER_KEYS = ["bearer_env", "bearer_file"] as const;
 
 export type AddHostResult =
   | { ok: true; path: string; entry: HostEntry }
@@ -341,6 +284,11 @@ export type AddHostResult =
  *  file, NO locking machinery by design; a dropped concurrent entry
  *  re-converges by re-running the add. */
 export function addHostEntry(rawEntry: Record<string, unknown>, path: string = defaultHostRegistryPath()): AddHostResult {
+  // workspaces-06u5: hosts take no token, so a new entry may not name one (an old registry's pointers are read past).
+  const legacy = LEGACY_BEARER_KEYS.find((k) => k in rawEntry);
+  if (legacy) {
+    return { ok: false, error: `'${legacy}' is no longer a host field: a host is added by its URL alone and no bearer is sent (workspaces-06u5). Nothing was written.` };
+  }
   // Load what exists; a MISSING file is a valid starting point for `add`
   // (the verb exists so operators never hand-create the YAML), but a present-
   // but-invalid file is a loud error — never silently clobber operator state.

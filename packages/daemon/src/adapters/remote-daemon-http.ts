@@ -3,8 +3,8 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 // RemoteDaemonClient port (src/domain/hosts/remote-daemon-client.ts); moved here from src/domain/hosts, the mechanics unchanged.
 //
 // Extracted from topology/remote-up-leaf.ts so the P4 aggregation fan-out
-// does not mint a second copy of security-adjacent transport code (bearer
-// resolution + bounded-abort discipline + status classification). The
+// does not mint a second copy of security-adjacent transport code (bounded-abort
+// discipline + status classification; since workspaces-06u5 no bearer goes out). The
 // up-leaf is now a thin consumer that FORMATS this module's structured
 // result into its shipped error strings (its tests byte-preserved).
 //
@@ -22,18 +22,13 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 // controller — no trust in fetch internals).
 
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
-import {
-  resolveBearer, type BearerSources, type RemoteDaemonClient, type RemoteJsonRequest, type RemoteJsonResult, type RemoteRawRequest,
-  type RemoteRawResult,
+import type {
+  RemoteDaemonClient, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
 } from "../domain/hosts/remote-daemon-client.js";
 
-import { nodeCredentialFileReader } from "./node-credential-file-reader.js";
-
 export type { RemoteJsonFailure, RemoteJsonFailureKind, RemoteJsonResult, RemoteRawResult } from "../domain/hosts/remote-daemon-client.js";
-export { resolveBearer } from "../domain/hosts/remote-daemon-client.js";
-
-/** What the HTTP client needs from the world: the bearer sources, and fetch (injected for tests; defaults to global fetch). */
-export interface RemoteJsonDeps extends BearerSources {
+/** What the HTTP client needs from the world: fetch (injected for tests; defaults to global fetch) and its credential protection. */
+export interface RemoteJsonDeps {
   fetchImpl?: typeof fetch;
   protection?: CredentialProtection;
 }
@@ -42,10 +37,9 @@ export interface RemoteJsonOptions extends RemoteJsonRequest, RemoteJsonDeps {}
 
 export interface RemoteRawOptions extends RemoteRawRequest, RemoteJsonDeps {}
 
-/** The daemon's own client: bearer files read by the node credential reader, and the given fetch (a route's test seam) or the
- *  global one. What a route or startup.ts hands to the domain. */
+/** The daemon's own client: the given fetch (a route's test seam) or the global one. What a route or startup.ts hands to the domain. */
 export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch, protection?: CredentialProtection): RemoteDaemonClient {
-  return new HttpRemoteDaemonClient({ credentialFiles: nodeCredentialFileReader, env: process.env, ...(fetchImpl ? { fetchImpl } : {}), ...(protection ? { protection } : {}) });
+  return new HttpRemoteDaemonClient({ ...(fetchImpl ? { fetchImpl } : {}), ...(protection ? { protection } : {}) });
 }
 
 /** The client for one HTTP request: over the fetch a test set on its context as `remoteFetchImpl`, or the global one. The context is
@@ -71,9 +65,6 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
  *  request + body; every outcome is structured — this function never hangs
  *  and never throws. */
 export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts: RemoteJsonOptions): Promise<RemoteJsonResult> {
-  const bearer = opts.resolvedBearer ?? resolveBearer(host, opts);
-  if (!bearer.ok) return { ok: false, kind: "bearer", detail: bearer.detail };
-
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${host.url.replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
@@ -85,7 +76,6 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
       method: opts.method,
       headers: {
         ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(bearer.token ? { Authorization: `Bearer ${bearer.token}` } : {}),
         ...(opts.headers ?? {}),
       },
       ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
@@ -168,13 +158,10 @@ async function readBounded(res: Response, maxBytes: number): Promise<string | nu
 }
 
 /** One bounded daemon→daemon GET, body passed through as text for ANY origin
- *  status (arch P3 verbatim rule). Same bearer resolution + single-deadline +
+ *  status (arch P3 verbatim rule). Same single-deadline +
  *  explicit body race discipline as remoteJsonRequest; never hangs, never
  *  throws. */
 export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: RemoteRawOptions): Promise<RemoteRawResult> {
-  const bearer = resolveBearer(host, opts);
-  if (!bearer.ok) return { ok: false, kind: "bearer", detail: bearer.detail };
-
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${host.url.replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
@@ -184,7 +171,6 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   try {
     res = await fetchImpl(url, {
       method: "GET",
-      headers: bearer.token ? { Authorization: `Bearer ${bearer.token}` } : {},
       signal: controller.signal,
     });
   } catch (err) {

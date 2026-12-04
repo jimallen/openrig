@@ -214,8 +214,7 @@ describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be re
     "packages/cli/src/mcp-server.ts": "a refused call returns the whole body to the agent as the tool result; no human stderr",
     "packages/tui/src/daemon-client.ts": "the TUI's client: a refusal becomes the TUI's own state, never a stderr line",
     "packages/cli/src/commands/queue.ts": "queue resolve (mission-control action) prints the whole body (printResult), what_to_do included",
-    "packages/cli/src/commands/rig-mode.ts": "set prints its own 401 fix (pass --bearer or OPENRIG_AUTH_BEARER_TOKEN); remove prints the whole body",
-    "packages/cli/src/commands/spec-source.ts": "set prints its own 401 fix (pass --bearer or OPENRIG_AUTH_BEARER_TOKEN)",
+    "packages/cli/src/commands/rig-mode.ts": "set and remove print the whole body (what_to_do included); since workspaces-06u5 no token hint",
     "packages/cli/src/commands/restore-packet.ts": "a refused fetch throws with the whole body in its message (what_to_do included)",
   };
   it("classifies every file that sends the token or names a guarded route (the population is printed)", () => {

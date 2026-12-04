@@ -24,7 +24,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = u
 // workspaces-06u5: the daemon holds no token; its refusal is the peer-trust gate's, for a request from outside the tailnet.
 const OUTSIDE = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
 const CLI_TOKEN = "synthetic-x29a-other-token";
-const BEARER_ENV = "X29A_SYNTHETIC_REMOTE_BEARER";
 
 /** Every route sits behind the daemon's terminal auth middleware; `seen` records each request's path and status. The same
  *  fixture answers this host's daemon and the --host one (the client factory ignores the URL). */
@@ -42,7 +41,7 @@ function daemon() {
     return response;
   } });
   const deps: StatusDeps = { lifecycleDeps: {} as StatusDeps["lifecycleDeps"], clientFactory: () => client };
-  const hostRegistryLoader = () => ({ ok: true as const, registry: { hosts: [{ id: "sparky", transport: "http" as const, url: "http://sparky:7433", bearer_env: BEARER_ENV }] } });
+  const hostRegistryLoader = () => ({ ok: true as const, registry: { hosts: [{ id: "sparky", transport: "http" as const, url: "http://sparky:7433" }] } });
   return { app, seen, bodies, deps, hostRegistryLoader };
 }
 
@@ -58,7 +57,6 @@ beforeAll(async () => {
 
 async function run(parse: () => Promise<unknown>): Promise<{ stderr: string[]; stdout: string[]; exitCode: typeof process.exitCode }> {
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", CLI_TOKEN);
-  vi.stubEnv(BEARER_ENV, CLI_TOKEN);
   const stderr: string[] = []; const stdout: string[] = [];
   vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { stderr.push(a.map(String).join(" ")); });
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { stdout.push(a.map(String).join(" ")); });

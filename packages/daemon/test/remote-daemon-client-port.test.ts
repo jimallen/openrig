@@ -61,10 +61,10 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
     expect(httpInDomain(files)).toEqual([]);
   });
 
-  it("remote up: the domain sends POST /api/up with the long-running deadline and maps a bearer failure, with no HTTP", async () => {
-    const remote = fakeRemote(() => ({ ok: false, kind: "bearer", detail: "bearer env var X is not set" }));
+  it("remote up: the domain sends POST /api/up with the long-running deadline and maps a refusal (403) to the permission gate, with no HTTP", async () => {
+    const remote = fakeRemote(() => ({ ok: false, kind: "http", status: 403, detail: "outside_tailnet" }));
     const res = await remoteUpLeaf({ sourceRef: "specs/a.yaml" }, HOST, { remoteDaemons: remote.client });
-    expect(res).toEqual({ ok: false, error: "[permission-gate] bearer env var X is not set" });
+    expect(res).toEqual({ ok: false, error: "[permission-gate] remote up on host vps-b failed: HTTP 403: outside_tailnet" });
     expect(remote.calls).toEqual([{ hostId: "vps-b", path: "/api/up", request: { method: "POST", body: { sourceRef: "specs/a.yaml" }, timeoutMs: 120_000 } }]);
   });
 

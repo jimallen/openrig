@@ -420,7 +420,7 @@ describe("MH-5 — the FLEET band mount (v1 single mount, enumerated)", () => {
 
   it("with a registered remote host the band renders ABOVE the per-host bands, and the per-host content is untouched", async () => {
     renderWithHostAwareStub(
-      [{ id: "vps-a", transport: "http", url: "http://vps-a:7433", bearer_env: "A", selected: false, status: "reachable" }],
+      [{ id: "vps-a", transport: "http", url: "http://vps-a:7433", selected: false, status: "reachable" }],
       FLEET_MIN,
     );
     const page = await screen.findByTestId("rig-agents-page");

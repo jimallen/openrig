@@ -36,7 +36,7 @@ vi.mock("../src/domain/queue-states.js", async (importOriginal) => {
   };
 });
 
-const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "XMLYB" }] };
+const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433" }] };
 process.env["XMLYB"] = "remote-token";
 
 describe("the cross-host handoff re-drive guard follows the queue's terminal-state set (workspaces-xmly)", () => {

@@ -15,7 +15,7 @@ import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js"
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "T" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "ssh-only", transport: "ssh", target: "x.local" },
   ],
 };

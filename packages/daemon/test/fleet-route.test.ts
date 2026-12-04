@@ -3,8 +3,9 @@
 // Fan-out depth is owned by fleet-compose.test.ts; this file pins the ROUTE
 // wiring + payload contract: the gatherer-unavailable 503, the registry DI
 // (same style as /api/queue/attention-aggregate), registry-absent = clean
-// local-only fleet, per-host honesty THROUGH the route with zero network
-// (ssh + unset-bearer legs), no bearer material in the response body (the
+// local-only fleet, per-host honesty THROUGH the route (an ssh leg with zero
+// network; an http leg to a reserved .invalid name, which no resolver answers;
+// workspaces-06u5: no bearer is resolved, so that leg dials), no bearer material in the response body (the
 // full browser-bound SENTINEL proof rides the VM leg-7 per the QA2 binding
 // check), and the sibling-purity zero-regression pin (/rig and /agents are
 // byte-untouched by the fleet addition).
@@ -118,17 +119,16 @@ describe("GET /api/review/fleet — route wiring + payload contract", () => {
     expect(fleet.needsYou.provenance).toContain("1/2 hosts composing");
   });
 
-  it("an http host whose bearer env is UNSET → auth-failed with the env-var name; NO bearer/Authorization material in the body", async () => {
+  it("an http host is reached by URL alone (workspaces-06u5): an unresolvable one is unreachable; NO bearer/Authorization material in the body", async () => {
     const app = makeApp({
-      registry: { hosts: [{ id: "vps-a", transport: "http", url: "http://vps-a.invalid:7433", bearer_env: "MH5_ROUTE_TEST_BEARER_DELIBERATELY_UNSET" }] },
+      registry: { hosts: [{ id: "vps-a", transport: "http", url: "http://vps-a.invalid:7433" }] },
     });
     const res = await app.request("/api/review/fleet");
     const fleet = (await res.json()) as ComposedFleet;
     const a = fleet.hosts.find((h) => h.hostId === "vps-a")!;
-    expect(a.status.status).toBe("auth-failed");
-    expect(a.status.error).toContain("MH5_ROUTE_TEST_BEARER_DELIBERATELY_UNSET");
-    // The response body carries the env-var NAME (the operator fix), never
-    // header/token material. The browser-bound sentinel grep is VM leg 7.
+    expect(a.status.status).toBe("unreachable");
+    // The response body never carries header/token material. The browser-bound sentinel grep is VM leg 7. A remote's own
+    // 401/403 classifying auth-failed is pinned in fleet-compose.test.ts.
     const body = JSON.stringify(fleet);
     expect(body).not.toContain("Authorization");
     expect(body).not.toContain("Bearer ");

@@ -47,13 +47,10 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
 
   // Ruling Q1 = A, carried by workspaces-06u5: no cli/tui src builds a home-token header, client.ts included. The other token kinds
   // are named exceptions, each with the destination rule it has now (none is the home terminal token). The seat's activity-hook token
-  // (startup-proof.ts) is gone with the token (D3).
+  // (startup-proof.ts) is gone with the token (D3), the operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN on queue resolve,
+  // rig policy set/unset and spec-source set) with the operator gate (C3d), and a hosts.yaml remote's bearer (host-registry.ts,
+  // ps.ts) with host bearers (D4: a host is reached by its URL alone).
   const EXCEPTIONS: Record<string, string> = {
-    "packages/cli/src/commands/queue.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), sent by DaemonClient as the caller's own header; destination rule: workspaces-aiyf",
-    "packages/cli/src/commands/rig-mode.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
-    "packages/cli/src/commands/spec-source.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
-    "packages/cli/src/host-registry.ts": "a hosts.yaml remote's own bearer, sent only to that host (remoteDaemonClient never carries the home token)",
-    "packages/cli/src/commands/ps.ts": "a hosts.yaml remote's own bearer, sent only to that host",
     "packages/cli/src/commands/project-jev.ts": "the TypeSafe API key, sent only to the fixed Jev endpoint",
   };
   it("every Bearer header built in cli/tui src is one of the named exceptions, and client.ts builds none (the population is printed)", () => {

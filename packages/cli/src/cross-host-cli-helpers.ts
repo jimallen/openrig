@@ -34,7 +34,7 @@ export function emitRemoteHttpFailure(
     }));
   } else {
     console.error(`cross-host (host=${hostId}, ${target}): http ${result.failedStep}: ${detail}`);
-    // workspaces-x29a: the remote daemon's refusal names the next step (a 401 names the hosts.yaml bearer_file).
+    // workspaces-x29a: the remote daemon's refusal names the next step (since workspaces-06u5 a 403 outside_tailnet names the tailnet).
     printRefusalHint(result.data);
     if (hint) console.error(`hint: ${hint}`);
   }

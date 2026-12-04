@@ -220,7 +220,7 @@ export function missionControlRoutes(): Hono {
       const resolved = resolveHost(reg.registry, hostId);
       if (!resolved.ok) return fail(resolved.error, "unknown-host");
       if (resolved.host.transport !== "http") {
-        return fail(`host '${hostId}' is SSH-declared; remote actions require an http-transport registry entry (url; bearer optional)`, "unsupported-transport");
+        return fail(`host '${hostId}' is SSH-declared; remote actions require an http-transport registry entry (url)`, "unsupported-transport");
       }
       // P21 I2 cross-host re-stamp: strip the inbound identity claim (hostId AND actorSession) and
       // RE-STAMP X-OpenRig-Session from THIS daemon's derived actor (`identity.session`, from the
@@ -248,8 +248,6 @@ export function missionControlRoutes(): Hono {
         return c.json(res.payload as Record<string, unknown>);
       }
       switch (res.kind) {
-        case "bearer":
-          return fail(res.detail, "auth-failed");
         case "timeout":
           return fail(
             res.phase === "body"

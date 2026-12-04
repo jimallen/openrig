@@ -265,9 +265,8 @@ export function queueRoutes(): Hono {
   // (routes/mission-control.ts:340-388): resolve the registry daemon-side,
   // reject ssh/unsupported-transport, forward the WHOLE body (already minted +
   // provenance-tagged + hostId-stripped by the caller) to the origin daemon
-  // over the bearer, and map transport failures to the structured host-named
-  // taxonomy. Bearers resolve server-side and never reach the caller (the
-  // shipped posture).
+  // over the daemon-to-daemon transport, and map transport failures to the
+  // structured host-named taxonomy.
   //
   // Returns a discriminated union rather than a Response so the HANDOFF
   // choreography (C2) can compose: on success it needs the origin's verbatim
@@ -302,7 +301,7 @@ export function queueRoutes(): Hono {
     if (!resolved.ok) return fail(resolved.error, "unknown-host");
     if (resolved.host.transport !== "http") {
       return fail(
-        `host '${hostId}' is SSH-declared; cross-host queue writes require an http-transport registry entry (url; bearer optional)`,
+        `host '${hostId}' is SSH-declared; cross-host queue writes require an http-transport registry entry (url)`,
         "unsupported-transport",
       );
     }
@@ -318,8 +317,6 @@ export function queueRoutes(): Hono {
       return { ok: true, payload: res.payload, status: res.status ?? 200 };
     }
     switch (res.kind) {
-      case "bearer":
-        return fail(res.detail, "auth-failed");
       case "timeout":
         return fail(
           res.phase === "body"
@@ -915,8 +912,8 @@ export function queueRoutes(): Hono {
   // targetRepo/limit.
   // OPR.0.4.4.15 FR-1 — the aggregated attention read: ONE payload in the
   // shared P4 fanout contract ({items, hosts}), local always included,
-  // subscribed remote hosts fanned out DAEMON-SIDE (bearer never in the
-  // browser). A NEW sibling endpoint by arch ruling 3 — the existing
+  // subscribed remote hosts fanned out DAEMON-SIDE (the browser never
+  // contacts a remote host). A NEW sibling endpoint by arch ruling 3 — the existing
   // /list?attention=1 wire below stays byte-preserved (the strongest form
   // of the zero-config negative AC).
   app.get("/attention-aggregate", async (c) => {

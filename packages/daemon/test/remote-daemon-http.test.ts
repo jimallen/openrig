@@ -6,7 +6,6 @@
 // proves the consumer formatting; these tests pin the structured result.
 
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
-import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect } from "vitest";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -24,8 +23,7 @@ const remoteJsonRequest: typeof realRemoteJsonRequest = (host, path, opts) =>
 const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
   realRemoteRawRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
 
-const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433/", bearer_env: "T" };
-const ENV = { T: "tok-1" };
+const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433/" };
 
 function fetchStub(status: number, payload?: unknown, capture?: { url?: string; init?: RequestInit }) {
   return (async (url: string | URL | Request, init?: RequestInit) => {
@@ -41,35 +39,18 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 }
 
 describe("remoteJsonRequest — structured outcomes (never hangs, never throws)", () => {
-  it("bearer failure short-circuits with kind=bearer; no request is sent", async () => {
-    let called = false;
-    const res = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES,
-      method: "GET",
-      timeoutMs: 1000,
-      env: {},
-      fetchImpl: (async () => {
-        called = true;
-        return new Response(null, { status: 200 });
-      }) as typeof fetch,
-    });
-    expect(res).toMatchObject({ ok: false, kind: "bearer" });
-    if (!res.ok) expect(res.detail).toContain("bearer env var T");
-    expect(called).toBe(false);
-  });
-
-  it("GET carries the bearer, no Content-Type/body; trailing-slash url joins cleanly; 2xx returns the parsed payload", async () => {
+  it("GET carries no Authorization (workspaces-06u5), no Content-Type/body; trailing-slash url joins cleanly; 2xx returns the parsed payload", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
-    const res = await remoteJsonRequest(HOST, "/api/queue/list?attention=1", { credentialFiles: NO_CREDENTIAL_FILES,
+    const res = await remoteJsonRequest(HOST, "/api/queue/list?attention=1", {
       method: "GET",
       timeoutMs: 1000,
-      env: ENV,
       fetchImpl: fetchStub(200, { items: [1, 2] }, capture),
     });
     expect(res).toEqual({ ok: true, status: 200, payload: { items: [1, 2] } });
     expect(capture.url).toBe("http://vps-b:7433/api/queue/list?attention=1");
     expect(capture.init?.method).toBe("GET");
     const headers = capture.init?.headers as Record<string, string>;
-    expect(headers["Authorization"]).toBe("Bearer tok-1");
+    expect("Authorization" in headers).toBe(false);
     expect(headers["Content-Type"]).toBeUndefined();
     expect(capture.init?.body).toBeUndefined();
     expect(capture.init?.signal).toBeInstanceOf(AbortSignal); // deadline wired to the request
@@ -77,11 +58,10 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
 
   it("POST serializes the body with Content-Type", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
-    await remoteJsonRequest(HOST, "/api/up", { credentialFiles: NO_CREDENTIAL_FILES,
+    await remoteJsonRequest(HOST, "/api/up", {
       method: "POST",
       body: { sourceRef: "r" },
       timeoutMs: 1000,
-      env: ENV,
       fetchImpl: fetchStub(201, {}, capture),
     });
     expect((capture.init?.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
@@ -93,29 +73,28 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
       new Promise<Response>((_res, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       })) as typeof fetch;
-    const res = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 20, env: ENV, fetchImpl: neverSettling });
+    const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: neverSettling });
     expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "request" });
   });
 
   it("headers-then-stalled-body → kind=timeout phase=body carrying the status (the G-R2B1-1 class, now structural)", async () => {
     const stalled = (async () =>
       new Response(new ReadableStream({ start() {} }), { status: 500, headers: { "Content-Type": "application/json" } })) as typeof fetch;
-    const res = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 20, env: ENV, fetchImpl: stalled });
+    const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: stalled });
     expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "body", status: 500 });
   });
 
   it("non-2xx with a JSON error body → kind=http with the remote text; non-JSON body → empty detail (status is the honest fact)", async () => {
-    const withText = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 1000, env: ENV, fetchImpl: fetchStub(409, { error: "conflict!" }) });
+    const withText = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 1000, fetchImpl: fetchStub(409, { error: "conflict!" }) });
     expect(withText).toMatchObject({ ok: false, kind: "http", status: 409, detail: "conflict!" });
-    const nonJson = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 1000, env: ENV, fetchImpl: fetchStub(500) });
+    const nonJson = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 1000, fetchImpl: fetchStub(500) });
     expect(nonJson).toMatchObject({ ok: false, kind: "http", status: 500, detail: "" });
   });
 
   it("network failure → kind=network with the error message", async () => {
-    const res = await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES,
+    const res = await remoteJsonRequest(HOST, "/api/x", {
       method: "GET",
       timeoutMs: 1000,
-      env: ENV,
       fetchImpl: (async () => {
         throw new Error("ECONNREFUSED");
       }) as typeof fetch,
@@ -149,10 +128,9 @@ describe("anonymous (URL-only) http host — no Authorization header, no request
 
   it("remoteJsonRequest: URL-only host sends NO Authorization header; 2xx still returns payload", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
-    const res = await remoteJsonRequest(ANON, "/api/queue/list", { credentialFiles: NO_CREDENTIAL_FILES,
+    const res = await remoteJsonRequest(ANON, "/api/queue/list", {
       method: "GET",
       timeoutMs: 1000,
-      env: {},
       fetchImpl: fetchStub(200, { items: [] }, capture),
     });
     expect(res).toMatchObject({ ok: true, status: 200 });
@@ -162,26 +140,13 @@ describe("anonymous (URL-only) http host — no Authorization header, no request
 
   it("remoteRawRequest: URL-only host sends NO Authorization header; origin answer is ok:true", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
-    const res = await remoteRawRequest(ANON, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES,
+    const res = await remoteRawRequest(ANON, "/api/ps", {
       timeoutMs: 1000,
-      env: {},
       fetchImpl: fetchStub(200, { rigs: [] }, capture),
     });
     expect(res).toMatchObject({ ok: true, status: 200 });
-    const headers = capture.init?.headers as Record<string, string>;
-    expect("Authorization" in headers).toBe(false);
-  });
-
-  it("configured bearer_env host still carries Authorization (fail-closed path unchanged)", async () => {
-    const capture: { url?: string; init?: RequestInit } = {};
-    await remoteJsonRequest(HOST, "/api/x", { credentialFiles: NO_CREDENTIAL_FILES,
-      method: "GET",
-      timeoutMs: 1000,
-      env: ENV,
-      fetchImpl: fetchStub(200, {}, capture),
-    });
-    const headers = capture.init?.headers as Record<string, string>;
-    expect(headers["Authorization"]).toBe("Bearer tok-1");
+    // The raw GET sets no headers at all (an absent headers object is the strongest form of "no Authorization").
+    expect(new Headers(capture.init?.headers).has("authorization")).toBe(false);
   });
 });
 
@@ -221,9 +186,9 @@ describe("remote response body transport — native HTTP consumers", () => {
       let localHits = 0;
       app.get("/api/rigs/summary", c => { localHits++; return c.json({ local: true }); });
       try {
-        const up = await remoteUpLeaf({ sourceRef: "fixture" }, host, { remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {} }), timeoutMs: 2000 });
-        const json = await remoteJsonRequest(host, "/api/rigs/summary", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 2000, env: {} });
-        const raw = await remoteRawRequest(host, "/api/rigs/summary", { credentialFiles: NO_CREDENTIAL_FILES, timeoutMs: 2000, env: {} });
+        const up = await remoteUpLeaf({ sourceRef: "fixture" }, host, { remoteDaemons: new HttpRemoteDaemonClient({ }), timeoutMs: 2000 });
+        const json = await remoteJsonRequest(host, "/api/rigs/summary", { method: "GET", timeoutMs: 2000 });
+        const raw = await remoteRawRequest(host, "/api/rigs/summary", { timeoutMs: 2000 });
         const edge = await app.request("/api/rigs/summary?host=fixture-edge");
         const edgeBody = await edge.text();
         expect(requests).toEqual(["POST /api/up", "GET /api/rigs/summary", "GET /api/rigs/summary", "GET /api/rigs/summary"]);

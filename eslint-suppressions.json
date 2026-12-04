@@ -154,7 +154,7 @@
   },
   "packages/cli/src/commands/host.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 7
+      "count": 4
     }
   },
   "packages/cli/src/commands/import.ts": {
@@ -595,7 +595,7 @@
   },
   "packages/cli/src/host-registry.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -2018,17 +2018,6 @@
       "count": 1
     }
   },
-  "packages/cli/test/host-pair.test.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 8
-    },
-    "no-async-promise-executor": {
-      "count": 1
-    }
-  },
   "packages/cli/test/host-select.test.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -2045,7 +2034,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 18
+      "count": 15
     },
     "no-async-promise-executor": {
       "count": 1
@@ -2326,7 +2315,7 @@
   },
   "packages/cli/test/provider-usage-across-hosts.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -4698,7 +4687,7 @@
   },
   "packages/daemon/src/domain/hosts/hosts-registry-reader.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -10590,7 +10579,7 @@
   },
   "packages/daemon/test/provider-usage-across-hosts.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -11091,13 +11080,13 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/daemon/test/remote-up-leaf.test.ts": {
@@ -11105,13 +11094,13 @@
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/daemon/test/request-diagnostic-recorder.test.ts": {

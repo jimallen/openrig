@@ -1,6 +1,6 @@
 import { connectionProvablyNotSent, DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient } from "./client.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
-import { loadHostRegistry, resolveHost, resolveRemoteBearer, bearerAuthHeaders, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "./host-registry.js";
+import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";
 import type { FailedStep } from "./cross-host-types.js";
 
@@ -64,17 +64,11 @@ export async function runRemoteHttpOp(
   }
 
   const httpHost = host as HttpHostEntry;
-  const bearerResult = resolveRemoteBearer(httpHost);
-  if (!bearerResult.ok) {
-    return { ok: false, failedStep: bearerResult.failedStep, error: bearerResult.error };
-  }
-
   // A4: the SINGLE remote-origin construction for the 8 modules that route through this chokepoint —
   // stamp the origin triple (fail-open to 2-part when the local selfHostId is unavailable / no lifecycleDeps).
   const originSelfHostId = deps.lifecycleDeps ? await resolveOriginSelfHostId(deps.lifecycleDeps) : undefined;
   const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
-  const headers = bearerAuthHeaders(bearerResult.token);
-  const requestOptions = opts.timeoutMs !== undefined ? { headers, timeoutMs: opts.timeoutMs } : { headers };
+  const requestOptions = opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {};
 
   try {
     const res = method === "POST"

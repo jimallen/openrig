@@ -7,7 +7,7 @@ import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, fetchSelfHostId
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { loadHostRegistry, resolveHost, hostDisplayTarget, resolveRemoteBearer, bearerAuthHeaders, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
+import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
 import { ConfigStore } from "../config-store.js";
@@ -521,21 +521,13 @@ async function runHttpWhoami(
   opts: WhoamiCliOptions,
   deps: WhoamiDeps,
 ): Promise<void> {
-  const bearerResult = resolveRemoteBearer(host);
-  if (!bearerResult.ok) {
-    emitCrossHostError(host.id, bearerResult.failedStep, bearerResult.error, opts.json);
-    process.exitCode = 1;
-    return;
-  }
-
   const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
   // A4: stamp the origin triple on this remote read (fail-open to 2-part when unavailable).
   const originSelfHostId = await resolveOriginSelfHostId(deps.lifecycleDeps);
   const client = remoteDaemonClient(deps.clientFactory, host.url, originSelfHostId);
-  const headers = bearerAuthHeaders(bearerResult.token);
 
   try {
-    const infoRes = await client.get<{ installRoot?: string }>("/api/info", { headers });
+    const infoRes = await client.get<{ installRoot?: string }>("/api/info");
     const infoStep = classifyStatus(infoRes.status);
     if (infoStep !== "none") {
       emitCrossHostError(host.id, infoStep, `Remote /api/info returned HTTP ${infoRes.status}`, opts.json);
@@ -543,7 +535,7 @@ async function runHttpWhoami(
       return;
     }
 
-    const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps", { headers });
+    const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
     const psStep = classifyStatus(psRes.status);
     if (psStep !== "none") {
       emitCrossHostError(host.id, psStep, `Remote /api/ps returned HTTP ${psRes.status}`, opts.json);
@@ -614,19 +606,14 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         return { host: id, ok: false, failedStep: "remote-command-failed", error: `host ${id} uses transport ${host.transport}; whoami fan-out requires http` };
       }
       const httpHost = host as HttpHostEntry;
-      const bearerResult = resolveRemoteBearer(httpHost);
-      if (!bearerResult.ok) {
-        return { host: id, ok: false, failedStep: bearerResult.failedStep, error: bearerResult.error };
-      }
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
-      const headers = bearerAuthHeaders(bearerResult.token);
       try {
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
-        const infoRes = await client.get<{ installRoot?: string }>("/api/info", { headers });
+        const infoRes = await client.get<{ installRoot?: string }>("/api/info");
         if (classifyStatus(infoRes.status) !== "none") {
           return { host: id, ok: false, failedStep: classifyStatus(infoRes.status), error: `HTTP ${infoRes.status}` };
         }
-        const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps", { headers });
+        const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
         if (classifyStatus(psRes.status) !== "none") {
           return { host: id, ok: false, failedStep: classifyStatus(psRes.status), error: `HTTP ${psRes.status}` };
         }

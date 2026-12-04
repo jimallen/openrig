@@ -187,7 +187,6 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
     .option("--expiry-or-stale-rule <v>")
     .option("--evidence <citation>", "Free-text citation (operator message id, file pointer, chatroom topic, etc.).")
     .option("--confirm", "Confirm the proposed binding and apply it. Without this flag, set is restate-only.")
-    .option("--bearer <token>", "Operator bearer token (or set OPENRIG_AUTH_BEARER_TOKEN env).")
     .option("--json", "JSON output for agents")
     .action(async (
       modeArg: string,
@@ -204,7 +203,6 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         expiryOrStaleRule?: string;
         evidence?: string;
         confirm?: boolean;
-        bearer?: string;
         json?: boolean;
       },
     ) => {
@@ -307,25 +305,11 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
           return;
         }
 
-        const headers: Record<string, string> = {};
-        const bearer = opts.bearer ?? process.env.OPENRIG_AUTH_BEARER_TOKEN;
-        if (bearer) headers.Authorization = `Bearer ${bearer}`;
         const qualifierPath = qualifier ? `/${encodeURIComponent(qualifier)}` : "";
         const res = await client.put<BindingResponse | { error: string; errors?: string[] }>(
           `/api/rig-mode/bindings/${scope}${qualifierPath}`,
           { mode, record },
-          { headers },
         );
-        if (res.status === 401) {
-          if (opts.json) {
-            console.log(JSON.stringify({ ok: false, error: "unauthorized", hint: "Daemon requires operator bearer. Pass --bearer <token> or set OPENRIG_AUTH_BEARER_TOKEN." }, null, 2));
-          } else {
-            console.error("Unauthorized. Daemon requires an operator bearer token.");
-            console.error("Pass --bearer <token> or export OPENRIG_AUTH_BEARER_TOKEN before re-running.");
-          }
-          process.exitCode = 1;
-          return;
-        }
         if (res.status >= 400) {
           if (opts.json) {
             console.log(JSON.stringify({ ok: false, ...(res.data as object) }, null, 2));
@@ -459,12 +443,11 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
   cmd
     .command("unset <scope> [qualifier]")
     .description("Delete one binding (operator-only). Scope: global_host | rig | project | mission | workstream | qitem.")
-    .option("--bearer <token>")
     .option("--json", "JSON output for agents")
     .action(async (
       scopeArg: string,
       qualifierArg: string | undefined,
-      opts: { bearer?: string; json?: boolean },
+      opts: { json?: boolean },
     ) => {
       if (!(SCOPES as readonly string[]).includes(scopeArg)) {
         console.error(`Unknown scope '${scopeArg}'. Allowed: ${SCOPES.join(", ")}.`);
@@ -489,10 +472,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
       const deps = getDeps();
       await withClient(deps, async (client) => {
         const qualifierPath = qualifier ? `/${encodeURIComponent(qualifier)}` : "";
-        const headers: Record<string, string> = {};
-        const bearer = opts.bearer ?? process.env.OPENRIG_AUTH_BEARER_TOKEN;
-        if (bearer) headers.Authorization = `Bearer ${bearer}`;
-        const res = await client.delete<{ removed: boolean }>(`/api/rig-mode/bindings/${scope}${qualifierPath}`, { headers });
+        const res = await client.delete<{ removed: boolean }>(`/api/rig-mode/bindings/${scope}${qualifierPath}`);
         if (res.status >= 400) {
           if (opts.json) {
             console.log(JSON.stringify({ ok: false, ...(res.data as object) }, null, 2));

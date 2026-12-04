@@ -36,7 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
-    { id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" },
+    { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "anon-b", transport: "http", url: "http://anon-b:7433" },
     { id: "ssh-1", transport: "ssh", target: "x.local" },
   ],
@@ -195,7 +195,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     }
   });
 
-  it("cross-host create to a URL-only (anonymous) host: forward omits Authorization; bearer host still sends it", async () => {
+  it("cross-host create to a URL-only (anonymous) host: forward omits Authorization; so does a host whose old token is still in the environment (workspaces-06u5: no bearer is sent)", async () => {
     const anonHeaders: { value?: HeadersInit } = {};
     const anonApp = makeApp({
       db,
@@ -220,7 +220,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     });
     const bearerRes = await post(bearerApp, { ...BASE, hostId: "vps-b" });
     expect(bearerRes.status).toBe(201);
-    expect((bearerHeaders.value as Record<string, string>)["Authorization"]).toBe("Bearer remote-token");
+    expect("Authorization" in ((bearerHeaders.value ?? {}) as Record<string, string>)).toBe(false);
   });
 
   it("cross-host create with a caller --id: forwards THAT id (mint only if absent)", async () => {

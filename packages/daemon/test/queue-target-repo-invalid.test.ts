@@ -20,7 +20,7 @@ import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js"
 import { qitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "F5B" }] };
+const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433" }] };
 process.env["F5B"] = "remote-token";
 
 function harness() {

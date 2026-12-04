@@ -16,8 +16,6 @@ export interface HostRow {
   transport: "ssh" | "http";
   target?: string;
   url?: string;
-  bearer_env?: string;
-  bearer_file?: string;
   notes?: string;
   selected: boolean;
   status: "reachable" | "unreachable" | "unknown";

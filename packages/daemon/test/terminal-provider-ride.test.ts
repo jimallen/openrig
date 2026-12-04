@@ -47,7 +47,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // --- host-registry fixtures ---
 const SSH_HOST: HostEntry = { id: "vm1", transport: "ssh", target: "vm1.local", user: "admin" };
-const HTTP_HOST: HostEntry = { id: "factory", transport: "http", url: "http://x:7433", bearer_env: "T" };
+const HTTP_HOST: HostEntry = { id: "factory", transport: "http", url: "http://x:7433" };
 
 function ctxWith(hosts: HostEntry[]): ComposeContext {
   const byId = new Map(hosts.map((h) => [h.id, h]));

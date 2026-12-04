@@ -8,7 +8,6 @@ import { expect, it, vi } from "vitest";
 import { safeCredentialFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { localConnectionOwnership } from "../src/adapters/connection-ownership.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
-import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 
 it("checks the resolved local peer even for an explicit remote-style target", async () => {
   const seen: Array<string | undefined> = [];
@@ -52,7 +51,9 @@ it("refuses an opaque injected transport even when a protector lacks an ownershi
   expect(opaque).not.toHaveBeenCalled();
 });
 
-it("the daemon's configured host client refuses a local socket with unproved ownership", async () => {
+// workspaces-06u5: the host client carries no credential, so the ownership refusal (which guards a credential) no longer runs on
+// it; this row pins that measured behaviour, named for the security review (see qdlz-credential-senders).
+it("the daemon's configured host client carries no credential, so a local socket of unproved ownership is reached", async () => {
   let requests = 0;
   const server = http.createServer((_req, res) => { requests++; res.end("{}"); });
   await new Promise<void>((resolveListen, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolveListen));
@@ -60,11 +61,12 @@ it("the daemon's configured host client refuses a local socket with unproved own
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://127.0.0.1:${address.port}`, bearer_env: "TOKEN" }, "/probe", {
-      credentialFiles: NO_CREDENTIAL_FILES, env: { TOKEN: "synthetic-remote-token" }, method: "GET", timeoutMs: 1000,
+    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://127.0.0.1:${address.port}` }, "/probe", {
+      method: "GET", timeoutMs: 1000,
     });
-    expect(result).toMatchObject({ ok: false, kind: "network" });
-    expect(requests).toBe(0);
+    expect(result).toMatchObject({ ok: true, status: 200 });
+    expect(requests).toBe(1);
+    expect(ownership).not.toHaveBeenCalled();
   } finally {
     ownership.mockRestore();
     await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));

@@ -11,7 +11,7 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { closedPortUrl, SEAT_SHAPES, UsageHost, usageAcrossHostsFacts, type UsageHostOptions } from "../../daemon/test/helpers/usage-hosts-harness.js";
-import { BEARER_REDACTED, REMOTE_USAGE_REFRESH_DEADLINE_MS, USAGE_HOSTS_VIEW_DEADLINE_MS } from "../../daemon/src/domain/provider/usage-across-hosts.js";
+import { REMOTE_USAGE_REFRESH_DEADLINE_MS, USAGE_HOSTS_VIEW_DEADLINE_MS } from "../../daemon/src/domain/provider/usage-across-hosts.js";
 import { CODEX_USAGE_READ_DEADLINE_MS, CODEX_USAGE_READ_GRACE_MS } from "../../daemon/src/domain/provider/codex-usage-reader.js";
 import { CLAUDE_AUTH_STATUS_TIMEOUT_MS, GRACE_MS as CLAUDE_AUTH_STATUS_GRACE_MS } from "../../daemon/src/domain/provider/claude-auth-status-reader.js";
 import { USAGE_HOSTS_VIEW_WAIT_MS } from "../../tui/src/daemon-client.js";
@@ -199,20 +199,38 @@ describe("rig provider status --all-hosts", () => {
     expect(named.exitCode).toBe(1);
   });
 
-  it("no bearer, bearer variable or bearer file reaches the output", async () => {
+  // workspaces-06u5: hosts take no token. A registry written before then, naming a bearer variable and a bearer file, still loads
+  // through the real reader; the pointers are dropped, so the hub sends no Authorization, prints none of them, and both hosts answer.
+  it("an old registry's bearer pointers are loaded past: never sent, never printed, and the hosts answer", async () => {
     const a = await host("a");
     const b = await host("b");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-hosts-legacy-"));
+    const registryPath = path.join(dir, "hosts.yaml");
+    fs.writeFileSync(registryPath, [
+      "hosts:",
+      "  - id: a", "    transport: http", `    url: ${a.url}`, "    bearer_env: XHOST_CLI_BEARER",
+      "  - id: b", "    transport: http", `    url: ${b.url}`, "    bearer_file: /nonexistent/xhost-cli-bearer",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    const sentAuthorization: Array<string | null> = [];
+    const recording: typeof fetch = async (input, init) => {
+      sentAuthorization.push(new Headers(init?.headers).get("authorization"));
+      return fetch(input, init);
+    };
     process.env["XHOST_CLI_BEARER"] = "cli-s3cret-bearer";
     try {
-      const hub = await host("hub", {
-        registry: [a.entry({ bearer_env: "XHOST_CLI_BEARER" } as never), b.entry({ bearer_file: "/nonexistent/xhost-cli-bearer" } as never)],
-      });
+      const hub = await host("hub", { registry: { path: registryPath }, remoteFetch: recording });
       const text = [await run(["status", "--all-hosts"], hub), await run(["status", "--all-hosts", "--json"], hub), await run(["status", "--all-hosts", "--refresh"], hub)]
         .map((r) => r.out + r.err).join("\n");
       for (const secret of ["cli-s3cret-bearer", "XHOST_CLI_BEARER", "/nonexistent/xhost-cli-bearer", "bearer_file", "bearer_env"]) expect(text).not.toContain(secret);
-      expect(text).toContain("b  auth-failed (the bearer configured for this host couldn't be resolved)");
+      expect(text).not.toContain("auth-failed");
+      expect(text).toContain("  a  answered · usage windows served");
+      expect(text).toContain("  b  answered · usage windows served");
+      expect(sentAuthorization.length).toBeGreaterThan(0);
+      expect(sentAuthorization.every((v) => v === null)).toBe(true);
     } finally {
       delete process.env["XHOST_CLI_BEARER"];
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -262,25 +280,6 @@ describe("round 2 through the CLI", () => {
     expect(got.out).toContain("  bad  answered · usage unavailable: this host served usage rows in a shape this daemon doesn't recognize");
     expect(got.out).toContain("    on good (read ");
   });
-
-  it("a host echoing its bearer: replaced in the printed view and the failed-leg line", async () => {
-    const marker = "SYNTHETIC-BEARER-MARKER-cli-51d2";
-    process.env["XHOST_CLI_MARKER"] = marker;
-    try {
-      const echo = await host("echo", { rewrite: (p, b) => p === "/api/provider/status"
-        ? { ...(b as object), usage: ((b as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, identityNote: `seen ${marker}` })) }
-        : p === "/api/provider/usage/refresh" ? { refresh: { at: NOW, outcome: "failed", reason: "rpc_error", detail: `token ${marker}`, coalesced: false } } : b });
-      const hub = await host("hub", { registry: [echo.entry({ bearer_env: "XHOST_CLI_MARKER" } as never)] });
-      const got = await run(["status", "--all-hosts", "--refresh", "--provider", "codex"], hub);
-      const json = await run(["status", "--all-hosts", "--json"], hub);
-      const text = got.out + got.err + json.out + json.err;
-      expect(text).not.toContain(marker);
-      expect(got.err).toContain(`refresh codex on echo failed: rpc_error (${BEARER_REDACTED})`);
-      expect(json.out).toContain(BEARER_REDACTED);
-    } finally {
-      delete process.env["XHOST_CLI_MARKER"];
-    }
-  });
 });
 
 describe("round 3 through the CLI", () => {
@@ -327,28 +326,6 @@ describe("round 3 through the CLI", () => {
     expect(got.out).toContain("  setting  answered · usage off: usage windows are off on this host (provider.usage_windows = an unrecognized value)");
     expect(got.out).toContain("  deep  answered · usage unavailable: this host's answer is nested deeper than 32 levels");
     expect(got.out).not.toContain("undefined");
-  });
-
-  it("a rotated bearer: the sent one echoed back by a refresh never reaches the printed lines", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usage-hosts-bearer-"));
-    const file = path.join(dir, "bearer");
-    const A = "SYNTHETIC-ROTATE-CLI-A-5b2e", B = "SYNTHETIC-ROTATE-CLI-B-80d1";
-    try {
-      fs.writeFileSync(file, A, { mode: 0o600 }); // o9o.151: a bearer file others can read is refused
-      const leg = await host("leg", { rewrite: (p, b) => {
-        if (p !== "/api/provider/usage/refresh") return b;
-        fs.writeFileSync(file, B, { mode: 0o600 });
-        return { refresh: { at: NOW, outcome: "failed", reason: "rpc_error", detail: `sent ${A}`, coalesced: false } };
-      } });
-      const hub = await host("hub", { registry: [leg.entry({ bearer_file: file } as never)] });
-      const refreshed = await run(["status", "--all-hosts", "--refresh", "--provider", "codex"], hub);
-      const later = await run(["status", "--all-hosts"], hub);
-      for (const text of [refreshed.out, refreshed.err, later.out]) expect(text).not.toContain(A);
-      expect(refreshed.err).toContain(`refresh codex on leg failed: rpc_error (${BEARER_REDACTED})`);
-      expect(later.out).toContain(`refresh from here (codex) failed at ${NOW}: rpc_error (${BEARER_REDACTED})`);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 

@@ -575,7 +575,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
 
 /** Non-recursive forced deletes in product sources, by file. */
 const SINGLE_SRC: Record<string, number> = {
-  "cli/src/commands/host.ts": 1, "cli/src/commands/proof.ts": 1, "cli/src/lib/bundle-configuration.ts": 1, "cli/src/lib/codex-auth.ts": 2,
+  "cli/src/commands/proof.ts": 1, "cli/src/lib/bundle-configuration.ts": 1, "cli/src/lib/codex-auth.ts": 2,
   "cli/src/lib/scope/mission-composition.ts": 1, "cli/src/lib/scope/slice-claims.ts": 1, "cli/src/node-runtime-gate.ts": 1,
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
