@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine, type EngineFsOps } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";

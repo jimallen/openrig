@@ -16,7 +16,7 @@ import { packagesSchema } from "../src/db/migrations/008_packages.js";
 import { installJournalSchema } from "../src/db/migrations/009_install_journal.js";
 import { journalSeqSchema } from "../src/db/migrations/010_journal_seq.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine, type EngineFsOps } from "../src/domain/install-engine.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";

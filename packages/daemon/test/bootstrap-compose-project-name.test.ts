@@ -36,7 +36,7 @@ describe("bootstrap Compose project identity", () => {
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
         kind: "compose", specJson: JSON.stringify({ kind: "compose", composeFile: "compose.yaml", projectName }),
@@ -141,7 +141,7 @@ edges: []
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
       } as
         ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const hookAccess = orchestrator as unknown as ServiceHookAccess;

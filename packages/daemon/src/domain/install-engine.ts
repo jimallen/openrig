@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { InstallPlanEntry } from "./install-planner.js";
 import type { PolicyResult } from "./install-policy.js";
 import type { RefinedInstallPlan } from "./conflict-detector.js";
-import { InstallRepository, type JournalEntry } from "./install-repository.js";
+import type { InstallRepository, JournalEntry } from "./install-repository.js";
 
 export interface EngineFsOps {
   readFile: (filePath: string) => string;

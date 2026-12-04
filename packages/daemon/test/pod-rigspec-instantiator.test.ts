@@ -1302,7 +1302,7 @@ profiles:
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
       const dbHandle = { db };
       const bootstrap = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
       if (predecessor) rigRepo.setServicesRecord(predecessor.id, {

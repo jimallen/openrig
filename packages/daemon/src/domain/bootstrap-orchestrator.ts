@@ -159,7 +159,7 @@ export class BootstrapOrchestrator {
     if (deps.bootstrapRepo.db !== deps.db) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
     if (!deps.runtimeVerifier.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
     if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
-    if (deps.packageInstallService.db !== deps.db) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
+    if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
     this.deps = deps;
     this.bundleInstallFacts = deps.bundleInstallFacts;

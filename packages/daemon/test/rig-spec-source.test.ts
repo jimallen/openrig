@@ -170,7 +170,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
       db, inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
-      runtimeVerifier: { sharesConnectionWith: (handle: unknown) => handle === db }, installExecutor: { db }, packageInstallService: { db },
+      runtimeVerifier: { sharesConnectionWith: (handle: unknown) => handle === db }, installExecutor: { db }, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       podInstantiator: { db, instantiate },
     } as never);

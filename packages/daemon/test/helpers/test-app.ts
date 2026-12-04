@@ -167,7 +167,7 @@ import type { TmuxAdapter } from "../../src/adapters/tmux.js";
 import type { ExecFn } from "../../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./probe-from-has-session.js";
 import { SqlitePackageRepository as PackageRepository } from "../../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../../src/domain/install-engine.js";
 import { InstallVerifier } from "../../src/domain/install-verifier.js";
 import { PodBundleSourceResolver } from "../../src/domain/bundle/bundle-source-resolver.js";

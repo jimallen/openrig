@@ -12,7 +12,7 @@ import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { SqlitePackageRepository as PackageRepository } from "../../daemon/src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../../daemon/src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../../daemon/src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../../daemon/src/domain/install-engine.js";
 import { InstallVerifier } from "../../daemon/src/domain/install-verifier.js";
 import { packagesRoutes } from "../../daemon/src/routes/packages.js";

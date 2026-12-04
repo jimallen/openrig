@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqlitePackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { PackageRepository } from "../src/domain/package-repository.js";

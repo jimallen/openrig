@@ -38,18 +38,20 @@ interface PackageInstallServiceDeps {
  * Used by both the packages route and the bootstrap orchestrator.
  */
 export class PackageInstallService {
-  readonly db: import("better-sqlite3").Database;
+  private readonly installRepo: InstallRepository;
   private packageRepo: PackageRepository;
   private installEngine: InstallEngine;
   private installVerifier: InstallVerifier;
 
   constructor(deps: PackageInstallServiceDeps) {
-    this.db = deps.installRepo.db;
-    if (!deps.packageRepo.sharesConnectionWith(this.db)) throw new Error("PackageInstallService: installRepo must share the same db handle");
+    this.installRepo = deps.installRepo;
+    if (!deps.installRepo.isConnectionSharedBy(deps.packageRepo)) throw new Error("PackageInstallService: installRepo must share the same db handle");
     this.packageRepo = deps.packageRepo;
     this.installEngine = deps.installEngine;
     this.installVerifier = deps.installVerifier;
   }
+
+  sharesConnectionWith(handle: object): boolean { return this.installRepo.sharesConnectionWith(handle); }
 
   /**
    * Run the full install pipeline for a single resolved package.

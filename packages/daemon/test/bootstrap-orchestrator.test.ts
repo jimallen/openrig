@@ -20,7 +20,7 @@ import { ExternalInstallPlanner } from "../src/domain/external-install-planner.j
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
@@ -939,7 +939,7 @@ edges: []
         probeRegistry: new RequirementsProbeRegistry(vi.fn() as any),
         installPlanner: new ExternalInstallPlanner(),
         installExecutor: new ExternalInstallExecutor({ exec: vi.fn() as any, db }),
-        packageInstallService: { db } as any,
+        packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db } as any,
         rigInstantiator: { db } as any,
         fsOps: realFsOps(),
       });
@@ -1565,7 +1565,7 @@ exports:
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, db });
     const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
-    const installRepo = new (await import("../src/domain/install-repository.js")).InstallRepository(db);
+    const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
     const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
     const installVerifier = new (await import("../src/domain/install-verifier.js")).InstallVerifier(installRepo, packageRepo, { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) });
     const packageInstallService = new (await import("../src/domain/package-install-service.js")).PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });

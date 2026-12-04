@@ -21,7 +21,7 @@ import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { InstallRepository } from "../src/domain/install-repository.js";
+import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { createApp } from "../src/server.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import fs from "node:fs";
