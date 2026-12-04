@@ -197,12 +197,22 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(result).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     f.db.close();
   });
-  it("reports an unreadable replay fate as unknown before any write", async () => {
+  it("reports an ambiguous replay fate as unknown delivery before any write", async () => {
     const f = transportFixture();
     f.outbox.record({ outboxId: "wake-intent-unknown", senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
-    vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "unknown" });
+    vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
     const result = await f.transport.send("a", "wake", { ownsOutboxRow: true, forceTmux: true, deliveryId: "wake-intent-unknown", expectedNodeId: mintNodeId("a") });
     expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_unknown" });
+    expect(f.commands).toEqual([]);
+    f.db.close();
+  });
+  it("keeps a recorded-node direct row open when guard refusal meets an ambiguous name", async () => {
+    const f = transportFixture();
+    f.outbox.record({ outboxId: "ambiguous-direct", senderSession: "unknown", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
+    vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
+    f.transport["attempt"] = () => Promise.resolve({ ok: false, sessionName: "a", sent: false, reason: "guard_target_unknown", error: "name is ambiguous" });
+    const result = await f.transport.send("a", "wake", { deliveryId: "ambiguous-direct" });
+    expect(result).toMatchObject({ ok: true, sent: false, outcome: "retained", reason: "target_ambiguous" });
     expect(f.commands).toEqual([]);
     f.db.close();
   });

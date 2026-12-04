@@ -257,14 +257,15 @@ export class MessagePump {
     if (!gate) {
       const bounded = this.expireBounded(message);
       if (bounded !== undefined) return bounded;
-      // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
-      // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
+      // Only a row the pump took can be ended when its target is gone or replaced.
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
-      if (message.targetNode.kind === "node" && (fate?.kind === "unknown" || this.deps.directory.fate(message.seat).kind === "unknown")) {
+      if (fate?.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
+      if (fate?.kind === "gone") return this.end(message, fate.reason);
+      // Null may mean an ambiguous name rather than a gateless seat. Hold that seat without ending or returning its rows.
+      if (fate?.kind === "ambiguous" || this.deps.directory.fate(message.seat).kind === "ambiguous") {
         this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, "target_ambiguous");
       }
-      return fate?.kind === "removed" ? this.end(message, fate.reason, true, "target_replaced")
-        : fate?.kind === "gone" ? this.end(message, fate.reason) : "stop";
+      return "stop";
     }
     const lookup = await this.readGate(gate, message);
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.

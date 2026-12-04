@@ -49,6 +49,10 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
       const ageMs = now.getTime() - (seat.oldestAcceptedAt === null ? Number.NaN : Date.parse(seat.oldestAcceptedAt));
       const headAgeMs = now.getTime() - (seat.headAcceptedAt === null ? Number.NaN : Date.parse(seat.headAcceptedAt));
       const headAge = Number.isFinite(headAgeMs) ? `${Math.floor(headAgeMs / 60_000)} min` : "age unknown";
+      if (seat.pauseReason === "target_ambiguous") {
+        rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: the name answers more than one live seat (head ${seat.headId}). They wait until one remains.`));
+        continue;
+      }
       // Compatibility can affect any open row, not just the head whose pause is described below.
       if (seat.farUnboundCount > 0) {
         const detail = seat.farBindingMode === "far_unbound" && seat.pauseReason === "far_unbound"

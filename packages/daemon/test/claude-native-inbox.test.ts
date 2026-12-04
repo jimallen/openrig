@@ -945,6 +945,15 @@ describe("sweep: the deadline rule (R3)", () => {
     expect(row(f.db, id)?.state).toBe("sending");
   });
 
+  it("waits when its seat name is ambiguous: no fallback, nothing settled", async () => {
+    const f = make({ seatDirectory: { fate: () => ({ kind: "ambiguous" as const }) } }); const id = await pending(f);
+    f.db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 1 WHERE outbox_id = ?").run(id);
+    recordActivity(f.db, "Stop", at(f, 5_000));
+    f.clock.t += 130_000;
+    expect(f.inbox.sweep()).toEqual({ fallbacks: [], settled: [] });
+    expect(row(f.db, id)?.state).toBe("sending");
+  });
+
   it("before the deadline nothing moves, even after a boundary", async () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));

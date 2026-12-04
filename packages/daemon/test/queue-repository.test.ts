@@ -48,6 +48,19 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("leaves a pending wake untouched when its destination becomes ambiguous", async () => {
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    repo.attachOutbox(outbox, fixtureSeatDirectory);
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
+    const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
+    repo.attachOutbox(outbox, { fate: () => ({ kind: "ambiguous" }) });
+    repo.attachTransport({ send });
+    const result = await repo.drainPendingWakeIntents();
+    expect(send).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ delivered: 0, failed: 0, indeterminate: 0 });
+    expect(repo.getById(item.qitemId)).not.toBeNull();
+  });
+
   it.each(["create", "caller transaction"] as const)("delegates %s insertion and rolls back a persisted writer failure", async (path) => {
     const id = mintQitemId(`create-writer-${path}`);
     const original = repo["items"].insertCreatedItem.bind(repo["items"]);

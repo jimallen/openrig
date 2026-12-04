@@ -564,7 +564,7 @@ describe("queue routes", () => {
   });
 
   it("outbox record refuses an ambiguous destination without writing a row", async () => {
-    queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "unknown" }) });
+    queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "ambiguous" }) });
     const res = await app.request("/api/queue/outbox/record", {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig" },
       body: JSON.stringify({ destinationSession: "you@rig", body: "hi" }),

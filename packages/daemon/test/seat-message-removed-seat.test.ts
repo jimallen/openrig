@@ -617,7 +617,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
         reachedNodes.push(guard.target(message.seat).nodeId);
         return Promise.resolve({ kind: "sent" as const });
       }, message.expectedNodeId, message.nodeAddressed) };
-      const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "unknown" }) }, held, senders, clock: () => now, log: () => undefined,
+      const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "ambiguous" }) }, held, senders, clock: () => now, log: () => undefined,
         ports: { gateFor: () => gate, hopFor: () => guardedHop } });
       await pump.tick();
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);

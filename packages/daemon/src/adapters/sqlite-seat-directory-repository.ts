@@ -57,7 +57,7 @@ export class DbSeatDirectory implements SeatDirectory {
       if (admitted) return { kind: "live", occupantGeneration: admitted.occupant, conversation: admitted.conversation, nodeId: admitted.nodeId };
     }
     if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation, nodeId: live[0]!.nodeId };
-    if (live.length > 1) return { kind: "unknown" };
+    if (live.length > 1) return { kind: "ambiguous" };
     if (liveRigs.length > 0) return { kind: "gone", reason: `no seat ${seat} in rig ${liveRigs[0]!.name}` };
     return { kind: "gone", reason: `no seat ${seat} exists` };
   }

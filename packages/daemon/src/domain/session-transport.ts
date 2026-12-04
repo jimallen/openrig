@@ -1848,7 +1848,7 @@ export class SessionTransport {
       throw error;
     }
     if (custody && result.reason === "guard_target_unknown" && result.sent === false
-      && this.outboxPorts.seatDirectory.fate(sessionName).kind === "unknown") {
+      && this.outboxPorts.seatDirectory.fate(sessionName).kind === "ambiguous") {
       const row = ledger.recorded(accepted.id);
       if (row?.targetNode.kind === "node" && !row.ackEvidence) {
         ledger.settleClaimed(custody, result, { keepOpenOnRefusal: true });
@@ -2052,7 +2052,7 @@ export class SessionTransport {
           const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
             acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
             guardNodeId: entry.guardBinding?.nodeId ?? null });
-          if (fate.kind === "unknown" || fate.kind === "vacant") { targetUnknown = true; return true; }
+          if (fate.kind === "ambiguous" || fate.kind === "vacant") { targetUnknown = true; return true; }
           return fate.kind === "removed" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
         });
       };
@@ -2261,7 +2261,7 @@ export class SessionTransport {
       const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
         acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
         guardNodeId: entry.guardBinding?.nodeId ?? null });
-      if (fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== eligible.nodeId)) {
+      if (fate.kind === "removed" || fate.kind === "ambiguous" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== eligible.nodeId)) {
         return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." };
       }
     }

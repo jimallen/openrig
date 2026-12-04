@@ -8,7 +8,7 @@ import type { NodeId } from "../node-id.js";
 import type { Instant } from "../time-values.js";
 import type { TargetNode } from "./target-node.js";
 
-/** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
+/** Which seats the pump may serve. For a non-node target, callers ask SeatDirectory.fate before treating null as no gate: a name can be ambiguous. */
 export interface SeatMessagingPorts {
   gateFor(seat: string, target?: TargetNode): SeatGate | null;
   hopFor(seat: string, target?: TargetNode): LastHop | null;
@@ -18,7 +18,7 @@ export interface SeatMessagingPorts {
 export const NO_SEAT_MESSAGING_PORTS: SeatMessagingPorts = { gateFor: () => null, hopFor: () => null };
 
 /** `live` covers a stopped seat: it can come back. `gone` is for good (Jim, 2026-11-01: a message for a seat that is gone goes to its successor if there is one, labelled; it is returned to its sender only after the rig is archived, or when the seat never existed in a live rig, and the reason is true).
- *  `unknown` proves nothing, so the pump does nothing on it. */
+ *  `ambiguous` means more than one live node answers; the pump holds the seat. */
 export type SeatFate =
   /** `occupantGeneration` is minted at every launch (lifecycle text is bound to it); `conversation` is the agent's, which a launch that resumes does not change
    *  (ordinary text is bound to it). Absent: the same as the generation. */
@@ -29,7 +29,7 @@ export type SeatFate =
    *  address, and until the rig is archived the message waits for it: it is neither attempted nor returned. */
   | { readonly kind: "vacant"; readonly rig: string }
   | { readonly kind: "gone"; readonly reason: string }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "ambiguous" };
 
 export interface GenerationNodeLookup {
   nodeOfGeneration(generation: string): NodeId | null;

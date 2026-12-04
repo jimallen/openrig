@@ -26,7 +26,7 @@ export class TargetNodeAdmissionError extends Error {
 export function targetNodeAtAdmission(directory: SeatDirectory, seat: string): TargetNode {
   const fate = directory.fate(seat);
   if (fate.kind === "live") return fate.nodeId === undefined ? targetNode.noLocalNode() : targetNode.node(fate.nodeId);
-  if (fate.kind === "unknown") throw new TargetNodeAdmissionError(seat);
+  if (fate.kind === "ambiguous") throw new TargetNodeAdmissionError(seat);
   return targetNode.noLocalNode();
 }
 

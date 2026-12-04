@@ -269,6 +269,19 @@ describe("transport: the native branch", () => {
     expect(typed()).toEqual([]);
   });
 
+  it("does not replay a recorded row to the native socket when its seat name is ambiguous", async () => {
+    const d = db(); let written = "";
+    const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
+    await registered(d, inbox);
+    outbox.record({ outboxId: "ambiguous-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("recorded")));
+    const { t, typed } = transport(d, inbox);
+    vi.spyOn(t["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
+    const result = await t.send(SEAT, "old text", { actorSession: SENDER, deliveryId: "ambiguous-native" });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
+    expect(written).toBe("");
+    expect(typed()).toEqual([]);
+  });
+
   it("forceTmux (the sweeper's fallback) never takes the native branch", async () => {
     const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
     const { t } = transport(d, inbox);
@@ -865,10 +878,10 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     expect(x.settled).toEqual([["wake-intent-a", "delivered"], ["wake-intent-b", "delivered"]]);
     expect(x.recorded).toEqual([["qitem-a", "verified"], ["qitem-b", "verified"]]);
   });
-  it.each(["unknown", "vacant", "wrong-node", "unreadable"])("rearms a recorded-node row when its target is %s", async (kind) => {
+  it.each(["ambiguous", "vacant", "wrong-node", "unreadable"])("rearms a recorded-node row when its target is %s", async (kind) => {
     const x = io({ ok: true, verified: true });
     const row = { ...entry("wake-intent-a", "qitem-a"), targetNode: targetNode.node(mintNodeId("node-a")) };
-    const seatDirectory = { fate: () => { if (kind === "unreadable") throw new Error("unreadable"); return kind === "unknown" ? { kind: "unknown" as const } : kind === "vacant" ? { kind: "vacant" as const, rig: "rig" } : { kind: "live" as const, nodeId: mintNodeId("node-b"), occupantGeneration: null }; } };
+    const seatDirectory = { fate: () => { if (kind === "unreadable") throw new Error("unreadable"); return kind === "ambiguous" ? { kind: "ambiguous" as const } : kind === "vacant" ? { kind: "vacant" as const, rig: "rig" } : { kind: "live" as const, nodeId: mintNodeId("node-b"), occupantGeneration: null }; } };
     await failOverToTmux(x.deps, { ...x.io, seatDirectory, getById: () => row }, [{ outboxId: row.outboxId, outboxIds: [row.outboxId], sessionName: SEAT, senderSession: row.senderSession, body: row.body, auditPointer: row.auditPointer, wake: true }]);
     expect(x.sent).toEqual([]);
     expect(x.settled).toEqual([[row.outboxId, "sending"]]);
@@ -914,6 +927,13 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
   it("keeps a native fallback waiting when its seat is vacant on a live rig", async () => {
     const x = io({ ok: true, verified: true });
     const seatDirectory = { fate: () => ({ kind: "vacant" as const, rig: "rig" }) };
+    await failOverToTmux(x.deps, { ...x.io, seatDirectory }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a"], sessionName: SEAT, senderSession: SENDER, body: "a", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([]);
+    expect(x.settled).toEqual([]);
+  });
+  it("keeps an unbound native fallback waiting when its seat name is ambiguous", async () => {
+    const x = io({ ok: true, verified: true });
+    const seatDirectory = { fate: () => ({ kind: "ambiguous" as const }) };
     await failOverToTmux(x.deps, { ...x.io, seatDirectory }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a"], sessionName: SEAT, senderSession: SENDER, body: "a", auditPointer: "qitem-a", wake: true }]);
     expect(x.sent).toEqual([]);
     expect(x.settled).toEqual([]);

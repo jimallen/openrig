@@ -23,6 +23,7 @@ import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { partId } from "../src/domain/seat-messaging/long-message.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type PumpCustody, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type HeldMessages, type HoldStatus, type SeatDirectory, type SeatFate, type SenderReturn, type SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
+import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
@@ -495,6 +496,65 @@ describe("the message pump", () => {
       expect(w.hop.calls).toEqual([]);
       expect(row(db, "plain").message_state).toBeNull();
       expect(row(db, "u1")).toMatchObject({ message_state: "accepted", attempts: 0, next_attempt_at: null });
+    });
+
+    it("holds an ambiguous no-node seat and still delivers another seat in the same pass", async () => {
+      const ambiguous = "ambiguous@r";
+      w.ungated.add(ambiguous);
+      w.fates.set(ambiguous, { kind: "ambiguous" });
+      accept("ambiguous-message", ambiguous);
+      accept("other-message", SEAT);
+      await pump.tick();
+      expect(store.headOf(ambiguous)?.pauseReason).toBe("target_ambiguous");
+      expect(w.hop.calls.map((call) => call.ids[0])).toEqual(["other-message"]);
+      expect(w.returned).toEqual([]);
+      expect(row(db, "ambiguous-message")).toMatchObject({ message_state: "attempting", attempts: 0 });
+      w.gate.record(messageId("other-message"));
+      await pump.tick();
+      expect(row(db, "other-message").message_state).toBe("received");
+    });
+
+    it("health names an ambiguous target instead of reporting no gate", () => {
+      const ambiguous = "ambiguous@r";
+      w.ungated.add(ambiguous);
+      accept("ambiguous-health", ambiguous);
+      store.recordGateUnavailable(messageId("ambiguous-health"), w.now + 1000, "target_ambiguous");
+      const health = new SeatMessagingHealthSource(store, w.deps(store).ports, () => new Date(Date.now() + MESSAGE_STUCK_AFTER_MS + 60_000));
+      const notices = JSON.stringify(health.coverage());
+      expect(notices).toMatch(/more than one live seat/i);
+      expect(notices).not.toContain("declares no gate");
+    });
+
+    it.each([
+      ["no local node", targetNode.noLocalNode(), 1],
+      ["legacy target", targetNode.unrecorded("legacy row"), 1],
+      ["unowned no local node", targetNode.noLocalNode(), 0],
+      ["unowned legacy target", targetNode.unrecorded("legacy row"), 0],
+      ["recorded node", targetNode.node(mintNodeId("node-1")), 1],
+      ["unowned recorded node", targetNode.node(mintNodeId("node-1")), 0],
+    ] as const)("holds %s when its contextual fate is ambiguous", async (_label, target, owned) => {
+      const seat = "ambiguous@r";
+      w.ungated.add(seat);
+      w.fates.set(seat, { kind: "ambiguous" });
+      store.accept({ id: messageId("matrix"), seat, sender: "lead@r", body: "body" }, target);
+      db.prepare("UPDATE outbox_entries SET message_pump_owned = ? WHERE outbox_id = ?").run(owned, "matrix");
+      await pump.tick();
+      expect(store.headOf(seat)?.pauseReason).toBe("target_ambiguous");
+      expect(w.hop.calls).toEqual([]);
+      expect(w.returned).toEqual([]);
+    });
+
+    it.each(["contextual", "name"] as const)("holds when %s fate alone is ambiguous", async (ambiguousAt) => {
+      const seat = "ambiguous@r";
+      w.ungated.add(seat);
+      const directory: SeatDirectory = { fate: (_seat, target) =>
+        (ambiguousAt === "contextual") === (target !== undefined)
+          ? { kind: "ambiguous" } : { kind: "live", occupantGeneration: null } };
+      pump = new MessagePump({ ...w.deps(store), directory });
+      accept("one-ambiguity", seat);
+      await pump.tick();
+      expect(store.headOf(seat)?.pauseReason).toBe("target_ambiguous");
+      expect(w.returned).toEqual([]);
     });
   });
 
@@ -1336,9 +1396,9 @@ describe("the message pump", () => {
       expect(w.returned.map((r) => r.id)).toEqual(["m1"]);
     });
 
-    it("an unknown fate proves nothing", async () => {
+    it("an ambiguous fate keeps the existing gated path", async () => {
       accept("m1");
-      w.fates.set(SEAT, { kind: "unknown" });
+      w.fates.set(SEAT, { kind: "ambiguous" });
       await pump.tick();
       expect(row(db, "m1").message_state).toBe("attempting");
       expect(w.hop.calls).toHaveLength(1);

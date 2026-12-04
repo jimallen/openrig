@@ -126,7 +126,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
       registry.updateBinding(other.id, { tmuxSession: SEAT });
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("unknown");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("ambiguous");
       expect(() => targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)).toThrow("does not resolve to one seat node");
       expect(db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = 'two1'").get()).toBeUndefined();
     });

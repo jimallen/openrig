@@ -113,7 +113,7 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
           try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason }); }
           catch (error) { io.reportHandlerError(id, error); }
         }
-      } else if (fate.kind === "unknown" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
+      } else if (fate.kind === "ambiguous" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
         if (entry.targetNode.kind === "node") retry(id);
       } else {
         if (fate.kind === "live" && fate.nodeId !== undefined) {
