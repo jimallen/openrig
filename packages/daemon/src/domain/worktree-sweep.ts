@@ -174,8 +174,8 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   if (!surelyWithin(path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR), tree.path) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
     return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
   }
-  if (tree.ownerMarker !== null && !validOwnerMarker(tree.ownerMarker)) return { cls: "UNREADABLE", why: "owner marker is malformed" };
-  const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
+  const malformedOwner = tree.ownerMarker !== null && !validOwnerMarker(tree.ownerMarker);
+  const owner = tree.ownerMarker === null || malformedOwner ? null : parseOwnerMarker(tree.ownerMarker);
   if (owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
     return { cls: "LIVE", why: "its owner seat is running" };
   }
@@ -185,6 +185,7 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
   if (!processes.ok) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
   if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${tree.dirtyEntries} changed or untracked path(s)` };
+  if (malformedOwner) return { cls: "UNREADABLE", why: "owner marker is malformed" };
   if (!owner) return { cls: "UNKNOWN_OWNER", why: "no owner marker (made before markers, or outside the shim)" };
   // o2ic U2 review F1: "its owner seat is not running" rests on the live seats, so an unreadable read never says it.
   if ("ok" in live) return { cls: "UNREADABLE", why: `the live seats could not be read (${live.reason}), so no owner is called stopped` };

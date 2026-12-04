@@ -22,6 +22,15 @@ function tree(over: Partial<WorktreeFacts> = {}): WorktreeFacts {
 const cls = (t: WorktreeFacts, live: LiveSeats = none, procs: ProcessCwds = noProcs) => classifyWorktree(t, repo, live, procs).cls;
 
 describe("worktree sweep core: one class per tree, in precedence order", () => {
+  it.each([
+    ["LIVE", { dirtyEntries: 0 }, { ok: true, cwds: ["/r/.rig-worktrees/t1/sub"] }],
+    ["LOCKED", { locked: true }, noProcs],
+    ["DIRTY", { dirtyEntries: 2 }, noProcs],
+  ] as const)("keeps independently established %s when its owner marker is malformed", (expected, facts, procs) => {
+    const candidate = tree({ ...facts, ownerMarker: "session=\uFFFD\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\n" });
+    expect(cls(candidate, none, procs)).toBe(expected);
+    expect(sweepRepo(repo, { trees: [candidate], rigWorktreeEntries: [] }, none, procs).rows[0]?.cls).toBe(expected);
+  });
   it("OWNER_STOPPED only when clean, owner known and not running, and nothing inside", () => {
     expect(cls(tree())).toBe("OWNER_STOPPED");
   });

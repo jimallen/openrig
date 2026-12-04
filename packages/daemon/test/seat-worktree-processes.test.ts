@@ -47,6 +47,17 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
   const noProcesses = () => Promise.resolve({ ok: true as const, cwds: [], processes: [] });
   const left = (warnings: string[]) => warnings.filter((w) => w.startsWith("Worktree "));
 
+  it.each([
+    ["LIVE", {}, { ok: true as const, cwds: ["/r/.rig-worktrees/a/sub"], processes: [] }],
+    ["LOCKED", { locked: true }, { ok: true as const, cwds: [], processes: [] }],
+    ["DIRTY", { dirtyEntries: 2 }, { ok: true as const, cwds: [], processes: [] }],
+  ] as const)("reports independently established %s for a malformed owner", async (expected, facts, processes) => {
+    const candidate = tree("/r/.rig-worktrees/a", "session=\uFFFD\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\n", facts);
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: inventoryOf([candidate]), processCwds: () => Promise.resolve(processes) });
+    expect(left(warnings)).toHaveLength(1);
+    expect(left(warnings)[0]).toContain(`is left behind: ${expected},`);
+  });
+
   it("names each tree the seat owns (by node id, by session, or holding its cwd when unmarked) and no other, with branch, class and next command", async () => {
     const trees = [
       tree("/r/.rig-worktrees/by-node", "node=01M8NX6AYH5V8XB1ZQJ356XVAN\nsession=other@r"),
