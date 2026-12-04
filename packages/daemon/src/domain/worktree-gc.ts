@@ -25,8 +25,7 @@ export type GcKeepCode =
   | "patch-check-failed"
   | "unreachable-after-removal"
   | "reachability-unreadable"
-  | "changed-since-check"
-  | "owner-present";
+  | "changed-since-check";
 
 export interface GcKeepReason {
   code: GcKeepCode;
@@ -102,7 +101,7 @@ export interface WorktreeGcInventory { list(): Promise<Read<GcInventory>> }
 export interface WorktreeGcFactsReader { read(tree: GcListedTree): Promise<GcTreeFacts> }
 export interface WorktreeRemover { remove(tree: GcListedTree): Promise<Read<void>> }
 /** Re-read the owner marker and the complete seat inventory; any uncertainty is an error. */
-export interface WorktreeOwnerPresence { check(tree: GcListedTree): Promise<{ ok: true; present: boolean } | { ok: false; error: string }> }
+export interface WorktreeOwnerPresence { check(tree: Pick<GcListedTree, "registeredPath">): Promise<{ ok: true; present: boolean } | { ok: false; error: string }> }
 export interface WorktreeGcPorts {
   ownerPresence: WorktreeOwnerPresence;
   inventory: WorktreeGcInventory;
@@ -179,7 +178,7 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
     if (verdict.reasons.length > 0) continue;
     verdict.reasons = gcKeepReasons(await ports.facts.read(tree), effectivePolicy, policy.ownerGone);
     if (verdict.reasons.length > 0) continue;
-    const firstOwner = policy.ownerGone ? await checkOwnerPresence(ports.ownerPresence, tree) : null;
+    const firstOwner = await checkOwnerPresence(ports.ownerPresence, tree);
     if (firstOwner !== null) { verdict.reasons = [firstOwner]; continue; }
     if (!policy.apply) { verdict.outcome = "would-remove"; continue; }
     const again = gcKeepReasons(await ports.facts.read(tree), effectivePolicy, policy.ownerGone);
@@ -187,7 +186,7 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
       verdict.reasons = [{ code: "changed-since-check", detail: `changed after it was judged removable: ${again.map((r) => r.code).join(", ")}` }, ...again];
       continue;
     }
-    const nextOwner = policy.ownerGone ? await checkOwnerPresence(ports.ownerPresence, tree) : null;
+    const nextOwner = await checkOwnerPresence(ports.ownerPresence, tree);
     if (nextOwner !== null) {
       verdict.reasons = [{ code: "changed-since-check", detail: "owner presence changed or could not be verified after the first check" }, nextOwner];
       continue;
@@ -199,7 +198,7 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
   return report;
 }
 
-async function checkOwnerPresence(port: WorktreeOwnerPresence, tree: GcListedTree): Promise<GcKeepReason | null> {
+export async function checkOwnerPresence(port: WorktreeOwnerPresence, tree: Pick<GcListedTree, "registeredPath">): Promise<KeepReason | null> {
   try {
     const result = await port.check(tree);
     if (!result.ok) return { code: "owner-unreadable", detail: result.error };

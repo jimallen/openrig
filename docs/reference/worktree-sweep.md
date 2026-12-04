@@ -1,10 +1,9 @@
 # `rig worktree sweep`
 
-Removes the git worktrees that seats and tools leave behind once their work has merged. It is local and
-daemon-free: every fact comes from git itself (`git worktree list`), so it covers worktrees any seat created,
-wherever it put them. Daemon-free means no running daemon is needed: the removal rule is a pure module the CLI imports from the
-daemon package, [`domain/worktree-removal.ts`](../../packages/daemon/src/domain/worktree-removal.ts), so a later automatic removal
-applies the same judgement. The git and process probes, and the removal itself, are the CLI's:
+Removes eligible git worktrees that seats leave behind once their work has merged. Git and process probes establish the worktree's state;
+the recorded local daemon establishes whether its owner still exists. A tree with no readable, valid owner marker or no readable daemon
+inventory is kept. The removal rule is a pure module the CLI imports from the daemon package,
+[`domain/worktree-removal.ts`](../../packages/daemon/src/domain/worktree-removal.ts). The git and process probes, and the removal itself, are the CLI's:
 [`packages/cli/src/worktree-sweep.ts`](../../packages/cli/src/worktree-sweep.ts) and
 [`commands/worktree.ts`](../../packages/cli/src/commands/worktree.ts).
 
@@ -79,7 +78,12 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `merge-check-failed` | The ancestry check itself failed. |
 | `too-recent` | Git activity inside `--older-than`. |
 | `age-unreadable` | The git directory timestamps could not be read. |
+| `owner-present` | The owner is still known to the local daemon, including in an archived rig. |
+| `owner-unreadable` | The owner marker or the local daemon's owner inventory could not establish that the owner is absent. |
 | `remove-refused` | `--apply` ran and git refused the removal (for example a submodule). The worktree is left in place and the exit status is 1. |
+
+Sweep and gc both require a valid owner marker and a readable local daemon inventory before a tree can be removed. They keep existing owners,
+including those in archived rigs, and recheck owner presence immediately before removal. A missing marker or unavailable inventory keeps the tree.
 
 ### Secret-looking ignored files
 
@@ -121,10 +125,10 @@ rig worktree gc --merged --older-than 24h --into release-7      # merged into a 
 - **Merged.** HEAD is an ancestor of the target, or every commit of HEAD is patch-equivalent on it (`git cherry` prints no `+`
   line), so a unit that was rebased or cherry-picked onto the target counts. The target is `origin/HEAD` unless `--into <branch>`
   names one; a local branch is never guessed.
-- **Owner-gone mode.** The command printed for a sweep's `SAFE_TO_REMOVE` row uses `--owner-gone`. In this mode the marker must name
-  a valid owner absent from every active and archived rig known to the local daemon; GC rechecks the marker and inventory before removal.
-  A missing or malformed marker or unavailable inventory keeps the tree, as does an existing owner. The mode also requires HEAD to be
-  an ancestor of the target and at least 24 hours of inactivity. Without this flag, the existing GC rules apply.
+- **Owner-gone mode.** The command printed for a sweep's `SAFE_TO_REMOVE` row uses `--owner-gone`. All gc modes require a valid owner
+  absent from every active and archived rig known to the local daemon, and recheck the marker and inventory before removal. A missing or
+  malformed marker or unavailable inventory keeps the tree, as does an existing owner. `--owner-gone` also requires HEAD to be an ancestor
+  of the target and at least 24 hours of inactivity.
 - **Reachable.** Every commit must stay reachable from a ref that survives: the tree's own branch (gc never deletes a branch) or
   another ref. A detached HEAD that no other ref contains is kept (`unreachable-after-removal`).
 - **The race.** Each tree judged removable is read and judged again just before the remove. Any reason then keeps it, prefixed

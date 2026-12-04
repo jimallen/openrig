@@ -5,7 +5,7 @@ import { gcWorktrees, renderGcReport, type GcRunReport } from "../worktree-gc.js
 
 /**
  * `rig worktree sweep` - z3. Removes git worktrees that are merged, clean, not locked, not in use
- * and not freshly touched. DRY RUN unless --apply. Local and daemon-free: the facts come from git.
+ * and not freshly touched. DRY RUN unless --apply. Owner presence comes from the recorded local daemon.
  * Branches are never deleted; run dirs (non-git directories) are out of scope here.
  */
 /** `--owner ""` would match no tree and read as "this seat owns nothing": refuse it rather than report an empty seat. */
@@ -22,7 +22,7 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
   cmd
     .command("sweep")
     .description(
-      "Report (default) or remove (--apply) linked git worktrees that are merged into the target ref, clean, unlocked, not in use and not recently touched. Never touches the main checkout, uncommitted work, unmerged commits, or a worktree holding ignored secret-looking files (.env, .env.*, *.pem, *.key). A repo without origin/HEAD (for example eztrack) needs --into <ref>.",
+      "Report (default) or remove (--apply) linked git worktrees that are merged into the target ref, clean, unlocked, not in use and not recently touched. Keeps trees with an existing or unverifiable owner using the local daemon. Never touches the main checkout, uncommitted work, unmerged commits, or a worktree holding ignored secret-looking files (.env, .env.*, *.pem, *.key). A repo without origin/HEAD (for example eztrack) needs --into <ref>.",
     )
     .option("--repo <path>", "Repository to sweep (repeatable; defaults to the repo containing the current directory)", (v: string, acc: string[]) => [...acc, v], [] as string[])
     .option("--into <ref>", "Ref a worktree's HEAD must be merged into (default: the remote default branch, origin/HEAD; required when the repo has none; a local branch is never guessed)")
@@ -41,6 +41,7 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
         return;
       }
       const report: SweepReport = await sweepWorktrees({
+        seatInventory,
         repos: opts.repo.length > 0 ? opts.repo : [process.cwd()],
         into: opts.into,
         olderThanMs,
@@ -57,7 +58,7 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
   cmd
     .command("gc")
     .description(
-      "Remove (or with --dry-run, report) linked worktrees that pass the merged, reachability, cleanliness and age checks. Opt-in: --merged and --older-than are both required. Removes with `git worktree remove` (never --force); branches are never deleted; nothing outside .rig-worktrees or behind a symlink is touched.",
+      "Remove (or with --dry-run, report) linked worktrees that pass the merged, reachability, cleanliness and age checks. Keeps trees with an existing or unverifiable owner using the local daemon. Opt-in: --merged and --older-than are both required. Removes with `git worktree remove` (never --force); branches are never deleted; nothing outside .rig-worktrees or behind a symlink is touched.",
     )
     .option("--repo <path>", "Repository to collect (repeatable; defaults to the repo containing the current directory)", (v: string, acc: string[]) => [...acc, v], [] as string[])
     .option("--merged", "Required: remove only worktrees merged into the target")

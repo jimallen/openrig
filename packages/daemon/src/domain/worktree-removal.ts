@@ -32,6 +32,7 @@ export type KeepCode =
   | "too-recent"
   | "age-unreadable"
   | "remove-refused"
+  | "owner-present"
   /** `--owner` (workspaces-2kk9 U3): the tree's owner marker could not be read, so it is kept and never judged. */
   | "owner-unreadable";
 

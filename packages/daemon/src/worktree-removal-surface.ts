@@ -3,7 +3,7 @@
 export { OPERATION_MARKERS, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, removalKeepReasons, assessWorktreeRemoval, within, type KeepCode, type KeepReason, type OperationMarker, type PresentTreeFacts,
   type Read, type RemovalPolicy, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader, surelyWithin } from "./domain/worktree-removal.js";
 // workspaces-hcp4: `rig worktree gc`, the opt-in removal built on that rule; the CLI supplies its three ports.
-export { collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, ownerScopeOf, seatOwnsTree, type OwnerScope, type TreeOwnership, type GcInventory, type GcKeepCode, type GcKeepReason, type GcListedTree, type GcPolicy,
+export { checkOwnerPresence, collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, ownerScopeOf, seatOwnsTree, type OwnerScope, type TreeOwnership, type GcInventory, type GcKeepCode, type GcKeepReason, type GcListedTree, type GcPolicy,
   type GcReport, type GcTreeFacts, type GcVerdict, type WorktreeGcPorts, type WorktreeOwnerPresence } from "./domain/worktree-gc.js";
 // workspaces-2kk9 U3: where the shim records a tree's owner, for `--owner` on gc and sweep.
 export { OWNER_MARKER_FILE, parseOwnerMarker, validOwnerMarker } from "./domain/worktree-sweep.js";

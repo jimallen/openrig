@@ -10,10 +10,10 @@
 
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { collectMergedWorktrees, parseOwnerMarker, validOwnerMarker, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
+import { collectMergedWorktrees, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
 import type { WorktreeSeatInventory } from "./worktree-seat-inventory.js";
 import {
-  defaultCwdProbe, git, ownerMarkerOf, ownerScope, parseWorktreeList, readOwnerMarkers, readTreeFacts, realpathOr, resolveTarget,
+  defaultCwdProbe, git, ownerMarkerOf, ownerScope, parseWorktreeList, readOwnerMarkers, readTreeFacts, realpathOr, resolveTarget, worktreeOwnerPresence,
   type CwdProbeResult, type ListedWorktree, type SweepOptions,
 } from "./worktree-sweep.js";
 
@@ -127,19 +127,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
   const sweepOpts: SweepOptions = { repos: [repo], olderThanMs: opts.olderThanMs, apply: false };
 
   const ports: WorktreeGcPorts = {
-    ownerPresence: {
-      check: async (tree) => {
-        const marker = ownerMarkerOf(await readOwnerMarkers(commonDir), tree.registeredPath);
-        if (!marker.ok) return { ok: false, error: marker.error };
-        if (marker.value === null || !validOwnerMarker(marker.value)) return { ok: false, error: "owner marker is missing or malformed" };
-        const owner = parseOwnerMarker(marker.value);
-        if (!owner) return { ok: false, error: "owner marker names no owner" };
-        const seats = await opts.seatInventory.read();
-        if (!seats.ok) return seats;
-        return { ok: true, present: (owner.session !== null && seats.value.sessions.includes(owner.session))
-          || (owner.node !== null && seats.value.nodeIds.includes(owner.node)) };
-      },
-    },
+    ownerPresence: worktreeOwnerPresence(commonDir, opts.seatInventory),
     inventory: {
       list: async () => {
         const trees: GcListedTree[] = [];

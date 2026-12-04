@@ -1,11 +1,11 @@
-// z3 — merged-worktree cleanup. Local, daemon-free: every fact comes from git itself
-// (`git worktree list`), so it works for worktrees any seat created, wherever it put them.
+// z3 — merged-worktree cleanup. Git supplies worktree facts; the recorded local daemon supplies owner presence.
 //
 // Safety posture (read before changing anything):
 //  - The only deletion primitive is `git worktree remove <path>` WITHOUT --force. Git refuses
 //    dirty (tracked-modified or untracked) and locked worktrees on its own, so it is a second
 //    guard behind our own checks. This module never recursive-deletes a path itself.
 //  - Every probe that cannot be read yields a KEEP with the reason, never "absent, so proceed".
+//  - An owner that still exists, or whose marker or inventory cannot be read, keeps the tree.
 //  - Merged means: the worktree HEAD is an ancestor of one named target ref (the remote default
 //    branch unless --into). A local-only `main` is never guessed: commits merged only into an
 //    unpushed local branch would not be safe on any remote.
@@ -15,9 +15,10 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
-  OWNER_MARKER_FILE, assessWorktreeRemoval, ownerScopeOf, looksSecret, surelyWithin,
-  type KeepReason, type Read,
+  OWNER_MARKER_FILE, assessWorktreeRemoval, checkOwnerPresence, ownerScopeOf, looksSecret, parseOwnerMarker, surelyWithin, validOwnerMarker,
+  type KeepReason, type Read, type WorktreeOwnerPresence,
 } from "@openrig/daemon/worktree-removal";
+import { localWorktreeSeatInventory, type WorktreeSeatInventory } from "./worktree-seat-inventory.js";
 import { formatWorktreeProcess, type WorktreeProcess } from "@openrig/daemon/worktree-processes";
 import { defaultCwdProbe, git, worktreeRemovalFactsReader, type CwdProbeResult, type ListedWorktree } from "@openrig/daemon/worktree-removal-facts";
 export { defaultCwdProbe, git, lsofCwdProbe, newestActivityMs, readTreeFacts, WALK_ENTRY_CAP, type CwdProbeDeps, type CwdProbeResult, type GitResult, type ListedWorktree, type LsofRun } from "@openrig/daemon/worktree-removal-facts";
@@ -64,6 +65,8 @@ export interface SweepOptions {
   into?: string;
   olderThanMs: number;
   apply: boolean;
+  /** Read the local daemon's complete owner inventory; a failed read keeps the tree. */
+  seatInventory?: WorktreeSeatInventory;
   /** Only the trees this seat owns: its session name (e.g. build-arch@openrig) or node id, as its owner marker records them (U3). */
   owner?: string;
   /** Injectable for tests. Default reads every process's cwd (/proc on Linux, lsof elsewhere). */
@@ -177,6 +180,23 @@ export function ownerMarkerOf(markers: Read<Map<string, Read<string | null>>>, t
   return markers.value.get(treePath) ?? { ok: false, error: "no worktree admin dir names this tree" };
 }
 
+/** Read the marker and owner inventory afresh for each removal decision. */
+export function worktreeOwnerPresence(commonDir: string, seatInventory: WorktreeSeatInventory): WorktreeOwnerPresence {
+  return {
+    check: async (tree) => {
+      const marker = ownerMarkerOf(await readOwnerMarkers(commonDir), tree.registeredPath);
+      if (!marker.ok) return { ok: false, error: marker.error };
+      if (marker.value === null || !validOwnerMarker(marker.value)) return { ok: false, error: "owner marker is missing or malformed" };
+      const owner = parseOwnerMarker(marker.value);
+      if (!owner) return { ok: false, error: "owner marker names no owner" };
+      const seats = await seatInventory.read();
+      if (!seats.ok) return seats;
+      return { ok: true, present: (owner.session !== null && seats.value.sessions.includes(owner.session))
+        || (owner.node !== null && seats.value.nodeIds.includes(owner.node)) };
+    },
+  };
+}
+
 async function sweepRepo(
   repoArg: string,
   opts: SweepOptions,
@@ -226,6 +246,7 @@ async function sweepRepo(
   const reader = worktreeRemovalFactsReader(linked, linkedReal, mainReal, probe, opts, target.sha);
   const policy = { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: now };
   const markers = opts.owner === undefined ? null : await readOwnerMarkers(commonDir);
+  const ownerPresence = worktreeOwnerPresence(commonDir, opts.seatInventory ?? localWorktreeSeatInventory);
 
   for (let i = 0; i < linked.length; i++) {
     const wt = linked[i]!;
@@ -238,6 +259,10 @@ async function sweepRepo(
       }
     }
     const reasons: KeepReason[] = await assessWorktreeRemoval(reader, wt.path, policy);
+    if (reasons.length === 0) {
+      const ownerReason = await checkOwnerPresence(ownerPresence, { registeredPath: wt.path });
+      if (ownerReason) reasons.push(ownerReason);
+    }
     const dirExists = wt.prunable === null;
 
     const verdict: WorktreeVerdict = {
@@ -251,6 +276,13 @@ async function sweepRepo(
     };
 
     if (verdict.outcome === "would-remove" && opts.apply) {
+      const ownerReason = await checkOwnerPresence(ownerPresence, { registeredPath: wt.path });
+      if (ownerReason) {
+        verdict.outcome = "kept";
+        verdict.reasons.push(ownerReason);
+        report.worktrees.push(verdict);
+        continue;
+      }
       const rm = await git(["worktree", "remove", wt.path], home); // never --force
       if (rm.code === 0) verdict.outcome = "removed";
       else {

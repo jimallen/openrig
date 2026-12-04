@@ -1,7 +1,7 @@
 // z3 - merged-worktree cleanup. Every test drives REAL git on temp repositories (no mocks of git);
 // the only injected seams are the process-cwd probe and the clock. The consequence under test is
 // data loss: a sweep that removes a worktree holding uncommitted changes or unmerged commits.
-import { afterEach, beforeAll, afterAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -10,8 +10,10 @@ import { Command } from "commander";
 import { createProgram } from "../src/index.js";
 import { defaultCwdProbe, lsofCwdProbe, newestActivityMs, parseDuration, parseWorktreeList, renderSweepReport, sweepWorktrees, type CwdProbeResult, type LsofRun, type RepoReport, type WorktreeVerdict } from "../src/worktree-sweep.js";
 
+vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
+
 const NOBODY_HOME: CwdProbeResult = { cwds: [], unreadable: 0 };
-const noProbe = async (): Promise<CwdProbeResult> => NOBODY_HOME;
+const noProbe = (): Promise<CwdProbeResult> => Promise.resolve(NOBODY_HOME);
 // Far from wall clock on purpose: a clock-reversion mutant must not hide behind "now".
 const TEN_DAYS_LATER = (): number => Date.now() + 10 * 86_400_000;
 
@@ -38,6 +40,11 @@ afterAll(() => {
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function markAbsentOwner(tree: string): void {
+  const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+  fs.writeFileSync(path.join(dir, "openrig-owner"), "session=fixture@rig\n");
 }
 
 interface Fixture {
@@ -74,6 +81,7 @@ function makeFixture(opts: { originHead?: boolean } = {}): Fixture {
     wt,
     addWorktree: (name) => {
       git(repo, "worktree", "add", "-b", name, wt(name));
+      markAbsentOwner(wt(name));
       return wt(name);
     },
     commitAndMerge: (name) => {
@@ -234,6 +242,7 @@ describe("z3 worktree sweep: what it removes", () => {
   it("removes a detached worktree sitting on a merged commit", async () => {
     const f = makeFixture();
     git(f.repo, "worktree", "add", "--detach", f.wt("det"));
+    markAbsentOwner(f.wt("det"));
     const rep = await sweep(f, { apply: true });
     expect(verdict(rep, f.wt("det")).outcome).toBe("removed");
     expect(verdict(rep, f.wt("det")).branch).toBeNull();
@@ -489,7 +498,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
       apply: true,
       cwdProbe: noProbe,
       now: TEN_DAYS_LATER,
-      activity: async () => ({ ms: null, error: "stat refused" }),
+      activity: () => Promise.resolve({ ms: null, error: "stat refused" }),
     });
     const v = verdict(rep.repos[0]!, p);
     expect(codes(v)).toEqual(["age-unreadable"]);
@@ -582,7 +591,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const p = f.addWorktree("unit-a");
     const sub = path.join(p, "src");
     fs.mkdirSync(sub);
-    const rep = await sweep(f, { apply: true, probe: async () => ({ cwds: [sub], unreadable: 0 }) });
+    const rep = await sweep(f, { apply: true, probe: () => Promise.resolve({ cwds: [sub], unreadable: 0 }) });
     expect(codes(verdict(rep, p))).toEqual(["in-use"]);
     expect(fs.existsSync(p)).toBe(true);
     const prev = process.cwd();
@@ -600,9 +609,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const p = f.addWorktree("unit-a");
     const rep = await sweep(f, {
       apply: true,
-      probe: async () => {
-        throw new Error("lsof unavailable");
-      },
+      probe: () => Promise.reject(new Error("lsof unavailable")),
     });
     const v = verdict(rep, p);
     expect(codes(v)).toEqual(["in-use-probe-failed"]);
@@ -633,6 +640,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const f = makeFixture();
     const outer = f.addWorktree("outer");
     git(f.repo, "worktree", "add", "-b", "inner", path.join(outer, "inner"));
+    markAbsentOwner(path.join(outer, "inner"));
     const rep = await sweep(f, { apply: true });
     expect(codes(verdict(rep, outer))).toContain("contains-another-worktree");
     // The outer checkout survives; the inner one is itself merged and clean, so it may go on its own.
@@ -810,7 +818,7 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
   const DARWIN = "darwin" as const;
   // lsof -d cwd -Fn prints, per process: p<pid>, f<fd> (always "fcwd" here), n<path>.
   const lsofOut = (...cwds: string[]): string => cwds.map((c, i) => `p${100 + i}\nfcwd\nn${c}\n`).join("");
-  const probeWith = (run: LsofRun) => (): Promise<CwdProbeResult> => defaultCwdProbe({ platform: DARWIN, lsof: async () => run });
+  const probeWith = (run: LsofRun) => (): Promise<CwdProbeResult> => defaultCwdProbe({ platform: DARWIN, lsof: () => Promise.resolve(run) });
   const exit = (code: unknown, message: string) => ({ code, message });
 
   it("a process whose cwd is inside the worktree keeps it (in-use), even beside unrelated processes", async () => {
@@ -880,7 +888,7 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
   });
 
   it("the probe reports no unreadable-process count on macOS (lsof sees only the invoking user's processes)", async () => {
-    await expect(lsofCwdProbe(async () => ({ stdout: lsofOut("/a", "/b"), error: null }))).resolves.toEqual({ cwds: ["/a", "/b"], unreadable: 0 });
+    await expect(lsofCwdProbe(() => Promise.resolve({ stdout: lsofOut("/a", "/b"), error: null }))).resolves.toEqual({ cwds: ["/a", "/b"], unreadable: 0 });
   });
 
   // The real runner (`runLsof`: execFile glue and its error mapping) driven through a stub `lsof` found on PATH, so the
@@ -928,7 +936,7 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
 
   it("the platform decides the path: darwin uses the injected lsof runner, never /proc", async () => {
     let calls = 0;
-    await defaultCwdProbe({ platform: DARWIN, lsof: async () => { calls += 1; return { stdout: lsofOut("/x"), error: null }; } });
+    await defaultCwdProbe({ platform: DARWIN, lsof: () => { calls += 1; return Promise.resolve({ stdout: lsofOut("/x"), error: null }); } });
     expect(calls).toBe(1);
   });
 });
@@ -944,12 +952,12 @@ describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
     f.commitAndMerge("mine");
     const theirs = f.addWorktree("theirs");
     f.commitAndMerge("theirs");
-    mark(mine, "session=build-arch@openrig\nnode=01ARCH\n");
-    mark(theirs, "session=build-impl@openrig\nnode=01IMPL\n");
-    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "01ARCH", cwdProbe: noProbe, now: TEN_DAYS_LATER });
+    mark(mine, "session=build-arch@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAP\n");
+    mark(theirs, "session=build-impl@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAQ\n");
+    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "01M8NX6AYH5V8XB1ZQJ356XVAP", cwdProbe: noProbe, now: TEN_DAYS_LATER });
     expect(report.repos[0]!.worktrees.map((w) => [w.path, w.outcome])).toEqual([[mine, "removed"]]);
     expect([fs.existsSync(mine), fs.existsSync(theirs)]).toEqual([false, true]);
-    expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: APPLY, only trees whose owner marker names 01ARCH");
+    expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: APPLY, only trees whose owner marker names 01M8NX6AYH5V8XB1ZQJ356XVAP");
   });
 
   it.skipIf(process.getuid?.() === 0)("a marker that cannot be read keeps its tree unjudged, with the reason (skipped as root, which reads any mode)", async () => {

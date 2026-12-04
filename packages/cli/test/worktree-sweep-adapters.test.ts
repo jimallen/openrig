@@ -8,8 +8,10 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sweepWorktrees } from "../src/worktree-sweep.js";
+
+vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
 
 const LINUX = process.platform === "linux";
 const ENV = {
@@ -44,6 +46,7 @@ function fixture(...names: string[]): { repo: string; trees: string[] } {
   const trees = names.map((n) => {
     const t = path.join(root, n);
     git(repo, "worktree", "add", "-b", n, t);
+    fs.writeFileSync(path.join(git(t, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"), "session=fixture@rig\n");
     return t;
   });
   return { repo, trees };

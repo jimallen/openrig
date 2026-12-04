@@ -12,6 +12,8 @@ import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
+import { gcWorktrees } from "../src/worktree-gc.js";
+import { sweepWorktrees } from "../src/worktree-sweep.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -644,4 +646,202 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     expect(codes(verdictOf(result.report, t))).toEqual(["owner-unreadable"]);
     expect(fs.existsSync(t)).toBe(true);
   });
+});
+
+// workspaces-48op: private repo and daemon only; a live owner's clean tree must survive both removal paths.
+describe("workspaces-48op private live-owner reproduction", () => {
+  it("keeps a live owner's trees on sweep apply and gc without owner-gone", async () => {
+    const f = makeFixture();
+    const home = path.join(f.root, "private-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    const daemon = await createDaemon({ dbPath: ":memory:" });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("private-48op");
+      const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("build.live"));
+      const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("build-live@private-48op"));
+      forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
+      const trees = [f.add("sweep-live"), f.add("gc-live"), f.add("control-live")];
+      for (const tree of trees) {
+        const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+        fs.writeFileSync(path.join(dir, "openrig-owner"), `node=${node.id}\nsession=build-live@private-48op\n`);
+        f.age(tree);
+      }
+      const seatInventory: WorktreeSeatInventory = { read: async () => {
+        const response = await daemon.app.request("/api/worktree/seat-inventory");
+        if (response.status !== 200) return { ok: false, error: `HTTP ${response.status}` };
+        const value = await response.json() as { sessions: string[]; nodeIds: string[] };
+        return { ok: true, value };
+      } };
+      const inventory = await seatInventory.read();
+      expect(inventory.ok && inventory.value.nodeIds.includes(node.id)).toBe(true);
+      const cwdProbe = () => Promise.resolve({ cwds: [], unreadable: 0 });
+      const control = await gcWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86400000, apply: true, ownerGone: true, owner: node.id, cwdProbe });
+      expect(control.repos[0]?.worktrees.every((v) => v.outcome === "kept" && v.reasons.some((r) => r.code === "owner-present"))).toBe(true);
+      const swept = await sweepWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86400000, apply: true, owner: node.id, cwdProbe });
+      const gcTree = f.add("gc-after-sweep");
+      const gcDir = git(gcTree, "rev-parse", "--path-format=absolute", "--git-dir");
+      fs.writeFileSync(path.join(gcDir, "openrig-owner"), `node=${node.id}\nsession=build-live@private-48op\n`);
+      f.age(gcTree);
+      const gcResult = await gcWorktrees({ repos: [f.repo], seatInventory, olderThanMs: 86400000, apply: true, ownerGone: false, owner: node.id, cwdProbe });
+      console.log("48op private reproduction", JSON.stringify({ sweep: swept.repos[0]?.worktrees.map((v) => v.outcome), gc: gcResult.repos[0]?.worktrees.map((v) => v.outcome), remaining: [...trees, gcTree].map((tree) => fs.existsSync(tree)) }));
+      expect([...trees, gcTree].every((tree) => fs.existsSync(tree))).toBe(true);
+    } finally {
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+});
+
+describe("workspaces-48op owner presence through the worktree parser", () => {
+  const commands = [
+    ["sweep apply", ["sweep", "--apply", "--older-than", "24h"]],
+    ["gc", ["gc", "--merged", "--older-than", "24h"]],
+    ["gc owner-gone", ["gc", "--merged", "--older-than", "24h", "--owner-gone"]],
+  ] as const;
+  const previews = [
+    ["sweep preview", ["sweep", "--older-than", "24h"]],
+    ["gc preview", ["gc", "--merged", "--older-than", "24h", "--dry-run"]],
+    ["gc owner-gone preview", ["gc", "--merged", "--older-than", "24h", "--owner-gone", "--dry-run"]],
+  ] as const;
+
+  async function run(args: readonly string[], repo: string, seatInventory: WorktreeSeatInventory): Promise<Report> {
+    const p = createProgram({ worktreeSeatInventory: seatInventory });
+    const logs: string[] = [];
+    const log = console.log;
+    const previousExit = process.exitCode;
+    console.log = (...values: unknown[]) => void logs.push(values.join(" "));
+    process.exitCode = undefined;
+    try {
+      await p.parseAsync(["node", "rig", "worktree", ...args, "--repo", repo, "--json"]);
+      expect(process.exitCode ?? 0).toBe(0);
+      return JSON.parse(logs.join("\n")) as Report;
+    } finally {
+      console.log = log;
+      process.exitCode = previousExit;
+    }
+  }
+
+  it.each(commands)("%s keeps a live owner and removes an absent owner", async (_name, args) => {
+    const f = makeFixture();
+    const live = f.add("live-owner");
+    const gone = f.add("gone-owner");
+    const goneDir = git(gone, "rev-parse", "--path-format=absolute", "--git-dir");
+    fs.writeFileSync(path.join(goneDir, "openrig-owner"), "session=departed@rig\n");
+    f.age(live); f.age(gone);
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: ["fixture@rig"], nodeIds: [] } }) };
+    const report = await run(args, f.repo, inventory);
+    expect(verdictOf(report, live)?.outcome).toBe("kept");
+    expect(codes(verdictOf(report, live))).toContain("owner-present");
+    expect(verdictOf(report, gone)?.outcome).toBe("removed");
+    expect([fs.existsSync(live), fs.existsSync(gone)]).toEqual([true, false]);
+  });
+
+  it.each(previews)("%s reports a live owner as kept and an absent owner as removable", async (_name, args) => {
+    const f = makeFixture();
+    const live = f.add("preview-live");
+    const gone = f.add("preview-gone");
+    fs.writeFileSync(path.join(git(gone, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"), "session=departed@rig\n");
+    f.age(live); f.age(gone);
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: ["fixture@rig"], nodeIds: [] } }) };
+    const report = await run(args, f.repo, inventory);
+    expect(codes(verdictOf(report, live))).toContain("owner-present");
+    expect(verdictOf(report, gone)?.outcome).toBe("would-remove");
+    expect([fs.existsSync(live), fs.existsSync(gone)]).toEqual([true, true]);
+  });
+
+  it.each(commands)("%s keeps a tree when its owner appears before removal", async (_name, args) => {
+    const f = makeFixture();
+    const tree = f.add("owner-returned");
+    f.age(tree);
+    let reads = 0;
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: ++reads === 1 ? [] : ["fixture@rig"], nodeIds: [] } }) };
+    const report = await run(args, f.repo, inventory);
+    expect(reads).toBe(2);
+    expect(verdictOf(report, tree)?.outcome).toBe("kept");
+    expect(codes(verdictOf(report, tree))).toContain("owner-present");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+
+  it.each(commands)("%s keeps a live owner even with --owner", async (_name, args) => {
+    const f = makeFixture();
+    const tree = f.add("owner-filtered");
+    f.age(tree);
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: ["fixture@rig"], nodeIds: [] } }) };
+    const report = await run([...args, "--owner", "fixture@rig"], f.repo, inventory);
+    expect(codes(verdictOf(report, tree))).toContain("owner-present");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+
+  it.each(commands)("%s rereads a changed owner marker before removal", async (_name, args) => {
+    const f = makeFixture();
+    const tree = f.add("owner-marker-changed");
+    const marker = path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    f.age(tree);
+    let reads = 0;
+    const inventory: WorktreeSeatInventory = { read: () => {
+      reads++;
+      if (reads === 1) fs.writeFileSync(marker, "session=returned@rig\n");
+      return Promise.resolve({ ok: true, value: { sessions: ["returned@rig"], nodeIds: [] } });
+    } };
+    const report = await run(args, f.repo, inventory);
+    expect(reads).toBe(2);
+    expect(codes(verdictOf(report, tree))).toContain("owner-present");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+
+  it.each(commands)("%s keeps a tree when inventory cannot be read", async (_name, args) => {
+    const f = makeFixture();
+    const tree = f.add("inventory-unavailable");
+    f.age(tree);
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: false, error: "private inventory unavailable" }) };
+    const report = await run(args, f.repo, inventory);
+    expect(verdictOf(report, tree)?.outcome).toBe("kept");
+    expect(codes(verdictOf(report, tree))).toContain("owner-unreadable");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+
+  it.each(commands)("%s keeps a tree whose owner marker is missing", async (_name, args) => {
+    const f = makeFixture();
+    const tree = f.add("owner-unknown");
+    fs.unlinkSync(path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"));
+    f.age(tree);
+    const inventory: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) };
+    const report = await run(args, f.repo, inventory);
+    expect(verdictOf(report, tree)?.outcome).toBe("kept");
+    expect(codes(verdictOf(report, tree))).toContain("owner-unreadable");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+
+  it("keeps a private live node's first-dot alias through every parser route", async () => {
+    const f = makeFixture();
+    const home = path.join(f.root, "alias-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    const daemon = await createDaemon({ dbPath: ":memory:" });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("alias-private");
+      const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("a.b.c"));
+      const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("a-b-c@alias-private"));
+      forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
+      const tree = f.add("alias-protected");
+      fs.writeFileSync(path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner"), "session=a-b.c@alias-private\n");
+      f.age(tree);
+      const inventory: WorktreeSeatInventory = { read: async () => {
+        const response = await daemon.app.request("/api/worktree/seat-inventory");
+        if (response.status !== 200) return { ok: false, error: `HTTP ${response.status}` };
+        return { ok: true, value: await response.json() as { sessions: string[]; nodeIds: string[] } };
+      } };
+      for (const [, args] of commands) {
+        const report = await run(args, f.repo, inventory);
+        expect(codes(verdictOf(report, tree))).toContain("owner-present");
+        expect(fs.existsSync(tree)).toBe(true);
+      }
+    } finally {
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
 });
