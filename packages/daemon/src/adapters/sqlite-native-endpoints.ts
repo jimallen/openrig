@@ -2,13 +2,7 @@ import type Database from "better-sqlite3";
 import type { NativeEndpointProbeRepair, NativeEndpointRow, NativeEndpointSnapshot, NativeEndpointWrite, NativeEndpoints } from "../domain/native-endpoints.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { sessionName, type SessionName } from "../domain/session-name.js";
-import { instantOf, timeTextOf } from "../domain/time-values.js";
-
-/** Preserve the Date.parse decision used for an existing native registration, including offset spellings. */
-function legacyRegistrationTime(text: string): NativeEndpointSnapshot["registration"] {
-  const ms = Date.parse(text);
-  return { text: timeTextOf(text), at: Number.isFinite(ms) ? instantOf(new Date(ms)) : null };
-}
+import { storedTimeOf } from "../domain/time-values.js";
 
 export class SqliteNativeEndpoints implements NativeEndpoints {
   constructor(private readonly db: Database.Database) {}
@@ -22,7 +16,7 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
     if (!row) return null;
     const { registered_at, ...endpoint } = row;
     return { ...endpoint, node_id: mintNodeId(endpoint.node_id), session_name: endpoint.session_name === null ? null : sessionName(endpoint.session_name),
-      registration: legacyRegistrationTime(registered_at) };
+      registration: storedTimeOf(registered_at) };
   }
 
   upsert(endpoint: NativeEndpointWrite): void {

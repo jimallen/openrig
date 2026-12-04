@@ -1,6 +1,6 @@
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { Instant, TimeText } from "./time-values.js";
+import type { StoredTime, TimeText } from "./time-values.js";
 
 export interface NativeEndpointRow {
   node_id: NodeId;
@@ -17,14 +17,8 @@ export interface NativeEndpointRow {
   registered_at: string;
 }
 
-/** A stored registration's original text and the legacy Date.parse reading used by native reinspection. */
-export interface LegacyNativeRegistrationTime {
-  readonly text: TimeText;
-  readonly at: Instant | null;
-}
-
 /** The endpoint facts and the registration time needed to identify the previously proven process. */
-export type NativeEndpointSnapshot = Omit<NativeEndpointRow, "registered_at"> & { registration: LegacyNativeRegistrationTime };
+export type NativeEndpointSnapshot = Omit<NativeEndpointRow, "registered_at"> & { registration: StoredTime };
 export type NativeEndpointWrite = Omit<NativeEndpointRow, "registered_at" | "name_envelope"> & { name_envelope: number | null; registeredAtText: TimeText };
 
 export interface NativeEndpointProbeRepair {

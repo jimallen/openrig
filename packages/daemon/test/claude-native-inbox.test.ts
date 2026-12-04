@@ -293,10 +293,21 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   });
 
   it.each([
-    ["2026-10-30T13:00:00+01:00", "pass"],
+    ["offset", "2026-10-30T13:00:00+01:00", "fail:exec_path_unresolved"],
+    ["malformed", "not a registration time", "fail:exec_path_unresolved"],
+    ["canonical UTC", "2026-10-30T12:00:00.000Z", "pass"],
+  ] as const)("pocg.9.49: %s registration only carries a prior proof when its time is known", async (_label, stored, expected) => {
+    const s = await passedThen();
+    s.f.db.prepare("UPDATE seat_native_endpoints SET registered_at = ? WHERE node_id = ?").run(stored, "node-a");
+    s.unreadable();
+    expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
+  });
+
+  it.each([
+    ["2026-10-30T13:00:00+01:00", "fail:exec_path_unresolved"],
     ["2026-10-30T12:00:00.000Z", "pass"],
     ["not a registration time", "fail:exec_path_unresolved"],
-  ] as const)("keeps the existing decision for stored registration time %s", async (stored, expected) => {
+  ] as const)("decides whether to retain a prior probe for stored registration time %s", async (stored, expected) => {
     const s = await passedThen();
     s.f.db.prepare("UPDATE seat_native_endpoints SET registered_at = ? WHERE node_id = ?").run(stored, "node-a");
     s.unreadable();

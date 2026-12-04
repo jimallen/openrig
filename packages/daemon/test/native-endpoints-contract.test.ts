@@ -72,9 +72,9 @@ describe.each(cases)("NativeEndpoints contract: %s", (_name, make) => {
     } finally { f.close(); }
   });
 
-  it("preserves legacy offset, malformed and UTC registration times", () => {
+  it("preserves registration text and treats offset and malformed times as unknown", () => {
     const f = make(); try {
-      for (const [text, at] of [["2026-10-30T13:00:00+01:00", "2026-10-30T12:00:00.000Z"],
+      for (const [text, at] of [["2026-10-30T13:00:00+01:00", null],
         ["not a registration time", null], ["2026-10-30T12:00:00.000Z", "2026-10-30T12:00:00.000Z"]] as const) {
         f.endpoints.upsert({ ...endpoint, registeredAtText: timeTextOf(text) });
         expect(f.endpoints.get(a)?.registration).toEqual({ text, at });

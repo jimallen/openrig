@@ -2,7 +2,7 @@ import type { NativeEndpointRow } from "../../src/domain/claude-native-inbox.js"
 import type { NativeEndpointProbeRepair, NativeEndpointSnapshot, NativeEndpointWrite, NativeEndpoints } from "../../src/domain/native-endpoints.js";
 import type { NodeId } from "../../src/domain/node-id.js";
 import type { SessionName } from "../../src/domain/session-name.js";
-import { instantOf, timeTextOf } from "../../src/domain/time-values.js";
+import { storedTimeOf, timeTextOf } from "../../src/domain/time-values.js";
 
 /** An in-memory endpoint store for domain and adapter contract tests. */
 export class FakeNativeEndpoints implements NativeEndpoints {
@@ -21,8 +21,7 @@ export class FakeNativeEndpoints implements NativeEndpoints {
   upsert(row: NativeEndpointWrite): void {
     this.checkTable();
     const { registeredAtText, ...endpoint } = row;
-    const ms = Date.parse(registeredAtText);
-    this.rows.set(row.node_id, { ...endpoint, registration: { text: registeredAtText, at: Number.isFinite(ms) ? instantOf(new Date(ms)) : null } });
+    this.rows.set(row.node_id, { ...endpoint, registration: storedTimeOf(registeredAtText) });
   }
   repairProbe(input: NativeEndpointProbeRepair): void {
     this.checkTable();
