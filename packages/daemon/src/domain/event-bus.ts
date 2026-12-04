@@ -17,7 +17,7 @@ export interface NotifyDrainStatus {
 }
 
 export class NotifyEnvelopeError extends Error {
-  readonly code: "notify_registration_mismatch" | "nested_notify_envelope";
+  readonly code: "notify_registration_mismatch" | "nested_notify_envelope" | "envelope_inside_transaction";
 
   constructor(code: NotifyEnvelopeError["code"], message: string) {
     super(message);
@@ -28,8 +28,11 @@ export class NotifyEnvelopeError extends Error {
 interface ActiveEnvelope {
   persisted: Set<PersistedEvent>;
   registered: Set<PersistedEvent>;
+  deferredNotifications: PersistedEvent[];
 }
 
+/** Committed-before-heard: envelope events reach subscribers once, in sequence,
+ * only after commit; rolled-back events never reach them or advance the watermark. */
 export class EventBus {
   private subscribers = new Set<Subscriber>();
   private activeEnvelope: ActiveEnvelope | null = null;
@@ -71,8 +74,12 @@ export class EventBus {
    * outside of a caller-managed transaction.
    */
   emit(event: RigEvent): PersistedEvent {
-    // Inside a notify envelope the token must be tracked (persistWithinTransaction does); outside one the log appends it as its own atomic write.
-    const persisted = this.activeEnvelope ? this.persistWithinTransaction(event) : this.log.append(event);
+    if (this.activeEnvelope) {
+      const persisted = this.persistWithinTransaction(event);
+      this.activeEnvelope.registered.add(persisted);
+      return persisted;
+    }
+    const persisted = this.log.append(event);
     this.notifySubscribers(persisted);
     return persisted;
   }
@@ -108,6 +115,12 @@ export class EventBus {
    * compared before commit; committed rows are then delivered from the log.
    */
   withNotifyEnvelope<T>(callback: (register: NotifyRegister) => T): T {
+    if (this.db.inTransaction) {
+      throw new NotifyEnvelopeError(
+        "envelope_inside_transaction",
+        "notify envelope must be the outermost transaction",
+      );
+    }
     if (this.activeEnvelope) {
       throw new NotifyEnvelopeError(
         "nested_notify_envelope",
@@ -115,7 +128,7 @@ export class EventBus {
       );
     }
 
-    const envelope: ActiveEnvelope = { persisted: new Set(), registered: new Set() };
+    const envelope: ActiveEnvelope = { persisted: new Set(), registered: new Set(), deferredNotifications: [] };
     const register: NotifyRegister = (token) => {
       envelope.registered.add(token);
     };
@@ -137,9 +150,23 @@ export class EventBus {
       }
     });
 
-    const result = txn();
-    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
+    let result: T;
+    try {
+      result = txn();
+    } catch (error) {
+      if (envelope.deferredNotifications.length > 0) this.deliverEnvelopeNotifications(envelope);
+      throw error;
+    }
+    this.deliverEnvelopeNotifications(envelope);
     return result;
+  }
+
+  private deliverEnvelopeNotifications(envelope: ActiveEnvelope): void {
+    const delivered = new Set<number>();
+    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark, delivered);
+    for (const event of envelope.deferredNotifications) {
+      if (event.seq <= this.notifyDrainStatus.watermark && !delivered.has(event.seq)) this.notifySubscribers(event);
+    }
   }
 
   getNotifyDrainStatus(): NotifyDrainStatus {
@@ -162,6 +189,10 @@ export class EventBus {
    * Does NOT insert into DB. Subscriber errors are isolated.
    */
   notifySubscribers(event: PersistedEvent): void {
+    if (this.activeEnvelope) {
+      if (!this.activeEnvelope.persisted.has(event)) this.activeEnvelope.deferredNotifications.push(event);
+      return;
+    }
     // A subscriber may persist another event. Finish this event's fanout
     // before draining those rows, so all observers see each seq once in order.
     if (this.notifyingSubscribers) return;
@@ -212,7 +243,7 @@ export class EventBus {
     });
   }
 
-  private drainNotifyRowsToQuiescence(startAfter: number): void {
+  private drainNotifyRowsToQuiescence(startAfter: number, delivered?: Set<number>): void {
     if (this.drainingNotifyRows || this.notifyingSubscribers) return;
     this.drainingNotifyRows = true;
     let cursor = startAfter;
@@ -244,6 +275,7 @@ export class EventBus {
             continue;
           }
           this.notifySubscribers(event);
+          delivered?.add(event.seq);
           cursor = row.seq;
         }
       }

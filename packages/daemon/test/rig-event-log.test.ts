@@ -131,18 +131,19 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
   });
 });
 
-describe("the notify envelope still requires every event persisted inside it to be registered (verify-screen2 N1)", () => {
-  it("an emit inside withNotifyEnvelope that is not registered throws notify_registration_mismatch, and rolls the transaction back; a registered one commits", () => {
+describe("the notify envelope tracks explicit persistence and self-registers emit", () => {
+  it("unregistered explicit persistence rolls back; emitted and registered events commit", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
     const bus = new EventBus(db, log);
     let refusal: unknown;
-    try { bus.withNotifyEnvelope(() => { bus.emit(archived()); }); } catch (error) { refusal = error; }
+    try { bus.withNotifyEnvelope(() => { bus.persistWithinTransaction(archived()); }); } catch (error) { refusal = error; }
     expect(refusal).toBeInstanceOf(NotifyEnvelopeError);
     expect(refusal).toMatchObject({ code: "notify_registration_mismatch" });
-    expect(log.eventsAfter(0), "the unregistered emit rolled back with the envelope").toEqual([]);
+    expect(log.eventsAfter(0), "the unregistered explicit persistence rolled back with the envelope").toEqual([]);
+    bus.withNotifyEnvelope(() => { bus.emit(archived()); });
     bus.withNotifyEnvelope((register) => { register(bus.emit(archived())); });
-    expect(log.eventsAfter(0)).toHaveLength(1);
+    expect(log.eventsAfter(0)).toHaveLength(2);
     db.close();
   });
 });
