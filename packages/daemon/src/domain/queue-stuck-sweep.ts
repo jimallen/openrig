@@ -150,7 +150,7 @@ export interface StuckSweepDeps {
    *  hosts.yaml once per sweep pass, and an unavailable registry degrades honestly to
    *  verification-required (more indeterminate findings, never a false verdict). */
   isRegisteredHost?: (hostId: string) => boolean;
-  /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
+  /** workspaces-o9o.151: reads hosts.yaml under the credential rule (bearer files too, before workspaces-06u5) (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;

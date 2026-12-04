@@ -1070,13 +1070,11 @@ async function sendThroughLocalDaemon(
  * locally synthesized). Deadline: transportSendBudgetMs(), plus waitForIdleMs
  * when --wait-for-idle. A send that may have arrived reads as unconfirmed.
  *
- * Auth posture (named, v0): runRemoteHttpOp presents the REGISTRY bearer
- * WHEN ONE IS CONFIGURED; for a URL-only anonymous host the Authorization
- * header is omitted entirely (optional-bearer, a0c17305).
- * /api/transport/* is gated by the remote's TERMINAL bearer class. Default
- * (null) + tailnet binds = pass-through by design; a remote enforcing a
- * DIFFERENT terminal bearer surfaces as the structured permission-gate step
- * (never a hang, never silent). Remedy documented in cli-reference.md.
+ * Auth posture (workspaces-06u5, Jim 2026-12-03: "Trust the tailnet"):
+ * runRemoteHttpOp sends no Authorization; the remote's peer-trust gate
+ * admits this host by its tailnet address. A remote that refuses it (403)
+ * surfaces as the structured permission-gate step (never a hang, never
+ * silent).
  */
 async function runHttpHostSend(
   host: HttpHostEntry,

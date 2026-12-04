@@ -236,7 +236,7 @@ export function filesRoutes(): Hono {
     if (typeof body.content !== "string") return c.json({ error: "content_required" }, 400);
     if (!body.expectedMtime) return c.json({ error: "expectedMtime_required" }, 400);
     if (!body.expectedContentHash) return c.json({ error: "expectedContentHash_required" }, 400);
-    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a held bearer.
+    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a body-named actor from a trusted peer.
     // Resolve before writing so both the content and audit record share the same acting identity.
     const identity = enforcesSeatCredential(c, "files.write")
       ? requireActingIdentity(c, { verb: "files write", route: "files.write", bodyClaim: body.actor })

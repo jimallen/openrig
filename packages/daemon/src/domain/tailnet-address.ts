@@ -1,8 +1,8 @@
 // tailnet-address.ts — whether an address is a tailnet address, and which of a host's interface addresses is its tailnet one. Pure: the
-// caller reads the interfaces (the daemon's auth-bearer-token middleware, the CLI's token client).
+// caller reads the interfaces (the daemon's bind plan and peer-trust gate, the CLI's client).
 //
-// Moved here unchanged from middleware/auth-bearer-token.ts (isTailscaleBind, findTailscaleIpInInterfaces), which now delegate, so the
-// daemon's bind checks and the CLI's terminal-token destination read one rule (workspaces-annq, CoS ruling 2026-11-27).
+// Moved here from middleware/auth-bearer-token.ts (isTailscaleBind, findTailscaleIpInInterfaces; workspaces-annq, CoS ruling
+// 2026-11-27) so the daemon and the CLI read one rule. That middleware went with the tokens (workspaces-06u5).
 
 /**
  * A tailscale CGNAT IPv4 (100.64.0.0/10: first octet exactly 100, second 64..127 inclusive; 100.63.x.x and 100.128.x.x are not) or an

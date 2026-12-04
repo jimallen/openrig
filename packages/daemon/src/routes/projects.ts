@@ -44,8 +44,8 @@ export function projectsRoutes(): Hono {
 
   // JSON is untrusted in shape, even where the session may use the claimed fallback.
   // Never pass an object to the shared helper's string trim. Wire identity still wins.
-  // workspaces-kzjz D1: a lease, an attempt or a projection is acted on as the classifier, so a body-named classifier acts only with a
-  // held bearer (requireActingIdentity). The shadow drain and stop only record who asked (acting = false keeps requireSenderIdentity).
+  // workspaces-kzjz D1: a lease, an attempt or a projection is acted on as the classifier, so a body-named classifier acts only from a
+  // trusted peer (requireActingIdentity). The shadow drain and stop only record who asked (acting = false keeps requireSenderIdentity).
   function sender(c: Context, claim: unknown, field = "classifierSession", acting = true) {
     if (!c.req.header("x-openrig-session")?.trim() && claim !== undefined && typeof claim !== "string") {
       return { ok: false as const, response: c.json({ error: "invalid_field", field, message: `${field} must be a string` }, 400) };

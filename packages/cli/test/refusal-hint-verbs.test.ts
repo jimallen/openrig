@@ -1,9 +1,8 @@
 // workspaces-cmkn: a terminal-class verb whose request the daemon refuses (401; since workspaces-06u5 the peer-trust gate's 403) printed only the body's `error`
 // ("outside_tailnet") in human output, while the body carries `what_to_do`, the hosts.yaml credentials hint; --json showed it.
-// After annq and glpc the home token is withheld from an address this home's daemon does not serve, so this refusal is what
-// a user sees there. Each row runs the verb through the real DaemonClient into the daemon's real auth middleware, the CLI holding a
-// home token that glpc withholds from this fixture address (not one this home's daemon serves), so the daemon sees no Authorization
-// header and the body is the producer's own; each row asserts the hint follows the verb's own line.
+// Since workspaces-06u5 no request carries a token, and this refusal is what a user outside the tailnet sees. Each row runs the verb
+// through the real DaemonClient into the daemon's real peer-trust gate from an address outside the tailnet, so the body is the
+// producer's own; each row asserts the hint follows the verb's own line.
 // Scope (CoS, 2026-11-27, option B): the terminal-class verbs; the operator-class paths are a follow-up bead.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -31,7 +30,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = u
 
 // workspaces-06u5: the daemon holds no token; its refusal is the peer-trust gate's, for a request from outside the tailnet.
 const OUTSIDE = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
-const CLI_TOKEN = "synthetic-cmkn-other-token";
 
 /** Every route sits behind the daemon's terminal auth middleware; `seen` records each request's path and status. */
 function daemon() {
@@ -49,8 +47,8 @@ function daemon() {
   return { app, seen, deps };
 }
 
-/** The hint line the daemon's own 401 body produces, read from the producer rather than copied into the test. The request carries no
- *  Authorization header because that is what the CLI sends here: glpc withholds the home token from a non-home address. */
+/** The hint line the peer-trust gate's own 403 body produces, read from the producer rather than copied into the test. The request
+ *  carries no Authorization header, as no CLI request does since workspaces-06u5. */
 let HINT = "";
 let BODY: Record<string, unknown> = {};
 beforeAll(async () => {
@@ -62,7 +60,6 @@ beforeAll(async () => {
 });
 
 async function run(parse: () => Promise<unknown>): Promise<{ stderr: string[]; stdout: string[]; exitCode: typeof process.exitCode }> {
-  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", CLI_TOKEN);
   const stderr: string[] = []; const stdout: string[] = [];
   vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { stderr.push(a.map(String).join(" ")); });
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { stdout.push(a.map(String).join(" ")); });
@@ -194,12 +191,12 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be refused by the auth middleware prints the hint, or says why not", () => {
-  // The positional predicate (widened by workspaces-x29a): a file that sends the terminal token, by a token helper as named at
-  // release-7 and after workspaces-glpc (homeTerminalHeaders, homeTerminalHeaderSource; since workspaces-8m9u DaemonClient.homeFetch) or by send.ts's exported wrapper
-  // transportBroadcastOptions (how rig broadcast sends it; cmkn's census missed it), OR that names the path of a route behind
-  // the auth middleware (the producer of what_to_do): the terminal-guarded and operator-guarded routes of daemon/src/routes at
-  // release-7 (hosts pair-request is deliberately open, so /api/hosts/pair matches only exactly).
-  const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|homeFetch|transportBroadcastOptions)\b/;
+  // The positional predicate (widened by workspaces-x29a): a file that reaches this host's daemon through DaemonClient.homeFetch
+  // (workspaces-8m9u) or send.ts's exported wrapper transportBroadcastOptions (how rig broadcast reaches it; cmkn's census missed
+  // it), OR that names the path of a route that was token-guarded at release-7 (the producer of what_to_do). Since workspaces-06u5
+  // these carry no token, and the peer-trust gate can refuse every /api route, not only these: the wider population is a
+  // follow-up, not this census. The token helpers terminalAuthHeaders, homeTerminalHeaders and homeTerminalHeaderSource are gone.
+  const SENDS_TOKEN = /\b(homeFetch|transportBroadcastOptions)\b/;
   const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
   const EXEMPT: Record<string, string> = {
     "packages/cli/src/commands/daemon.ts": "internal health probes return status to the daemon lifecycle",
@@ -207,7 +204,7 @@ describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be re
     "packages/cli/src/commands/workflow-follow.ts": "stream refusal falls back to a snapshot that prints its response body",
     "packages/cli/src/daemon-lifecycle.ts": "kernel polling returns readiness state to the caller",
     "packages/cli/src/node-launchd-daemon.ts": "launchd polling returns an owned daemon state or times out",
-    "packages/cli/src/client.ts": "defines the token helpers; it prints nothing",
+    "packages/cli/src/client.ts": "defines homeFetch; it prints nothing",
     "packages/cli/src/commands/doctor.ts": "its host check's 401 is mapped by host-readiness.ts daemonHostRows to its own fix text",
     "packages/cli/src/host-readiness.ts": "daemonHostRows maps a 401 to its own fix text (rig doctor prints the row)",
     "packages/cli/src/commands/terminal.ts": "a refused open has no opened list, so human output prints the whole body (what_to_do included)",

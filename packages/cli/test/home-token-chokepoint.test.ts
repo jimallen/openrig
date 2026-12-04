@@ -2,8 +2,9 @@
 // reads need no token"): there is no home terminal token any more, and no cli/tui src reads one or builds its header. The chokepoint
 // itself stays: DaemonClient.homeFetch. Every request whose Response its caller reads itself (doctor's host rows,
 // the health and kernel probes, the chatroom and workflow streams, the TUI's client) goes through DaemonClient.homeFetch; the separate
-// header source (homeTerminalHeaderSource / homeTerminalHeaderDecision) is retired. Out of scope (ruling Q2 = C, workspaces-aiyf): the
-// operator bearer's destination rule; its behaviour must not change.
+// header source (homeTerminalHeaderSource / homeTerminalHeaderDecision) is retired. DaemonClient still keeps an Authorization its
+// caller supplies, unchanged and only to a connection it can verify (it was the operator bearer's rule, ruling Q2 = C,
+// workspaces-aiyf); no cli/tui src supplies one since workspaces-06u5, and the rows below pin the guard for any caller that does.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -163,7 +164,7 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
     expect(bare).not.toHaveBeenCalled();
   });
 
-  it("keeps a caller's own Authorization (the operator bearer), never replacing it with the home token", async () => {
+  it("keeps a caller-supplied Authorization unchanged, and adds nothing to it", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const srv = await server((_req, res) => { res.writeHead(200); res.end("{}"); });
     try {
@@ -173,8 +174,8 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
   });
 });
 
-describe("workspaces-8m9u: the operator bearer's behaviour is unchanged (ruling Q2 = C, workspaces-aiyf)", () => {
-  it("DaemonClient still sends a caller's operator bearer to a daemon this home does not serve, and adds no home token", async () => {
+describe("workspaces-8m9u: a caller-supplied Authorization keeps its rule (ruling Q2 = C, workspaces-aiyf)", () => {
+  it("DaemonClient sends a caller-supplied Authorization to a verified daemon this home does not serve, and nothing on the next request", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const seen: Array<string | null> = [];
     const client = new DaemonClient("http://203.0.113.9:7444", { homeAddresses: HOME,

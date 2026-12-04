@@ -685,8 +685,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
 // to its native thread and then the existing context store's thread table — never a pane snapshot
 // or a transcript-recency search. Refuses LOUD when the seat has no resolvable record: verification is
 // impossible, never receive an empty success.
-// Round-2 (r2 HIGH-2): a TERMINAL-CLASS surface behind the same bearer gate as its neighbors (401/401/200; null-token
-// loopback passes). workspaces-o9o.60: the suffix is a REDACTED VIEW at RAW offsets (domain/generation-record-view.ts):
+// Round-2 (r2 HIGH-2): a TERMINAL-CLASS surface behind the same gate as its neighbors (since workspaces-06u5 the peer-trust gate). workspaces-o9o.60: the suffix is a REDACTED VIEW at RAW offsets (domain/generation-record-view.ts):
 // totalBytes and sinceBytes address the record's bytes on disk, and the text served from sinceBytes is its complete lines
 // with every string redacted by the shared transcript policy.
 sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {

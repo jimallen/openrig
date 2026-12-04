@@ -2,8 +2,8 @@ import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // workspaces-x29a (follow-up of workspaces-cmkn): the refusals cmkn's census did not reach. rig broadcast sends the terminal
 // token through send.ts's transportBroadcastOptions (it names no token helper itself), rig transcript calls a terminal-guarded
 // route, and every http --host verb renders a remote daemon's refusal through one helper, emitRemoteHttpFailure. Each row runs
-// the verb through the real DaemonClient into the daemon's real auth middleware with a token it does not accept, so the body is
-// the producer's own, and asserts the `what to do:` line follows the verb's own refusal line. --json is unchanged.
+// the verb through the real DaemonClient into the daemon's real peer-trust gate from an address outside the tailnet (no token is
+// involved since workspaces-06u5), so the body is the producer's own, and asserts the `what to do:` line follows the verb's own refusal line. --json is unchanged.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { DaemonClient } from "../src/client.js";
@@ -23,7 +23,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = u
 
 // workspaces-06u5: the daemon holds no token; its refusal is the peer-trust gate's, for a request from outside the tailnet.
 const OUTSIDE = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };
-const CLI_TOKEN = "synthetic-x29a-other-token";
 
 /** Every route sits behind the daemon's terminal auth middleware; `seen` records each request's path and status. The same
  *  fixture answers this host's daemon and the --host one (the client factory ignores the URL). */
@@ -48,7 +47,7 @@ function daemon() {
 let HINT = "";
 let BODY: Record<string, unknown> = {};
 beforeAll(async () => {
-  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST", headers: { Authorization: `Bearer ${CLI_TOKEN}` } }), undefined, OUTSIDE);
+  const response = await daemon().app.request(new Request("http://fixture/api/transport/send", { method: "POST" }), undefined, OUTSIDE);
   BODY = await response.json() as Record<string, unknown>;
   expect(response.status).toBe(403);
   expect(typeof BODY["what_to_do"]).toBe("string");
@@ -56,7 +55,6 @@ beforeAll(async () => {
 });
 
 async function run(parse: () => Promise<unknown>): Promise<{ stderr: string[]; stdout: string[]; exitCode: typeof process.exitCode }> {
-  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", CLI_TOKEN);
   const stderr: string[] = []; const stdout: string[] = [];
   vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { stderr.push(a.map(String).join(" ")); });
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { stdout.push(a.map(String).join(" ")); });

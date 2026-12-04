@@ -92,7 +92,7 @@ export interface WorkflowRuntimeDeps {
   ambient?: WorkflowAmbient;
   /** The workspace repository the workflow guidance locates a catalog's work tree through (startup.ts hands the node adapter); none handed: unavailable. */
   workspaceRepository?: WorkspaceRepository;
-  /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
+  /** workspaces-o9o.151: reads hosts.yaml under the credential rule (bearer files too, before workspaces-06u5) (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;

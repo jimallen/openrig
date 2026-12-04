@@ -120,7 +120,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
  * OPR.0.4.6.MH4 C2 — cross-host transcript over http, CLI-DIRECT to the
  * remote daemon's shipped GET /api/transcripts/:session/tail | /grep
  * (zero daemon-side changes; the MH-2 read-through PATTERN, one hop from
- * the bearer-capable CLI). An ssh-registered host surfaces runRemoteHttpOp's
+ * the CLI; no bearer since workspaces-06u5). An ssh-registered host surfaces runRemoteHttpOp's
  * structured transport error — never a silent wrong-transport attempt.
  */
 async function runCrossHostTranscript(

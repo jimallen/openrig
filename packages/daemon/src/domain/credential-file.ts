@@ -125,17 +125,17 @@ export const CODEX_AUTH_POLICY: CredentialFilePolicy = { label: "the Codex auth 
 /** The folder in a Codex home where `rig auth` keeps the saved Codex logins, one `<name>.json` each, which a switch copies byte for byte
  *  into auth.json (cli codex-auth.ts): the same secret as auth.json, so the file routes refuse the folder whole (user-login-paths.ts). */
 export const CODEX_SAVED_LOGINS_FOLDER = "auth-profiles";
-/** hosts.yaml names remote daemons and the bearer files sent to them: nobody else may change it. A link at the file is refused like
+/** hosts.yaml names remote daemons and the URLs they are reached at (no bearer since workspaces-06u5): nobody else may change it. A link at the file is refused like
  *  any other (o9o.151 decision 4: verify-ops' census found no live host with a linked hosts.yaml; sparky and stu, mbp unverified). */
 export const HOSTS_REGISTRY_POLICY: CredentialFilePolicy = { label: "the hosts registry", kind: "registry", maxBytes: 1024 * 1024 };
-/** o9o.160: the routing registries. daemon.json and config.json choose the URL the CLI sends the terminal token to;
+/** o9o.160: the routing registries. daemon.json and config.json choose the URL the CLI dials (it sent the terminal token there before workspaces-06u5);
  *  slack-connector.json names the Slack secrets file. OpenRig writes all three, so a file of ours others can change is narrowed
  *  (readOwnFile), never refused; a link or another user's file is refused. */
 export const DAEMON_STATE_POLICY: CredentialFilePolicy = { label: "the daemon state file", kind: "registry", maxBytes: 64 * 1024 };
 /** config.json may be a link (its writer follows one by design); daemon.json may not (its writer renames over the name). */
 export const OPENRIG_CONFIG_POLICY: CredentialFilePolicy = { label: "the OpenRig config file", kind: "registry", maxBytes: 1024 * 1024, followLinks: true };
 export const SLACK_CONNECTOR_POLICY: CredentialFilePolicy = { label: "the Slack connector config", kind: "registry", maxBytes: 256 * 1024 };
-/** o9o.182: the CLI's learned host-identity sidecar picks which hosts.yaml entry (url + bearer) a reply hint resolves to. OpenRig
+/** o9o.182: the CLI's learned host-identity sidecar picks which hosts.yaml entry (its url) a reply hint resolves to. OpenRig
  *  writes it (rig host doctor), so a file of ours others can change is narrowed, never refused; a link or another user's file is
  *  refused (sparky's live one was 0664, user-private group: o9o.182 census). */
 export const HOST_BINDINGS_POLICY: CredentialFilePolicy = { label: "the host bindings file", kind: "registry", maxBytes: 1024 * 1024 };

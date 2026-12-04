@@ -262,10 +262,9 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         if (Number.isNaN(effectivePort) || effectivePort < 0 || effectivePort > 65535) {
           throw new Error(`Invalid --port: must be an integer in [0, 65535], got "${opts.port}"`);
         }
-        // bug-fix slice auth-bearer-tailscale-trust: distinguish
-        // user-explicit from default-fallback so the daemon can
-        // multi-bind (loopback + tailscale auto-detect) when the operator
-        // never opted in to a specific host.
+        // Distinguish user-explicit from default-fallback so the daemon
+        // takes its default bind (since workspaces-06u5: this host's
+        // tailnet address) when the operator never opted in to a host.
         const hostResolution = configStore.resolveWithSource("daemon.host");
         // S20 — bind intent comes ONLY from the dedicated surfaces: the --host flag,
         // a FILE-sourced daemon.host, or OPENRIG_BIND_HOST. An env-sourced daemon.host

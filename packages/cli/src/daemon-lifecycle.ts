@@ -512,9 +512,9 @@ export function buildDaemonEnv(
     /**
      * Operator-explicit bind host. When undefined the CLI is signaling
      * "no operator opt-in" so the daemon's index.ts can fall through to
-     * the default loopback+tailscale-auto multi-bind path (bug-fix slice
-     * auth-bearer-tailscale-trust). When defined, the daemon takes the
-     * explicit-host branch and applies the bearer invariant to it.
+     * the default bind (since workspaces-06u5: this host's tailnet
+     * address). When defined, the daemon takes the explicit-host branch,
+     * which accepts only one of this host's tailnet addresses (D1).
      * S20: when undefined, NO env fallback exists — inherited
      * OPENRIG_HOST/RIGGED_HOST are ROUTING state and are scrubbed by
      * ROUTING_ENV_SCRUB (the shell-level-opt-in premise died: injected
@@ -1404,7 +1404,7 @@ export async function waitForKernelReady(
   while (Date.now() < deadline) {
     const remainingMs = Math.max(1, deadline - Date.now());
     try {
-      // workspaces-8m9u: the home token through DaemonClient, the one chokepoint.
+      // workspaces-8m9u: through DaemonClient, the one chokepoint to this home's daemon (no token since workspaces-06u5).
       const res = await new DaemonClient(baseUrl).homeFetch()(`${baseUrl}/api/kernel/status`, {
         signal: AbortSignal.timeout(remainingMs),
       });

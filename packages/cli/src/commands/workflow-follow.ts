@@ -195,7 +195,7 @@ export async function followInstance(
     //    snapshot and attach. Events are buffered by the reader until
     //    the snapshot has rendered.
     const sseUrl = `${client.baseUrl}/api/workflow/sse`;
-    // workspaces-8m9u: the home token through DaemonClient, the one chokepoint, on the same transport (io.fetchImpl, verified).
+    // workspaces-8m9u: through DaemonClient, the one chokepoint to this home's daemon (no token since workspaces-06u5), on the same transport (io.fetchImpl, verified).
     const streamFetch = new DaemonClient(client.baseUrl, io.fetchImpl ? { fetchImpl: io.fetchImpl } : undefined).homeFetch();
     const streamHeaders = { Accept: "text/event-stream" };
     let streamRes: Response | null = null;

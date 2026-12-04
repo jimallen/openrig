@@ -196,8 +196,8 @@ export function missionControlRoutes(): Hono {
     }
     if (!body.qitemId) return c.json({ error: "qitemId is required" }, 400);
     // In label mode preserve the existing founder-visible deferral: a header wins over the body, while a headerless UI actor
-    // is recorded as claimed:v1. When this route enforces, the shared acting-identity rule requires a proven seat or a held
-    // bearer for the headerless UI. Resolve before either the local write or cross-host forward.
+    // is recorded as claimed:v1. When this route enforces, the shared acting-identity rule requires a proven seat, or an actor
+    // named in the body by a trusted peer for the headerless UI. Resolve before either the local write or cross-host forward.
     const identity = enforcesSeatCredential(c, "mission-control.action")
       ? requireActingIdentity(c, { verb: `mission-control ${body.verb}`, route: "mission-control.action", bodyClaim: body.actorSession })
       : resolveActorWithDeferral(c, { verb: `mission-control ${body.verb}`, bodyClaim: body.actorSession });

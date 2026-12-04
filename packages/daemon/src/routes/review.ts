@@ -80,8 +80,8 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
   // registered host's OWN composed rig root and unions + host-dimensions +
   // counts (arch Q1 — exception truth is never recomputed here); the LOCAL
   // host joins in-process via the same gatherer this family uses (D-1).
-  // Read + surface only (FR-5); bearers stay server-side (the fan-out is
-  // daemon-side like the shipped feed aggregate). Registry access rides the
+  // Read + surface only (FR-5); the fan-out is
+  // daemon-side like the shipped feed aggregate. Registry access rides the
   // same DI style as /api/queue/attention-aggregate — tests inject a
   // loader/probe; production falls back to the shared S11 reader.
   app.get("/fleet", async (c) => {
@@ -149,7 +149,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       // end-to-end (Packet 1 FR-9 mission semantics); slice is the v1 surface.
       return c.json({ error: "freeze_request_invalid", hint: 'required: {"scope":"slice","name":"<slice>","actor":"<session>"}' }, 400);
     }
-    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a held bearer.
+    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a body-named actor from a trusted peer.
     // Resolve before composing or writing the export and optional brief.
     const identity = enforcesSeatCredential(c, "review.freeze")
       ? requireActingIdentity(c, { verb: "review freeze", route: "review.freeze", bodyClaim: body.actor })

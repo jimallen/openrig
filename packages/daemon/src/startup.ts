@@ -39,7 +39,7 @@ import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFil
 import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
 import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
-// workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
+// workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
 import { SEAT_ACTING_ROUTES, parseSeatCredentialEnforce } from "./domain/seat-identity/seat-acting-routes.js";
 import { SeatCredentials } from "./domain/seat-identity/seat-credentials.js";

@@ -2,7 +2,7 @@ import http from "node:http";
 import { expect, it, vi } from "vitest";
 import { DaemonClient, remoteDaemonClient } from "../src/client.js";
 
-it("only sends an operator bearer to a connection owned by the current user", async () => {
+it("only sends a caller-supplied Authorization to a connection owned by the current user", async () => {
   const seen: Array<string | undefined> = [];
   const server = http.createServer((request, response) => {
     if (request.url === "/operator-probe") seen.push(request.headers.authorization);

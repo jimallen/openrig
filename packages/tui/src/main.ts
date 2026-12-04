@@ -76,8 +76,8 @@ async function run(): Promise<void> {
     });
   });
   const view = createViewState({ instanceId, getSnapshot: () => snapshot, timeZoneWarning: "Reading configured timezone…" });
-  // workspaces-glpc, workspaces-8m9u: the home terminal token goes only to an address this home's daemon serves; a --url or OPENRIG_URL
-  // naming another daemon gets none. The CLI's DaemonClient decides (the one chokepoint), for the client's own base URL. A CLI entry
+  // workspaces-glpc, workspaces-8m9u: the CLI's DaemonClient is the one chokepoint to this home's daemon, for the client's own base URL
+  // (no token since workspaces-06u5; it still decides which transport is protected). A CLI entry
   // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));

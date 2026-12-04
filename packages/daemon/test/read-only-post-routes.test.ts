@@ -4,7 +4,7 @@
 // still reads the list (a listed POST that loses its response did not write). Every row runs through the real middleware stack.
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CREDENTIAL_READ_POST_ROUTES, OPEN_READ_POST_ROUTES, READ_ONLY_POST_ROUTES, readOnlyPostRoute } from "../src/domain/read-only-post-routes.js";
+import { CREDENTIAL_READ_POST_ROUTES, OPEN_READ_POST_ROUTES, READ_ONLY_POST_ROUTES } from "../src/domain/read-only-post-routes.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 const TAILNET_PEER = "100.64.0.9";
@@ -57,13 +57,5 @@ describe("the read-only POST routes through the peer-trust gate (createApp)", ()
     }, peer(TAILNET_PEER));
     expect(res.status).not.toBe(401);
     expect(res.status).not.toBe(403);
-  });
-});
-
-describe("readOnlyPostRoute (the pure list)", () => {
-  it("names each route's kind; any other path, a prefix or a longer path, is no read", () => {
-    for (const route of OPEN_READ_POST_ROUTES) expect(readOnlyPostRoute(route)).toBe("open-read");
-    expect(readOnlyPostRoute("/api/wake-resolve")).toBe("credential-read");
-    for (const route of ["/api/agents", "/api/agents/validate/x", "/api/queue/create", "/api/wake-resolve/x", ""]) expect(readOnlyPostRoute(route)).toBeNull();
   });
 });

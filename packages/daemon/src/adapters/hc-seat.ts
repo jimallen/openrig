@@ -21,9 +21,9 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Set by a host the daemon may sit inside; hc sets its own for the seat. */
 const HOST_ENV_KEYS = ["TMUX", "TMUX_PANE"];
 
-/** The daemon's own operator credentials, read from its env (census at add4c5e: index.ts and startup.ts read the two
- *  bearer tokens; the Slack gateway reads the two bot tokens through resolveSecret). A seat has no use for them: the
- *  operator bearer is the write gate, the terminal bearer opens the terminal WebSocket. Never inherited from the daemon
+/** The daemon's own operator credentials, read from its env: the Slack gateway reads the two bot tokens through resolveSecret.
+ *  The two bearer variables are read by nothing since workspaces-06u5 (no tokens), but an environment set up before it may still
+ *  hold them, and a seat has no use for any of the four. Never inherited from the daemon
  *  and always unset in the launch wrapper, so a seat lacks them even on a core that holds them. A core the daemon starts never
  *  holds them (startCoreWithCli). A core started any other way (the app, a person's shell, a first `hc` call) has the env it was
  *  started with, and a plain `hc run` on it inherits that: the wrapper covers only the daemon's own launches. A seat that must

@@ -18,7 +18,8 @@ export const OPEN_READ_POST_ROUTES = [
   "/api/workspace/doctor", // reads files and settings
 ] as const;
 
-/** POST routes that only read but can return a credential. Direct loopback is trusted; remote and proxy-marked requests need a bearer. */
+/** POST routes that only read but can return a credential. Since workspaces-06u5 a trusted peer reaches them like any other /api route;
+ *  the split is kept so the list says which reads hand out a secret. */
 export const CREDENTIAL_READ_POST_ROUTES = [
   // Returns the seat's resume token (wake-resolver); a resume token lets its holder resume that seat's conversation.
   "/api/wake-resolve",
@@ -26,10 +27,3 @@ export const CREDENTIAL_READ_POST_ROUTES = [
 
 /** Every POST route that writes no durable state: the open reads and the credential reads. */
 export const READ_ONLY_POST_ROUTES: readonly string[] = [...OPEN_READ_POST_ROUTES, ...CREDENTIAL_READ_POST_ROUTES];
-
-/** What a POST to `route` (the exact path) is: an open read, a credential read, or neither (a write). */
-export function readOnlyPostRoute(route: string): "open-read" | "credential-read" | null {
-  if ((OPEN_READ_POST_ROUTES as readonly string[]).includes(route)) return "open-read";
-  if ((CREDENTIAL_READ_POST_ROUTES as readonly string[]).includes(route)) return "credential-read";
-  return null;
-}

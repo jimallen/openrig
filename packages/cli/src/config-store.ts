@@ -864,7 +864,7 @@ export function parseNamedPairs(raw: string): NamedPair[] {
 }
 
 /**
- * workspaces-o9o.160: config.json is read under the credential rule (it chooses the daemon URL the terminal token goes to). It may be
+ * workspaces-o9o.160: config.json is read under the credential rule (it chooses the daemon URL the CLI dials). It may be
  * a link (the writer follows one by design: atomic-text-write.ts), whose real target is judged; group/other write on that file of
  * ours is narrowed, never refused. Null when absent; a refusal (another user's file, not a plain file, too large) throws, naming
  * the file and the fix.

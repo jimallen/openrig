@@ -57,7 +57,8 @@ export function remoteDaemonClient(
   return client;
 }
 
-/** Whether request headers already name an Authorization (any case); the caller's own bearer is never replaced. */
+/** Whether request headers already name an Authorization (any case). No cli/tui src supplies one since workspaces-06u5; a caller that
+ *  does keeps it unchanged, and it goes only over a verified connection (below). */
 function hasAuthorizationHeader(headers: RequestInit["headers"]): boolean {
   if (!headers) return false;
   if (headers instanceof Headers) return headers.has("authorization");
@@ -429,7 +430,7 @@ export class DaemonClient {
     let responseStatus: number | undefined;
     try {
       let transport = this.fetchImpl;
-      // Both caller bearer and seat credentials require a verified local connection.
+      // A caller-supplied Authorization and the seat credential both require a verified local connection.
       if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
         if (loopbackTarget && this.fetchImpl === globalThis.fetch) {
           transport = verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);

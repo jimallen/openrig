@@ -267,7 +267,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       // Direct SSE watch
       const url = `${client.baseUrl}/api/rigs/${encodeURIComponent(rigId)}/chat/watch`;
       try {
-        // workspaces-8m9u: the home token through DaemonClient, the one chokepoint; the stream body is read here.
+        // workspaces-8m9u: through DaemonClient, the one chokepoint to this home's daemon (no token since workspaces-06u5); the stream body is read here.
         const res = await new DaemonClient(client.baseUrl).homeFetch()(url, {
           headers: { Accept: "text/event-stream" },
         });

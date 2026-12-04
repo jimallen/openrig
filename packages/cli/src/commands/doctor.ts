@@ -491,7 +491,7 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
         fetchHostRows: async (input) => {
           const base = homeDaemonBase(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
           if (base === null) return null;
-          // workspaces-glpc: the home token only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another).
+          // workspaces-glpc: protected only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another); no token since 06u5.
           return fetchProtectedDoctorHostRows(base, input);
         },
         fetchLiveLogicalIds: async (rigName: string): Promise<string[] | null> => {
