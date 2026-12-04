@@ -1,7 +1,7 @@
 // Seat Messaging S1, invariant 1 on a real daemon and a private hc core: a daemon killed in the middle of a send leaves the message's row.
 // Before S1 the row was written after the send returned, so the kill left nothing at all. The kill lands while `/send` is unanswered,
-// which is what makes it mid-send: an answered request fails the test. After a restart the row is still there and still open: S1 has
-// no pump, and the sender is the only one who could send it again, under the same id.
+// which is what makes it mid-send: an answered request fails the test. An in-flight direct attempt has custody in `sending`; after
+// restart its outcome is indeterminate, so reconciliation preserves the id and does not retry an uncertain delivery.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -29,7 +29,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     const db = new Database(dbPath(), { readonly: true, fileMustExist: true });
     try {
       return db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as
-        { outbox_id: string; destination_session: string; body: string; delivery_state: string; message_state: string | null; attempts: number } | undefined;
+        { outbox_id: string; destination_session: string; body: string; delivery_state: string; message_state: string | null; attempts: number; ack_evidence: string | null } | undefined;
     } finally { db.close(); }
   };
 
@@ -51,7 +51,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     }
   }, 90_000);
 
-  it("leaves the row, open, under the id the sender named, and a restart keeps it", async () => {
+  it("keeps the in-flight row under its id and reconciles the uncertain attempt on restart", async () => {
     const id = `crash-${randomUUID()}`;
     const body = `row first ${id}`;
     const pid = (JSON.parse(readFileSync(join(scaffold.openrigHome, "daemon.json"), "utf8")) as { pid: number }).pid;
@@ -73,10 +73,10 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     await send;
     expect(answered, "the daemon died before it answered").toBeNull();
 
-    const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "pending", message_state: "attempting", attempts: 1 };
+    const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "sending", message_state: "attempting", attempts: 1, ack_evidence: null };
     expect(rowOf(id)).toMatchObject(left);
 
     await daemon.restart();
-    expect(rowOf(id)).toMatchObject(left);
+    expect(rowOf(id)).toMatchObject({ ...left, delivery_state: "indeterminate", message_state: null, ack_evidence: "crash_reconciled" });
   }, 120_000);
 });
