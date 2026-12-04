@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -152,7 +153,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     panes.set(SEAT, "%old");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
 
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     gate = new RecordingGate(store);
     hop = new RecordingHop();
     now = Date.parse("2026-11-15T23:06:00.000Z");
@@ -331,7 +332,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
   it("the Claude socket writes nothing while another operation's lifecycle lease holds the seat", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const id = messageId("m-during-launch");
     store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempt(store.headOf(SEAT)!, 0);
@@ -404,7 +405,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     probe_result: null, registered_at: "2026-11-15T23:00:00.000Z" } };
 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     let eligibilityReads = 0;
     const hop = claudeHop(store, async () => { eligibilityReads += 1; return eligible; }, async () => "all");
     const release = deferred<void>();
@@ -419,7 +420,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   });
 
   it("pump: a lease taken while the hop reads eligibility stops the write; the hop pauses and the old occupant gets nothing", async () => {
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const eligibility = deferred<NativeEligibility>();
     const hop = claudeHop(store, () => eligibility.promise, async () => "all");
     const attempt = hop.attempt(acceptedMessage(store));
@@ -437,7 +438,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   });
 
   it("pump: a write already on the socket when a lease is taken finishes before the lifecycle body runs", async () => {
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const write = deferred<"none" | "all" | "partial">();
     const hop = claudeHop(store, async () => eligible, () => write.promise);
     const attempt = hop.attempt(acceptedMessage(store));
@@ -503,14 +504,14 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
     const item = await queue.create({ sourceSession: "exec-cos@race-rig", destinationSession: SEAT, body: "work", nudge: false });
     const { transition_id: transitionId } = db.prepare("SELECT transition_id FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
       .get(item.qitemId) as { transition_id: number };
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
       senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });
     const obligations = new MessageObligations();
-    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, (own) => new OutboxHandler(own));
+    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, (own) => new OutboxHandler(own, new DeliveryAttributionLedger()));
     const wakeId = `${WAKE_INTENT_PREFIX}blocker-${transitionId}`;
     const asked = (id: string, redeliveryOf: string | null) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId, redeliveryOf });
 

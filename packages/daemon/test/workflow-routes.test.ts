@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES, TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -99,7 +100,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     tmp = mkdtempSync(join(tmpdir(), "wf-routes-"));
@@ -203,7 +204,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     const rejectingQueueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    rejectingQueueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
+    rejectingQueueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     const rejectingRuntime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
@@ -430,7 +431,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
     const queueRepo2 = new QueueRepository(db2, bus2, sqliteQueuePorts(db2), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo2.attachOutbox(new OutboxHandler(db2), noSeatRecordsDirectory);
+    queueRepo2.attachOutbox(new OutboxHandler(db2, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     const runtime2 = new WorkflowRuntime({ ...workflowStores(db2), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db2, inventory: inventoryOver(db2), workflowSpecs: new SqliteWorkflowSpecs(db2), eventBus: bus2, queueRepo: queueRepo2 });
     const app2 = buildApp({ eventBus: bus2, runtime: runtime2 });
     const tmp2 = mkdtempSync(join(tmpdir(), "wf-route-409-"));
@@ -517,7 +518,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     const queueRepo3 = new QueueRepository(db3, bus3, sqliteQueuePorts(db3), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo3.attachOutbox(new OutboxHandler(db3), noSeatRecordsDirectory);
+    queueRepo3.attachOutbox(new OutboxHandler(db3, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     const runtime3 = new WorkflowRuntime({ ...workflowStores(db3), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db3, inventory: inventoryOver(db3), workflowSpecs: new SqliteWorkflowSpecs(db3), eventBus: bus3, queueRepo: queueRepo3 });
     app3 = buildApp({ eventBus: bus3, runtime: runtime3 });
     tmp3 = mkdtempSync(join(tmpdir(), "wf-route-400-"));
@@ -606,7 +607,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: TMP_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     tmp = mkdtempSync(join(tmpdir(), "wf2-routes-"));
@@ -744,7 +745,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), noSeatRecordsDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));

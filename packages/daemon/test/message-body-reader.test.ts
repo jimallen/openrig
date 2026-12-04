@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -45,7 +46,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     const inbox = new InboxHandler(db, bus, queueRepo);
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     // workspaces-qat8: the outbox's seat directory. This lean database has no seat tables, so a fixture one, as p18-provenance-thread uses.
     queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) });
     app = new Hono();

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -51,9 +52,9 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const setup = createTestApp(db, { tmux });
-  const store = new MessageStore(db);
+  const store = new MessageStore(db, new DeliveryAttributionLedger());
   const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat), terminalBearerToken: terminalToken });
   const send = (path: string, session: string | null, body?: unknown) => app.request(path, {
     method: "POST",
@@ -163,7 +164,7 @@ describe("workspaces-ulss: a re-delivery is known by the provenance the carry pa
     const f = fixture();
     const carried = f.taken("m9");
     f.open(carryIdOf("m9", "ffff0000"), "sibling@test");       // a caller's id in the carry shape, on another seat, no provenance
-    const store = new MessageStore(f.db);
+    const store = new MessageStore(f.db, new DeliveryAttributionLedger());
     expect(store.headOf("worker@test")?.id).toBe(carried);
     expect(store.headOf("worker@test")?.redeliveryOf).toBe("m9");
     expect(store.headOf("sibling@test")?.redeliveryOf).toBeNull();

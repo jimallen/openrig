@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-190: a coalesced wake group is written in the order its rows were staged, not in outbox-id string order.
@@ -23,7 +24,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    outbox = new OutboxHandler(db);
+    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     texts = [];

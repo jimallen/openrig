@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -61,7 +62,7 @@ beforeEach(() => {
   setup = createTestApp(db);
   repo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   inboxHandler = new InboxHandler(db, setup.eventBus, repo);
-  outboxHandler = new OutboxHandler(db);
+  outboxHandler = new OutboxHandler(db, new DeliveryAttributionLedger());
   repo.attachOutbox(outboxHandler, testOutboxPorts(repo.db).seatDirectory);
   // The queue routes with the app's own error handler, as server.ts mounts them (UnreadableRowError.getResponse -> 422).
   queueApp = new Hono();

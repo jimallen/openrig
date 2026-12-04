@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4h on two real daemons: createDaemon with its real routes and pump on each side, a private core, the real relay, and a stub
@@ -197,7 +198,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   it("c6pp: a legacy node-less head cannot block a newer bound send forever", async () => {
     const { near, far } = await pair();
     const s = seat(far); const lead = sender(near);
-    near.withDb((db) => new MessageStore(db).accept({ id: messageId("c6pp-legacy"), seat: farSeatName("sparky", s.name), sender: lead, body: "legacy relay", messageClass: "content" }, targetNode.unrecorded("pre-binding row")));
+    near.withDb((db) => new MessageStore(db, new DeliveryAttributionLedger()).accept({ id: messageId("c6pp-legacy"), seat: farSeatName("sparky", s.name), sender: lead, body: "legacy relay", messageClass: "content" }, targetNode.unrecorded("pre-binding row")));
     await start(far); await start(near); await s.launch();
     const result = http(near, "/api/messages/send-far", { host: "sparky", session: s.name, text: "new relay", deliveryId: "c6pp-behind", waitMs: 0 }, lead);
     expect(result.status).toBe(200);
@@ -342,7 +343,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const oldFar = await start(far, { build: oldPackage });
     expect(http(far, "/healthz").json).not.toHaveProperty("messaging");
     // Represent a row whose node was captured while the receiver was new, then persisted before the downgrade.
-    near.withDb((db) => new MessageStore(db).accept({ id: messageId("m6"), seat: farSeatName("sparky", s.name), sender: lead, body: "mid flight", messageClass: "content" }, targetNode.node(s.nodeId)));
+    near.withDb((db) => new MessageStore(db, new DeliveryAttributionLedger()).accept({ id: messageId("m6"), seat: farSeatName("sparky", s.name), sender: lead, body: "mid flight", messageClass: "content" }, targetNode.node(s.nodeId)));
     expect(near.read("m6")?.target_node_id).toBe(s.nodeId);
     await until(() => near.read("m6"), (r) => r?.message_pause_reason === "gate_unavailable" || r?.message_last_refusal !== null, "held", 45_000);
     expect(near.read("m6")?.message_state).not.toBe("received");
@@ -442,9 +443,9 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await start(near);
     const id = nearId(near);
     const farId = crossHostMessageId(id, "m7");
-    near.withDb((c) => { new MessageStore(c).accept({ id: messageId("m7"), seat: farSeatName("sparky", s.name), sender: lead, body: "never arrives", messageClass: "content", firstAttemptAtMs: Date.now() + 60_000 }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, farSeatName("sparky", s.name))); });
+    near.withDb((c) => { new MessageStore(c, new DeliveryAttributionLedger()).accept({ id: messageId("m7"), seat: farSeatName("sparky", s.name), sender: lead, body: "never arrives", messageClass: "content", firstAttemptAtMs: Date.now() + 60_000 }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, farSeatName("sparky", s.name))); });
     far.withDb((c) => {
-      new MessageStore(c).accept({ id: messageId(farId), seat: s.name, sender: `${lead}@laptop`, body: "never arrives", messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, s.name));
+      new MessageStore(c, new DeliveryAttributionLedger()).accept({ id: messageId(farId), seat: s.name, sender: `${lead}@laptop`, body: "never arrives", messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(c).seatDirectory, s.name));
       c.prepare("UPDATE rigs SET archived_at = datetime('now')").run();
     });
     await start(far);

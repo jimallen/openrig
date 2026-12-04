@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -54,7 +55,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queue.db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     queue.attachWatchdogJobsRepository(new WatchdogJobsRepository(db));
     stop = queue.startWaitReminders();

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -84,7 +85,7 @@ describe("startup text through the pump", () => {
     forceSessionStatus(sessions, sessionId, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     seen = new Set();
     attempts = [];

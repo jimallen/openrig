@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -74,7 +75,7 @@ describe("SessionTransport and the pump", () => {
     const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: async (m) => { hopCalls.push(m.ids[0]); return { kind: "sent" }; } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
@@ -171,7 +172,7 @@ describe("SessionTransport and the pump", () => {
 
       it("a wake the drain already claimed gets the same answer", async () => {
         clock.now = HOOK_AT + 66 * 60_000;
-        const outbox = new OutboxHandler(db);
+        const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
         outbox.record({ outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         outbox.claimForDelivery("wake-intent-a");
         const result = await transport.send(SEAT, "wake", { committedOutboxIds: ["wake-intent-a"], actorSession: "lead@hr" });
@@ -317,7 +318,7 @@ describe("SessionTransport and the pump", () => {
     });
 
     it("a wake row the drain claimed moves to the pump, whole group, and the drain's final write cannot take it back", async () => {
-      const outbox = new OutboxHandler(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
         outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         outbox.claimForDelivery(id);
@@ -402,7 +403,7 @@ describe("SessionTransport and the pump", () => {
 
   it("a claimed wake group the drain hands over goes out as one text", async () => {
     build(true);
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     const result = await transport.send(SEAT, "wake-intent-a\nwake-intent-b", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"] });
     await new Promise((r) => setImmediate(r));

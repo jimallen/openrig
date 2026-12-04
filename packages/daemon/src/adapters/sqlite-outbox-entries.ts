@@ -85,7 +85,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
   private get hasTargetNodeColumns(): boolean { return this.columnFlags().targetNode; }
 
-  constructor(db: Database.Database, readonly deliveryAttribution = new DeliveryAttributionLedger()) {
+  constructor(db: Database.Database, readonly deliveryAttribution: DeliveryAttributionLedger) {
     this.db = db;
   }
 
@@ -957,7 +957,7 @@ export class MessageStore implements SeatMessages {
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
   private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
   private readonly outbox: OutboxHandler;
-  constructor(private readonly db: Database.Database, readonly deliveryAttribution = new DeliveryAttributionLedger()) { this.outbox = new OutboxHandler(db, deliveryAttribution); }
+  constructor(private readonly db: Database.Database, readonly deliveryAttribution: DeliveryAttributionLedger) { this.outbox = new OutboxHandler(db, deliveryAttribution); }
 
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */

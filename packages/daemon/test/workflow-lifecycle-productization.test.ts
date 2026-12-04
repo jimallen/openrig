@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -165,7 +166,7 @@ describe("S06 lifecycle productization", () => {
         },
       },
     });
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queueRepo.db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));

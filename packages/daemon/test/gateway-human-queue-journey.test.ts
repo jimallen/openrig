@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { createHash } from "node:crypto";
@@ -86,7 +87,7 @@ describe("public human registry -> queue admission journey", () => {
     };
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
     const inbox = new InboxHandler(db, bus, queueRepo);
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     queueRepo.attachOutbox(outbox, testOutboxPorts(queueRepo.db).seatDirectory);
     app = new Hono();
     app.use("*", async (c, next) => {

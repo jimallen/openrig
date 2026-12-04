@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // OF-184: the seam that makes the post-restart prompt run, against a real database and the real event bus. Only the
 // transport's `send` is faked; nothing here reaches a seat, a socket or tmux. The notifier's own rules are pinned in
@@ -34,7 +35,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const rig = rigRepo.createRig("wired-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, mintSessionName("dev-impl@wired-rig"));

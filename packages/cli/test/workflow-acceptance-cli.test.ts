@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../../daemon/src/domain/seat-messaging/delivery-attribution.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
@@ -61,7 +62,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       validateRig: () => true,
       transport: { send: async () => ({ ok: true, verified: true }) },
     });
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(db).seatDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
 
     const app = new Hono();

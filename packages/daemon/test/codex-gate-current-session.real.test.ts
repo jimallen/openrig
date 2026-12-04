@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-o9o.87: a Codex seat's message gate reads the rollout of the seat's CURRENT session. The lookup took the newest session row that
@@ -126,7 +127,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     expect(updateResumeToken(sessions, previous.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(archivedRow.id > live3.id).toBe(true);  // fixture control: by name alone, the archived row is the newest
     // Each message, already ended (so the daemon's pump leaves it alone), with the nonce its marker carries.
-    const store = new MessageStore(handle);
+    const store = new MessageStore(handle, new DeliveryAttributionLedger());
     for (const [id, seat, nonce] of [[MESSAGE, SEAT, NONCE], [TOKEN_MESSAGE, TOKEN_SEAT, TOKEN_NONCE], [LIVE_FIRST_MESSAGE, LIVE_FIRST_SEAT, LIVE_FIRST_NONCE]] as const) {
       store.accept({ id: messageId(id), seat, sender: "lead@o87-rig", body: "hello", messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(handle).seatDirectory, seat));
       handle.prepare("UPDATE outbox_entries SET native_nonce = ?, message_state = 'received' WHERE outbox_id = ?").run(nonce, id);

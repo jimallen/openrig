@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // OF-182: the post-restart prompt. The send is faked and the clock is a counter; the outbox is the real handler on an
 // in-memory database. Nothing here reaches a seat, a socket or tmux.
 import { describe, it, expect, afterEach } from "vitest";
@@ -29,7 +30,7 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const clock = { t: T0 };
   const sent: Sent[] = [];
   const sleeps: number[] = [];

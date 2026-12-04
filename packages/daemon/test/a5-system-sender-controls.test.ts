@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // a5 review F1: OF-169 reaches the system senders that go through SessionTransport.send. `send` itself is unchanged (it
 // is the `rig send` entry), so each sender strips C0/C1 controls except TAB/LF/CR from the text it composes. The
@@ -62,7 +63,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     const transport: QueueNudgeTransport = { async send(session: string, text: string) { calls.push({ session, text }); return { ok: true, verified: true }; } };
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachTransport(transport);
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
     return { db, repo, calls };
   }
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve));

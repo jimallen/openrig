@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -109,7 +110,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
         getPanePid: async () => null, getPaneCommand: async () => null,
       }),
     });
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
 
     // One key, then left: the core holds a send for 3 s after it, and the key is already on the screen when the send is issued.
     const viewer = await attach.open({ terminal: hcTerminalName(SEAT), cols: 200, rows: 120 }, { onData: () => {}, onEnd: () => {} });

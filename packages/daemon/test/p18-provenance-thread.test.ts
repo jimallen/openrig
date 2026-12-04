@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -73,7 +74,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
-    outbox = new OutboxHandler(db);
+    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
   });

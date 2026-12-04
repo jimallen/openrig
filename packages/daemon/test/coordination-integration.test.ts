@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -77,7 +78,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
     store = new StreamStore(db, bus);
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, repo);
-    outbox = new OutboxHandler(db);
+    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     repo.attachOutbox(outbox, noSeatRecordsDirectory); // W1 MF2: handoff needs a wake-intent store
     app = buildApp({ bus, store, repo, inbox, outbox });
   });

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -45,7 +46,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, transport: { send: async (target, message) => {
       sends.push({ target, message, cause: "queue" }); return { ok: true, verified: true };
     } } });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queue.db).seatDirectory);
     queue.attachActivityReader(session => ({ activity: session === "worker@rig" ? worker : owner, needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
@@ -189,7 +190,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
 
   it("restart drains only current pending intents and retains superseded history without claiming delivery", async () => {
     const offline = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
-    offline.attachOutbox(new OutboxHandler(db), testOutboxPorts(offline.db).seatDirectory);
+    offline.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(offline.db).seatDirectory);
     const source = await offline.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Old assignment", nudge: false });
     const returned = await offline.handoff({ qitemId: source.qitemId, fromSession: "worker@rig", toSession: "owner@rig", body: "Result", nudge: true });
     const replacement = await offline.handoff({ qitemId: returned.created.qitemId, fromSession: "owner@rig", toSession: "other@rig", body: "Current assignment", nudge: true });
@@ -198,7 +199,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     expect(sends).toHaveLength(1);
     expect(sends[0]!.message).toContain(replacement.created.qitemId);
     expect(sends[0]!.target).toBe("other@rig");
-    const obsolete = new OutboxHandler(db).getById(`wake-intent-${returned.created.qitemId}`)!;
+    const obsolete = new OutboxHandler(db, new DeliveryAttributionLedger()).getById(`wake-intent-${returned.created.qitemId}`)!;
     expect(obsolete.deliveryState).toBe("failed");
     expect(obsolete.tags).toContain("queue:wake-superseded");
     expect([obsolete.deliveryPath, obsolete.ackEvidence]).toEqual(["none", "superseded"]); // native comms step 1: nothing was sent

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -36,9 +37,9 @@ function fixture() {
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(async () => "");
   tmux.deliveryGuard = guard;
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const setup = createTestApp(db, { tmux });
-  const store = new MessageStore(db);
+  const store = new MessageStore(db, new DeliveryAttributionLedger());
   const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) }, terminalBearerToken: "fixture-terminal-token" } as never);
   const get = async (path: string, headers: Record<string, string> = {}) => { const res = await app.request(path, { headers }); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };

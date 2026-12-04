@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -271,7 +272,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
   /** The pump as startup.ts builds it over this seat: the real ports read the real sidecar. The hop's own input is recorded. */
   function pumpOn(tmux: TmuxAdapter) {
     migrate(db, ALL_MIGRATIONS); // the outbox: this file's database is the core-topology one
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const hopInput = vi.fn(async () => ({ ok: true as const }));
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot, omp: path.join(dir, "state", "omp") },

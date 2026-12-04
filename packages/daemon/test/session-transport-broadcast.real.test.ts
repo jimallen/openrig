@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -107,7 +108,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
         getPanePid: async () => null, getPaneCommand: async () => null,
       }),
     });
-    outbox = new OutboxHandler(db);
+    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     app = new Hono();
     app.use("*", async (c, next) => {
       (c.set.bind(c) as (k: string, v: unknown) => void)("sessionTransport", transport);

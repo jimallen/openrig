@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
@@ -54,7 +55,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined; gateSeen = new Set(); gateMode = "up"; reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
@@ -147,11 +148,11 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     gateMode = outage;
     now += HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1;
     await p.ask(SEAT);
-    expect(new OutboxHandler(db).getById("u1")?.deliveryState).not.toBe("indeterminate");
+    expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).not.toBe("indeterminate");
     expect(typedIds()).toEqual(["u1"]);
     now += 1;
     await p.ask(SEAT);
-    expect(new OutboxHandler(db).getById("u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`, deliveredAt: null });
+    expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`, deliveredAt: null });
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
     expect(keys).toEqual([]);
@@ -166,7 +167,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     gateSeen.add("u1");
     now += HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS;
     await p.ask(SEAT);
-    expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("delivered");
+    expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).toBe("delivered");
     expect(typedIds().filter((id) => id === "u1")).toEqual(["u1"]);
   });
 
@@ -209,7 +210,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       expect(reads).toBeGreaterThan(readsBeforeExpiry);
       const row = db.prepare("SELECT delivery_state AS state, ack_detail AS detail FROM outbox_entries WHERE outbox_id = 'u1'").get() as { state: string; detail: string | null };
       expect(row).toEqual({ state: "indeterminate", detail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms` });
-      expect(new OutboxHandler(db).listForSender("exec-cos@ez").find((entry) => entry.outboxId === "u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: row.detail, deliveredAt: null });
+      expect(new OutboxHandler(db, new DeliveryAttributionLedger()).listForSender("exec-cos@ez").find((entry) => entry.outboxId === "u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: row.detail, deliveredAt: null });
       expect(() => accept("u1", "urgent")).toThrow(/delivery_already_attempted|already indeterminate/);
       if (layout !== "empty") {
         const routine = db.prepare("SELECT message_pause_reason AS reason FROM outbox_entries WHERE outbox_id = 'r1'").get() as { reason: string | null };
@@ -266,7 +267,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       await p.ask(SEAT);
       expect(typedIds()).toEqual(["u1", "r1"]);
       expect(reads).toBeGreaterThan(beforeExpiry);
-      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("indeterminate");
+      expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).toBe("indeterminate");
     } finally {
       vi.useRealTimers();
     }
@@ -287,7 +288,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       now = Date.now();
       await p.ask(SEAT);
       expect(typedIds()).toEqual(["u1"]);
-      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("indeterminate");
+      expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).toBe("indeterminate");
     } finally {
       vi.useRealTimers();
     }
@@ -315,7 +316,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       now = Date.now();
       await p.ask(SEAT);
-      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("indeterminate");
+      expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).toBe("indeterminate");
       expect(guarded).toEqual(["r1 body"]);
     } finally {
       vi.useRealTimers();
@@ -336,7 +337,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       now = Date.now();
       await p.ask(SEAT);
-      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("indeterminate");
+      expect(new OutboxHandler(db, new DeliveryAttributionLedger()).getById("u1")?.deliveryState).toBe("indeterminate");
       expect(typedIds()).toEqual(["u1"]);
       available = true;
       await p.ask(SEAT);

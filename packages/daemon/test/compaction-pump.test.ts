@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -84,7 +85,7 @@ describe("compaction through the pump", () => {
     const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, new Date(clock).toISOString()) } : { kind: "not_seen" }) };
     const hop: LastHop = { attempt: async (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return hopResult; } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     pump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
       senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },

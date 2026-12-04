@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover (QA N7): an hc send nothing can settle must not stay silent. It surfaces in `rig health`, never as a resend.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -23,7 +24,7 @@ const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4"
 describe("HcUnsettledHealthSource", () => {
   let db: Database.Database;
   let outbox: OutboxHandler;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); });
   afterEach(() => db.close());
 
   /** An hc row left indeterminate, dispatched `agoMin` minutes before T0. */
@@ -144,14 +145,14 @@ describe("across a restart", () => {
     try {
       const first = createDb(file);
       migrate(first, ALL_MIGRATIONS);
-      const before = new OutboxHandler(first);
+      const before = new OutboxHandler(first, new DeliveryAttributionLedger());
       before.record({ outboxId: "waiting", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: "waiting", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       first.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = 'waiting'").run(sqliteStamp(T0 - 16 * MIN));
       before.markIndeterminate("waiting", labelForTmuxSend({ ok: false, path: "hc", reason: "waiting_on_person", hcPending: PENDING }));
       expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(before), () => new Date(T0)).coverage()).toHaveLength(1);
       first.close();  // the daemon is gone
       const second = createDb(file);  // a new process: nothing carried over but the file
-      const after = new OutboxHandler(second);
+      const after = new OutboxHandler(second, new DeliveryAttributionLedger());
       expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), () => new Date(T0)).coverage()).toHaveLength(1);
       expect(new HcUnsettledHealthSource(outboxHcUnsettledRows(after), () => new Date(T0 - 2 * MIN)).coverage()).toEqual([]);  // and the age is the row's, not the process's
       second.close();
@@ -167,7 +168,7 @@ describe("the daemon's `rig health` carries it", () => {
     const file = join(dir, "openrig.sqlite");
     const seeded = createDb(file);
     migrate(seeded, ALL_MIGRATIONS);
-    const outbox = new OutboxHandler(seeded);
+    const outbox = new OutboxHandler(seeded, new DeliveryAttributionLedger());
     const add = (id: string, ageMin: number) => {
       outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       seeded.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - ageMin * MIN), id);
@@ -195,7 +196,7 @@ describe("the daemon's `rig health` carries it", () => {
     const file = join(dir, "openrig.sqlite");
     const seeded = createDb(file);
     migrate(seeded, ALL_MIGRATIONS);
-    const outbox = new OutboxHandler(seeded);
+    const outbox = new OutboxHandler(seeded, new DeliveryAttributionLedger());
     for (const [id, ageMin] of [["wake-intent-crashed", 45], ["wake-intent-crashed-young", 2]] as const) {
       outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       seeded.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - ageMin * MIN), id);

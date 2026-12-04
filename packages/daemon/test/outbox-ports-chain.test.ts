@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -48,13 +49,13 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 
   it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other, new DeliveryAttributionLedger()), seatMessages: new MessageStore(w.db, new DeliveryAttributionLedger()), seatDirectory: testOutboxPorts(w.db).seatDirectory };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
   });
 
   it("refuses a bundle whose seat-message lane is on another connection", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db, new DeliveryAttributionLedger()), seatMessages: new MessageStore(w.other, new DeliveryAttributionLedger()), seatDirectory: testOutboxPorts(w.db).seatDirectory };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
   });
 });

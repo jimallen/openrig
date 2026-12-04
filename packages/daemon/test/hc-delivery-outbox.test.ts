@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: what the outbox and the queue do with a send to an hc seat that the core may still deliver.
@@ -33,7 +34,7 @@ const unknownResult = (reason: "waiting_on_person" | "delivery_outcome_unknown")
 function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const calls: string[] = [];
   const next: { result: HcResult } = { result: { ok: true, verified: true } };
   const transport: QueueNudgeTransport = { async send(session) { calls.push(session); return next.result; } };
@@ -124,7 +125,7 @@ describe("the post-restart prompt to an hc seat", () => {
   async function run(script: PostRestartSendResult[]) {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     const clock = { t: Date.parse("2026-10-30T18:00:00.000Z") };
     const sent: string[] = [];
     const queue = [...script];

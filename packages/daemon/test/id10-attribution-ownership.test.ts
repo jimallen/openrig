@@ -12,6 +12,19 @@ describe("first-claim proof ownership", () => {
   it("does not hide connection-keyed proof in a module-level WeakMap", () => {
     expect(globalWeakMaps).toEqual([]);
   });
+  it("requires a ledger in both adapter constructors", () => {
+    for (const name of ["OutboxHandler", "MessageStore"]) {
+      const cls = file.statements.find((node): node is ts.ClassDeclaration => ts.isClassDeclaration(node) && node.name?.text === name);
+      expect(cls, name).toBeDefined();
+      const ctor = cls?.members.find(ts.isConstructorDeclaration);
+      expect(ctor?.parameters).toHaveLength(2);
+      const ledger = ctor?.parameters[1];
+      expect(ledger?.name.getText(file)).toBe("deliveryAttribution");
+      expect(ledger?.questionToken).toBeUndefined();
+      expect(ledger?.initializer).toBeUndefined();
+      expect(ledger?.type?.getText(file)).toBe("DeliveryAttributionLedger");
+    }
+  });
   it("wires one named ledger into both adapters at startup and the server fallback", () => {
     const startup = ts.createSourceFile("startup.ts", readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
     const constructions = new Map<string, string[][]>();

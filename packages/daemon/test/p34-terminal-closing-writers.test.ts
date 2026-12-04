@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // P34 — TERMINAL-CLOSING WRITERS ONTO THE W1 PRIMITIVES.
 //
@@ -136,7 +137,7 @@ function makeHarness(): Harness {
   ]);
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
   const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const outbox = new OutboxHandler(db);
+  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   const transport: QueueNudgeTransport = {
     async send() {
       return { ok: true, verified: true };

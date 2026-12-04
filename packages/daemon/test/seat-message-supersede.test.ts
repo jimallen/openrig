@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-eb1z.1: a replace key lets a sender replace its own message that has not left for the seat. Accepting the new message closes, in the
@@ -61,7 +62,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
     store.recordHopPause(messageId(id), "busy", T + 5_000);
   };
 
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger()); });
   afterEach(() => db.close());
 
   it("a paused attempting row with the same key is superseded, with superseded_by and the reason", () => {

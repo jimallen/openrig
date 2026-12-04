@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -170,7 +171,7 @@ describe("transport routes", () => {
       .some((c) => c.name === "identity_provenance");
     if (!hasProv) db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() });
-    return createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
+    return createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
   }
 
   it("A3 — a DERIVED send auto-records exactly ONE outbox row (sender=derived actor, provenance=transport:v1)", async () => {
@@ -213,7 +214,7 @@ describe("transport routes", () => {
     seedRig();
     sendApp(); // migrates 027 and the 067 column, as the neighbouring tests do
     migrate(db, [outboxOutcomeLabelSchema]);
-    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db) });
+    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
     const res = await appWithLabels.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -252,7 +253,7 @@ describe("transport routes", () => {
         db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
       }
       const tmux = mockTmux({ sendText: async (_target, text) => { pasted.push(text); return { ok: true as const }; } });
-      return createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), hosts: hosts ?? undefined });
+      return createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()), hosts: hosts ?? undefined });
     }
     const send = (app: Hono, body: Record<string, unknown>) => app.request("/api/transport/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig", ...body }) });
 
@@ -331,7 +332,7 @@ describe("transport routes", () => {
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
-    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
+    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -354,7 +355,7 @@ describe("transport routes", () => {
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
-    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
+    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -493,7 +494,7 @@ describe("transport routes", () => {
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
-    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
+    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -518,7 +519,7 @@ describe("transport routes", () => {
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
     });
-    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
+    const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -1324,7 +1325,7 @@ describe("transport routes", () => {
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]); // createFullTestDb excludes 027, as for the A3 tests above
     const delivered: string[] = [];
     const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()), operatorSeatName });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST", headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "anyone@my-rig" }),

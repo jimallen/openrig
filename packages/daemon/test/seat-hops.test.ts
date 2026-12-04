@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // The last hops the pump drives on real seats. The store is real, so what crosses a restart is measured; the core client and the input are
 // fakes that record every call. Screens are as measured on Claude 2.1.316 and Codex 0.166.0 (s0 M1, M3, M4, M8).
@@ -42,7 +43,7 @@ it("umcb: upgrading existing delivery rows starts their first wait when observed
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
     migrate(db, ALL_MIGRATIONS);
     expect(store.startNoSocketWait(ID, T0)).toBe(T0);
@@ -54,7 +55,7 @@ it("umcb: rollback remains valid before migration 140", () => {
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "held" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
     expect(() => db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`)).not.toThrow();
@@ -66,7 +67,7 @@ it("umcb: a legacy drain row adopted after rollback starts a fresh wait", () => 
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "legacy" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET message_state = NULL, delivery_state = 'pending', message_no_socket_since_ms = ? WHERE outbox_id = ?").run(T0, ID);
     store.adoptClaimed([ID]);
@@ -180,7 +181,7 @@ describe("the hops", () => {
   const text = () => `Do the thing\n[openrig-msg m-1:${store.nonceOf(ID)}]`;
 
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+    db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
     calls = []; writes = []; terminalsRead = []; status = "idle"; screen = "❯ \n──────────────\n"; terminalState = "live"; eligible = true; written = "all"; now = T0; held = false;
     foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
@@ -785,18 +786,18 @@ describe("the hops", () => {
           const path = join(dir, "messages.db");
           db.close();
           try {
-            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
             store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
             store.claimAttempt(store.headOf(SEAT)!, 0);
             eligible = false;
             let h = hop();
             await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
             now += 4 * 60_000;
-            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
+            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger()); h = hop();
             await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
             expect(calls).toEqual([]);
             now += 4 * 60_000;
-            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
+            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger()); h = hop();
             const result = await h.attempt({ ...message, body: BIG });
             expect(result, `after 8 minutes and two restarts: ${JSON.stringify(result)}`).toMatchObject({ kind: "sent" });
             expect(pasted()).toHaveLength(1);
@@ -885,7 +886,7 @@ describe("the hops", () => {
           const path = join(dir, "messages.db");
           db.close();
           try {
-            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
             store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
             store.claimAttempt(store.headOf(SEAT)!, 0);
             eligible = false;
@@ -898,7 +899,7 @@ describe("the hops", () => {
             const commit = store.markInlineParts.bind(store);
             vi.spyOn(store, "markInlineParts").mockImplementation((id, parts) => { commit(id, parts); throw new Error("interrupted after cut"); });
             await expect(hop().attempt({ ...message, body: BIG })).rejects.toThrow("interrupted after cut");
-            db.close(); db = createDb(path); store = new MessageStore(db);
+            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger());
             const row = db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID) as { t: number | null; parts: number | null };
             expect(row.t).toBeNull();
             expect(row.parts).toBeGreaterThan(1);

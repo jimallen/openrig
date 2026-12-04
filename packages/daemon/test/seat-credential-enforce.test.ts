@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -98,9 +99,9 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   launch(staleSeat, "stale@rig", "g-stale-2");
   const revoked = launch(revokedSeat, "revoked@rig", "g-revoked");
   creds.revoke(revokedSeat, "operator");
-  const messages = new MessageStore(db);
+  const messages = new MessageStore(db, new DeliveryAttributionLedger());
   const queuedMessages = new SqliteQueuedMessages(db);
-  const outboxHandler = new OutboxHandler(db);
+  const outboxHandler = new OutboxHandler(db, new DeliveryAttributionLedger());
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const inboxHandler = new InboxHandler(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
   const directory = new DbSeatDirectory(db, records);

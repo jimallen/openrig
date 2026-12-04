@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
@@ -165,7 +166,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     registry.registerSession(mintNodeId(nodeId), mintSessionName(SEAT));
     registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SEAT });
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
-    store = new CountingStore(db);
+    store = new CountingStore(db, new DeliveryAttributionLedger());
     gate = new StubGate();
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -738,10 +739,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
     it("reports held messages separately and returns them when a replacement appears", async () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
-      new OutboxHandler(db).retain({ outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET message_hold_released_at = '2026-11-03T09:00:00.000Z' WHERE outbox_id = 'h2'").run();  // the guard let it go: not held any more
-      new OutboxHandler(db).retain({ outboxId: "h3", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "/compact" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h3", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "/compact" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET class = 'command' WHERE outbox_id = 'h3'").run();  // a command is the guard owner's own, not a message
       send("m1");
       const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
@@ -808,7 +809,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("reports the messages the typing guard holds for a removed member separately", async () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: mintNodeId(member.id), session: POD_SEATS[0]!, occupant: first, pane: null });
+      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: mintNodeId(member.id), session: POD_SEATS[0]!, occupant: first, pane: null });
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
@@ -896,7 +897,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports the messages the typing guard holds for the rig's seats separately", async () => {
       const { rig, node } = releaseFixture("rel3");
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: "dev-a@rel3", body: "held" }, { nodeId: node.id, session: "dev-a@rel3", occupant: first, pane: null });
+      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: "dev-a@rel3", body: "held" }, { nodeId: node.id, session: "dev-a@rel3", occupant: first, pane: null });
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
     it("reports none when the rig is kept (nothing is deleted, so nothing is returned)", async () => {

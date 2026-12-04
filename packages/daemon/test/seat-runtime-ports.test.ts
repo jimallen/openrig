@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // Which seats the pump serves: those that declared a gate at launch. fixture, terminal and stub seats have none, and a seat of a gated runtime
 // on an older relay or runner stays as it was.
@@ -55,7 +56,7 @@ describe("the seats the pump serves", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
+      db, rows: new MessageStore(db, new DeliveryAttributionLedger()), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
       guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     };
@@ -86,7 +87,7 @@ describe("the seats the pump serves", () => {
     const enqueue = vi.fn(() => Promise.resolve("written" as const));
     const socket = { look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: false } })),
       enqueue, steer: vi.fn(() => Promise.resolve("written" as const)) };
-    const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
+    const rows = new MessageStore(db, new DeliveryAttributionLedger()); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
       : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-214: a Pi seat in one long turn. verify-sec@eztrack (2026-11-03): exec-cos's message went in at 13:58:58Z, the runner steered it into Pi, and
@@ -58,7 +59,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     mkdirSync(paths.seatRoot, { recursive: true });
     writeFileSync(paths.runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: "1970-01-01T00:00:00.000Z", seatGate: 1 }));
     gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot, omp: join(home, "omp") },

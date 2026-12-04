@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
@@ -41,7 +42,7 @@ function harness() {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo" as never, repo as never);

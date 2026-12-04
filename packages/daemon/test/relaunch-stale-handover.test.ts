@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -154,7 +155,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(boot, node.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
 
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     gate = new RecordingGate(store);
     const hop = landingHop;
     pump = new MessagePump({

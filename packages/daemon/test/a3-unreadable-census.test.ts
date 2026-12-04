@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -256,7 +257,7 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    outbox = new OutboxHandler(db);
+    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
   });
   afterEach(() => db.close());
 

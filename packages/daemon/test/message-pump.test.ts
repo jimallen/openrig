@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -99,7 +100,7 @@ describe("the message pump", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
     w = new World();
     pump = new MessagePump(w.deps(store));
   });
@@ -131,7 +132,7 @@ describe("the message pump", () => {
       let disk = createDb(path);
       try {
         migrate(disk, ALL_MIGRATIONS);
-        const messages = new MessageStore(disk);
+        const messages = new MessageStore(disk, new DeliveryAttributionLedger());
         messages.accept({ id: messageId("restart-direct"), seat: SEAT, sender: "lead@r", body: "body" }, targetNode.noLocalNode());
         const first = new OutboxHandler(disk, messages.deliveryAttribution);
         first.beginAttempt("restart-direct");
@@ -139,7 +140,7 @@ describe("the message pump", () => {
         expect(first.completeNativeWrite("restart-direct")).toBe(true);
         disk.close();
         disk = createDb(path);
-        const sweep = new OutboxHandler(disk);
+        const sweep = new OutboxHandler(disk, new DeliveryAttributionLedger());
         expect(sweep.settleNative("restart-direct", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
         expect(sweep.getById("restart-direct")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
       } finally { if (disk.open) disk.close(); rmSync(dir, { recursive: true, force: true }); }
@@ -341,7 +342,7 @@ describe("the message pump", () => {
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
       const nonce = store.nonceOf(messageId("store-restart"));
-      const restarted = new MessageStore(db);
+      const restarted = new MessageStore(db, new DeliveryAttributionLedger());
       expect(restarted.recordReceived(gateRecordAt(messageId("store-restart"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
       expect(new OutboxHandler(db, store.deliveryAttribution).getById("store-restart")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
@@ -1043,7 +1044,7 @@ describe("the message pump", () => {
         const path = join(dir, "d.sqlite");
         const a = createDb(path);
         migrate(a, ALL_MIGRATIONS);
-        const first = new MessageStore(a);
+        const first = new MessageStore(a, new DeliveryAttributionLedger());
         first.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
         const hung = new StubHop();
         hung.result = new Promise<LastHopResult>(() => undefined);  // the crash: this attempt never reports back
@@ -1053,7 +1054,7 @@ describe("the message pump", () => {
         a.close();
 
         const b = createDb(path);
-        const second = new MessageStore(b);
+        const second = new MessageStore(b, new DeliveryAttributionLedger());
         const restarted = new MessagePump(w.deps(second));
         await restarted.tick();
         expect(w.hop.calls).toEqual([]);  // the row's own time, not an in-memory one, says when
@@ -1094,7 +1095,7 @@ describe("the message pump", () => {
       await pump.tick();
       await pump.tick();
       expect(lines).toEqual([]);
-      db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+      db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
     });
 
     it("the timer keeps it going, and stop ends the timer and any pass", async () => {
@@ -1374,7 +1375,7 @@ describe("the message pump", () => {
 describe("the message store", () => {
   let db: Database.Database;
   let store: MessageStore;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger()); });
   const input = { id: messageId("m1"), seat: "dev@r", sender: "lead@r", body: "x" };
 
   it("commits the row on accept, and accepting the id again is the same row", () => {
@@ -1436,7 +1437,7 @@ describe("the S4 review's pump rows", () => {
   const SEAT = "dev@r";
   const world = () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db); const w = new World();
+    const store = new MessageStore(db, new DeliveryAttributionLedger()); const w = new World();
     return { db, store, w, pump: new MessagePump(w.deps(store)) };
   };
 

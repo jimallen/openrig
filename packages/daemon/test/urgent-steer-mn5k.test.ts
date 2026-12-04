@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -129,7 +130,7 @@ describe("mn5k: which message of a seat goes next", () => {
   let store: MessageStore;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    store = new MessageStore(db);
+    store = new MessageStore(db, new DeliveryAttributionLedger());
   });
   const accept = (id: string, urgency?: SeatMessageUrgency, lane?: 0 | 1 | 2) =>
     store.accept({ id: messageId(id), seat: SEAT, sender: "cos@rig", body: `${id}\n[openrig-msg ${id}:n]`, ...(urgency ? { urgency } : {}), ...(lane !== undefined ? { lane, messageClass: lane === 0 ? "lifecycle" : "content" } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
@@ -180,7 +181,7 @@ describe("mn5k: which message of a seat goes next", () => {
     expect(store.openBySeat()).toEqual([expect.objectContaining({ seat: SEAT, open: 2, headId: "u1", oldestAcceptedAtText: "2026-01-02 03:04:05" })]);
   });
   it("S7: wakes adopted together are one text only within one urgency: the urgent wake goes alone, then the routine group", () => {
-    const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    const wake = (id: string, urgency?: SeatMessageUrgency) => new OutboxHandler(db, new DeliveryAttributionLedger()).record({ outboxId: id, senderSession: "lead@rig", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}`, ...(urgency ? { urgency } : {}) }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     wake("w1"); wake("w2", "urgent"); wake("w3");
     store.adoptClaimed([messageId("w1"), messageId("w2"), messageId("w3")]);
     const urgentHead = store.headOf(SEAT)!;
@@ -239,7 +240,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: (m) => { hopped.push(m); return Promise.resolve({ kind: "paused", reason: "busy" }); } };
     const ports = { gateFor: () => gate, hopFor: () => hop };
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -249,7 +250,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
     const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
-    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
+    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db, new DeliveryAttributionLedger())); await next(); });
     hono.route("/", transportRoutes());
     return hono;
   }

@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // workspaces-umcb: every NULL -> message-state transition starts a new no-socket interval.
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -15,7 +16,7 @@ const stale = 12345;
 describe("NULL message-state transition census", () => {
   function setup() {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db); const outbox = new OutboxHandler(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger()); const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     store.accept(input, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET message_state = NULL, message_no_socket_since_ms = ?, delivery_state = 'retained' WHERE outbox_id = ?").run(stale, id);
     const wait = () => (db.prepare("SELECT message_no_socket_since_ms AS wait FROM outbox_entries WHERE outbox_id = ?").get(id) as { wait: number | null }).wait;
@@ -25,7 +26,7 @@ describe("NULL message-state transition census", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const outbox = new OutboxHandler(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       outbox.record({ outboxId: id, senderSession: input.sender, destinationSession: seat, body: input.body, messageState: "accepted" }, targetNode.noLocalNode());
       expect(db.prepare("SELECT message_state, message_no_socket_since_ms FROM outbox_entries WHERE outbox_id = ?").get(id)).toEqual({ message_state: "accepted", message_no_socket_since_ms: null });
     } finally { db.close(); }

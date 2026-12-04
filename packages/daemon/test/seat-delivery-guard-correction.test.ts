@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -49,7 +50,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === db, captureSnapshot: () => ({ id: "private" }) } as never });
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => {} });
-  return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
+  return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db, new DeliveryAttributionLedger()) };
 }
 function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }
 

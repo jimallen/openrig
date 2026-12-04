@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -248,7 +249,7 @@ describe("the daemon serves it", () => {
     db = seeded;
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     seed();
-    new MessageStore(db).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
+    new MessageStore(db, new DeliveryAttributionLedger()).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {

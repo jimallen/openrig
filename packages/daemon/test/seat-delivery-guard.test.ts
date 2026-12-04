@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -69,7 +70,7 @@ function fixture() {
     a: { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" },
     b: { nodeId: mintNodeId("b"), session: "b", occupant: "g2", pane: "%2" },
   };
-  return { db, targets, guard: new SeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db) };
+  return { db, targets, guard: new SeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db, new DeliveryAttributionLedger()) };
 }
 function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }
 
@@ -337,7 +338,7 @@ function queueFixture() {
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
   const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: new SqliteSessionRecords(sessionRegistry.db),sleep:async()=>{}});
-  const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
+  const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db, new DeliveryAttributionLedger());
   const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,sessionRegistry};
@@ -540,7 +541,7 @@ describe("supported route effects and lifecycle preflight",()=>{
     f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
     const guard=new SeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
-    const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
+    const outbox=new OutboxHandler(db, new DeliveryAttributionLedger());expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
     outbox.reconcileAbandonedSending("wake-intent-");expect(outbox.getById("wake-intent-crash")!.deliveryState).toBe("indeterminate");
     expect(outbox.getById("survivor")!).toMatchObject({deliveryState:"retained",body:"held"});expect(outbox.listPending("")).toEqual([]);db.close();
   });

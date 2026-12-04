@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -152,7 +153,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       rigId = rig.id;
       nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
       expect((await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { sessionName: mintSessionName(SEAT) })).ok).toBe(true);
-      store = new MessageStore(db);
+      store = new MessageStore(db, new DeliveryAttributionLedger());
       hop = new StubHop();
       now = 7_000_000;
       pump = new MessagePump({

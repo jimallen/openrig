@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-eb1z.2: `rig send --replace-key` reaches the Supersession (workspaces-eb1z.1) through the send route, and the sender is told what
@@ -49,7 +50,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: () => opts.hop === "holds" ? new Promise<LastHopResult>(() => undefined) : Promise.resolve({ kind: "paused", reason: "busy" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
-    const store = new MessageStore(db);
+    const store = new MessageStore(db, new DeliveryAttributionLedger());
     const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -59,7 +60,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     if (opts.pumped !== false) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
     const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
-    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
+    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db, new DeliveryAttributionLedger())); await next(); });
     hono.route("/", transportRoutes());
     return hono;
   }
@@ -158,7 +159,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     await settle();
     await send(hono, "k2", { replaceKey: "build-status" });
     await send(hono, "plain");
-    const listed = new OutboxHandler(db).listForSender(SENDER).map(publicOutboxEntry);
+    const listed = new OutboxHandler(db, new DeliveryAttributionLedger()).listForSender(SENDER).map(publicOutboxEntry);
     const byId = new Map(listed.map((entry) => [entry["outboxId"], entry]));
     expect(byId.get("k1")).toMatchObject({ supersededBy: "k2" });
     expect(byId.get("k2")).not.toHaveProperty("supersededBy");

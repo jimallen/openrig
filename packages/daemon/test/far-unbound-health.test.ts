@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -15,7 +16,7 @@ describe("far-unbound health coverage", () => {
       const db = createDb();
       try {
         migrate(db, ALL_MIGRATIONS);
-        const store = new MessageStore(db);
+        const store = new MessageStore(db, new DeliveryAttributionLedger());
         const seat = "far:remote:dev@rig";
         for (const [index, mode] of order.entries()) {
           store.accept({ id: messageId(`message-${index}`), seat, sender: "qa@rig", body: mode, messageClass: "content", lane: 2,
@@ -35,7 +36,7 @@ describe("far-unbound health coverage", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const store = new MessageStore(db);
+      const store = new MessageStore(db, new DeliveryAttributionLedger());
       const seat = "far:remote:dev@rig";
       store.accept({ id: messageId("first"), seat, sender: "qa@rig", body: "bound", messageClass: "content", lane: 2, requireTargetNode: true }, targetNode.node(nodeId("node-one")));
       store.accept({ id: messageId("second"), seat, sender: "qa@rig", body: "unbound", messageClass: "content", lane: 2, farBindingMode: "far_unbound" }, targetNode.noLocalNode());
@@ -49,7 +50,7 @@ describe("far-unbound health coverage", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const store = new MessageStore(db);
+      const store = new MessageStore(db, new DeliveryAttributionLedger());
       store.accept({ id: messageId("only"), seat: "far:remote:dev@rig", sender: "qa@rig", body: "only", messageClass: "content", lane: 2,
         farRequestedSeat: "dev@rig", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
       const notices = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS).coverage();

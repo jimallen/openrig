@@ -3000,7 +3000,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       });
       // Before the first pass and before any route: from here no SessionTransport sends a message to a gated seat itself.
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
-      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb));
+      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb, new DeliveryAttributionLedger()));
       messagePump.start();
       // workspaces-7w59 (c): a seat held by a pause only someone can end is pushed to its senders and the human inbox, once per head.
       const blockedSeatNotices = new BlockedSeatNotices({
