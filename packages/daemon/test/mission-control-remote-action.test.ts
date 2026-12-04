@@ -8,7 +8,8 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // contract on the forwarded path (arch ruling 4 addition riding R15-3:
 // origin's audit row is THE record); only the one verb allowlist gates.
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { Hono } from "hono";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -45,6 +46,8 @@ function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: u
 }
 
 const BASE_BODY = { verb: "resolve", qitemId: "qitem-1", actorSession: "human@host" };
+// workspaces-x4ek: a forward needs this daemon's own host id, which qualifies the actor it relays.
+const SELF = "host-a";
 
 function post(app: Hono, body: Record<string, unknown>) {
   // P21: the caller's transport identity is the X-OpenRig-Session header (stamped by DaemonClient from
@@ -63,6 +66,9 @@ function post(app: Hono, body: Record<string, unknown>) {
 process.env["B"] = "remote-token";
 
 describe("POST /action — FR-4 remote forwarding", () => {
+  beforeEach(() => setSelfHostId(SELF));
+  afterEach(() => setSelfHostId(null));
+
   it("hostId ABSENT: the existing local write path runs byte-for-byte", async () => {
     const { app, localActs } = makeApp();
     const res = await post(app, BASE_BODY);
@@ -98,8 +104,8 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(Object.keys(fwdHeaders).filter((k) => k.toLowerCase() === "authorization")).toEqual([]);
     // P21 I2 cross-host RE-STAMP: the forward carries THIS daemon's derived actor + a relay marker,
     // and DROPS the inbound body actorSession claim — the origin derives the re-stamped actor.
-    expect(fwdHeaders["X-OpenRig-Session"]).toBe("human@host"); // re-stamped from the derived actor
-    expect(fwdHeaders["X-OpenRig-Relay"]).toBeTruthy(); // relay provenance marked
+    expect(fwdHeaders["X-OpenRig-Session"]).toBe(`human@host@${SELF}`); // re-stamped from the derived actor, qualified with this host (x4ek)
+    expect(fwdHeaders["X-OpenRig-Relay"]).toBe(SELF); // relay provenance marked: the relaying host's own id
     // P21 review-actions deferral: the forward CARRIES the resolved provenance so the origin never
     // launders it. A CLI-derived (header-present) actor is carried as transport:v1 (origin ⇒ relay:v1).
     expect(fwdHeaders["X-OpenRig-Provenance"]).toBe("transport:v1");
@@ -127,7 +133,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     });
     expect(res.status).toBe(200);
     const fwdHeaders = capture.init?.headers as Record<string, string>;
-    expect(fwdHeaders["X-OpenRig-Session"]).toBe("founder@host"); // the claimed actor rides the header
+    expect(fwdHeaders["X-OpenRig-Session"]).toBe(`founder@host@${SELF}`); // the claimed actor rides the header, qualified with this host (x4ek)
     expect(fwdHeaders["X-OpenRig-Provenance"]).toBe("claimed:v1"); // PRESERVED — the origin cannot launder it to verified
     expect(JSON.parse(String(capture.init?.body))).not.toHaveProperty("actorSession"); // body claim still stripped
     expect(localActs).toEqual([]);
@@ -213,5 +219,65 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "verb_unknown" });
     expect(wireTouched).toBe(false);
+  });
+
+  // workspaces-x4ek (build-arch ruling): the forward refuses, before any wire attempt and with no local write, when it cannot name the
+  // actor's host honestly or when it would be a second hop; an action addressed to this host's own id is a local action.
+  describe("workspaces-x4ek: what a forward refuses", () => {
+    function wireApp(peer?: { incoming: { socket: { remoteAddress: string; localAddress: string } }; outgoing: object }) {
+      const wire: RequestInit[] = [];
+      const made = makeApp({
+        fetchImpl: (_url: string | URL | Request, init?: RequestInit) => {
+          wire.push(init ?? {});
+          return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }));
+        },
+      });
+      const send = (body: Record<string, unknown>, headers: Record<string, string> = {}) => made.app.request("/api/mission-control/action", {
+        method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+      }, peer);
+      return { ...made, wire, send };
+    }
+    const FORWARD = { verb: "resolve", qitemId: "qitem-1", hostId: "vps-b" };
+
+    it.each([
+      ["no self host id", null, "relay_host_unresolved"],
+      ["a reserved self host id", "local", "relay_host_unresolved"],
+      ["a self host id equal to the target's registry id", "vps-b", "local"],
+    ])("%s", async (_label, selfId, expected) => {
+      setSelfHostId(selfId);
+      const { send, wire, localActs } = wireApp();
+      const res = await send(FORWARD, { "X-OpenRig-Session": "human@host" });
+      expect(wire).toEqual([]);
+      if (expected === "local") {
+        // vps-b is this daemon's own id: the action is written here, never relayed to itself.
+        expect(res.status).toBe(200);
+        expect(localActs).toHaveLength(1);
+        return;
+      }
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: expected, hostId: "vps-b" });
+      expect(localActs).toEqual([]);
+    });
+
+    it.each([
+      ["an actor that is already another host's seat", {}, { "X-OpenRig-Session": "human@host@host-c" }, undefined, "relay_chain_refused"],
+      ["a request relayed to this host", {}, { "X-OpenRig-Session": "human@host@host-c", "X-OpenRig-Relay": "host-c" }, undefined, "relay_chain_refused"],
+      // A bare seat header from another host is already dropped as unproven (actor_required); the UI's body actor is what reaches the forward.
+      ["a request from another tailnet host", { incoming: { socket: { remoteAddress: "100.64.0.10", localAddress: "100.64.0.20" } }, outgoing: {} }, {}, "founder@host", "relay_chain_refused"],
+      ["a UI actor that is not a seat name", {}, {}, "founder", "relay_actor_invalid"],
+    ] as const)("refuses %s", async (_label, peer, headers, claim, error) => {
+      const { send, wire, localActs } = wireApp("incoming" in peer ? peer : undefined);
+      const res = await send(claim === undefined ? FORWARD : { ...FORWARD, actorSession: claim }, headers);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error, hostId: "vps-b" });
+      expect(wire).toEqual([]);
+      expect(localActs).toEqual([]);
+    });
+
+    it("a self-qualified actor is canonicalized once and qualified once, never twice", async () => {
+      const { send, wire } = wireApp();
+      expect((await send(FORWARD, { "X-OpenRig-Session": `human@host@${SELF}` })).status).toBe(200);
+      expect((wire[0]?.headers as Record<string, string>)["X-OpenRig-Session"]).toBe(`human@host@${SELF}`);
+    });
   });
 });

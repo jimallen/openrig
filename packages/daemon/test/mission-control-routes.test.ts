@@ -3,6 +3,7 @@ import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -81,7 +82,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     app = buildApp({ eventBus: bus, readLayer, writeContract, fleetCli });
   });
 
-  afterEach(() => db.close());
+  afterEach(() => { db.close(); setSelfHostId(null); });
 
   it("GET /views returns the 7 view names", async () => {
     const res = await app.request("/api/mission-control/views");
@@ -211,10 +212,12 @@ describe("mission-control routes (PL-005 Phase A)", () => {
   it("P21: a RELAYED claimed-era action records claimed:v1 (never transport:v1 — no laundering); transport marker ⇒ relay:v1; MISSING marker ⇒ claimed:v1 (degrade-down)", async () => {
     const mk = async (body: string) => (await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body })).qitemId;
     const [qClaimed, qTransport, qMissing] = [await mk("a"), await mk("b"), await mk("c")];
+    setSelfHostId("this-host");
     const req = (qitemId: string, headers: Record<string, string>) =>
       app.request("/api/mission-control/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-OpenRig-Session": "origin@r", ...headers },
+        // workspaces-x4ek: a relayed actor names a seat of the relaying host, which is not this one.
+        headers: { "Content-Type": "application/json", "X-OpenRig-Session": "origin@r@host-a", ...headers },
         body: JSON.stringify({ verb: "annotate", qitemId, annotation: "n" }),
       });
     const provenanceOf = (qitemId: string) =>

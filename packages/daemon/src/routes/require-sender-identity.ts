@@ -5,6 +5,7 @@ import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credenti
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
 import { requestPeer } from "../middleware/peer-trust-gate.js";
 import { isAnotherHost } from "../domain/remote-write-policy.js";
+import { relayedActorReceived } from "../domain/seat-identity/relayed-actor.js";
 
 /**
  * P21 sender-provenance chokepoint — the ONE shared route helper that generalizes P18's inline
@@ -275,6 +276,20 @@ export function resolveActorWithDeferral(
 export const IDENTITY_PROVENANCE_HEADER = "x-openrig-provenance";
 /** Set by a forwarding daemon to mark "this arrived via a relay hop" (the actor was derived elsewhere). */
 export const RELAY_HEADER = "x-openrig-relay";
+
+/**
+ * workspaces-x4ek: a request carrying a relay marker is refused unless its sender header names a seat of the host that relayed it
+ * (member@rig@<relay>) and that host is not this one (domain/seat-identity/relayed-actor.ts). The header is read RAW, before
+ * canonicalSenderSession, which would turn this host's own qualifier into a local seat. Null for a request with no relay marker.
+ * Called by the route a daemon relays to (Mission Control actions); other routes keep their own reading of a relay marker.
+ */
+export function relayedActorRefusal(c: Context, selfId: string | null = getSelfHostId()): Response | null {
+  const relayHost = c.req.header(RELAY_HEADER)?.trim();
+  if (!relayHost) return null;
+  const verdict = relayedActorReceived({ actor: c.req.header(SENDER_IDENTITY_HEADER)?.trim() || undefined, relayHost, receiverSelfHostId: selfId });
+  if (verdict.kind === "accepted") return null;
+  return c.json({ error: verdict.code, message: verdict.message }, verdict.code === "relay_receiver_unresolved" ? 503 : 400);
+}
 
 /**
  * P21 §4 — the SOLE decider of the provenance RECORDED on a row (rail 2: exactly one place can ever say

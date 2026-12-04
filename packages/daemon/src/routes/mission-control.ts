@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
-import { LOCAL_HOST_ID, getSelfHostId } from "../domain/hosts/fanout-contract.js";
+import { getSelfHostId, resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
@@ -31,7 +31,11 @@ import {
   type MissionControlAuditBrowse,
 } from "../domain/mission-control/audit-browse.js";
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
-import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, resolveActorWithDeferral, resolveRecordedProvenance, RELAY_HEADER } from "./require-sender-identity.js";
+import { relayedActorToSend } from "../domain/seat-identity/relayed-actor.js";
+import { RESERVED_HOST_IDS } from "../domain/hosts/hosts-registry-reader.js";
+import { requestPeer } from "../middleware/peer-trust-gate.js";
+import { isAnotherHost } from "../domain/remote-write-policy.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { listDestinations, type MissionControlDestinationSources } from "../domain/mission-control/destinations.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
@@ -195,6 +199,10 @@ export function missionControlRoutes(): Hono {
       );
     }
     if (!body.qitemId) return c.json({ error: "qitemId is required" }, 400);
+    // workspaces-x4ek: an action relayed by another daemon names that daemon's seat (member@rig@<its host id>) and is checked before
+    // anything else reads the actor (domain/seat-identity/relayed-actor.ts). A direct request (no relay marker) is unaffected.
+    const relayRefused = relayedActorRefusal(c);
+    if (relayRefused) return relayRefused;
     // In label mode preserve the existing founder-visible deferral: a header wins over the body, while a headerless UI actor
     // is recorded as claimed:v1. When this route enforces, the shared acting-identity rule requires a proven seat, or an actor
     // named in the body by a trusted peer for the headerless UI. Resolve before either the local write or cross-host forward.
@@ -205,7 +213,9 @@ export function missionControlRoutes(): Hono {
     // The SOLE provenance decider (rail 2): transport:v1 ONLY when transport proved it at THIS hop; relay:v1
     // one hop away; claimed:v1 for the UI deferral OR an unpropagatable/legacy marker (degrade-down default).
     const recordedProvenance = resolveRecordedProvenance(c, identity);
-    if (typeof body.hostId === "string" && body.hostId !== "" && body.hostId !== LOCAL_HOST_ID) {
+    const selfHostId = getSelfHostId();
+    // A host id that names this host (empty, the `local` sentinel, or this daemon's own id) is a local action, never a relay to itself.
+    if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, selfHostId)) {
       // Remote forward (arch ruling 4: ONE write-path, ONE verb allowlist —
       // the checks above already ran; the origin daemon re-validates on its
       // own route). NOTHING is written to the LOCAL mission_control_actions
@@ -222,6 +232,13 @@ export function missionControlRoutes(): Hono {
       if (resolved.host.transport !== "http") {
         return fail(`host '${hostId}' is SSH-declared; remote actions require an http-transport registry entry (url)`, "unsupported-transport");
       }
+      // workspaces-x4ek: the actor goes out qualified with this daemon's own host id, so the target reads it as a seat of this host and
+      // never as one of its own; an action that reached this daemon from another host is not relayed a second time.
+      const toSend = relayedActorToSend({
+        actor: identity.session, selfHostId, targetHostId: body.hostId, reservedHostIds: RESERVED_HOST_IDS,
+        startedHere: !c.req.header(RELAY_HEADER)?.trim() && !isAnotherHost(requestPeer(c)),
+      });
+      if (toSend.kind === "refused") return c.json({ error: toSend.code, hostId: body.hostId, message: toSend.message }, 409);
       // P21 I2 cross-host re-stamp: strip the inbound identity claim (hostId AND actorSession) and
       // RE-STAMP X-OpenRig-Session from THIS daemon's derived actor (`identity.session`, from the
       // chokepoint above) + mark relay provenance — the origin derives the RE-STAMPED actor, never the
@@ -232,8 +249,8 @@ export function missionControlRoutes(): Hono {
         body: forwardBody,
         timeoutMs: REMOTE_ACTION_TIMEOUT_MS,
         headers: {
-          "X-OpenRig-Session": identity.session,
-          "X-OpenRig-Relay": getSelfHostId() ?? "unknown",
+          "X-OpenRig-Session": toSend.actor,
+          "X-OpenRig-Relay": toSend.relayHost,
           // Carry the provenance THIS hop resolved so the origin NEVER launders a claimed-era actor into a
           // verified one: identity.provenance is transport:v1 (CLI) or claimed:v1 (UI deferral). The origin's
           // resolveRecordedProvenance degrades — a transport:v1 marker ⇒ relay:v1, everything else ⇒ claimed:v1.

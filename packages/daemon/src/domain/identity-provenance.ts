@@ -5,7 +5,9 @@
 //  transport:v1      the sender came in the X-OpenRig-Session header, which the CLI sets from the seat env. The caller chooses it: this is
 //                    cooperative attribution, not authentication (workspaces-kzjz; docs/as-built/architecture/coordination-primitive.md,
 //                    "Seat identity and its trust boundary").
-//  relay:v1          the identity was carried through a relay hop
+//  relay:v1          the identity was carried through a relay hop: an admitted tailnet peer asserts it verified this actor one hop away
+//                    (transport or seat credential). Not verified here, never a seat of this host (workspaces-x4ek;
+//                    domain/seat-identity/relayed-actor.ts). A relayed Mission Control actor is member@rig@<relaying host>.
 //  claimed:v1        the sender said who it was in the body; nothing proved it
 //  origin-unknown:v1 no sender could be established
 //  seat-credential:v1 the X-OpenRig-Session seat was proven by that seat's live launch credential (workspaces-8en0): the daemon minted it for

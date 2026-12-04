@@ -35,8 +35,9 @@ async function destination(enforce: boolean) {
   app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c: Context, next) => {
     peers.push(requestPeer(c));
-    c.set("missionControlWriteContract" as never, writeContract);
-    if (enforce) c.set("seatCredentialEnforce" as never, new Set(["mission-control.action"]));
+    const set = c.set.bind(c) as (key: string, value: unknown) => void;
+    set("missionControlWriteContract", writeContract);
+    if (enforce) set("seatCredentialEnforce", new Set(["mission-control.action"]));
     await next();
   });
   app.route("/api/mission-control", missionControlRoutes());
@@ -46,6 +47,26 @@ async function destination(enforce: boolean) {
 const bodyFor = (qitemId: string) => ({ verb: "annotate", qitemId, annotation: "reviewed", hostId: "destination" });
 
 describe("mission-control actions across a host boundary", () => {
+  it.each([
+    ["bare actor", "engineer@rig", "source-host", "relay_identity_inconsistent"],
+    ["disagreeing relay", "engineer@rig@source-host", "other-host", "relay_identity_inconsistent"],
+    ["too many actor parts", "engineer@rig@source-host@extra", "source-host", "relay_identity_inconsistent"],
+    ["receiver collision", "engineer@rig@target-host", "target-host", "relay_self_collision"],
+    ["a relay that names the receiver", "engineer@rig@source-host", "target-host", "relay_self_collision"],
+    ["actor names the receiver", "engineer@rig@target-host", "source-host", "relay_self_collision"],
+    ["no actor", "", "source-host", "relay_identity_inconsistent"],
+  ])("receiver refuses %s before recording an action", async (_label, actor, relay, error) => {
+    const target = await destination(true); setSelfHostId("target-host");
+    const result = await target.app.request("/api/mission-control/action", {
+      method: "POST", headers: { "content-type": "application/json", ...(actor ? { "x-openrig-session": actor } : {}), "x-openrig-relay": relay },
+      body: JSON.stringify({ verb: "annotate", qitemId: target.item.qitemId, annotation: "reviewed" }),
+    }, otherHost);
+    expect(target.peers).toEqual(["tailnet"]);
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ error });
+    expect(target.db.prepare("SELECT COUNT(*) AS n FROM mission_control_actions").get()).toEqual({ n: 0 });
+  });
+
   it("control: the receiving route writes an already-qualified actor from a tailnet peer", async () => {
     const target = await destination(true); setSelfHostId("target-host");
     const result = await target.app.request("/api/mission-control/action", {
@@ -63,13 +84,14 @@ describe("mission-control actions across a host boundary", () => {
     const source = new Hono();
     source.use("*", peerTrustGateMiddleware());
     source.use("*", async (c, next) => {
-      c.set("hostRegistryLoader" as never, () => ({ ok: true, registry: { hosts: [{ id: "destination", transport: "http", url: "http://private-target" }] } }));
-      c.set("remoteFetchProtection" as never, fakeCredentialProtection);
+      const set = c.set.bind(c) as (key: string, value: unknown) => void;
+      set("hostRegistryLoader", () => ({ ok: true, registry: { hosts: [{ id: "destination", transport: "http", url: "http://private-target" }] } }));
+      set("remoteFetchProtection", fakeCredentialProtection);
       if (enforce) {
-        c.set("seatCredentialEnforce" as never, new Set(["mission-control.action"]));
-        c.set("seatCredentialAnswer" as never, { kind: "seat", sessionName: "engineer@rig" });
+        set("seatCredentialEnforce", new Set(["mission-control.action"]));
+        set("seatCredentialAnswer", { kind: "seat", sessionName: "engineer@rig" });
       }
-      c.set("remoteFetchImpl" as never, async (url: string, init: RequestInit) => {
+      set("remoteFetchImpl", async (url: string, init: RequestInit) => {
         setSelfHostId("target-host");
         try {
           const response = await target.app.fetch(new Request(url, init), otherHost);
@@ -87,6 +109,19 @@ describe("mission-control actions across a host boundary", () => {
     });
     expect(target.peers).toEqual(["tailnet"]);
     expect(result.status, `target status ${targetStatus}: ${await result.clone().text()}`).toBe(200);
-    expect(target.db.prepare("SELECT COUNT(*) AS n FROM mission_control_actions").get()).toEqual({ n: 1 });
+    // The receiver records the relayed seat of the source host, one hop away: never a local seat, never verified here.
+    expect(target.db.prepare("SELECT actor_session AS actor, identity_provenance AS provenance FROM mission_control_actions").all())
+      .toEqual([{ actor: "engineer@rig@source-host", provenance: "relay:v1" }]);
+  });
+
+  it("a receiver that has not resolved its own host id refuses a relay (503) and records nothing", async () => {
+    const target = await destination(true);
+    const result = await target.app.request("/api/mission-control/action", {
+      method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "engineer@rig@source-host", "x-openrig-relay": "source-host" },
+      body: JSON.stringify({ verb: "annotate", qitemId: target.item.qitemId, annotation: "reviewed" }),
+    }, otherHost);
+    expect(result.status).toBe(503);
+    expect(await result.json()).toMatchObject({ error: "relay_receiver_unresolved" });
+    expect(target.db.prepare("SELECT COUNT(*) AS n FROM mission_control_actions").get()).toEqual({ n: 0 });
   });
 });
