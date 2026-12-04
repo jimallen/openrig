@@ -7,9 +7,9 @@ vi.mock("node:child_process", async (importOriginal) => ({
 }));
 
 const tuple = { local: { address: "127.0.0.1", port: 40000 }, peer: { address: "127.0.0.1", port: 7433 } };
-// Synthetic field-shaped sample, following the existing -Fpun parser fixture;
-// a real macOS capture for this command has not yet been supplied.
-const output = "p10\nu1000\nn127.0.0.1:7433->127.0.0.1:40000\np11\nu1000\nn127.0.0.1:40000->127.0.0.1:7433\n";
+// Real macOS `/usr/sbin/lsof -nP -iTCP@127.0.0.1:7433 -sTCP:ESTABLISHED -Fpun` shape:
+// lsof always emits `f<fd>` file-descriptor headers before every `n` socket line.
+const output = "p10\nu1000\nf20\nn127.0.0.1:7433->127.0.0.1:40000\np11\nu1000\nf3\nn127.0.0.1:40000->127.0.0.1:7433\n";
 const realPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
 afterEach(() => {
   Object.defineProperty(process, "platform", realPlatform);

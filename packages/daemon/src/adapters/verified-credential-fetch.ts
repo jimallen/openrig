@@ -103,6 +103,27 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
   };
 }
 
+function checkSocketOwnership(
+  socket: Socket, host: string, ownership: ConnectionOwnership, locality: ConnectionLocality | undefined, trustLoopback: boolean,
+): { verified: boolean; reason: WithheldReason } {
+  const localAddress = socket.localAddress, localPort = socket.localPort;
+  const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
+  if (!localAddress || !localPort || !remoteAddress || !remotePort) {
+    return { verified: false, reason: "socket-coordinates-missing" };
+  }
+  try {
+    const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
+    if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) return { verified: true, reason: "socket-coordinates-missing" };
+    if (locality && !locality.isLocal(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    // ownedByCurrentUser is the port's verdict and stays the authority; inspect only names why it was refused.
+    if (ownership.ownedByCurrentUser(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    const result = ownership.inspect?.(connection);
+    return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
+  } catch {
+    return { verified: false, reason: "inspection-unavailable" };
+  }
+}
+
 function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership: ConnectionOwnership, locality?: ConnectionLocality, trustLoopback = false): Promise<Response> {
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? undefined;
@@ -116,70 +137,73 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
     const socket = connect({ host, port });
     let request: http.ClientRequest | undefined;
-    const abort = (): void => { socket.destroy(); request?.destroy(); reject(abortError()); };
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const abort = (): void => {
+      if (retryTimer !== undefined) { clearTimeout(retryTimer); retryTimer = undefined; }
+      socket.destroy();
+      request?.destroy();
+      reject(abortError());
+    };
     signal?.addEventListener("abort", abort, { once: true });
     socket.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
     socket.once("connect", () => {
-      const localAddress = socket.localAddress, localPort = socket.localPort;
-      const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
-      let verified = false;
-      let reason: WithheldReason = "socket-coordinates-missing";
-      if (localAddress && localPort && remoteAddress && remotePort) {
-        try {
-          const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
-          if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) verified = true;
-          else if (locality && !locality.isLocal(connection)) verified = true;
-          else {
-            // ownedByCurrentUser is the port's verdict and stays the authority; inspect only names why it was refused.
-            verified = ownership.ownedByCurrentUser(connection);
-            if (!verified) {
-              const result = ownership.inspect?.(connection);
-              reason = result && !result.ok ? result.reason : "inspection-unavailable";
-            }
-          }
-        }
-        catch { verified = false; reason = "inspection-unavailable"; }
-      }
-      if (signal?.aborted) return abort();
-      if (socket.destroyed) return reject(new TypeError("fetch failed"));
-      if (!verified && locality) { socket.destroy(); reject(unverifiedConnection(undefined, reason)); return; }
-      if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
-        socket.destroy();
-        signal?.removeEventListener("abort", abort);
-        reject(unverifiedConnection(url.origin, reason));
-        return;
-      }
-      if (!verified) { headers.delete("authorization"); headers.delete(SEAT_CREDENTIAL_HEADER); }
-      const send = (connected: Socket): void => {
-        if (signal?.aborted) { abort(); return; }
-        if (connected.destroyed) { reject(new TypeError("fetch failed")); return; }
-        const agent = url.protocol === "https:" ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
-        agent.createConnection = () => connected;
-        request = (url.protocol === "https:" ? https : http).request(url, { method: init.method ?? "GET", headers: Object.fromEntries(headers.entries()), agent }, (response) => {
-          const out = new Headers();
-          for (const [key, value] of Object.entries(response.headers)) {
-            if (Array.isArray(value)) for (const item of value) out.append(key, item);
-            else if (value !== undefined) out.append(key, value);
-          }
-          const status = response.statusCode ?? 0;
-          const empty = status === 204 || status === 205 || status === 304 || (init.method ?? "GET") === "HEAD";
-          if (empty) response.resume();
+      const finish = (verified: boolean, reason: WithheldReason): void => {
+        if (signal?.aborted) return abort();
+        if (socket.destroyed) return reject(new TypeError("fetch failed"));
+        if (!verified && locality) { socket.destroy(); signal?.removeEventListener("abort", abort); reject(unverifiedConnection(undefined, reason)); return; }
+        if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
+          socket.destroy();
           signal?.removeEventListener("abort", abort);
-          signal?.addEventListener("abort", () => response.destroy(abortError()), { once: true });
-          const encoding = response.headers["content-encoding"]?.trim().toLowerCase();
-          const decoder = encoding === "gzip" || encoding === "x-gzip" ? createGunzip()
-            : encoding === "deflate" ? createInflate() : encoding === "br" ? createBrotliDecompress() : null;
-          const responseBody: unknown = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
-          resolve(new Response(responseBody as ConstructorParameters<typeof Response>[0], { status, statusText: response.statusMessage ?? "", headers: out }));
-        });
-        request.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
-        request.end(body);
+          reject(unverifiedConnection(url.origin, reason));
+          return;
+        }
+        if (!verified) { headers.delete("authorization"); headers.delete(SEAT_CREDENTIAL_HEADER); }
+        const send = (connected: Socket): void => {
+          if (signal?.aborted) { abort(); return; }
+          if (connected.destroyed) { reject(new TypeError("fetch failed")); return; }
+          const agent = url.protocol === "https:" ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+          agent.createConnection = () => connected;
+          request = (url.protocol === "https:" ? https : http).request(url, { method: init.method ?? "GET", headers: Object.fromEntries(headers.entries()), agent }, (response) => {
+            const out = new Headers();
+            for (const [key, value] of Object.entries(response.headers)) {
+              if (Array.isArray(value)) for (const item of value) out.append(key, item);
+              else if (value !== undefined) out.append(key, value);
+            }
+            const status = response.statusCode ?? 0;
+            const empty = status === 204 || status === 205 || status === 304 || (init.method ?? "GET") === "HEAD";
+            if (empty) response.resume();
+            signal?.removeEventListener("abort", abort);
+            signal?.addEventListener("abort", () => response.destroy(abortError()), { once: true });
+            const encoding = response.headers["content-encoding"]?.trim().toLowerCase();
+            const decoder = encoding === "gzip" || encoding === "x-gzip" ? createGunzip()
+              : encoding === "deflate" ? createInflate() : encoding === "br" ? createBrotliDecompress() : null;
+            const responseBody: unknown = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
+            resolve(new Response(responseBody as ConstructorParameters<typeof Response>[0], { status, statusText: response.statusMessage ?? "", headers: out }));
+          });
+          request.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+          request.end(body);
+        };
+        if (url.protocol === "https:") {
+          const secure = connectTls({ socket, ...(isIP(host) ? {} : { servername: host }) });
+          secure.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+          secure.once("secureConnect", () => send(secure));
+        } else send(socket);
       };
-      if (url.protocol === "https:") {
-        const secure = connectTls({ socket, ...(isIP(host) ? {} : { servername: host }) });
-        secure.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
-        secure.once("secureConnect", () => send(secure));
-      } else send(socket);
+      // On macOS, `lsof` only sees the server socket once the peer process calls `accept()`, which can lag behind client `connect`
+      // under load (or wait on the same event loop in single-process callers). Yield briefly only on `no-matching-socket`.
+      const verify = (attemptsLeft: number): void => {
+        retryTimer = undefined;
+        if (signal?.aborted) return abort();
+        if (socket.destroyed) return reject(new TypeError("fetch failed"));
+        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback);
+        if (!verified && reason === "no-matching-socket" && attemptsLeft > 0) {
+          retryTimer = setTimeout(() => verify(attemptsLeft - 1), 15);
+          retryTimer.unref?.();
+          return;
+        }
+        finish(verified, reason);
+      };
+      verify(2);
     });
   });
 }

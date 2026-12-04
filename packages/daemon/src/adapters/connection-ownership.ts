@@ -59,22 +59,29 @@ export function lsofEstablished(output: string): ObservedSocket[] {
   const rows: ObservedSocket[] = [];
   let uid: number | undefined;
   let processOpen = false;
+  let fdOpen = false;
   for (const line of output.split("\n")) {
     if (!line) continue;
     if (/^p\d+$/.test(line)) {
       if (processOpen && uid === undefined) throw new Error("Missing process uid");
-      uid = undefined; processOpen = true; continue;
+      if (fdOpen) throw new Error("Missing lsof socket");
+      uid = undefined; processOpen = true; fdOpen = false; continue;
     }
     if (/^u\d+$/.test(line) && processOpen && uid === undefined) { uid = Number(line.slice(1)); continue; }
+    // `lsof -Fpun` always emits `f<fd>` file-set headers before each `n` socket line (measured on macOS).
+    // Only a numeric fd: a socket is never `cwd`, `txt` or `mem`, and `f12u` carries an access mode that `-Fpun` does not ask for.
+    if (/^f\d+$/.test(line) && uid !== undefined && !fdOpen) { fdOpen = true; continue; }
     if (line.startsWith("n") && uid !== undefined) {
       const parts = line.slice(1).split("->");
       if (parts.length !== 2) throw new Error("Invalid lsof socket");
       rows.push({ local: lsofEndpoint(parts[0]!), remote: lsofEndpoint(parts[1]!), uid });
+      fdOpen = false;
       continue;
     }
     throw new Error("Unexpected lsof field");
   }
   if (processOpen && uid === undefined) throw new Error("Missing process uid");
+  if (fdOpen) throw new Error("Missing lsof socket");
   return rows;
 }
 

@@ -103,15 +103,73 @@ it("reads lsof established endpoints and refuses malformed observations", async 
   expect(lsofEstablished("p10\nu1000\nn127.0.0.1:7433->127.0.0.1:40000\n")).toEqual([
     { local: { address: "127.0.0.1", port: 7433 }, remote: { address: "127.0.0.1", port: 40000 }, uid: 1000 },
   ]);
+  // Real macOS `lsof -nP -iTCP@<host>:<port> -sTCP:ESTABLISHED -Fpun` always emits `f<fd>` before every `n` line.
+  expect(lsofEstablished(
+    "p15926\nu501\nf3\nn127.0.0.1:54434->127.0.0.1:7433\np75123\nu501\nf20\nn127.0.0.1:7433->127.0.0.1:54434\n",
+  )).toEqual([
+    { local: { address: "127.0.0.1", port: 54434 }, remote: { address: "127.0.0.1", port: 7433 }, uid: 501 },
+    { local: { address: "127.0.0.1", port: 7433 }, remote: { address: "127.0.0.1", port: 54434 }, uid: 501 },
+  ]);
+  expect(lsofEstablished(
+    "p98024\nu501\nf4\nn[::1]:55539->[::1]:55538\nf5\nn[::1]:55538->[::1]:55539\n",
+  )).toEqual([
+    { local: { address: "::1", port: 55539 }, remote: { address: "::1", port: 55538 }, uid: 501 },
+    { local: { address: "::1", port: 55538 }, remote: { address: "::1", port: 55539 }, uid: 501 },
+  ]);
   expect(lsofEstablished("")).toEqual([]);
   expect(() => checkedLsofOutput({ status: 1, stdout: "", stderr: "" })).toThrow();
   expect(() => checkedLsofOutput({ status: 0, stdout: "", stderr: "warning" })).toThrow();
   expect(checkedLsofOutput({ status: 0, stdout: "p10\nu1000\n", stderr: "" })).toBe("p10\nu1000\n");
   expect(() => lsofEstablished("p10\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
+  expect(() => lsofEstablished("p10\nf3\nu1000\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
+  expect(() => lsofEstablished("f3\np10\nu1000\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
+  expect(() => lsofEstablished("p10\nu1000\nf3\n")).toThrow();
+  expect(() => lsofEstablished("p10\nu1000\nf3\nf4\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
+  expect(() => lsofEstablished("p10\nu1000\nf\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
+  expect(() => lsofEstablished("p10\nu1000\nf3 extra\nn127.0.0.1:7433->127.0.0.1:40000\n")).toThrow();
   expect(() => lsofEstablished("p10\nu1000\nn127.0.0.1:7433\n")).toThrow();
   expect(() => lsofEstablished("p10\n")).toThrow();
   expect(() => lsofEstablished("p10\np11\nu1000\n")).toThrow();
   expect(() => lsofEstablished("p10\nu1000\nu2000\n")).toThrow();
+});
+
+it("0z7p B2: an lsof f line is a numeric fd only; fcwd and f12u are refused, a numeric fd is read", async () => {
+  const { lsofEstablished } = await import("../src/adapters/connection-ownership.js");
+  for (const fd of ["fcwd", "f12u"]) {
+    expect(() => lsofEstablished(`p10\nu1000\n${fd}\nn127.0.0.1:7433->127.0.0.1:40000\n`), fd).toThrow("Unexpected lsof field");
+  }
+  expect(lsofEstablished("p10\nu1000\nf12\nn127.0.0.1:7433->127.0.0.1:40000\n")).toEqual([
+    { local: { address: "127.0.0.1", port: 7433 }, remote: { address: "127.0.0.1", port: 40000 }, uid: 1000 },
+  ]);
+});
+
+it("verifies ownership of a live loopback TCP peer through the host OS inspector", async () => {
+  const net = await import("node:net");
+  const { localConnectionOwnership } = await import("../src/adapters/connection-ownership.js");
+  const server = net.createServer();
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  let accepted: Socket | undefined;
+  const acceptedReady = new Promise<void>((resolve) => {
+    server.once("connection", (sock) => { accepted = sock; resolve(); });
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+  const client = net.createConnection({ host: "127.0.0.1", port: address.port });
+  await Promise.all([
+    new Promise<void>((resolve, reject) => client.once("error", reject).once("connect", resolve)),
+    acceptedReady,
+  ]);
+  try {
+    const verdict = localConnectionOwnership.inspect!({
+      local: { address: client.localAddress!, port: client.localPort! },
+      peer: { address: client.remoteAddress!, port: client.remotePort! },
+    });
+    expect(verdict).toEqual({ ok: true });
+  } finally {
+    client.destroy();
+    accepted?.destroy();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 it("sends to a real loopback peer with the optional home token", async () => {
