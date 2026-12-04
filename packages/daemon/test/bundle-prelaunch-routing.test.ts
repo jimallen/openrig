@@ -1,3 +1,4 @@
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // A bundle's declared contents are routed before any seat launches.
 //
 // Goes through the real BootstrapOrchestrator, PodBundleSourceResolver and
@@ -173,7 +174,7 @@ describe("bundle contents are routed before any seat launches", () => {
     return new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
+      runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, db }),

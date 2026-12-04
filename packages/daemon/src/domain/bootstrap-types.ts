@@ -1,3 +1,4 @@
+import type { Instant } from "./time-values.js";
 import type { RigId } from "./rig-id.js";
 /** Bootstrap run status lifecycle */
 export type BootstrapStatus = "planned" | "running" | "completed" | "failed" | "partial";
@@ -49,7 +50,7 @@ export interface RuntimeVerification {
   runtime: string;
   version: string | null;
   capabilitiesJson: string | null;
-  verifiedAt: string;
+  verifiedAt: Instant;
   status: RuntimeStatus;
   error: string | null;
 }

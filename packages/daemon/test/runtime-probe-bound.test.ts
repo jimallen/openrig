@@ -1,3 +1,4 @@
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // A hung runtime `--version` / `--help` probe must not hold up its caller (daemon startup awaits the Codex probe
 // before it listens): boundedProbeExec ends the probe's process group after its bound, and RuntimeVerifier runs
 // its version/help probes through it when given one. Fake binaries only; nothing real is started.
@@ -484,7 +485,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     process.env.PATH = restorePath;
   });
   const onPath = (dir: string) => { process.env.PATH = `${dir}${path.delimiter}${restorePath}`; };
-  const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(async () => { throw new Error("exec must not run the probes"); }), db, probeExec: boundedProbeExec(bound, 300) });
+  const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(async () => { throw new Error("exec must not run the probes"); }), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
 
   it("a healthy probe is unchanged: verified with its version, one start", async () => {
     const fake = fakeRuntime("codex", "ok", "ok");
@@ -537,7 +538,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
 
   it("without a probe exec, the verifier probes through exec exactly as before", async () => {
     const exec = vi.fn(async (cmd: string) => (cmd === "codex --version" ? "codex-cli 0.9.1" : ""));
-    expect(await new RuntimeVerifier({ exec, db }).verifyCodex()).toMatchObject({ status: "verified", version: "0.9.1" });
+    expect(await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) }).verifyCodex()).toMatchObject({ status: "verified", version: "0.9.1" });
     expect(exec).toHaveBeenCalledWith("codex --version");
   });
 });

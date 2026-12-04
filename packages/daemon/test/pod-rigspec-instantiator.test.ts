@@ -1,6 +1,8 @@
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
+import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -1299,7 +1301,7 @@ profiles:
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
       const dbHandle = { db };
       const bootstrap = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
       if (predecessor) rigRepo.setServicesRecord(predecessor.id, {

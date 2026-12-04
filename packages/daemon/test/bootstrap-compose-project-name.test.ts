@@ -11,6 +11,8 @@ import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js"
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
+import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookAccess = {
@@ -34,7 +36,7 @@ describe("bootstrap Compose project identity", () => {
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
         kind: "compose", specJson: JSON.stringify({ kind: "compose", composeFile: "compose.yaml", projectName }),
@@ -139,7 +141,7 @@ edges: []
       const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: dbHandle,
       } as
         ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const hookAccess = orchestrator as unknown as ServiceHookAccess;

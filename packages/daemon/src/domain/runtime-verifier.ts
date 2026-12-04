@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import type { RuntimeVerifications } from "./runtime-verifications.js";
+import { instantOf } from "./time-values.js";
 import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "./probe-timeout-error.js";
@@ -11,7 +12,7 @@ import { programOfNative } from "./runtime.js";
 
 interface RuntimeVerifierDeps {
   exec: ShellExec;
-  db: Database.Database;
+  verifications: RuntimeVerifications;
   /** Runs the `--version` / `--help` probes (default: exec). The daemon passes boundedProbeExec, so a hung
    *  runtime binary is ended after a bound instead of holding up startup or bootstrap. */
   probeExec?: ShellExec;
@@ -47,20 +48,23 @@ export function meetsPiNodeEngineFloor(version: string): boolean {
 
 /**
  * Verifies runtimes are usable — not just present on PATH.
- * Persists results to runtime_verifications table automatically.
+ * Persists results through the runtime verification port.
  */
 export class RuntimeVerifier {
-  readonly db: Database.Database;
+  private readonly verifications: RuntimeVerifications;
   private exec: ShellExec;
   private probeExec: ShellExec;
   private hcHello: () => Promise<HcHello>;
 
   constructor(deps: RuntimeVerifierDeps) {
-    this.db = deps.db;
+    this.verifications = deps.verifications;
     this.exec = deps.exec;
     this.probeExec = deps.probeExec ?? deps.exec;
     this.hcHello = deps.hcHello ?? (() => Promise.reject(new HcUnavailableError("no hc client was configured for this verifier")));
   }
+
+  /** Transitional: this verifier records on the supplied connection. */
+  sharesConnectionWith(handle: unknown): boolean { return this.verifications.sharesConnectionWith(handle); }
 
   /**
    * Verify the seat host: hc is installed (`hc --version`, which starts no core), is an accepted version (hc-version.ts), and the
@@ -252,7 +256,7 @@ export class RuntimeVerifier {
       runtime,
       version,
       capabilitiesJson,
-      verifiedAt: new Date().toISOString(),
+      verifiedAt: instantOf(new Date()),
       status,
       error,
     };
@@ -264,21 +268,8 @@ export class RuntimeVerifier {
     return match?.[1];
   }
 
-  /** Persist verification to runtime_verifications table. Upserts by runtime name. */
+  /** Persist and retain the id of an existing runtime record. */
   private persist(v: RuntimeVerification): void {
-    const existing = this.db
-      .prepare("SELECT id FROM runtime_verifications WHERE runtime = ?")
-      .get(v.runtime) as { id: string } | undefined;
-
-    if (existing) {
-      this.db.prepare(
-        "UPDATE runtime_verifications SET version = ?, capabilities_json = ?, verified_at = ?, status = ?, error = ? WHERE runtime = ?"
-      ).run(v.version, v.capabilitiesJson, v.verifiedAt, v.status, v.error, v.runtime);
-      v.id = existing.id;
-    } else {
-      this.db.prepare(
-        "INSERT INTO runtime_verifications (id, runtime, version, capabilities_json, verified_at, status, error) VALUES (?, ?, ?, ?, ?, ?, ?)"
-      ).run(v.id, v.runtime, v.version, v.capabilitiesJson, v.verifiedAt, v.status, v.error);
-    }
+    v.id = this.verifications.record(v);
   }
 }

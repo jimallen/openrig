@@ -1,3 +1,4 @@
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // workspaces-87f: an older hc's `hello` can leave out `core`, or `core.id` (o9o.165, verify-sec F4). HcHello now says so, so the
 // compiler makes every reader handle an absent core instead of letting `hello.core.id` read as a string that is not there (the
 // TypeError o9o.165 found at hc-core-watch's connect). These rows pin the type and each reader's behaviour on such a hello.
@@ -45,7 +46,7 @@ describe("HcHello: core and core.id are optional (workspaces-87f)", () => {
         if (cmd.includes("hc --version")) return `hc ${HC_TESTED_VERSION}\n`;
         throw new Error("command not found");
       });
-      const result = await new RuntimeVerifier({ exec, db, hcHello: async () => corelessHello() }).verifyHc();
+      const result = await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello: async () => corelessHello() }).verifyHc();
       expect(result.status).toBe("verified");
       expect(JSON.parse(result.capabilitiesJson ?? "null")).toEqual({ generation: HC_GENERATION, coreVersion: HC_TESTED_VERSION });
       expect(result.error).toBeNull();

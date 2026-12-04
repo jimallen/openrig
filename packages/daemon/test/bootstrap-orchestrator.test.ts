@@ -1,3 +1,4 @@
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getDaemonVersion } from "../src/domain/daemon-version.js";
 import { execFileSync } from "node:child_process";
@@ -199,7 +200,7 @@ describe("BootstrapOrchestrator", () => {
     });
 
     const bootstrapRepo = new BootstrapRepository(db);
-    const runtimeVerifier = new RuntimeVerifier({ exec, db, hcHello });
+    const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "darwin" });
     const installPlanner = new ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new ExternalInstallExecutor({ exec, db });
@@ -872,7 +873,7 @@ requirements:
       "command -v": "/usr/bin/tool",
     });
     const bootstrapRepo = new BootstrapRepository(db);
-    const runtimeVerifier = new RuntimeVerifier({ exec, db, hcHello });
+    const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "linux" });
     const installPlanner = new ExternalInstallPlanner({ platform: "linux" });
     const installExecutor = new ExternalInstallExecutor({ exec, db });
@@ -934,7 +935,7 @@ edges: []
       new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
         bootstrapRepo: new BootstrapRepository(db2), // Wrong db
-        runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, db, hcHello }),
+        runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, verifications: new SqliteRuntimeVerifications(db), hcHello }),
         probeRegistry: new RequirementsProbeRegistry(vi.fn() as any),
         installPlanner: new ExternalInstallPlanner(),
         installExecutor: new ExternalInstallExecutor({ exec: vi.fn() as any, db }),
@@ -1559,7 +1560,7 @@ exports:
       "claude --version": "claude 1.0.0",
     });
     const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(db);
-    const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, db, hcHello });
+    const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(exec, { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, db });
@@ -1694,7 +1695,7 @@ ${integrityYaml}
     const orch = new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
@@ -1770,7 +1771,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
@@ -1849,7 +1850,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
@@ -1923,7 +1924,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
@@ -1982,7 +1983,7 @@ edges: []
     const orch = new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
+      runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),

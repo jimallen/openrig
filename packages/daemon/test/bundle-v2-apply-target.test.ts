@@ -1,3 +1,4 @@
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // v2 (pod-aware) .rigbundle apply: the launch root must outlive the extraction.
 //
 // Goes through the real BootstrapOrchestrator + real PodBundleSourceResolver
@@ -150,7 +151,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     return new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
-      runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
+      runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, db }),

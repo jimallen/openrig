@@ -1,4 +1,5 @@
 import { withSeatEffortReads } from "./seat-effort-reads.js";
+import { SqliteRuntimeVerifications } from "../../src/adapters/sqlite-runtime-verifications.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./seat-history.js";
@@ -459,7 +460,7 @@ export function createTestApp(
 
   // Phase 5: Bootstrap services
   const bootstrapRepo = new BootstrapRepository(db);
-  const runtimeVerifier = new RuntimeVerifier({ exec, db });
+  const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
