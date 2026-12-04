@@ -16,6 +16,7 @@ import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
 import * as surface from "../src/database-ownership-surface.js";
 
 const adapterUrl = pathToFileURL(fileURLToPath(new URL("../src/adapters/sqlite-database-ownership.ts", import.meta.url))).href;
+const productionClaimUrl = pathToFileURL(fileURLToPath(new URL("../src/daemon-database-claim.ts", import.meta.url))).href;
 const daemonRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const roots: string[] = [];
@@ -55,10 +56,14 @@ function owned(ownership: DatabaseOwnership): Extract<DatabaseOwnership, { kind:
 }
 
 /** A second process that runs the real adapter: it claims, prints the outcome's kind, and keeps what it holds until it is killed. */
-function claimInChild(dbPath: string, waitMs: number, marker?: string, forceCollect = false, environment: NodeJS.ProcessEnv = {}): { child: ChildProcess; kind: Promise<string> } {
-  const script = `const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
+/** With `production`, the child uses the daemon's own wiring, whose identity root is the default one (from the account database). */
+function claimInChild(dbPath: string, waitMs: number, marker?: string, forceCollect = false, environment: NodeJS.ProcessEnv = {}, production = false): { child: ChildProcess; kind: Promise<string> } {
+  const claimSetup = production
+    ? `const { claimDatabaseOwnership } = await import(${JSON.stringify(productionClaimUrl)});`
+    : `const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
 const { default: Database } = await import("better-sqlite3");
-const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(testOwnershipRoot())});
+const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(testOwnershipRoot())});`;
+  const script = `${claimSetup}
 ${marker ? `(await import("node:fs")).writeFileSync(${JSON.stringify(marker)}, "");` : ""}
 const outcome = claimDatabaseOwnership(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} });
 process.stdout.write(outcome.kind + "\\n");
@@ -117,6 +122,21 @@ describe("workspaces-s4jl: the database-ownership lock", () => {
     const second = claimInChild(alias, 0, undefined, false, { HOME: join(dir, "home-b"), OPENRIG_HOME: join(dir, "rig-b") });
     expect(await second.kind).toBe("owned_elsewhere");
   });
+  // ipzz N1 (verify-sec): the default identity root comes from the account database, never $HOME. Two processes with the daemon's own
+  // wiring and different HOME values reach one database through a hard link (so no legacy lock is shared): only a shared identity root
+  // can refuse the second. A root taken from $HOME gives each its own root, and two owners.
+  it("refuses a second process with another HOME at the default identity root (the root is not taken from $HOME)", async () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const dir = join(dbPath, "..");
+    const first = claimInChild(dbPath, 0, undefined, false, { HOME: join(dir, "home-a") }, true);
+    expect(await first.kind).toBe("owned");
+    const alias = `${dbPath}.hardlink`;
+    linkSync(dbPath, alias);
+    const second = claimInChild(alias, 0, undefined, false, { HOME: join(dir, "home-b") }, true);
+    expect(await second.kind).toBe("owned_elsewhere");
+    expect(existsSync(join(dir, "home-a")) || existsSync(join(dir, "home-b")), "no root was made under either HOME").toBe(false);
+  }, 30_000);
   it("takes a directory-symlink spelling's shared legacy lock only once", () => {
     const dbPath = scratchDb();
     writeFileSync(dbPath, "");
@@ -187,6 +207,20 @@ process.stdout.write(result.kind); if (result.kind === "owned") result.release()
     if (first.kind === "owned") first.release();
     expect(first.kind).toBe("owned");
     expect(contender).toBe("owned_elsewhere");
+  }, 30_000);
+  // ipzz N2 (verify-sec): a database the claim creates is created 0600. The child sets umask 022, so a 0644 create reads as 0644.
+  it("creates a missing database 0600, whatever the umask lets through", () => {
+    const dbPath = scratchDb();
+    const script = `process.umask(0o022);
+const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
+const { default: Database } = await import("better-sqlite3");
+const claim = createDatabaseOwnershipClaim(() => Database, () => ${JSON.stringify(testOwnershipRoot())});
+const result = claim(${JSON.stringify(dbPath)}, { waitMs: 0, createIfMissing: true });
+process.stdout.write(result.kind + " " + ((await import("node:fs")).statSync(${JSON.stringify(dbPath)}).mode & 0o777).toString(8));
+if (result.kind === "owned") result.release();`;
+    const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, encoding: "utf8", timeout: 20_000 });
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout).toBe("owned 600");
   }, 30_000);
   it("retries when the database changes after its identity was observed", () => {
     const dbPath = scratchDb();
