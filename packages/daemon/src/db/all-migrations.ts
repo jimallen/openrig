@@ -143,6 +143,7 @@ import { nodeTaskRefSchema } from "./migrations/139_node_task_ref.js";
 import { personaLaunchProvenanceSchema } from "./migrations/141_persona_launch_provenance.js";
 import { outboxReplaceKeySchema } from "./migrations/142_outbox_replace_key.js";
 import { pendingRenewalSchema } from "./migrations/143_pending_renewal.js";
+import { rigManagedBlockDestinationsSchema } from "./migrations/144_rig_managed_block_destinations.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
 import { seatMessageSchema } from "./migrations/122_seat_message.js";
 
@@ -301,5 +302,6 @@ export const ALL_MIGRATIONS: Migration[] = [
   personaLaunchProvenanceSchema,
   outboxReplaceKeySchema,
   pendingRenewalSchema,
+  rigManagedBlockDestinationsSchema,
   watchdogDeliveryRetrySchema,
 ];

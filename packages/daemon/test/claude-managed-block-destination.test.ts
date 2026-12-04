@@ -241,10 +241,14 @@ describe("#25 schema — accepted keys and values, rejected before launch", () =
     }
   });
 
-  it("rejects any other runtime key, naming the supported key (Codex stays on AGENTS.md)", () => {
-    for (const key of ["codex", "pi", "terminal", "claude"]) {
+  it("rejects any unsupported runtime key, naming the supported keys (#25, #64)", () => {
+    for (const key of ["terminal", "claude", "omp"]) {
       const errors = RigSpecSchema.validate(base({ [key]: "CLAUDE.local.md" })).errors;
-      expect(errors).toEqual([`managed_blocks.${key}: unsupported runtime "${key}"; only "claude-code" is configurable`]);
+      expect(errors).toEqual([`managed_blocks.${key}: unsupported runtime "${key}"; only "claude-code", "codex", and "pi" are configurable`]);
+    }
+    for (const key of ["codex", "pi"]) {
+      const errors = RigSpecSchema.validate(base({ [key]: "CLAUDE.local.md" })).errors;
+      expect(errors).toEqual([`managed_blocks.${key}: must be one of AGENTS.md, seat_home (got "CLAUDE.local.md")`]);
     }
   });
 

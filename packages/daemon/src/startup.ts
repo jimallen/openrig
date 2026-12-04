@@ -168,7 +168,7 @@ import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
 import { programOfNative } from "./domain/runtime.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
-import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
+import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS, piSeatPaths } from "./adapters/pi-runner-protocol.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
@@ -1086,6 +1086,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { startupRecords } = startupStore;
   const seatHistory = new SqliteSeatHistoryFacts(db);
   const launchObservations = new SqliteAppliedLaunchObservations(db);
+  const seatHomeAgentsPath = (runtime: string, sessionName: SessionName): string | null =>
+    runtime === "codex"
+      ? nodePath.join(codexSeatHomePath(OPENRIG_HOME, sessionName), "AGENTS.md")
+      : runtime === "pi"
+        ? nodePath.join(piSeatPaths(nodePath.join(OPENRIG_HOME, "state", "pi"), sessionName).agentDir, "AGENTS.md")
+        : null;
   const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
@@ -1093,6 +1099,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
+    seatHomeAgentsPath,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
     // OF-32: a seat restored fresh re-reads its rig's spec through the same reader `rig seat launch --fresh` uses.
@@ -2199,7 +2206,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle,
+      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath,
     }),
     podInstantiator,
     podBundleSourceResolver,

@@ -62,12 +62,16 @@ export function seatGuidance(
   readFile: (path: string) => string,
   /** workspaces-c2w: the shared guarded file reader a `guardedRead` (culture) item is read through. */
   guardedRead: GuardedReadOps,
+  /** #64: explicit absolute target path when `managed_blocks.{codex,pi}` is `seat_home`. */
+  seatHomeAgentsPath?: string | null,
 ): SeatGuidance | null {
   if (!startupCtx || !cwd) return null;
-  const fileName = startupCtx.runtime === "claude-code"
-    ? (claudeManagedBlockFile ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE)
-    : startupCtx.runtime === "codex" ? "AGENTS.md" : null;
-  if (!fileName) return null;
+  const targetPath = startupCtx.runtime === "claude-code"
+    ? nodePath.join(cwd, claudeManagedBlockFile ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE)
+    : (startupCtx.runtime === "codex" || startupCtx.runtime === "pi")
+      ? (seatHomeAgentsPath ?? nodePath.join(cwd, "AGENTS.md"))
+      : null;
+  if (!targetPath) return null;
   const items = new Map<string, GuidanceItem>();
   for (const saved of startupCtx.projectionEntries) {
     if (saved.category !== "guidance" || saved.mergeStrategy !== "managed_block") continue;
@@ -99,7 +103,7 @@ export function seatGuidance(
     items.set(f.path, { blockId: f.path, sourcePath: f.absolutePath, ...(f.guardedRead ? { guardedRead: true } : {}) });
   }
   for (const id of NEVER_MERGED) items.delete(id);
-  return { targetPath: nodePath.join(cwd, fileName), items: [...items.values()] };
+  return { targetPath, items: [...items.values()] };
 }
 
 type BlockState = "complete" | "absent" | "incomplete";

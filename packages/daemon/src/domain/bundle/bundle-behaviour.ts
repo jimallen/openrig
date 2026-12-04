@@ -221,8 +221,18 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
         view.posture.push({ seat, shellAccess: "Can run shell commands as the launching user, subject to runtime and host policy.", selection, basis, ...(permissionPrompts ? { permissionPrompts } : {}), ...(posture === "full_bypass" && nativePermissionSurface ? { nonInterruptive: "available" as const, ...(typeof rig.non_interruptive === "boolean" ? { nonInterruptiveDefault: rig.non_interruptive } : {}) } : {}),
           ...(posture === "full_bypass" && runtime === "claude-code" && rig.non_interruptive !== true ? { firstRunWarnings: { claudeBypass: "harness_asks_once" as const } } : {}),
           nativeEffect: "unknown", sourceRefs });
-        const managed = runtime === "claude-code" ? text(object(rig.managed_blocks)["claude-code"]) ?? "CLAUDE.md" : runtime === "codex" ? "AGENTS.md" : undefined;
-        if (managed) write(seat, "managed_guidance", "seat_cwd", managed, sourceRefs, "merge managed blocks");
+        const managedBlocksObj = object(rig.managed_blocks);
+        if (runtime === "claude-code") {
+          const managed = text(managedBlocksObj["claude-code"]) ?? "CLAUDE.md";
+          write(seat, "managed_guidance", "seat_cwd", managed, sourceRefs, "merge managed blocks");
+        } else if (runtime === "codex" || runtime === "pi") {
+          const dest = text(managedBlocksObj[runtime]) ?? "AGENTS.md";
+          if (dest === "seat_home") {
+            write(seat, "managed_guidance", "seat_home", "AGENTS.md", sourceRefs, "merge managed blocks into isolated seat home");
+          } else {
+            write(seat, "managed_guidance", "seat_cwd", dest, sourceRefs, "merge managed blocks");
+          }
+        }
         const startup = (block: StartupBlock | undefined, base: string, refs: SourceRef[]) => {
           for (const f of block?.files ?? []) {
             const fact = fileFact(seat, "startup", f.path, base, refs);

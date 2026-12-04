@@ -3,7 +3,7 @@ import { storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
 import type { RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
-import type { ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
+import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations, RigServicesRecord } from "../domain/types.js";
 import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
 import type { LogicalId } from "../domain/logical-id.js";
@@ -457,6 +457,23 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     const row = this.db.prepare("SELECT claude_managed_block_file FROM rigs WHERE id = ?")
       .get(rigId) as { claude_managed_block_file: ClaudeManagedBlockFile | null } | undefined;
     return row?.claude_managed_block_file ?? null;
+  }
+
+  /** #64 — persist the rig's selected Codex or Pi managed-block destination (migration 144), or null for default. */
+  setRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi", destination: AgentsManagedBlockDestination | null): void {
+    const column = runtime === "codex" ? "codex_managed_block_destination" : "pi_managed_block_destination";
+    if (!this.hasRigColumn(column)) return;
+    this.db.prepare(`UPDATE rigs SET ${column} = ?, updated_at = ? WHERE id = ?`)
+      .run(destination ?? null, new Date().toISOString(), rigId);
+  }
+
+  /** #64 — read the rig's selected Codex or Pi managed-block destination, or null for default. */
+  getRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi"): AgentsManagedBlockDestination | null {
+    const column = runtime === "codex" ? "codex_managed_block_destination" : "pi_managed_block_destination";
+    if (!this.hasRigColumn(column)) return null;
+    const row = this.db.prepare(`SELECT ${column} as dest FROM rigs WHERE id = ?`)
+      .get(rigId) as { dest: AgentsManagedBlockDestination | null } | undefined;
+    return row?.dest ?? null;
   }
 
   /** Seam B Guard-F1 — persist the RIG-level resolved attachment provenance (migration 058).

@@ -19,7 +19,7 @@ import type {
 import { WORKSPACE_KINDS } from "./types.js";
 import { validateSafePath } from "./path-safety.js";
 import { parseAgentRef } from "./agent-ref-grammar.js";
-import { CLAUDE_MANAGED_BLOCK_FILES } from "./managed-blocks.js";
+import { AGENTS_MANAGED_BLOCK_DESTINATIONS, CLAUDE_MANAGED_BLOCK_FILES } from "./managed-blocks.js";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import { aliasModelPinAdvisory } from "./spec-validation-advisory.js";
 import { validatePermissionPolicyRef } from "./permission-policy/policy-ref.js";
@@ -107,10 +107,16 @@ function validateManagedBlocks(raw: unknown): string[] {
   }
   const errors: string[] = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (key !== "claude-code") {
-      errors.push(`managed_blocks.${key}: unsupported runtime "${key}"; only "claude-code" is configurable`);
-    } else if (!(CLAUDE_MANAGED_BLOCK_FILES as readonly unknown[]).includes(value)) {
-      errors.push(`managed_blocks.claude-code: must be one of ${CLAUDE_MANAGED_BLOCK_FILES.join(", ")} (got ${JSON.stringify(value)})`);
+    if (key === "claude-code") {
+      if (!(CLAUDE_MANAGED_BLOCK_FILES as readonly unknown[]).includes(value)) {
+        errors.push(`managed_blocks.claude-code: must be one of ${CLAUDE_MANAGED_BLOCK_FILES.join(", ")} (got ${JSON.stringify(value)})`);
+      }
+    } else if (key === "codex" || key === "pi") {
+      if (!(AGENTS_MANAGED_BLOCK_DESTINATIONS as readonly unknown[]).includes(value)) {
+        errors.push(`managed_blocks.${key}: must be one of ${AGENTS_MANAGED_BLOCK_DESTINATIONS.join(", ")} (got ${JSON.stringify(value)})`);
+      }
+    } else {
+      errors.push(`managed_blocks.${key}: unsupported runtime "${key}"; only "claude-code", "codex", and "pi" are configurable`);
     }
   }
   return errors;

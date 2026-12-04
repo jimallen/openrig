@@ -206,10 +206,9 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
         switch (hint) {
           case "guidance_merge": {
-            // ADDITIVE context-file merge (Omnigent best-practice: never
-            // replace Pi's default system prompt). Pi reads AGENTS.md from
-            // the managed cwd as a project context file.
-            const targetPath = nodePath.join(binding.cwd, "AGENTS.md");
+            // ADDITIVE context-file merge (never replace Pi's default system prompt).
+            // #64: `seat_home` writes into PI_CODING_AGENT_DIR/AGENTS.md so tracked repo AGENTS.md stays clean.
+            const targetPath = this.resolvePiGuidanceTarget(binding);
             const merged = this.mergeGuidance(targetPath, file.path, content, warnings);
             if (!merged) continue; // rig-role skip: do not count as delivered
             break;
@@ -561,9 +560,17 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
+  /** #64: resolve where Pi managed guidance blocks land (`<cwd>/AGENTS.md` or `<PI_CODING_AGENT_DIR>/AGENTS.md`). */
+  private resolvePiGuidanceTarget(binding: NodeBinding): string {
+    if (binding.piManagedBlockDestination === "seat_home" && binding.tmuxSession) {
+      return nodePath.join(piSeatPaths(this.stateRoot, binding.tmuxSession).agentDir, "AGENTS.md");
+    }
+    return nodePath.join(binding.cwd, "AGENTS.md");
+  }
+
   private projectEntry(entry: ProjectionEntry, binding: NodeBinding, warnings: string[]): boolean {
     if (entry.category === "guidance" && entry.mergeStrategy === "managed_block") {
-      const targetPath = nodePath.join(binding.cwd, "AGENTS.md");
+      const targetPath = this.resolvePiGuidanceTarget(binding);
       const content = this.fs.readFile(entry.absolutePath);
       return this.mergeGuidance(targetPath, entry.effectiveId, content, warnings);
     }

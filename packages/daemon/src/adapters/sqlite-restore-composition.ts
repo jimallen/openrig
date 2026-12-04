@@ -53,6 +53,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     nodeLauncher: deps.nodeLauncher, tmuxAdapter: deps.tmuxAdapter, claudeResume: deps.claudeResume, codexResume: deps.codexResume,
     piResume: deps.piResume, ompResume: deps.ompResume, seatLeases: deps.seatLeases, transcriptStore: deps.transcriptStore,
     serviceOrchestrator: deps.serviceOrchestrator, listProcesses: deps.listProcesses, seatStartupSource: deps.seatStartupSource,
+    piIdentityReader: deps.piIdentityReader, seatHomeAgentsPath: deps.seatHomeAgentsPath,
     host: deps.host,
     startupLaunch: { start: async (input) => {
       const { StartupOrchestrator } = await import("../domain/startup-orchestrator.js");

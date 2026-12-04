@@ -398,7 +398,19 @@ export class StartupOrchestrator {
     const rigRepo = this.rigRepo;
     input = { ...input, binding: { ...input.binding, nonInterruptive: rigRepo.getRigNonInterruptive(input.rigId) } };
     const claudeManagedBlockFile = rigRepo.getRigClaudeManagedBlockFile(input.rigId);
-    if (claudeManagedBlockFile) input = { ...input, binding: { ...input.binding, claudeManagedBlockFile } };
+    const codexManagedBlockDestination = rigRepo.getRigManagedBlockDestination(input.rigId, "codex");
+    const piManagedBlockDestination = rigRepo.getRigManagedBlockDestination(input.rigId, "pi");
+    if (claudeManagedBlockFile || codexManagedBlockDestination || piManagedBlockDestination) {
+      input = {
+        ...input,
+        binding: {
+          ...input.binding,
+          ...(claudeManagedBlockFile ? { claudeManagedBlockFile } : {}),
+          ...(codexManagedBlockDestination ? { codexManagedBlockDestination } : {}),
+          ...(piManagedBlockDestination ? { piManagedBlockDestination } : {}),
+        },
+      };
+    }
     this.guardAttention.delete(input.sessionId);
     const deliveryInput: StartupDeliveryInput = { ...input, warnings, submissionWarnings: [], startupAttemptId: randomUUID(), sendOrder: 0, submissionDiagnostics: [] };
     const errors: string[] = [];

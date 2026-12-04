@@ -56,6 +56,8 @@ interface TeardownDeps {
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
   /** OF-208: erases a deleted rig's attributed, shut-down simulators after the delete committed. */
   simulatorLifecycle?: SimulatorLifecycle;
+  /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for managed-block cleanup. */
+  seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
 }
 
 interface LatestNodeSession {
@@ -338,7 +340,7 @@ export class RigTeardownOrchestrator {
       // An older row never owns the node's binding: the newest row's kill outcome decides that.
       if (older) this.sessionRecords.markIntentionallyStopped(session.sessionId);
       else this.atomicNodeCleanup(session);
-      this.cleanupManagedGuidanceFileForNode(c.rigId, session.runtime, session.cwd, c.currentLiveGuidanceTargets());
+      this.cleanupManagedGuidanceFileForNode(c.rigId, session.runtime, session.cwd, c.currentLiveGuidanceTargets(), session.sessionName);
       if (killResult.ok) result.sessionsKilled++;
     } else {
       // Real kill failure — don't update this node
@@ -403,45 +405,59 @@ export class RigTeardownOrchestrator {
 
   private liveGuidanceTargets(rigId: RigId): Set<string> {
     const rows = this.db.prepare(`
-      SELECT n.rig_id, n.runtime, n.cwd FROM nodes n
+      SELECT n.rig_id, n.runtime, n.cwd,
+        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
+      FROM nodes n
       JOIN rigs r ON r.id = n.rig_id
       WHERE r.archived_at IS NULL AND r.id <> ? AND n.cwd IS NOT NULL
-    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string }>;
+    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>;
     const targets = new Set<string>();
     for (const row of rows) {
-      const target = this.guidanceTargetPath(row.rig_id, row.runtime, row.cwd);
-      if (target) targets.add(this.guidancePathKey(target));
+      for (const target of this.guidanceTargetPaths(row.rig_id, row.runtime, row.cwd, row.session_name)) {
+        targets.add(this.guidancePathKey(target));
+      }
     }
     // A failed kill or inconclusive probe leaves this rig's session live.
     // Its file may also be shared with a sibling that stopped successfully.
     for (const session of [...this.getLatestLiveSessions(rigId), ...this.sessionRecords.olderLiveSessionsOfRig(rigId)]) {
-      const target = this.guidanceTargetPath(rigId, session.runtime, session.cwd);
-      if (target) targets.add(this.guidancePathKey(target));
+      for (const target of this.guidanceTargetPaths(rigId, session.runtime, session.cwd, session.sessionName)) {
+        targets.add(this.guidancePathKey(target));
+      }
     }
     return targets;
   }
 
   private cleanupManagedGuidanceFiles(rigId: RigId, liveGuidanceTargets: ReadonlySet<string>): void {
     const rows = this.db.prepare(`
-      SELECT DISTINCT runtime, cwd
-      FROM nodes
-      WHERE rig_id = ?
-    `).all(rigId) as Array<{ runtime: string | null; cwd: string | null }>;
+      SELECT n.runtime, n.cwd,
+        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
+      FROM nodes n
+      WHERE n.rig_id = ?
+    `).all(rigId) as Array<{ runtime: string | null; cwd: string | null; session_name: SessionName | null }>;
     for (const row of rows) {
-      this.cleanupManagedGuidanceFileForNode(rigId, row.runtime, row.cwd, liveGuidanceTargets);
+      this.cleanupManagedGuidanceFileForNode(rigId, row.runtime, row.cwd, liveGuidanceTargets, row.session_name);
     }
   }
 
-  private guidanceTargetPath(rigId: RigId, runtime: string | null, cwd: string | null): string | null {
-    if (!runtime || !cwd) {
-      return null;
+  private guidanceTargetPaths(rigId: RigId, runtime: string | null, cwd: string | null, sessionName?: SessionName | null): string[] {
+    if (!runtime) return [];
+    // #25 + #64: clean the rig's selected managed-block file; for Codex and Pi,
+    // treat BOTH `<cwd>/AGENTS.md` and `<seat_home>/AGENTS.md` as owned for
+    // managed-block stripping (a no-op when a file is absent or carries no OpenRig markers).
+    if (runtime === "claude-code") {
+      if (!cwd) return [];
+      return [nodePath.join(cwd, this.deps.rigRepo.getRigClaudeManagedBlockFile(rigId) ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE)];
     }
-    // #25: clean only the rig's selected Claude file; the other file is never touched.
-    return runtime === "claude-code"
-      ? nodePath.join(cwd, this.deps.rigRepo.getRigClaudeManagedBlockFile(rigId) ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE)
-      : runtime === "codex"
-        ? nodePath.join(cwd, "AGENTS.md")
-        : null;
+    if (runtime === "codex" || runtime === "pi") {
+      const paths: string[] = [];
+      if (cwd) paths.push(nodePath.join(cwd, "AGENTS.md"));
+      if (sessionName && this.deps.seatHomeAgentsPath) {
+        const seatAgents = this.deps.seatHomeAgentsPath(runtime, sessionName);
+        if (seatAgents) paths.push(seatAgents);
+      }
+      return paths;
+    }
+    return [];
   }
 
   private guidancePathKey(path: string): string {
@@ -459,17 +475,15 @@ export class RigTeardownOrchestrator {
     }
   }
 
-  private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>): void {
-    const targetPath = this.guidanceTargetPath(rigId, runtime, cwd);
-    if (!targetPath) {
-      return;
+  private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>, sessionName?: SessionName | null): void {
+    for (const targetPath of this.guidanceTargetPaths(rigId, runtime, cwd, sessionName)) {
+      if (liveGuidanceTargets.has(this.guidancePathKey(targetPath))) continue;
+      removeManagedBlocksFromFile({
+        exists: (path) => fs.existsSync(path),
+        readFile: (path) => fs.readFileSync(path, "utf-8"),
+        writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
+        deleteFile: (path) => fs.unlinkSync(path),
+      }, targetPath);
     }
-    if (liveGuidanceTargets.has(this.guidancePathKey(targetPath))) return;
-    removeManagedBlocksFromFile({
-      exists: (path) => fs.existsSync(path),
-      readFile: (path) => fs.readFileSync(path, "utf-8"),
-      writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
-      deleteFile: (path) => fs.unlinkSync(path),
-    }, targetPath);
   }
 }

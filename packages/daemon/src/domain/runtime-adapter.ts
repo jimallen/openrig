@@ -39,6 +39,10 @@ export interface NodeBinding extends Binding {
   launchGeneration?: string;
   /** #25: the rig's `managed_blocks.claude-code` file. Absent = CLAUDE.md. Only the Claude adapter reads it. */
   claudeManagedBlockFile?: import("./managed-blocks.js").ClaudeManagedBlockFile;
+  /** #64: the rig's `managed_blocks.codex` destination (`AGENTS.md` or `seat_home`). Absent = AGENTS.md. */
+  codexManagedBlockDestination?: import("./managed-blocks.js").AgentsManagedBlockDestination;
+  /** #64: the rig's `managed_blocks.pi` destination (`AGENTS.md` or `seat_home`). Absent = AGENTS.md. */
+  piManagedBlockDestination?: import("./managed-blocks.js").AgentsManagedBlockDestination;
 }
 
 // -- Resolved startup file with source-root provenance --

@@ -1052,7 +1052,7 @@ export interface RigSpec {
    *  spec-relative custom path). Absent = the floor. A per-member ref overrides this. */
   permissionPolicy?: string;
   /** #25: per-runtime managed-block destination. Absent = CLAUDE.md. */
-  managedBlocks?: { "claude-code"?: import("./managed-blocks.js").ClaudeManagedBlockFile };
+  managedBlocks?: import("./managed-blocks.js").RigManagedBlocks;
   docs?: RigSpecDoc[];
   startup?: StartupBlock;
   services?: RigServicesSpec;

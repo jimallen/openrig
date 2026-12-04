@@ -16,6 +16,19 @@ const LEGACY_BLOCK_START = (id: string) => `<!-- BEGIN RIGGED MANAGED BLOCK: ${i
 export const CLAUDE_MANAGED_BLOCK_FILES = ["CLAUDE.md", "CLAUDE.local.md"] as const;
 export type ClaudeManagedBlockFile = (typeof CLAUDE_MANAGED_BLOCK_FILES)[number];
 export const DEFAULT_CLAUDE_MANAGED_BLOCK_FILE: ClaudeManagedBlockFile = "CLAUDE.md";
+
+// #64 — where a rig's Codex / Pi seats receive managed blocks (`managed_blocks: { codex: seat_home, pi: seat_home }`).
+// `seat_home` writes into the seat's isolated home (`CODEX_HOME/AGENTS.md` or `PI_CODING_AGENT_DIR/AGENTS.md`),
+// keeping any tracked repository `AGENTS.md` completely untouched and isolating roles on shared cwds.
+export const AGENTS_MANAGED_BLOCK_DESTINATIONS = ["AGENTS.md", "seat_home"] as const;
+export type AgentsManagedBlockDestination = (typeof AGENTS_MANAGED_BLOCK_DESTINATIONS)[number];
+export const DEFAULT_AGENTS_MANAGED_BLOCK_DESTINATION: AgentsManagedBlockDestination = "AGENTS.md";
+
+export interface RigManagedBlocks {
+  "claude-code"?: ClaudeManagedBlockFile;
+  codex?: AgentsManagedBlockDestination;
+  pi?: AgentsManagedBlockDestination;
+}
 const LEGACY_BLOCK_END = (id: string) => `<!-- END RIGGED MANAGED BLOCK: ${id} -->`;
 
 export interface ManagedBlockMergeFsOps {

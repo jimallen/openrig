@@ -209,6 +209,8 @@ export interface RestoreOrchestratorDeps {
   ompResume?: PiSeatResume;
   /** Roadmap #41: live Pi runner sidecar reader port for full-restore reconciliation. */
   piIdentityReader?: PiSeatIdentityReader;
+  /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for restore guidance repair/check. */
+  seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
@@ -260,6 +262,7 @@ export class RestoreOrchestrator {
   private piResume: PiSeatResume | null;
   private ompResume: PiSeatResume | null;
   private readonly piIdentityReader: PiSeatIdentityReader | undefined;
+  private readonly seatHomeAgentsPath: ((runtime: string, sessionName: SessionName) => string | null) | undefined;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
@@ -300,6 +303,7 @@ export class RestoreOrchestrator {
     this.piResume = deps.piResume ?? null;
     this.ompResume = deps.ompResume ?? null;
     this.piIdentityReader = deps.piIdentityReader;
+    this.seatHomeAgentsPath = deps.seatHomeAgentsPath;
     this.seatLeases = deps.seatLeases ?? null;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
@@ -1395,7 +1399,14 @@ export class RestoreOrchestrator {
       given ? { replay: given, ...(freshStartup?.resolvedSpec ? { provenance: freshStartup.resolvedSpec } : {}) } : null);
     // OF-32: name the source on the seat's result, as `rig seat launch --fresh` does on its own.
     const announced = startupReport ? { ...restored, startupSource: startupReport } : restored;
-    return this.checkRestoredGuidance(announced, entry.node, rigId, data, warnings, given ?? undefined);
+    return this.checkRestoredGuidance(announced, entry.node, rigId, data, warnings, given ?? undefined, launchResult.sessionName);
+  }
+
+  private seatHomeAgentsPathFor(rigId: RigId, runtime: string | null | undefined, sessionName: SessionName | null | undefined): string | null {
+    if (!this.seatHomeAgentsPath || !sessionName) return null;
+    if (runtime !== "codex" && runtime !== "pi") return null;
+    if (this.rigRepo.getRigManagedBlockDestination(rigId, runtime) !== "seat_home") return null;
+    return this.seatHomeAgentsPath(runtime, sessionName);
   }
 
   /** A seat that came back running should also have its role, culture and SOP guidance. If its
@@ -1410,13 +1421,16 @@ export class RestoreOrchestrator {
     warnings?: string[],
     /** OF-32: the startup policy a fresh seat was actually given, when it was not the snapshot's copy. */
     startupGiven?: NodeStartupSnapshot,
+    sessionName?: SessionName,
   ): RestoreNodeResult {
     // Every status with a live session; attention_required keeps its status and gains the disclosure.
     if (!["resumed", "fresh-primed", "fresh", "rebuilt", "attention_required"].includes(result.status)) return result;
+    const effectiveStartup = startupGiven ?? data.nodeStartupContext?.[node.id] ?? null;
     let guidance: ReturnType<typeof seatGuidance>;
     try {
-      guidance = seatGuidance(startupGiven ?? data.nodeStartupContext?.[node.id] ?? null, node.cwd,
-        this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ);
+      guidance = seatGuidance(effectiveStartup, node.cwd,
+        this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ,
+        this.seatHomeAgentsPathFor(rigId, effectiveStartup?.runtime, sessionName));
     } catch (err) {
       warnings?.push(`Restore: ${node.logicalId}: could not check its guidance: ${(err as Error).message}`);
       return { ...result, guidanceGaps: ["(guidance check failed)"] };
@@ -1568,7 +1582,15 @@ export class RestoreOrchestrator {
     if (resumeRequested && resumeToken && launchResult) {
       let guidance: ReturnType<typeof seatGuidance> = null;
       try {
-        guidance = seatGuidance(resumeCtx, node.cwd, this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ);
+        guidance = seatGuidance(
+          resumeCtx,
+          node.cwd,
+          this.rigRepo.getRigClaudeManagedBlockFile(rigId),
+          existsSync,
+          (path) => readFileSync(path, "utf-8"),
+          RESTORE_GUARDED_READ,
+          this.seatHomeAgentsPathFor(rigId, resumeCtx?.runtime, sessionName),
+        );
       } catch (err) {
         // Guidance never blocks the exact resume; the post-launch check discloses the gap.
         warnings?.push(`Restore guidance: ${node.logicalId}: could not read its saved guidance selection: ${(err as Error).message}`);

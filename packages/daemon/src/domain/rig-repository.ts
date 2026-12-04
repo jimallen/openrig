@@ -3,7 +3,7 @@ import { resolveActiveOccupantRow } from "./active-occupant.js";
 import { resolve } from "node:path";
 import { ulid } from "ulid";
 import { deriveComposeProjectName } from "./compose-project-name.js";
-import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
+import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
 import type { RigRepositoryRecords } from "./rig-repository-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
@@ -224,6 +224,16 @@ export class RigRepository {
   /** #25 — the rig's selected Claude managed-block file, or null when it uses the default. */
   getRigClaudeManagedBlockFile(rigId: RigId): ClaudeManagedBlockFile | null {
     return this.records.getRigClaudeManagedBlockFile(rigId);
+  }
+
+  /** #64 — persist the rig's selected Codex or Pi managed-block destination (`AGENTS.md` or `seat_home`). */
+  setRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi", destination: AgentsManagedBlockDestination | null): void {
+    return this.records.setRigManagedBlockDestination(rigId, runtime, destination);
+  }
+
+  /** #64 — the rig's selected Codex or Pi managed-block destination, or null for the AGENTS.md default. */
+  getRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi"): AgentsManagedBlockDestination | null {
+    return this.records.getRigManagedBlockDestination(rigId, runtime);
   }
 
   /** Seam B Guard-F1 — persist the RIG-level resolved attachment provenance (migration 058).

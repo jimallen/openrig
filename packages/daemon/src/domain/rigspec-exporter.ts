@@ -246,8 +246,15 @@ export class RigSpecExporter {
     // from the spec re-emit) — explicit repository read, emitted only when set.
     const rigPermissionPolicy = this.rigRepo.getRigPermissionPolicy(rigId);
     const workspace = this.rigRepo.getRigWorkspace(rigId);
-    // #25: the selected Claude managed-block file is also a rig-row field.
+    // #25 + #64: managed-block destinations are rig-row fields.
     const claudeManagedBlockFile = this.rigRepo.getRigClaudeManagedBlockFile(rigId);
+    const codexManagedBlockDestination = this.rigRepo.getRigManagedBlockDestination(rigId, "codex");
+    const piManagedBlockDestination = this.rigRepo.getRigManagedBlockDestination(rigId, "pi");
+    const managedBlocks = {
+      ...(claudeManagedBlockFile ? { "claude-code": claudeManagedBlockFile } : {}),
+      ...(codexManagedBlockDestination ? { codex: codexManagedBlockDestination } : {}),
+      ...(piManagedBlockDestination ? { pi: piManagedBlockDestination } : {}),
+    };
 
     return {
       version: "0.2",
@@ -255,7 +262,7 @@ export class RigSpecExporter {
       ...(rigPermissionPolicy ? { permissionPolicy: rigPermissionPolicy } : {}),
       ...(this.rigRepo.getRigNonInterruptive(rigId) ? { nonInterruptive: true } : {}),
       ...(this.rigRepo.getRigQuestionAutoAnswerMinutes(rigId) !== null ? { questionPolicy: { autoAnswerAfter: this.rigRepo.getRigQuestionAutoAnswerMinutes(rigId)! } } : {}),
-      ...(claudeManagedBlockFile ? { managedBlocks: { "claude-code": claudeManagedBlockFile } } : {}),
+      ...(Object.keys(managedBlocks).length > 0 ? { managedBlocks } : {}),
       ...(workspace ? { workspace } : {}),
       pods: podSpecs,
       edges: crossPodEdges,

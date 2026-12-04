@@ -1,6 +1,6 @@
 import type { RigRefLookup } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
-import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
+import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { RigArchiveFilter, NodeOptions } from "./rig-repository.js";
@@ -127,6 +127,10 @@ export interface RigRepositoryRecords {
   setRigClaudeManagedBlockFile(rigId: RigId, file: ClaudeManagedBlockFile | null): void;
   /** #25 — the rig's selected Claude managed-block file, or null when it uses the default. */
   getRigClaudeManagedBlockFile(rigId: RigId): ClaudeManagedBlockFile | null;
+  /** #64 — persist the rig's selected Codex or Pi managed-block destination (`AGENTS.md` or `seat_home`). */
+  setRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi", destination: AgentsManagedBlockDestination | null): void;
+  /** #64 — the rig's selected Codex or Pi managed-block destination, or null for the AGENTS.md default. */
+  getRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi"): AgentsManagedBlockDestination | null;
   /** Seam B Guard-F1 — persist the RIG-level resolved attachment provenance (migration 058).
    *  declaringDir = the ORIGINAL declaring RigSpec dir; consumers must never re-resolve the
    *  raw relative ref against an unrelated operation root. No-op on pre-058 fixture DBs. */

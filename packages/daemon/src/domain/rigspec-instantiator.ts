@@ -833,9 +833,15 @@ export class PodRigInstantiator {
         if (rigSpec.workspace) {
           this.deps.rigRepo.setRigWorkspace(materializedRigId, rigSpec.workspace);
         }
-        // #25: the Claude managed-block destination is rig-row state (both persist sites).
+        // #25 + #64: managed-block destinations are rig-row state (both persist sites).
         if (rigSpec.managedBlocks?.["claude-code"]) {
           this.deps.rigRepo.setRigClaudeManagedBlockFile(materializedRigId, rigSpec.managedBlocks["claude-code"]);
+        }
+        if (rigSpec.managedBlocks?.codex) {
+          this.deps.rigRepo.setRigManagedBlockDestination(materializedRigId, "codex", rigSpec.managedBlocks.codex);
+        }
+        if (rigSpec.managedBlocks?.pi) {
+          this.deps.rigRepo.setRigManagedBlockDestination(materializedRigId, "pi", rigSpec.managedBlocks.pi);
         }
 
         // OPR.0.4.8.3 Seam B: persist the rig-level permission_policy REF (raw, like role) —
@@ -1618,9 +1624,15 @@ export class PodRigInstantiator {
       if (rigSpec.workspace) {
         this.deps.rigRepo.setRigWorkspace(rigId, rigSpec.workspace);
       }
-      // #25: the second rig-persist site (see materializeValidatedSpec).
+      // #25 + #64: the second rig-persist site (see materializeValidatedSpec).
       if (rigSpec.managedBlocks?.["claude-code"]) {
         this.deps.rigRepo.setRigClaudeManagedBlockFile(rigId, rigSpec.managedBlocks["claude-code"]);
+      }
+      if (rigSpec.managedBlocks?.codex) {
+        this.deps.rigRepo.setRigManagedBlockDestination(rigId, "codex", rigSpec.managedBlocks.codex);
+      }
+      if (rigSpec.managedBlocks?.pi) {
+        this.deps.rigRepo.setRigManagedBlockDestination(rigId, "pi", rigSpec.managedBlocks.pi);
       }
       // OPR.0.4.8.3 Seam B: the SECOND rig-persist site (bootstrap instantiate path) —
       // both sites must write or the rig ref silently drops on one instantiate path.
