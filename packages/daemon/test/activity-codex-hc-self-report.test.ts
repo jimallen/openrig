@@ -313,6 +313,7 @@ describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hea
     state.heard = () => null;                      // the watch's connection ended
     clock.now += CODEX_HC_LIVENESS_WINDOW_MS + 1_000;
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
+    svc.reArbitrateAllSeats();
     expect(must(svc.getSeatState(mintNodeId(SEAT)), "the seat's state").decidedBy).not.toBe("self-report");
   });
 

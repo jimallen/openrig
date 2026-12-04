@@ -290,7 +290,10 @@ export class SeatActivityService {
   start(seats: Pick<SeatInventoryFacts, "activitySamplingSeats">, intervalMs: number = DEFAULT_POLL_INTERVAL_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      runTimerTask("seat-activity", () => this.pollAllRunningTmuxSeats(seats));
+      runTimerTask("seat-activity", () => {
+        this.reArbitrateAllSeats();
+        return this.pollAllRunningTmuxSeats(seats);
+      });
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
       (this.timer as NodeJS.Timeout).unref();
@@ -399,12 +402,16 @@ export class SeatActivityService {
     return seatNodeId ? this.getSeatState(seatNodeId) : null;
   }
 
+  /** Re-evaluate time-bound evidence independently of the sampler's I/O. */
+  reArbitrateAllSeats(): void {
+    for (const seat of this.ladder.values()) {
+      if (!seat.retired) this.arbitrate(seat);
+    }
+  }
+
   /** The arbitrated, seat-keyed state every surface renders from. */
   getSeatState(seatNodeId: NodeId): ArbitratedSeatState | null {
-    const seat = this.ladder.get(seatNodeId);
-    if (!seat) return null;
-    this.arbitrate(seat); // lazy re-evaluation picks up time-based expiry/caps
-    return seat.arbitrated;
+    return this.ladder.get(seatNodeId)?.arbitrated ?? null;
   }
 
   /** Wait-after-seq read primitive (T1 seam, exposed not consumed here): resolves when

@@ -7,6 +7,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId } from "../src/domain/node-id.js";
+import { sessionName } from "../src/domain/session-name.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
 
 const event = (name: string): RigEvent => ({ type: "view.changed", viewName: name, cause: "9bks" });
@@ -76,17 +77,27 @@ describe("committed-before-heard", () => {
       [first.seq, false], [second.seq, false], ...(rollback ? [] : [[second.seq + 1, false]]),
     ]);
   });
-  it("P7 queue foreign wake return commits when activity arbitration emits during the read", async () => {
+  it("P7 queue foreign wake return commits when an injected activity report emits during the read", async () => {
     const queue = new QueueRepository(db, bus, sqliteQueuePorts(db));
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", nudge: false });
     let now = 1_000_000;
     const seat = nodeId("activity-node");
     const activity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(now), eventBus: bus });
+    activity.declareRungInventory({ seatNodeId: seat, sessionName: sessionName("owner@rig") }, { adapterId: "fixture", runtime: "tmux-generic", rungs: [
+      { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+      { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    ] });
     activity.reportEvidence({ seatNodeId: seat, sessionName: "owner@rig", rung: "window-sampling", sourceId: "fixture", seq: 1, observedAt: new Date(now).toISOString(), activity: "working", staleAfterMs: 1 });
-    queue.attachActivityReader(() => activity.getSeatState(seat));
+    let reports = 0;
+    queue.attachActivityReader(() => {
+      reports += 1;
+      activity.reportEvidence({ seatNodeId: seat, sessionName: "owner@rig", rung: "lifecycle-hooks", sourceId: "fixture-hook", seq: 1, observedAt: new Date(now).toISOString(), activity: "idle-at-prompt" });
+      return activity.getSeatState(seat);
+    });
     now += 10;
     seen = [];
     queue.recordForeignWakeReturn(item.qitemId, "wake", "replaced");
+    expect(reports).toBeGreaterThan(0);
     expect(queue.listTransitions(item.qitemId).some(t => t.transitionNote?.includes("Wake target replaced"))).toBe(true);
     expect(seen.some(x => String(x.event.type) === "seat.activity_changed")).toBe(true);
     expect(seen.every(x => !x.inTransaction)).toBe(true);

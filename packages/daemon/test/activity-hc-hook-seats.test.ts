@@ -236,6 +236,7 @@ describe("workspaces-adn review: a dead or stale pi runner never keeps a seat wo
       expect(svc.getSeatState(mintNodeId(SEAT))!.activity, lost).toBe("working");
       clock.now = lastWrite + 181_000;
       await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
+      svc.reArbitrateAllSeats();
       const s = svc.getSeatState(mintNodeId(SEAT))!;
       expect(s.activity, lost).toBe("unknown");
       expect(s.decidedBy, lost).not.toBe("self-report");
@@ -252,6 +253,7 @@ describe("workspaces-adn review: a dead or stale pi runner never keeps a seat wo
     expect(s.decidedBy).toBe("lifecycle-hooks");
     clock.now += 181_000;
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
+    svc.reArbitrateAllSeats();
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
   });
 
