@@ -71,7 +71,7 @@ describe("rig parked (S19 A7)", () => {
       p.exitOverride();
       await p.parseAsync(["node", "rig", "parked", ...(json ? ["--json"] : [])]);
       expect(urls.some(path => path.includes("/api/activity/parked"))).toBe(true);
-      if (json) expect(JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))).toMatchObject(body);
+      if (json) expect(logSpy.mock.calls).toEqual([[JSON.stringify(body)]]);
       else expect(errSpy.mock.calls.map(call => String(call[0])).join("\n")).toContain(body.what_to_do);
       expect(process.exitCode).toBe(1);
     } finally { server.close(); }
