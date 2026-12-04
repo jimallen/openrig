@@ -4485,9 +4485,6 @@
   "packages/daemon/src/domain/context-usage-store.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "packages/daemon/src/domain/continuity-policy-materializer.ts": {

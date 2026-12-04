@@ -38,7 +38,6 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["seatRestartEnv", 1],
   ["startupCodexConfigWritePolicy", 1],
   ["NodeLauncher", 1],
-  ["ContextUsageStore", 1],
   ["ClaudeCompactionEnforcer", 1],
   ["ResumeMetadataRefresher", 1],
   ["CodexThreadIdResolver", 2],
@@ -69,6 +68,23 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     const texts = argumentTexts(name);
     expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("hostEnvironment");
+  });
+
+  it("passes the host through the shared context usage options to the store and source adapter", () => {
+    const declarations: ts.VariableDeclaration[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(source) === "contextUsageOpts") declarations.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(declarations).toHaveLength(1);
+    expect(declarations[0]?.initializer?.getText(source)).toMatch(/\bhost:\s*hostEnvironment\b/);
+    const stores = argumentTexts("ContextUsageStore");
+    const sources = argumentTexts("NodeContextUsageSources");
+    expect(stores).toHaveLength(1);
+    expect(sources).toHaveLength(1);
+    expect(stores[0]).toContain("contextUsageOpts");
+    expect(sources[0]).toBe("contextUsageOpts");
   });
 
   // workspaces-pocg.3 step 4b: the workspace repository (domain/workspace-repository.ts) goes to the review gatherer, and startup installs it once for the free-function readers.

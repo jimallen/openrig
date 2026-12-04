@@ -1,6 +1,7 @@
 import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "./context-usage-sources.js";
 import type { ContextUsageSamples } from "./context-usage-samples.js";
-import type Database from "better-sqlite3";
+import type { ContextUsageRecord, ContextUsageRecords } from "./context-usage-records.js";
+import { timeTextOf } from "./time-values.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ContextUsage, ContextUnknownReason } from "./types.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
@@ -24,32 +25,14 @@ export interface ContextUsageStoreOpts {
   resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
 }
 
-interface ContextUsageRow {
-  node_id: NodeId;
-  session_id: string | null;
-  session_name: SessionName | null;
-  availability: string;
-  reason: string | null;
-  source: string | null;
-  used_percentage: number | null;
-  remaining_percentage: number | null;
-  context_window_size: number | null;
-  total_input_tokens: number | null;
-  total_output_tokens: number | null;
-  current_usage: string | null;
-  transcript_path: string | null;
-  sampled_at: string | null;
-  updated_at: string;
-}
-
 export class ContextUsageStore {
-  readonly db: Database.Database;
+  private readonly records: ContextUsageRecords;
   readonly healthSamples: ContextUsageSamples | undefined;
   private readonly sources: ContextUsageSources;
 
   private readonly resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
-  constructor(db: Database.Database, opts: ContextUsageStoreOpts, sources: ContextUsageSources) {
-    this.db = db;
+  constructor(records: ContextUsageRecords, opts: ContextUsageStoreOpts, sources: ContextUsageSources) {
+    this.records = records;
     this.healthSamples = opts.healthSamples;
     this.sources = sources;
     this.resolveOccupantBootAt = opts.resolveOccupantBootAt;
@@ -196,62 +179,29 @@ export class ContextUsageStore {
 
   /** Persist a context usage record for a node. Upserts. */
   persist(nodeId: NodeId, usage: ContextUsage): void {
-    this.db.prepare(`
-      INSERT INTO context_usage (
-        node_id, session_id, session_name, availability, reason, source,
-        used_percentage, remaining_percentage, context_window_size,
-        total_input_tokens, total_output_tokens, current_usage,
-        transcript_path, sampled_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(node_id) DO UPDATE SET
-        session_id = excluded.session_id,
-        session_name = excluded.session_name,
-        availability = excluded.availability,
-        reason = excluded.reason,
-        source = excluded.source,
-        used_percentage = excluded.used_percentage,
-        remaining_percentage = excluded.remaining_percentage,
-        context_window_size = excluded.context_window_size,
-        total_input_tokens = excluded.total_input_tokens,
-        total_output_tokens = excluded.total_output_tokens,
-        current_usage = excluded.current_usage,
-        transcript_path = excluded.transcript_path,
-        sampled_at = excluded.sampled_at,
-        updated_at = datetime('now')
-    `).run(
-      nodeId,
-      usage.sessionId,
-      usage.sessionName,
-      usage.availability,
-      usage.reason,
-      usage.source,
-      usage.usedPercentage,
-      usage.remainingPercentage,
-      usage.contextWindowSize,
-      usage.totalInputTokens,
-      usage.totalOutputTokens,
-      usage.currentUsage,
-      usage.transcriptPath,
-      usage.sampledAt,
-    );
+    this.records.save(nodeId, { sessionId: usage.sessionId, sessionName: usage.sessionName, availability: usage.availability,
+      reason: usage.reason, source: usage.source, usedPercentage: usage.usedPercentage, remainingPercentage: usage.remainingPercentage,
+      contextWindowSize: usage.contextWindowSize, totalInputTokens: usage.totalInputTokens, totalOutputTokens: usage.totalOutputTokens,
+      currentUsage: usage.currentUsage, transcriptPath: usage.transcriptPath,
+      sampledAt: usage.sampledAt === null ? null : timeTextOf(usage.sampledAt) });
   }
 
   /** Get context usage for a single node. Session-aware: mismatched session returns unknown. */
   getForNode(nodeId: NodeId, currentSessionName: string | null): ContextUsage {
     if (!currentSessionName) return this.unknownUsage("not_managed");
 
-    const row = this.db.prepare("SELECT * FROM context_usage WHERE node_id = ?").get(nodeId) as ContextUsageRow | undefined;
+    const row = this.records.get(nodeId);
     if (!row) return this.unknownUsage("no_data");
 
     // Session mismatch guard: prevent stale cross-session inheritance
-    if (row.session_name && row.session_name !== currentSessionName) {
+    if (row.sessionName && row.sessionName !== currentSessionName) {
       return this.unknownUsage("session_mismatch");
     }
 
     // GHOST-STAGE (c-id): generation guard. Under handover the name is REUSED, so session_mismatch
     // passes while the table still holds the retiree's pre-boot reading (the mixed-gen window).
     // Reject readings from before the live occupant booted → insufficient-data, evaluate current-gen only.
-    if (this.isPriorGenerationReading(nodeId, row.sampled_at)) {
+    if (this.isPriorGenerationReading(nodeId, row.sampledAt?.text ?? null)) {
       return this.unknownUsage("stale_generation");
     }
 
@@ -264,13 +214,9 @@ export class ContextUsageStore {
     if (entries.length === 0) return result;
 
     const nodeIds = entries.map((e) => e.nodeId);
-    const sessionMap = new Map(entries.map((e) => [e.nodeId, e.currentSessionName]));
 
-    const rows = this.db.prepare(
-      `SELECT * FROM context_usage WHERE node_id IN (${nodeIds.map(() => "?").join(",")})`
-    ).all(...nodeIds) as ContextUsageRow[];
-
-    const rowMap = new Map<string, ContextUsageRow>(rows.map((r) => [r.node_id, r]));
+    const rows = this.records.getMany(nodeIds.map(mintNodeId));
+    const rowMap = new Map<string, ContextUsageRecord>(rows.map((row) => [row.nodeId, row]));
 
     for (const entry of entries) {
       if (!entry.currentSessionName) {
@@ -284,13 +230,13 @@ export class ContextUsageStore {
         continue;
       }
 
-      if (row.session_name && row.session_name !== entry.currentSessionName) {
+      if (row.sessionName && row.sessionName !== entry.currentSessionName) {
         result.set(entry.nodeId, this.unknownUsage("session_mismatch"));
         continue;
       }
 
       // GHOST-STAGE (c-id): generation guard — see getForNode. Reject pre-boot (prior-gen) readings.
-      if (this.isPriorGenerationReading(mintNodeId(entry.nodeId), row.sampled_at)) { // a stored row answered, so the entry's text is a real node id
+      if (this.isPriorGenerationReading(mintNodeId(entry.nodeId), row.sampledAt?.text ?? null)) { // a stored row answered, so the entry's text is a real node id
         result.set(entry.nodeId, this.unknownUsage("stale_generation"));
         continue;
       }
@@ -332,24 +278,12 @@ export class ContextUsageStore {
   }
 
   /** Convert a DB row to a ContextUsage, applying freshness. */
-  private rowToUsage(row: ContextUsageRow): ContextUsage {
-    const fresh = row.sampled_at ? this.isFresh(row.sampled_at) : false;
-    return {
-      availability: row.availability as ContextUsage["availability"],
-      reason: row.reason as ContextUsage["reason"],
-      source: row.source as ContextUsage["source"],
-      usedPercentage: row.used_percentage,
-      remainingPercentage: row.remaining_percentage,
-      contextWindowSize: row.context_window_size,
-      totalInputTokens: row.total_input_tokens,
-      totalOutputTokens: row.total_output_tokens,
-      currentUsage: row.current_usage,
-      transcriptPath: row.transcript_path,
-      sessionId: row.session_id,
-      sessionName: row.session_name,
-      sampledAt: row.sampled_at,
-      fresh,
-    };
+  private rowToUsage(row: ContextUsageRecord): ContextUsage {
+    const sampledAt = row.sampledAt?.text ?? null;
+    return { availability: row.availability, reason: row.reason, source: row.source, usedPercentage: row.usedPercentage,
+      remainingPercentage: row.remainingPercentage, contextWindowSize: row.contextWindowSize, totalInputTokens: row.totalInputTokens,
+      totalOutputTokens: row.totalOutputTokens, currentUsage: row.currentUsage, transcriptPath: row.transcriptPath,
+      sessionId: row.sessionId, sessionName: row.sessionName, sampledAt, fresh: sampledAt ? this.isFresh(sampledAt) : false };
   }
 
   private normalizeCurrentUsage(value: unknown): string | null {
