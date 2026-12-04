@@ -158,6 +158,8 @@ export const RESERVED_MIGRATION_NAMES: Readonly<Record<string, string>> = {
 
 /** Ordered migrations; numbers may be reserved by independent changes (RESERVED_MIGRATION_NAMES). */
 
+import { watchdogDeliveryRetrySchema } from "./migrations/146_watchdog_delivery_retry.js";
+
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
   bindingsSessionsSchema,
@@ -299,4 +301,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   personaLaunchProvenanceSchema,
   outboxReplaceKeySchema,
   pendingRenewalSchema,
+  watchdogDeliveryRetrySchema,
 ];

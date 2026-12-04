@@ -38,10 +38,7 @@ function readWait(job: WatchdogJob): { message: string; context: { queue_wait: W
   } catch { return null; }
 }
 
-export function isQueueWait(specYaml: string): boolean {
-  try { return Boolean(JSON.parse(specYaml).context?.queue_wait?.qitemId); }
-  catch { return false; }
-}
+export { isQueueWait } from "./watchdog-due.js";
 
 /** The exact blocker owns progress signals. Ignore delivery receipts; do not
  * interpret its notes. Our own waiting acknowledgments are on a different row. */

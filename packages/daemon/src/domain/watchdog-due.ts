@@ -1,5 +1,13 @@
 import type { WatchdogJob } from "./watchdog-jobs-repository.js";
 
+export function isQueueWait(specYaml: string): boolean {
+  try {
+    const spec = JSON.parse(specYaml) as { context?: { queue_wait?: { qitemId?: unknown } } };
+    return Boolean(spec.context?.queue_wait?.qitemId);
+  }
+  catch { return false; }
+}
+
 /**
  * Upgrade bridge (#860): builds predating the first-interval rule marked a
  * pending wake by writing a null lastEvaluationAt. Fresh arms always start
@@ -19,10 +27,16 @@ export function isQueueWaitEventPending(specYaml: string): boolean {
  * schedule. It has no domain imports, so either can use it.
  */
 export function nextDueAt(
-  job: Pick<WatchdogJob, "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable">,
+  job: Pick<WatchdogJob, "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor">>,
 ): number | null {
   const cadenceMs = (job.scanIntervalSeconds ?? job.intervalSeconds) * 1000;
   if (job.lastEvaluationUnreadable) return null;
+  if (job.policy === "periodic-reminder" && !isQueueWait(job.specYaml) && job.deliveryRetryDueAt &&
+      job.deliveryRetryAnchor === job.lastFireAtText && Number.isInteger(job.deliveryRetryCount) &&
+      (job.deliveryRetryCount ?? 0) > 0 && (job.deliveryRetryCount ?? 0) <= 6) {
+    const retry = Date.parse(job.deliveryRetryDueAt);
+    if (!Number.isNaN(retry)) return retry;
+  }
   if (!job.lastEvaluationAt) {
     // #801: a periodic reminder with no evaluation yet measures its first
     // interval from registration, so it waits a full interval instead of

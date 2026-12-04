@@ -37,7 +37,7 @@ export function isReturnToPending(step: TransitionStep): boolean {
 }
 
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
-export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable">;
+export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable"> & Partial<Pick<WatchdogJob, "lastFireAtText" | "deliveryRetryDueAt" | "deliveryRetryCount" | "deliveryRetryAnchor">>;
 
 /** Routing's answer to who recovers a destination's obligation, on the Queue transaction's connection. */
 export interface WaitingRecoveryOwner {

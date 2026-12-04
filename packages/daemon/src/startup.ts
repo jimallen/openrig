@@ -124,7 +124,7 @@ import { GuardHeldMessages, QueueBlockedSeatTeller, QueueSenderReturn } from "./
 import { BlockedSeatNotices } from "./domain/seat-messaging/blocked-seat-notice.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "./domain/gateway/destination-resolver.js";
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
-import { watchdogDeliveryOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
+import { watchdogDeliveryOutcome, watchdogThrownOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
 import { resolveOnPath } from "./adapters/tmux-exec.js";
 import { createHerdrAppCli } from "./adapters/herdr-app-cli.js";
 import { HcAdapter } from "./adapters/hc-adapter.js";
@@ -3047,6 +3047,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       pumpCarries: (session) => tmuxAdapter.messageHandOff?.takes(session) === true,
       deliver: async ({ targetSession, message, continuityAction }, source) => {
         let continuityActionCompleted = false;
+        let stage: "before-send" | "in-send" = "before-send";
         try {
           if (continuityAction) {
             await createContinuityCutoverBaton(continuityAction, queueRepoInstance);
@@ -3055,15 +3056,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           const deliveryId = `guard-watchdog-${source.occurrenceId ?? source.jobId}`;
           const previous = outboxHandlerInstance.getById(deliveryId);
           const payload = previous?.guardBinding ? previous.body : formatWatchdogDeliveryMessage(source, message);
+          const occupantGeneration = sessionRecords.currentGenerationOfSessionName(targetSession);
+          stage = "in-send";
           const result = await sessionTransport.send(targetSession, payload,
-            { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration: sessionRecords.currentGenerationOfSessionName(targetSession) });
+            { deliveryId, actorSession: "watchdog@system", auditPointer: source.jobId, freezeBody: true, occupantGeneration });
           return watchdogDeliveryOutcome(result, continuityActionCompleted);
         } catch (err) {
-          return {
-            status: "failed",
-            error: err instanceof Error ? err.message : String(err),
-            continuityActionCompleted,
-          };
+          return watchdogThrownOutcome(stage, err, continuityActionCompleted);
         }
       },
       // (i-c) fire-time target-generation gate: resolve the target's LIVE occupant-generation (P12

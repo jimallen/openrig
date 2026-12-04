@@ -65,6 +65,9 @@ export interface WatchdogJob {
   lastEvaluationMatchesLastFire: boolean;
   lastFireAt: Instant | null;
   lastFireAtText: string | null;
+  deliveryRetryDueAt?: Instant | null;
+  deliveryRetryCount?: number | null;
+  deliveryRetryAnchor?: string | null;
   actionable: boolean;
   lastActionableAt: Instant | null;
   lastActionableAtText: string | null;

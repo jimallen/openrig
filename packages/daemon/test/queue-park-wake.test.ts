@@ -11,6 +11,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
+import { watchdogDeliveryRetrySchema } from "../src/db/migrations/146_watchdog_delivery_retry.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -64,6 +65,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       outboxEntriesSchema, outboxTargetNodeSchema,
       watchdogJobsSchema,
       watchdogHistorySchema,
+      watchdogDeliveryRetrySchema,
       queueItemSummarySchema,
       queueItemEvidenceRefSchema,
     ]);
@@ -204,6 +206,18 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
 
     // Ended by the fire itself, so the scheduler can never pick it up again.
     expect(jobs.getById(ref)!.state).not.toBe("active");
+  });
+
+  it("a failed park timer is still one-shot and its retry state is cleared", async () => {
+    const row = await item("timer-owner@rig");
+    repo.update({ qitemId: row.qitemId, actorSession: "timer-owner@rig", state: "blocked", blockedOn: "external:cooldown", transitionNote: "continuation", wakeAfterSeconds: 90 });
+    const jobId = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
+      deliver: () => Promise.resolve({ status: "failed" }),
+      onWakeAttempt: ({ jobId: id, deliveryStatus }) => repo.recordWatchdogWakeAttempt(id, deliveryStatus) });
+    await engine.evaluate(jobs.getByIdOrThrow(jobId));
+    expect(jobs.getByIdOrThrow(jobId)).toMatchObject({ state: "terminal", deliveryRetryDueAt: null, deliveryRetryCount: null });
+    expect(wakes(row.qitemId)).toEqual(expect.arrayContaining([expect.objectContaining({ phase: "fired", delivery_status: "failed" })]));
   });
 
   it("OPR.0.5.8.1 S1b — leaving the park ends the timer: a terminal row cannot be woken", async () => {

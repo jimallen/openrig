@@ -5,13 +5,13 @@ import { watchdogDeliveryOutcome } from "../src/domain/watchdog-delivery-status.
 // The wake's status decides whether the engine sends it again next scan (a failed wake's receipt stays unbanked).
 describe("watchdogDeliveryOutcome", () => {
   it.each(["waiting_on_person", "delivery_outcome_unknown"])("%s is unconfirmed, not failed: the core may still type it", (reason) => {
-    expect(watchdogDeliveryOutcome({ ok: false, reason, error: "Not failed: queued" }, false)).toEqual({ status: "unconfirmed", error: "Not failed: queued", continuityActionCompleted: false });
+    expect(watchdogDeliveryOutcome({ ok: false, reason, error: "Not failed: queued" }, false)).toEqual({ status: "unconfirmed", reason, error: "Not failed: queued", continuityActionCompleted: false });
   });
 
   it("keeps the other three as they were", () => {
     expect(watchdogDeliveryOutcome({ ok: true }, true)).toEqual({ status: "ok", continuityActionCompleted: true });
     expect(watchdogDeliveryOutcome({ ok: true, outcome: "retained", outboxIds: ["a"] }, false)).toEqual({ status: "retained", outboxIds: ["a"], continuityActionCompleted: false });
-    expect(watchdogDeliveryOutcome({ ok: false, reason: "session_missing", error: "gone" }, false)).toEqual({ status: "failed", error: "gone", continuityActionCompleted: false });
+    expect(watchdogDeliveryOutcome({ ok: false, sent: false, reason: "session_missing", error: "gone" }, false)).toEqual({ status: "failed", reason: "session_missing", error: "gone", continuityActionCompleted: false });
   });
 
   it("a failure that merely mentions the words is still a failure: only the transport's reason is read", () => {

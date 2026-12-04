@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { instantOf, timeTextOf } from "./time-values.js";
+import { isQueueWait } from "./watchdog-due.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
 import type { EventBus } from "./event-bus.js";
@@ -60,6 +61,7 @@ export interface DeliveryOutcome {
   status: "ok" | "failed" | "retained" | "unconfirmed";
   outboxIds?: string[];
   error?: string;
+  reason?: string;
   /** Structured continuity custody was durably created or identified. */
   continuityActionCompleted?: boolean;
 }
@@ -583,14 +585,23 @@ export class WatchdogPolicyEngine {
       // OPR.0.5.6.24 — the delivery error/reason string survives into the
       // durable record so a policy can distinguish an interactive-prompt
       // refusal from a generic failure (status alone discards that identity).
-      evaluationNotes:
-        delivery.error !== undefined
-          ? { ...(outcome.notes ?? {}), deliveryReason: delivery.error }
-          : delivery.status === "retained" ? { ...(outcome.notes ?? {}), outboxIds: delivery.outboxIds ?? [], retainedNotDelivered: true } : outcome.notes ?? null,
+      evaluationNotes: delivery.error !== undefined || delivery.reason !== undefined || delivery.status === "retained"
+        ? { ...(outcome.notes ?? {}), ...(delivery.error !== undefined ? { deliveryReason: delivery.error } : {}),
+          ...(delivery.reason !== undefined ? { transportReason: delivery.reason } : {}),
+          ...(delivery.status === "retained" ? { outboxIds: delivery.outboxIds ?? [], retainedNotDelivered: true } : {}) }
+        : outcome.notes ?? null,
     });
     runAfterRecorded(outcome.afterRecorded, history, job, this.log);
     if (!isContextUsageThreshold) {
-      this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, true);
+      const retryEligible = job.policy === "periodic-reminder" && !isQueueWait(job.specYaml);
+      this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, delivery.status !== "failed" || !retryEligible);
+      if (delivery.status === "failed" && retryEligible) {
+        const previous = job.deliveryRetryDueAt && job.deliveryRetryAnchor === job.lastFireAtText ? job.deliveryRetryCount ?? 0 : 0;
+        if (previous < 6) {
+          const delay = Math.min(60 * 2 ** previous, 3600, job.scanIntervalSeconds ?? job.intervalSeconds);
+          this.jobsRepo.recordDeliveryRetry(job.jobId, job.lastFireAtText, instantOf(new Date(Date.parse(evaluatedAt) + delay * 1000)), previous + 1);
+        } else this.jobsRepo.clearDeliveryRetry(job.jobId);
+      } else this.jobsRepo.clearDeliveryRetry(job.jobId);
     }
     // OPR.0.5.8.1 S2 — a policy's condition receipt is banked ONLY on positive
     // delivery (a wake the pump took is `ok` at commit). `status` is "ok" | "failed"; anything that is not a definite ok

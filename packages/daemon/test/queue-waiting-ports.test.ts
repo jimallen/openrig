@@ -59,6 +59,13 @@ describe("workspaces-m0u9: readWaitingView reads the queue's ports, not a databa
     expect(view?.nextBackstop.dueAt).toBe("2026-11-26T02:00:00.000Z");
   });
 
+  it("projects the scheduler's retry time for a periodic timer", () => {
+    const timer = job({ lastEvaluationAt: parseInstant("2026-11-26T02:00:00.000Z"), lastFireAtText: null,
+      deliveryRetryAnchor: null, deliveryRetryCount: 1, deliveryRetryDueAt: parseInstant("2026-11-26T02:01:00.000Z") });
+    const view = readWaitingView(sources({ items: [item({ state: "blocked" })], armed: { [ID]: ["wd-1"] }, jobs: [timer] }), ID, undefined, DEFAULT_SETTINGS);
+    expect(view?.nextBackstop.dueAt).toBe("2026-11-26T02:01:00.000Z");
+  });
+
   it("a blocked item's last meaningful change is its blocker's, and the blocker's owner and state are shown", () => {
     const view = readWaitingView(sources({
       items: [item({ state: "blocked", blockedOn: BLOCKER }), item({ qitemId: BLOCKER, destinationSession: "qa@rig", state: "in-progress" })],

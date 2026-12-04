@@ -15,6 +15,9 @@ interface JobRow {
   scan_interval_seconds: number | null;
   last_evaluation_at: string | null;
   last_fire_at: string | null;
+  delivery_retry_due_at?: string | null;
+  delivery_retry_count?: number | null;
+  delivery_retry_anchor?: string | null;
   actionable: number;
   last_actionable_at: string | null;
   state: string;
@@ -84,6 +87,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   private readonly hasTargetGenColumn: boolean;
   private readonly hasContextUsageColumns: boolean;
   private readonly hasWatchedFileGenerationColumn: boolean;
+  private readonly hasDeliveryRetryColumns: boolean;
   constructor(
     private readonly db: Database.Database,
     private readonly now: () => Date = () => new Date(),
@@ -96,6 +100,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     this.hasTargetGenColumn = detectWatchdogColumn(db, "target_generation_uuid");
     this.hasContextUsageColumns = detectWatchdogColumn(db, "last_fired_generation_uuid");
     this.hasWatchedFileGenerationColumn = detectWatchdogColumn(db, "watched_file_generation_uuid");
+    this.hasDeliveryRetryColumns = detectWatchdogColumn(db, "delivery_retry_due_at") && detectWatchdogColumn(db, "delivery_retry_count") && detectWatchdogColumn(db, "delivery_retry_anchor");
   }
 
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
@@ -373,19 +378,32 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
         )
         .run(evaluatedAt, evaluatedAt, jobId);
     } else {
+      const clearRetry = this.hasDeliveryRetryColumns ? ", delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL" : "";
       this.db
-        .prepare(`UPDATE watchdog_jobs SET last_evaluation_at = ? WHERE job_id = ?`)
+        .prepare(`UPDATE watchdog_jobs SET last_evaluation_at = ?${clearRetry} WHERE job_id = ?`)
         .run(evaluatedAt, jobId);
     }
   }
 
+  recordDeliveryRetry(jobId: string, anchor: string | null, dueAt: string, count: number): void {
+    if (!this.hasDeliveryRetryColumns) return;
+    this.db.prepare(`UPDATE watchdog_jobs SET delivery_retry_anchor = ?, delivery_retry_due_at = ?, delivery_retry_count = ?
+      WHERE job_id = ? AND state = 'active' AND last_fire_at IS ?`).run(anchor, dueAt, count, jobId, anchor);
+  }
+
+  clearDeliveryRetry(jobId: string): void {
+    if (!this.hasDeliveryRetryColumns) return;
+    this.db.prepare(`UPDATE watchdog_jobs SET delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL WHERE job_id = ?`).run(jobId);
+  }
+
   /** Preserve job identity while its owner adjusts a durable reminder schedule. */
   updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: string | null | undefined): void {
+    const clearRetry = this.hasDeliveryRetryColumns ? ", delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL" : "";
     if (lastEvaluationAt === undefined) {
-      this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ? WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, jobId);
+      this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ?${clearRetry} WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, jobId);
       return;
     }
-    this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ?, last_evaluation_at = ?
+    this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ?, last_evaluation_at = ?${clearRetry}
       WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, lastEvaluationAt, jobId);
   }
 
@@ -445,9 +463,10 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   }
 
   markTerminal(jobId: string, reason: string): void {
+    const clearRetry = this.hasDeliveryRetryColumns ? ", delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL" : "";
     this.db
       .prepare(
-        `UPDATE watchdog_jobs SET state = 'terminal', terminal_reason = ? WHERE job_id = ?`,
+        `UPDATE watchdog_jobs SET state = 'terminal', terminal_reason = ?${clearRetry} WHERE job_id = ?`,
       )
       .run(reason, jobId);
   }
@@ -500,6 +519,9 @@ function rowToJob(row: JobRow): WatchdogJob {
     lastEvaluationMatchesLastFire: row.last_evaluation_at === row.last_fire_at,
     lastFireAt: row.last_fire_at === null ? null : storedInstantOf(row.last_fire_at),
     lastFireAtText: row.last_fire_at,
+    deliveryRetryDueAt: row.delivery_retry_due_at ? storedInstantOf(row.delivery_retry_due_at) : null,
+    deliveryRetryCount: row.delivery_retry_count ?? null,
+    deliveryRetryAnchor: row.delivery_retry_anchor ?? null,
     actionable: row.actionable !== 0,
     lastActionableAt: row.last_actionable_at === null ? null : storedInstantOf(row.last_actionable_at),
     lastActionableAtText: row.last_actionable_at,

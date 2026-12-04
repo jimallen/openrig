@@ -13,6 +13,8 @@ export interface WatchdogJobs {
   listAll(): WatchdogJob[];
   listActive(): WatchdogJob[];
   recordEvaluation(jobId: string, evaluatedAt: Instant, fired: boolean): void;
+  recordDeliveryRetry(jobId: string, anchor: string | null, dueAt: Instant, count: number): void;
+  clearDeliveryRetry(jobId: string): void;
   /** An undefined evaluation time retains the stored value, including unreadable text. */
   updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: Instant | null | undefined): void;
   /** "preserve" retains an existing first-actionable time or stamps a new one when absent. */

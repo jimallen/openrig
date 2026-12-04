@@ -6,6 +6,7 @@ import { HANDED_TO_PUMP } from "./session-transport.js";
 /** The part of a transport send's result a watchdog wake reads. */
 export interface WatchdogSendResult {
   ok: boolean;
+  sent?: boolean;
   outcome?: string;
   reason?: string;
   error?: string;
@@ -22,11 +23,24 @@ export interface WatchdogSendResult {
  * A later scan of the same occurrence is the same id, so a resend adds no row.
  */
 export function watchdogDeliveryOutcome(result: WatchdogSendResult, continuityActionCompleted: boolean): DeliveryOutcome {
-  if (result.reason === HANDED_TO_PUMP) return { status: "ok", continuityActionCompleted };
-  if (result.outcome === "retained") return { status: "retained", ...(result.outboxIds ? { outboxIds: result.outboxIds } : {}), continuityActionCompleted };
-  if (result.ok) return { status: "ok", continuityActionCompleted };
-  if (isUnconfirmedHcSend(result)) return { status: "unconfirmed", ...(result.error !== undefined ? { error: result.error } : {}), continuityActionCompleted };
-  return { status: "failed", ...(result.error !== undefined ? { error: result.error } : {}), continuityActionCompleted };
+  const details = { ...(result.reason !== undefined ? { reason: result.reason } : {}),
+    ...(result.error !== undefined ? { error: result.error } : {}), continuityActionCompleted };
+  if (result.reason === HANDED_TO_PUMP) return { status: "ok", ...details };
+  if (result.outcome === "retained") return { status: "retained", ...(result.outboxIds ? { outboxIds: result.outboxIds } : {}), ...details };
+  if (result.ok) return { status: "ok", ...details };
+  // An explicit unknown can describe a previous attempt even when this invocation says sent:false.
+  if (isUnconfirmedHcSend(result) || result.reason === "submit_failed" || result.sent === true) return { status: "unconfirmed", ...details };
+  if (result.sent === false || (result.reason !== undefined && DEFINITELY_UNSENT_REASONS.has(result.reason))) return { status: "failed", ...details };
+  return { status: "unconfirmed", ...details };
+}
+
+/** A paste command that failed before it returned success; unknown reasons fail closed to unconfirmed. */
+export const DEFINITELY_UNSENT_REASONS: ReadonlySet<string> = new Set(["send_failed"]);
+
+/** Once send was entered, an exception cannot prove that the seat saw nothing. */
+export function watchdogThrownOutcome(stage: "before-send" | "in-send", error: unknown, continuityActionCompleted: boolean): DeliveryOutcome {
+  return { status: stage === "before-send" ? "failed" : "unconfirmed", reason: stage === "before-send" ? "thrown_before_send" : "thrown_in_send",
+    error: error instanceof Error ? error.message : String(error), continuityActionCompleted };
 }
 
 /**

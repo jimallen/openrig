@@ -6,30 +6,33 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
+import { watchdogDeliveryRetrySchema } from "../src/db/migrations/146_watchdog_delivery_retry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
+import { nextDueAt } from "../src/domain/watchdog-due.js";
+import { watchdogDeliveryOutcome, watchdogThrownOutcome } from "../src/domain/watchdog-delivery-status.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
-async function run(status: DeliveryOutcome["status"]) {
+async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml = "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n") {
   const db = createDb(); databases.push(db);
-  migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
+  migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
   const jobs = new SqliteWatchdogJobs(db);
   const history = new SqliteWatchdogHistory(db);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const job = jobs.register({
-    policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n",
+    policy: "periodic-reminder", specYaml,
     targetSession: "worker@rig", intervalSeconds: 7 * 24 * 60 * 60, registeredBySession: "lead@rig",
   });
   let now = Date.parse(job.registeredAt!) + 21 * 24 * 60 * 60 * 1000;
   let deliveries = 0;
   const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, eventBus: bus, now: () => new Date(now),
-    deliver: () => { deliveries += 1; return Promise.resolve({ status }); } });
+    deliver: () => { deliveries += 1; return Promise.resolve(typeof result === "string" ? { status: result } : result); } });
   const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
   await scheduler.runTickNow();
   expect(deliveries).toBe(1);
@@ -39,7 +42,8 @@ async function run(status: DeliveryOutcome["status"]) {
   expect(deliveries).toBe(1);
   now += 60_000;
   await scheduler.runTickNow();
-  return { deliveries, firstAt, firstEvaluation, job: jobs.getByIdOrThrow(job.jobId) };
+  const rows = db.prepare("SELECT evaluation_notes FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at").all(job.jobId) as Array<{ evaluation_notes: string | null }>;
+  return { deliveries, firstAt, firstEvaluation, job: jobs.getByIdOrThrow(job.jobId), notes: rows.map((row) => row.evaluation_notes ? JSON.parse(row.evaluation_notes) as { transportReason?: string } : null) };
 }
 
 describe("periodic reminder delivery retries", () => {
@@ -49,10 +53,70 @@ describe("periodic reminder delivery retries", () => {
   it("does not resend an unconfirmed delivery during the retry window", async () => {
     expect((await run("unconfirmed")).deliveries).toBe(1);
   });
+  it("retries a throw before send and does not resend a throw inside send", async () => {
+    expect((await run(watchdogThrownOutcome("before-send", new Error("before"), false))).deliveries).toBe(2);
+    expect((await run(watchdogThrownOutcome("in-send", new Error("during"), false))).deliveries).toBe(1);
+  });
+  it("does not repaste staged text and retries a failed paste", async () => {
+    const staged = await run(watchdogDeliveryOutcome({ ok: false, outcome: "failed", reason: "submit_failed" }, false));
+    const unsent = await run(watchdogDeliveryOutcome({ ok: false, reason: "send_failed" }, false));
+    expect(staged.deliveries).toBe(1);
+    expect(unsent.deliveries).toBe(2);
+    expect(staged.notes[0]).toMatchObject({ transportReason: "submit_failed" });
+    expect(unsent.notes[0]).toMatchObject({ transportReason: "send_failed" });
+  });
   it("keeps the normal interval and records the evaluation after success", async () => {
     const result = await run("ok");
     expect(result.deliveries).toBe(1);
     expect(result.firstEvaluation).toBe(result.firstAt);
     expect(result.job.lastEvaluationAt).toBe(result.firstAt);
+  });
+  it("keeps the same occurrence through failures and bounds attempts", async () => {
+    const db = createDb(); databases.push(db);
+    migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
+    const jobs = new SqliteWatchdogJobs(db);
+    const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
+    let now = Date.parse(job.registeredAt!) + 604800000;
+    const ids: Array<string | undefined> = [];
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now),
+      deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: "failed", reason: "send_failed" }); } });
+    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
+    for (let attempt = 0; attempt < 7; attempt++) {
+      await scheduler.runTickNow();
+      const current = jobs.getByIdOrThrow(job.jobId);
+      expect(current.lastFireAtText).toBeNull();
+      if (attempt < 6) {
+        expect(current.deliveryRetryCount).toBe(attempt + 1);
+        expect(nextDueAt(current)).toBe(now + Math.min(60 * 2 ** attempt, 3600) * 1000);
+        now = nextDueAt(current)!;
+      } else expect(current.deliveryRetryDueAt).toBeNull();
+    }
+    expect(ids).toHaveLength(7);
+    expect(new Set(ids).size).toBe(1);
+    await scheduler.runTickNow();
+    expect(ids).toHaveLength(7);
+    const row = db.prepare("SELECT evaluation_notes FROM watchdog_history WHERE job_id = ? LIMIT 1").get(job.jobId) as { evaluation_notes: string };
+    expect(JSON.parse(row.evaluation_notes)).toMatchObject({ transportReason: "send_failed" });
+  });
+  it("ignores a stale anchor and keeps queue-wait's own schedule", async () => {
+    const result = await run("failed");
+    const job = result.job;
+    const normal = Date.parse(job.lastEvaluationAt!) + job.intervalSeconds * 1000;
+    expect(nextDueAt({ ...job, lastFireAtText: "other" })).toBe(normal);
+    expect(nextDueAt({ ...job, specYaml: JSON.stringify({ context: { queue_wait: { qitemId: "q" } } }) })).toBe(normal);
+  });
+  it("leaves queue-wait failures on the queue's schedule", async () => {
+    const result = await run("failed", JSON.stringify({ policy: "periodic-reminder", target: { session: "worker@rig" }, message: "wait", context: { queue_wait: { qitemId: "q" } } }));
+    expect(result.deliveries).toBe(1);
+    expect(result.job.lastFireAt).toBe(result.firstAt);
+    expect(result.job.deliveryRetryDueAt).toBeNull();
+  });
+  it("allows an old column-list insert after the additive migration", () => {
+    const db = createDb(); databases.push(db);
+    migrate(db, [watchdogJobsSchema, watchdogDeliveryRetrySchema]);
+    db.prepare(`INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, registered_by_session, registered_at)
+      VALUES ('old', 'periodic-reminder', '{}', 'worker@rig', 60, 'lead@rig', '2026-01-01T00:00:00.000Z')`).run();
+    const row = db.prepare("SELECT delivery_retry_due_at, delivery_retry_count, delivery_retry_anchor FROM watchdog_jobs WHERE job_id = 'old'").get();
+    expect(row).toEqual({ delivery_retry_due_at: null, delivery_retry_count: null, delivery_retry_anchor: null });
   });
 });

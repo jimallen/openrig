@@ -13,7 +13,7 @@ import { parseWatchdogSpec } from "../domain/watchdog-policy-engine.js";
 /** Preserve the stored spelling on the existing HTTP surface, including damaged rows. */
 function jobResponse(job: WatchdogJob): Record<string, unknown> {
   const internal = new Set(["registeredAtText", "lastEvaluationAtText", "lastFireAtText", "lastActionableAtText",
-    "lastEvaluationUnreadable", "lastEvaluationMatchesLastFire"]);
+    "lastEvaluationUnreadable", "lastEvaluationMatchesLastFire", "deliveryRetryDueAt", "deliveryRetryCount", "deliveryRetryAnchor"]);
   const rest = Object.fromEntries(Object.entries(job).filter(([key]) => !internal.has(key)));
   return { ...rest, registeredAt: job.registeredAtText, lastEvaluationAt: job.lastEvaluationAtText,
     lastFireAt: job.lastFireAtText, lastActionableAt: job.lastActionableAtText };
