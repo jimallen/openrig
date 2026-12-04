@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
+import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -17,8 +18,8 @@ function git(cwd: string, ...args: string[]): string {
   });
 }
 
-const noTarget = (repo: string): string => "none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; "
-  + `add --into <branch> to "rig worktree gc --repo ${repo} --merged --older-than 24h --dry-run"`;
+const noTarget = (repo: string): string => escapeSweepField("none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; "
+  + `add --into <branch> to "rig worktree gc --repo ${repo} --merged --older-than 24h --dry-run"`);
 
 beforeEach(() => {
   for (const [k, v] of Object.entries(GIT_ENV)) vi.stubEnv(k, v);
@@ -54,7 +55,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       expect(result.warnings?.join("\n")).toContain(`stop: kill ${child.pid}`);
       const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
       expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${process.pid}`);
-      expect(swept.rendered?.body).toContain(`cwd ${tree}`);
+      expect(swept.rendered?.body).toContain(`cwd ${escapeSweepField(tree)}`);
       expect(swept.rendered?.body).toContain(`command ${path.basename(process.execPath)};`);
       expect(swept.rendered?.body).not.toContain("fixture-not-a-secret");
       expect(result.warnings?.join("\n")).not.toContain("fixture-not-a-secret");
@@ -92,9 +93,9 @@ describe("worktree sweep wiring (startup.ts)", () => {
       expect(items).toHaveLength(1);
       expect(items[0]!.destinationSession).toBe("human@kernel");
       if (items[0]!.body.includes("the process table could not be read")) {
-        expect(items[0]!.body).toContain(`${tree} | unknown | UNREADABLE |`);
+        expect(items[0]!.body).toContain(`${escapeSweepField(tree)} | unknown | UNREADABLE |`);
       } else {
-        expect(items[0]!.body).toContain(`${tree} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
+        expect(items[0]!.body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
       }
       expect(items[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
       // The same leftovers again: nothing new is filed.
@@ -146,7 +147,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
         sweep.stop();
       }
       const carried = await sweep.sweepAndFile(rig.id, "seat removed", [seatCwd]);
-      expect(carried.rendered?.body).toContain(`${tree} | unknown |`);
+      expect(carried.rendered?.body).toContain(`${escapeSweepField(tree)} | unknown |`);
       const without = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "2kk9-only", seatCwds: [path.join(other, ".workspaces", "seat")] });
       expect(without.repos.map((r) => r.repo.mainWorktree)).toEqual([other]);
     } finally {
@@ -178,8 +179,10 @@ describe("worktree sweep wiring (startup.ts)", () => {
       deps.rigRepo.addNode(rig.id, logicalId("verify.ops"), { cwd: path.join(repoDir, ".workspaces", "verify-ops") });
       const out = await deps.worktreeSweep!.sweepAndFile(rig.id, "a test");
       expect(out.filed).toBe(true);
-      const rows = out.rendered!.body.split("\n").filter((l) => l.startsWith(home));
-      expect(rows).toEqual([`${build} | unknown | OUTSIDE | registered outside .rig-worktrees; the sweep never removes it | ${noTarget(repoDir)}`]);
+      // Pin the formatter's default cap as well as using it for the dynamic path.
+      expect(escapeSweepField("x".repeat(241))).toBe(`${"x".repeat(239)}…`);
+      const rows = out.rendered!.body.split("\n").filter((l) => l.includes(" | unknown | OUTSIDE |"));
+      expect(rows).toEqual([`${escapeSweepField(build)} | unknown | OUTSIDE | registered outside .rig-worktrees; the sweep never removes it | ${noTarget(repoDir)}`]);
       expect(git(repoDir, "worktree", "list", "--porcelain")).toBe(before);
       expect(git(build, "status", "--porcelain", "--ignored").split("\n").filter(Boolean).sort()).toEqual(["!! dist/", "!! node_modules/"]);
     } finally {
