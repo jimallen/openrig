@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -84,7 +83,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const seen = new Set<string>();
   const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };
   const hop: LastHop = { attempt: async (m) => { hopCalls.push(m.ids[0]); if (opts.seatTakes !== false) seen.add(m.ids[0]); return { kind: "sent" }; } };
-  const store = new MessageStore(db, new DeliveryAttributionLedger());
+  const store = new MessageStore(db);
   const own: SeatMessagingPorts = opts.gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
   const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id)) : own;
   // The real directory, as the daemon builds it: a row is bound to the occupant the database names, and the pump reads the same one.
@@ -101,7 +100,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   if (!opts.pumpOff) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db, new DeliveryAttributionLedger()) as never); await next(); });
+  app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db) as never); await next(); });
   // typed variable, so the lane port adds no cast to this file
   app.use("*", createMiddleware<{ Variables: { seatMessages: MessageStore } }>(async (c, next) => { c.set("seatMessages", store); await next(); }));
   app.get("/healthz", (c) => c.json({ status: "ok", ...(transport.messageHandOff ? { messaging: 1 } : {}) }));
@@ -121,7 +120,7 @@ describe("the far binding storage boundary", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       expect(() => outbox.record({ outboxId: "missing-node", senderSession: LOCAL_SENDER, destinationSession: FAR_SEAT,
         body: "text", requireTargetNode: true }, targetNode.noLocalNode())).toThrow("target node");
       expect(outbox.getById("missing-node")).toBeNull();
@@ -132,7 +131,7 @@ describe("the far binding storage boundary", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS.filter((m) => m.name !== "135_outbox_target_node.sql" && m.name !== "136_outbox_far_binding.sql"));
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       expect(() => outbox.record({ outboxId: "must-not-write", senderSession: LOCAL_SENDER, destinationSession: FAR_SEAT,
         body: "text", requireTargetNode: true }, targetNode.node(mintNodeId("node-a")))).toThrow("Cannot persist the target node");
       expect(outbox.getById("must-not-write")).toBeNull();
@@ -466,7 +465,7 @@ describe("the sender's daemon", () => {
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
     await until(() => rowOf(near.db, "old-unbound")?.message_state === "undeliverable", "old unbound row is returned");
     expect(rowOf(near.db, "old-unbound")).toMatchObject({ message_closed_reason: "The original remote node was not recorded; delivery could not be confirmed.", ack_evidence: "far_unbound" });
-    expect(new OutboxHandler(near.db, new DeliveryAttributionLedger()).getById("old-unbound")).toMatchObject({ messageClosedReason: "The original remote node was not recorded; delivery could not be confirmed." });
+    expect(new OutboxHandler(near.db).getById("old-unbound")).toMatchObject({ messageClosedReason: "The original remote node was not recorded; delivery could not be confirmed." });
     expect(JSON.stringify(new SeatMessagingHealthSource(near.store, NO_SEAT_MESSAGING_PORTS).coverage())).toContain("The original remote node was not recorded; delivery could not be confirmed.");
     expect(rowOf(farSide.db, FAR_ID("old-unbound"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
@@ -548,7 +547,7 @@ describe("the sender's daemon", () => {
     expect(local).toMatchObject({ message_state: "received", destination_session: farSeatName("sparky", FAR_SEAT), ack_evidence: "far_received", sender_session: LOCAL_SENDER, class: "content", lane: 2, target_node_id: farNode.id, target_node_recorded: 1 });
     expect(local?.["gate_recorded_at"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/); // the far gate's record time is written as the text of its Instant
     expect(rowOf(farSide.db, FAR_ID("m1"))).toMatchObject({ destination_session: FAR_SEAT, body: "the text", sender_session: `${LOCAL_SENDER}@${NEAR}`, target_node_id: farNode.id, target_node_recorded: 1 });
-    expect(new OutboxHandler(near.db, new DeliveryAttributionLedger()).getById("m1")).toMatchObject({ ackEvidence: "far_received" });
+    expect(new OutboxHandler(near.db).getById("m1")).toMatchObject({ ackEvidence: "far_received" });
     near.pump.stop();
   });
 

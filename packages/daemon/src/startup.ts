@@ -242,7 +242,6 @@ import { InboxHandler } from "./domain/inbox-handler.js";
 import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-store.js";
 import { labelForTmuxSend } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
-import { DeliveryAttributionLedger } from "./domain/seat-messaging/delivery-attribution.js";
 import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
@@ -682,8 +681,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (sender-side audit surface) and the queue repo's durable wake-intent
   // staging. Same `db`, so a stageWakeIntent() call inside a terminal
   // db.transaction commits atomically with the close + successor create.
-  const deliveryAttribution = new DeliveryAttributionLedger();
-  const outboxHandlerInstance = new OutboxHandler(db, deliveryAttribution);
+  const outboxHandlerInstance = new OutboxHandler(db);
   queueRepoInstance.attachOutbox(outboxHandlerInstance, seatDirectory);
   // PL-004 Phase B — classifier lease manager. Constructed early so both
   // the leaseManager dep slot and project-classifier can share one instance.
@@ -1018,7 +1016,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     openSettingsStore().resolveConfig().workspaceRoot, sharedDocsRootPath, daemonHome, osRealPath);
   // S2: a Codex seat's restart settles its seen store against the thread's rollout. `contextUsageStore` is read at the restart, not here.
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
-  const seatMessages = new MessageStore(db, deliveryAttribution);
+  const seatMessages = new MessageStore(db);
   // workspaces-pocg.9 U11a-3: the outbox row's two lifecycles, built once here (the composition root) and injected down the chain: RestoreOrchestrator -> StartupOrchestrator -> SessionTransport.
   const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
@@ -3011,7 +3009,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
       });
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
-      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb, new DeliveryAttributionLedger()));
+      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb));
     }
     // Fail startup if this cannot complete: starting senders would leave
     // abandoned claims ambiguous while other work is already in flight.

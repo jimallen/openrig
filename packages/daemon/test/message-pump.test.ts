@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -107,64 +106,61 @@ describe("the message pump", () => {
   const SEAT = "dev@r";
   const accept = (id: string, seat = SEAT, extra: { occupantGeneration?: string; sender?: string } = {}) =>
     store.accept({ id: messageId(id), seat, sender: extra.sender ?? "lead@r", body: `body of ${id}`, occupantGeneration: extra.occupantGeneration }, targetNode.noLocalNode());
-  const hold = (id: string, nodeId = "n1", seat = SEAT, messageClass?: "lifecycle") => new OutboxHandler(db, store.deliveryAttribution).retain(
+  const hold = (id: string, nodeId = "n1", seat = SEAT, messageClass?: "lifecycle") => new OutboxHandler(db).retain(
     { outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(nodeId), session: seat, occupant: "g1", pane: null });
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     w = new World();
     pump = new MessagePump(w.deps(store));
   });
 
   describe("id10 delivery path after the gate receipt", () => {
-    it("shares a first-direct-claim proof through the injected attribution ledger", () => {
-      accept("direct-first-native");
-      const first = new OutboxHandler(db, store.deliveryAttribution);
-      first.beginAttempt("direct-first-native");
+    it("records a native delivery for a real direct row", () => {
+      const first = new OutboxHandler(db);
+      first.record({ outboxId: "direct-first-native", senderSession: "lead@r", destinationSession: SEAT, body: "body" }, targetNode.noLocalNode());
       seedLegacyNativeWrite(db, first, "direct-first-native");
       expect(first.completeNativeWrite("direct-first-native")).toBe(true);
-      const sweep = new OutboxHandler(db, store.deliveryAttribution);
+      const sweep = new OutboxHandler(db);
       expect(sweep.settleNative("direct-first-native", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
       expect(sweep.getById("direct-first-native")).toMatchObject({ deliveryState: "delivered", deliveryPath: "native" });
     });
-    it("does not attribute a first native claim after its fallback can also deliver", () => {
-      accept("direct-first-fallback");
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("direct-first-fallback");
+    it("records the known fallback path for a direct native row", () => {
+      const outbox = new OutboxHandler(db);
+      outbox.record({ outboxId: "direct-first-fallback", senderSession: "lead@r", destinationSession: SEAT, body: "body" }, targetNode.noLocalNode());
       seedLegacyNativeWrite(db, outbox, "direct-first-fallback");
       expect(outbox.completeNativeWrite("direct-first-fallback")).toBe(true);
       expect(outbox.settleNative("direct-first-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
       expect(outbox.settleFallback("direct-first-fallback", "delivered", { path: "tmux", evidence: "render_verified" })).toBe(true);
-      expect(outbox.getById("direct-first-fallback")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(outbox.getById("direct-first-fallback")).toMatchObject({ deliveryState: "delivered", deliveryPath: "tmux" });
     });
-    it("does not restore first-direct-claim proof after a database connection restarts", () => {
+    it("keeps a legacy pump-owned native row unattributed after a database connection restarts", () => {
       const dir = mkdtempSync(join(tmpdir(), "id10-first-claim-"));
       const path = join(dir, "outbox.sqlite");
       let disk = createDb(path);
       try {
         migrate(disk, ALL_MIGRATIONS);
-        const messages = new MessageStore(disk, new DeliveryAttributionLedger());
+        const messages = new MessageStore(disk);
         messages.accept({ id: messageId("restart-direct"), seat: SEAT, sender: "lead@r", body: "body" }, targetNode.noLocalNode());
-        const first = new OutboxHandler(disk, messages.deliveryAttribution);
-        first.beginAttempt("restart-direct");
+        const first = new OutboxHandler(disk);
         seedLegacyNativeWrite(disk, first, "restart-direct");
         expect(first.completeNativeWrite("restart-direct")).toBe(true);
         disk.close();
         disk = createDb(path);
-        const sweep = new OutboxHandler(disk, new DeliveryAttributionLedger());
+        const sweep = new OutboxHandler(disk);
         expect(sweep.settleNative("restart-direct", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
         expect(sweep.getById("restart-direct")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
       } finally { if (disk.open) disk.close(); rmSync(dir, { recursive: true, force: true }); }
     });
     it.each(["native", "fallback", "hc"] as const)("keeps %s settlement unattributed after a returned pump claim", (path) => {
       accept("returned-claim");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
       store.releaseClaim(messageId("returned-claim"));
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
+      const outbox = new OutboxHandler(db);
       expect(outbox.getById("returned-claim")).toMatchObject({ messageState: "attempting", attempts: 0 });
-      outbox.beginAttempt("returned-claim");
+      expect(outbox.claimDelivery(["returned-claim"])).toBeNull();
       if (path === "hc") {
         outbox.markIndeterminate("returned-claim", { path: "hc", evidence: "outcome_unknown" });
         expect(outbox.settleHcUnsettled("returned-claim", "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(true);
@@ -178,20 +174,20 @@ describe("the message pump", () => {
           expect(outbox.settleNative("returned-claim", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
         }
       }
-      expect(outbox.getById("returned-claim")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, attempts: 1 });
+      expect(outbox.getById("returned-claim")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, attempts: 0 });
     });
     it("keeps the existing retry decision while a first write awaits receipt", async () => {
       accept("pending-retry-decision");
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
+      const outbox = new OutboxHandler(db);
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
       expect(sameIdRetryIsUnsafe(outbox.getById("pending-retry-decision"))).toBe(false);
     });
     it("retains the operational label and retry safety of a multiply attempted cancelled row", () => {
       accept("cancel-overlap");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("cancel-overlap");
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      const outbox = new OutboxHandler(db);
+      expect(outbox.claimDelivery(["cancel-overlap"])).toBeNull();
       expect(store.cancel(messageId("cancel-overlap"), "cancelled", new Date(T0).toISOString())).toBe(true);
       expect(outbox.getById("cancel-overlap")).toMatchObject({ deliveryPath: "none", ackEvidence: "superseded" });
       expect(sameIdRetryIsUnsafe(outbox.getById("cancel-overlap"))).toBe(true);
@@ -223,14 +219,14 @@ describe("the message pump", () => {
       expect(writes).toEqual(mode === "socket" ? ["socket"] : mode === "paste" ? ["paste"] : ["socket", "paste"]);
       w.gate.record(messageId("id10-path"), store.nonceOf(messageId("id10-path")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("id10-path")).toMatchObject({ deliveryState: "delivered", deliveryPath: path, ackEvidence: "gate_seen", ackDetail: fallback });
+      expect(new OutboxHandler(db).getById("id10-path")).toMatchObject({ deliveryState: "delivered", deliveryPath: path, ackEvidence: "gate_seen", ackDetail: fallback });
     });
-    it("leaves native settlement unattributed after a direct retry overlaps a pump claim", () => {
+    it("leaves native settlement unattributed after two pump claims", () => {
       accept("overlap-native");
       const head = store.headOf(SEAT)!;
-      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("overlap-native");
+      expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
+      const outbox = new OutboxHandler(db);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
       seedLegacyNativeWrite(db, outbox, "overlap-native");
       expect(outbox.completeNativeWrite("overlap-native")).toBe(true);
       expect(outbox.isNativePending("overlap-native")).toBe(true);
@@ -247,9 +243,9 @@ describe("the message pump", () => {
     it("keeps retry decisions for a multi-attempt pump-owned failure", () => {
       accept("overlap-refused");
       const head = store.headOf(SEAT)!;
-      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("overlap-refused");
+      expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
+      const outbox = new OutboxHandler(db);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
       const row = outbox.markFailed("overlap-refused", { path: "tmux", evidence: "send_failed" });
       expect(row).toMatchObject({ deliveryState: "failed", deliveryPath: "tmux", attempts: 2 });
       expect(sameIdRetryIsUnsafe(row)).toBe(false);
@@ -257,9 +253,9 @@ describe("the message pump", () => {
 
     it("keeps hc sweep operational before settling a multiply attempted row without attribution", () => {
       accept("overlap-hc");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("overlap-hc");
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      const outbox = new OutboxHandler(db);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
       const pending = outbox.markIndeterminate("overlap-hc", { path: "hc", evidence: "outcome_unknown" });
       expect(pending).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc" });
       expect(sameIdRetryIsUnsafe(pending)).toBe(true);
@@ -271,9 +267,9 @@ describe("the message pump", () => {
 
     it("preserves native fallback custody but not an ambiguous final path", () => {
       accept("overlap-fallback");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
-      outbox.beginAttempt("overlap-fallback");
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      const outbox = new OutboxHandler(db);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
       seedLegacyNativeWrite(db, outbox, "overlap-fallback");
       expect(outbox.completeNativeWrite("overlap-fallback")).toBe(true);
       expect(outbox.settleNative("overlap-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
@@ -287,21 +283,21 @@ describe("the message pump", () => {
     it("does not trust an unproven legacy path without a recorded write", () => {
       accept("legacy-label");
       const head = store.headOf(SEAT)!;
-      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       db.prepare("UPDATE outbox_entries SET delivery_path = 'hc' WHERE outbox_id = ?").run("legacy-label");
       const nonce = store.nonceOf(messageId("legacy-label"));
       expect(store.recordReceived(gateRecordAt(messageId("legacy-label"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("legacy-label")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("legacy-label")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("keeps path unknown when a receipt lands before the write record", () => {
       accept("receipt-first");
       const head = store.headOf(SEAT)!;
-      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
+      expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       const nonce = store.nonceOf(messageId("receipt-first"));
       expect(store.recordReceived(gateRecordAt(messageId("receipt-first"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
       store.recordSent(messageId("receipt-first"), { path: "native" });
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("receipt-first")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("receipt-first")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("keeps path unknown after a transport reports an uncertain write", async () => {
@@ -310,20 +306,20 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.record(messageId("uncertain"), store.nonceOf(messageId("uncertain")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("uncertain")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("uncertain")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("keeps path unknown if receipt arrives during a retry after a proven write", async () => {
       accept("in-flight-retry");
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("in-flight-retry")?.deliveryPath).toBeNull();
+      expect(new OutboxHandler(db).getById("in-flight-retry")?.deliveryPath).toBeNull();
       const head = store.headOf(SEAT)!;
-      expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: null });
+      expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
+      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: null });
       const nonce = store.nonceOf(messageId("in-flight-retry"));
       expect(store.recordReceived(gateRecordAt(messageId("in-flight-retry"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("in-flight-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it.each([false, true])("keeps path unknown after a prior busy pause (possible write: %s)", async (writeUncertain) => {
@@ -335,19 +331,19 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.record(messageId("busy-before-write"), store.nonceOf(messageId("busy-before-write")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("busy-before-write")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, ackDetail: null });
+      expect(new OutboxHandler(db).getById("busy-before-write")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, ackDetail: null });
     });
 
     it("keeps path unknown after a given-back claim", async () => {
       accept("given-back");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
       store.releaseClaim(messageId("given-back"));
       expect(store.headOf(SEAT)).toMatchObject({ state: "attempting", attempts: 0 });
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
       w.gate.record(messageId("given-back"), store.nonceOf(messageId("given-back")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("given-back")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("given-back")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("does not restore path proof after the message store restarts", async () => {
@@ -355,9 +351,9 @@ describe("the message pump", () => {
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
       const nonce = store.nonceOf(messageId("store-restart"));
-      const restarted = new MessageStore(db, new DeliveryAttributionLedger());
+      const restarted = new MessageStore(db);
       expect(restarted.recordReceived(gateRecordAt(messageId("store-restart"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("store-restart")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("store-restart")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("does not assign a path after an uncertain write is retried successfully", async () => {
@@ -369,7 +365,7 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.record(messageId("uncertain-retry"), store.nonceOf(messageId("uncertain-retry")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("uncertain-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("uncertain-retry")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
 
     it("keeps path unknown when different successful attempts might have arrived", async () => {
@@ -381,7 +377,7 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.record(messageId("mixed"), store.nonceOf(messageId("mixed")));
       await pump.tick();
-      expect(new OutboxHandler(db, store.deliveryAttribution).getById("mixed")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      expect(new OutboxHandler(db).getById("mixed")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
     });
   });
 
@@ -489,7 +485,7 @@ describe("the message pump", () => {
     });
 
     it("leaves a row that is not a message alone, and a seat with no gate alone", async () => {
-      new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: "plain", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
+      new OutboxHandler(db).record({ outboxId: "plain", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       w.ungated.add("ungated@r");
       accept("u1", "ungated@r");
       await pump.tick();
@@ -592,7 +588,7 @@ describe("the message pump", () => {
 
   describe("a wake group (S4 design, N2): N rows, one text, one marker each", () => {
     let handOff: PumpHandOff;
-    const wake = (id: string, seat = SEAT) => new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
+    const wake = (id: string, seat = SEAT) => new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     const pair = async () => { wake("w1"); wake("w2"); handOff.adoptClaimed(["w1", "w2"]); await settle(); };
     const settle = () => new Promise((r) => setImmediate(r));
     beforeEach(() => { handOff = new PumpHandOff(store, pump, w.deps(store).ports); });
@@ -833,7 +829,7 @@ describe("the message pump", () => {
 
     it("a member nobody wants leaves the group's text", async () => {
       obligations.register("job-", (m) => (m.id === "job-2" ? "stale" : null));
-      for (const id of ["job-1", "job-2"]) new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: id }, targetNode.noLocalNode());
+      for (const id of ["job-1", "job-2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: id }, targetNode.noLocalNode());
       new PumpHandOff(store, pump, w.deps(store).ports).adoptClaimed(["job-1", "job-2"]);
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids)).toEqual([["job-1"]]);
@@ -858,7 +854,7 @@ describe("the message pump", () => {
   describe("class and lane", () => {
     it("lifecycle text with no lane named goes in the startup lane, in the store as in the ledger", () => {
       store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" }, targetNode.noLocalNode());
-      new MessageLedger(db, new OutboxHandler(db, store.deliveryAttribution)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
       expect([row(db, "l1").lane, row(db, "l2").lane]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
     });
 
@@ -957,7 +953,7 @@ describe("the message pump", () => {
 
   describe("one driver per row", () => {
     it("a wake row the pump owns is not in the boot drain's list; a legacy one still is", () => {
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "wake-intent-legacy", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       accept("wake-intent-pumped");
       expect(outbox.listPending("wake-intent-").map((e) => e.outboxId)).toEqual(["wake-intent-legacy"]);
@@ -987,7 +983,7 @@ describe("the message pump", () => {
     });
 
     it("the same goes for a row the old ack path delivered", () => {
-      const outbox = new OutboxHandler(db, store.deliveryAttribution);
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "n1", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
       outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z", null, outbox.claimDelivery(["n1"], "wake")!);
       outbox.ackNative("n1", "a".repeat(32), SEAT);
@@ -1117,7 +1113,7 @@ describe("the message pump", () => {
         const path = join(dir, "d.sqlite");
         const a = createDb(path);
         migrate(a, ALL_MIGRATIONS);
-        const first = new MessageStore(a, new DeliveryAttributionLedger());
+        const first = new MessageStore(a);
         first.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
         const hung = new StubHop();
         hung.result = new Promise<LastHopResult>(() => undefined);  // the crash: this attempt never reports back
@@ -1127,7 +1123,7 @@ describe("the message pump", () => {
         a.close();
 
         const b = createDb(path);
-        const second = new MessageStore(b, new DeliveryAttributionLedger());
+        const second = new MessageStore(b);
         const restarted = new MessagePump(w.deps(second));
         await restarted.tick();
         expect(w.hop.calls).toEqual([]);  // the row's own time, not an in-memory one, says when
@@ -1168,7 +1164,7 @@ describe("the message pump", () => {
       await pump.tick();
       await pump.tick();
       expect(lines).toEqual([]);
-      db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
+      db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
     });
 
     it("the timer keeps it going, and stop ends the timer and any pass", async () => {
@@ -1299,7 +1295,7 @@ describe("the message pump", () => {
       w.holds.set("n1", "lifted");
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["h1"]);
-      new OutboxHandler(db, store.deliveryAttribution).retire("h1", "jim", "not needed");
+      new OutboxHandler(db).retire("h1", "jim", "not needed");
       w.now += 60 * MIN;
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["h1", "m2"]);
@@ -1379,7 +1375,7 @@ describe("the message pump", () => {
     });
 
     it("a row the pump never took is not its to end on a gateless seat, in any fate: nothing here can know what reached it", async () => {
-      new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: SEAT, body: "x", messageState: "attempting" }, targetNode.noLocalNode());
+      new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: SEAT, body: "x", messageState: "attempting" }, targetNode.noLocalNode());
       w.ungated.add(SEAT);
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
@@ -1448,7 +1444,7 @@ describe("the message pump", () => {
 describe("the message store", () => {
   let db: Database.Database;
   let store: MessageStore;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger()); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db); });
   const input = { id: messageId("m1"), seat: "dev@r", sender: "lead@r", body: "x" };
 
   it("commits the row on accept, and accepting the id again is the same row", () => {
@@ -1461,21 +1457,21 @@ describe("the message store", () => {
     store.accept(input, targetNode.noLocalNode());
     expect(() => store.accept({ ...input, body: "y" }, targetNode.noLocalNode())).toThrow(/different content/);
     expect(() => store.accept({ ...input, seat: "qa@r" }, targetNode.noLocalNode())).toThrow(/different content/);
-    new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: "old", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
-    new OutboxHandler(db, store.deliveryAttribution).markDelivered("old");
+    new OutboxHandler(db).record({ outboxId: "old", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
+    new OutboxHandler(db).markDelivered("old");
     expect(() => store.accept({ ...input, id: messageId("old") }, targetNode.noLocalNode())).toThrow(/already delivered/);
   });
 
   it("adopts a row the send path wrote and has not settled", () => {
-    new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
+    new OutboxHandler(db).record({ outboxId: "m1", senderSession: "lead@r", destinationSession: "dev@r", body: "x" }, targetNode.noLocalNode());
     expect(store.accept(input, targetNode.noLocalNode()).state).toBe("accepted");
   });
 
   it("a stale claim loses: one claim per attempt, even across two pumps on one database", () => {
     store.accept(input, targetNode.noLocalNode());
     const seenByBoth = store.headOf("dev@r")!;
-    expect(store.claimAttempt(seenByBoth, 1)).toBe(true);
-    expect(store.claimAttempt(seenByBoth, 1)).toBe(false);
+    expect(store.claimAttempts([seenByBoth], 1)).not.toBeNull();
+    expect(store.claimAttempts([seenByBoth], 1)).toBeNull();
   });
 
   it("a settled message does not reopen on a late accept", () => {
@@ -1489,14 +1485,14 @@ describe("the message store", () => {
   it("a gate that stays unreadable never brings the backoff forward", () => {
     store.accept(input, targetNode.noLocalNode());
     const claimed = store.headOf("dev@r")!;
-    store.claimAttempt(claimed, 900_000);
+    store.claimAttempts([claimed], 900_000);
     store.recordGateUnavailable(input.id, 100);
     expect(store.headOf("dev@r")).toMatchObject({ nextAttemptAtMs: 900_000, pauseReason: "gate_unavailable" });
   });
 
   it("the old reader still reads every state's row", () => {
     store.accept(input, targetNode.noLocalNode());
-    const handler = new OutboxHandler(db, store.deliveryAttribution);
+    const handler = new OutboxHandler(db);
     expect(handler.getById("m1")?.deliveryState).toBe("pending");
     store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1);
     expect(handler.getById("m1")).toMatchObject({ deliveryState: "delivered", ackEvidence: "gate_seen" });
@@ -1510,14 +1506,14 @@ describe("the S4 review's pump rows", () => {
   const SEAT = "dev@r";
   const world = () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db, new DeliveryAttributionLedger()); const w = new World();
+    const store = new MessageStore(db); const w = new World();
     return { db, store, w, pump: new MessagePump(w.deps(store)) };
   };
 
   it("QA F4 (probe P1): rows of a long group the hop did not carry owe no backoff: the next goes at once", async () => {
     const { db, store, w, pump } = world();
     const handOff = new PumpHandOff(store, pump, w.deps(store).ports);
-    for (const id of ["w1", "w2", "w3"]) new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
+    for (const id of ["w1", "w2", "w3"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     w.hop.result = { kind: "sent", carried: [messageId("w1")] };
     handOff.adoptClaimed(["w1", "w2", "w3"]);
     await new Promise((r) => setImmediate(r));
@@ -1532,7 +1528,7 @@ describe("the S4 review's pump rows", () => {
   it("a group carried whole charges every row", async () => {
     const { db, store, w, pump } = world();
     const handOff = new PumpHandOff(store, pump, w.deps(store).ports);
-    for (const id of ["w1", "w2"]) new OutboxHandler(db, store.deliveryAttribution).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
+    for (const id of ["w1", "w2"]) new OutboxHandler(db).record({ outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     handOff.adoptClaimed(["w1", "w2"]);
     await new Promise((r) => setImmediate(r));
     expect(row(db, "w2").attempts).toBe(1);

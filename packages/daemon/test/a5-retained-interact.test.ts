@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -49,7 +48,7 @@ function fixture() {
   tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: async () => {} });
-  return { db, guard, outbox: new OutboxHandler(db, new DeliveryAttributionLedger()), transport, commands, files };
+  return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 
 describe("y4 N2: a retained --dangerously-interact message that carries a paste-end sequence", () => {

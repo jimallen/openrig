@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // Seat Messaging S3: the pump's production answers about the fleet (rig records, the typing guard, the sender's queue), and its `rig
 // health` rows. Real database, real RigRepository, real SeatDeliveryGuard, real QueueRepository. Times are far from wall clock.
 import { beforeEach, describe, expect, it } from "vitest";
@@ -149,10 +148,10 @@ describe("the fleet, as the pump reads it", () => {
   describe("rig health", () => {
     const NOW = new Date("1999-06-01T12:00:00.000Z");
         const gated: SeatMessagingPorts = { gateFor: (s) => (s === "dev@r" ? { version: 1, lookup: async () => ({ kind: "not_seen" }) } : null), hopFor: () => null };
-    const source = () => new SeatMessagingHealthSource(new MessageStore(db, new DeliveryAttributionLedger()), gated, () => NOW);
+    const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW);
     const reasons = () => source().coverage().map((c) => (c as { reason: string }).reason);
     const age = (id: string, ms: number) => db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(NOW.getTime() - ms).toISOString(), id);
-    const accept = (id: string, s = "dev@r") => new MessageStore(db, new DeliveryAttributionLedger()).accept({ id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
+    const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
 
     it("says nothing with nothing to say", () => {
       expect(source().coverage()).toEqual([]);
@@ -162,7 +161,7 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names received and undeliverable rows of the last 24 h, and not older ones", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("r1"); accept("r2"); accept("u1"); accept("u2");
       store.recordReceived(gateRecordAt(messageId("r1"), new Date(NOW.getTime() - 1000).toISOString()), 1);
       store.recordReceived(gateRecordAt(messageId("r2"), new Date(NOW.getTime() - 25 * 3_600_000).toISOString()), 1);
@@ -181,14 +180,14 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a stuck seat's head message, its attempts and why it is paused, one row per seat", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("old"); accept("new");
       age("old", MESSAGE_STUCK_AFTER_MS + 60_000);
       age("new", MESSAGE_STUCK_AFTER_MS + 30_000);
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("old"), "busy", 2);
-      store.claimAttempt(store.headOf("dev@r")!, 3);
-      store.claimAttempt(store.headOf("dev@r")!, 3);
+      store.claimAttempts([store.headOf("dev@r")!], 3);
+      store.claimAttempts([store.headOf("dev@r")!], 3);
       store.recordRefusal(messageId("old"), "no");
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -196,9 +195,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a seat with no agent at once, and says trying alone will not help", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("a1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("a1"), "agent_absent", 2);
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -207,9 +206,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a long message with no socket at once, and old rows with a reason this build does not know read as no reason", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("long1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("long1"), "long_no_socket", 2);
       expect(store.headOf("dev@r")!.pauseReason).toBe("long_no_socket");
       const row = reasons();
@@ -221,9 +220,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("a long message with no socket names why the socket refused it (workspaces-7w59 b)", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("long2");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("long2"), "long_no_socket", 2);
       store.recordRefusal(messageId("long2"), "claude_pid_dead");
       const row = reasons();
@@ -236,9 +235,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("a refusal that means the registered Claude process is gone says the endpoint is lost and what brings it back (workspaces-7w59 d)", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("long3");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("long3"), "long_no_socket", 2);
       store.recordRefusal(messageId("long3"), "claude_pid_dead");
       const lost = reasons();
@@ -253,9 +252,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("a cleared record of a caller's id with a part's shape reopens that row, not its namesake", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("q.part1of1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       const nonce = store.nonceOf(messageId("q.part1of1"))!;
       store.recordReceived(gateRecordAt(messageId("q.part1of1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("q.part1of1"), nonce)).toBe(true);
@@ -263,17 +262,17 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("a far seat with no gate is named at once", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("f1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("f1"), "far_not_gated", 2);
       expect(reasons()[0]).toContain("no gate on its host");
     });
 
     it("a cleared part reopens its whole message", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("p1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       const nonce = store.nonceOf(messageId("p1"))!;
       store.recordReceived(gateRecordAt(messageId("p1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("p1.part2of3"), nonce)).toBe(true);
@@ -281,20 +280,20 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a screen with no composer, and a stopped terminal, at once", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("s1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("s1"), "screen_unreadable", 2);
       expect(reasons()[0]).toContain("shows no composer");
-      store.claimAttempt(store.headOf("dev@r")!, 3);
+      store.claimAttempts([store.headOf("dev@r")!], 3);
       store.recordHopPause(messageId("s1"), "seat_stopped", 4);
       expect(reasons()[0]).toContain("its terminal is not running");
     });
 
     it("OF-214: a message the seat's runner holds through a long turn is named once it is old, and is not described as retried", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("h1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("h1"), "runner_held", 2);
       expect(store.headOf("dev@r")!.pauseReason).toBe("runner_held");
       age("h1", MESSAGE_STUCK_AFTER_MS - 60_000);
@@ -313,23 +312,23 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("OF-214: the restart command is filled from the seat's rig id and logical id, quoted as the seat.lost advice quotes them", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("h2");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("h2"), "runner_held", 2);
       age("h2", MESSAGE_STUCK_AFTER_MS + 60_000);
       const asked: string[] = [];
       const ref = (seat: string) => { asked.push(seat); return { rigId: mintRigId("01 RIG"), logicalId: mintLogicalId("it's odd") }; };
-      const row = new SeatMessagingHealthSource(new MessageStore(db, new DeliveryAttributionLedger()), gated, () => NOW, ref).coverage().map((c) => (c as { reason: string }).reason);
+      const row = new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW, ref).coverage().map((c) => (c as { reason: string }).reason);
       expect(asked).toEqual(["dev@r"]);
       expect(row[0]).toContain("\n  rig seat stop dev@r --reason \"<why>\"\n  rig launch '01 RIG' 'it'\"'\"'s odd'\n");
     });
 
     it("OF-214: a seat name that is not plain name characters is quoted in both commands, as a pasted line must not run it", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       const odd = "a b@r";
       accept("h3", odd);
-      store.claimAttempt(store.headOf(odd)!, 1);
+      store.claimAttempts([store.headOf(odd)!], 1);
       store.recordHopPause(messageId("h3"), "runner_held", 2);
       age("h3", MESSAGE_STUCK_AFTER_MS + 60_000);
       const [row] = reasons();
@@ -338,9 +337,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a dialog at once: nothing moves until a person answers it", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("b1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("b1"), "blocked", 2);
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -349,9 +348,9 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("names a draft at once: only a person can clear it, and they may not know a message waits behind it", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       accept("d1");
-      store.claimAttempt(store.headOf("dev@r")!, 1);
+      store.claimAttempts([store.headOf("dev@r")!], 1);
       store.recordHopPause(messageId("d1"), "draft", 2);
       const row = reasons();
       expect(row).toHaveLength(1);

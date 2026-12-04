@@ -103,11 +103,6 @@ export class MessageLedger {
     })();
   }
 
-  /** Separate from `accept`, so a crash between them leaves `accepted` with 0 attempts: a message that certainly never went out. */
-  beginAttempt(id: string): void {
-    if (this.hasTable) this.outbox.beginAttempt(id);
-  }
-
   /** Take the message row before any attempt waits or writes. */
   claim(id: string): DeliveryCustody | null {
     return this.hasTable ? this.outbox.claimDelivery([id]) : null;

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.MH3 C2 — cross-host queue HANDOFF choreography (message-passing,
@@ -567,7 +566,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: { send: async (destination: string) => { sends.push(destination); return { ok: true, verified: true }; } } as never,
     });
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     // The PL-007 authority: rig "rig" declares these repos (mutable, to model a workspace edit).
     const workspaceRepos = ["repo-ok"];
     const app = new Hono();

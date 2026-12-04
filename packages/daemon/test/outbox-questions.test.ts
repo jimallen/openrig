@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-pocg.20 (U11c of pocg.9): the question-family methods the queue repository, the watchdog wake obligation and the RSI outbox-unsettled read ask of the
@@ -15,7 +14,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 let db: Database.Database;
 let handler: OutboxHandler;
-beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); handler = new OutboxHandler(db, new DeliveryAttributionLedger()); });
+beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); handler = new OutboxHandler(db); });
 afterEach(() => db.close());
 
 const WAKE = "wake-intent-";

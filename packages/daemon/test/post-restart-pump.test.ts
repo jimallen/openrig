@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // S4b: the post-restart wake on a seat the pump serves. The row commits at the restore, and from then on it is the pump's: this notifier
 // keeps no loop, no window and no row-after-send for such a seat. The hand-off, store and pump are real; the gate and hop are fakes.
 import { afterEach, describe, expect, it } from "vitest";
@@ -35,7 +34,7 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
-  const store = new MessageStore(db, new DeliveryAttributionLedger());
+  const store = new MessageStore(db);
   const live = { generation: opts.generation === undefined ? "gen-1" : opts.generation };
   const sent: string[] = [];
   const attempted: string[] = [];
@@ -57,7 +56,7 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
     sessionOf: () => ({ name: SEAT, startedAt: opts.startedAt ?? "2026-10-30T17:59:00.000Z" }),
     rigNameOf: () => "rig1",
     send: async (sessionName) => { sent.push(sessionName); return { ok: true, verified: true }; },
-    outbox: new OutboxHandler(db, new DeliveryAttributionLedger()),
+    outbox: new OutboxHandler(db),
     handOff: () => handOff,
     occupantGenerationOf: () => live.generation,
     now: () => new Date(clock.t),

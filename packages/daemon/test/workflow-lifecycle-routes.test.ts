@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +54,7 @@ describe("S06 lifecycle HTTP surface", () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queue.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     app = new Hono();
     app.use("*", async (c, next) => {

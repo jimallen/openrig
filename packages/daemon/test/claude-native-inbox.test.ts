@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -58,7 +57,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
   dbs.push(db);
   seed(db);
   const f = {
-    db, outbox: new OutboxHandler(db, new DeliveryAttributionLedger()), enabled: true, panePid: 100,
+    db, outbox: new OutboxHandler(db), enabled: true, panePid: 100,
     procs: [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: ACCEPT_ARGS }] as ProcessRow[],
     sockets: new Set([SOCK]), writes: [] as Array<{ path: string; lines: unknown[] }>, writeResult: "all" as "none" | "all" | "partial",
     files: new Map<string, string>(), liveGen: "gen-1", clock: { t: Date.parse("2026-10-30T12:00:00.000Z") },
@@ -1011,7 +1010,7 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db, new DeliveryAttributionLedger()), enabled: () => true, panePid: async () => 100,
+    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
       listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
       probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);

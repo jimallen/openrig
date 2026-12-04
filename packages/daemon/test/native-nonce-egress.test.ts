@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import Database from "better-sqlite3";
@@ -35,13 +34,13 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(async () => "");
   tmux.deliveryGuard = guard;
-  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+  const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
   queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db, new DeliveryAttributionLedger()), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
+  const app = createApp({ ...setup, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}), ...(terminalToken ? { authorization: `Bearer ${terminalToken}` } : {}) },
@@ -58,7 +57,7 @@ function seed(f: Fixture): void {
   f.outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: "worker@test", body: "second held body" }, f.guard.target("a"));
   f.outbox.record({ outboxId: "rec-1", senderSession: "lead@test", destinationSession: "worker@test", body: "recorded body" }, targetNode.node(mintNodeId("a")));
   // workspaces-o9o.9: an open row the pump owes a delivery, which `GET /api/seat/queued/:seat` lists.
-  new MessageStore(f.db, new DeliveryAttributionLedger()).accept({ id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" }, targetNode.node(mintNodeId("a")));
+  new MessageStore(f.db).accept({ id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" }, targetNode.node(mintNodeId("a")));
   f.db.prepare("UPDATE outbox_entries SET native_nonce = ?").run(SENTINEL);
 }
 

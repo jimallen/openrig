@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -45,7 +44,7 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
         },
       },
     });
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   });
 
   afterEach(() => db.close());

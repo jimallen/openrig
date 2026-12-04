@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../../src/domain/seat-messaging/delivery-attribution.js";
 // Shared real-daemon harness for the combined delivery-review real suites.
 // Each sibling `delivery-review*.real.test.ts` owns its own PrivateCore so Vitest workers run them in parallel
 // without sharing global `TestRunner.getCurrentTest()` state across concurrent `waitBound()` calls.
@@ -133,7 +132,7 @@ export function createDeliveryReviewHarness(tag: string) {
       hop: () => lines("hop.log"),
       flag: (f: string, text = "") => writeFileSync(join(dir, f), text),
       read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
-      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c, new DeliveryAttributionLedger()).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
+      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
     };
   }
 

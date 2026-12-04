@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // The combined reviews' findings, on a real daemon (createDaemon with its real RuntimeSeatPorts and HTTP routes), a private core, the REAL
 // relay run as a process for every event, and, for Pi and OMP, the REAL runner. Only the agent is a stub. The kit is the QA reviewer's.
 //
@@ -113,7 +112,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       it(`from ${sender}: no queue item for nobody; the row ends, and health says so with its text kept`, async () => {
         const s = fixture(); await s.launch();
         s.withDb((c) => {
-          new OutboxHandler(c, new DeliveryAttributionLedger()).retain({ outboxId: "l1", senderSession: sender, destinationSession: s.name, body: "lifecycle text", messageClass: "lifecycle" }, { nodeId: s.nodeId, session: s.name, occupant: "the-old-occupant", pane: null });
+          new OutboxHandler(c).retain({ outboxId: "l1", senderSession: sender, destinationSession: s.name, body: "lifecycle text", messageClass: "lifecycle" }, { nodeId: s.nodeId, session: s.name, occupant: "the-old-occupant", pane: null });
         });
         daemon(s);
         await state(s, "l1", "undeliverable");
@@ -128,7 +127,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     it("a lifecycle message with a real sender goes back to that sender", async () => {
       const s = fixture(); await s.launch();
       s.withDb((c) => {
-        new OutboxHandler(c, new DeliveryAttributionLedger()).retain({ outboxId: "l2", senderSession: s.lead, destinationSession: s.name, body: "lifecycle text", messageClass: "lifecycle" }, { nodeId: s.nodeId, session: s.name, occupant: "the-old-occupant", pane: null });
+        new OutboxHandler(c).retain({ outboxId: "l2", senderSession: s.lead, destinationSession: s.name, body: "lifecycle text", messageClass: "lifecycle" }, { nodeId: s.nodeId, session: s.name, occupant: "the-old-occupant", pane: null });
       });
       daemon(s);
       await state(s, "l2", "undeliverable");

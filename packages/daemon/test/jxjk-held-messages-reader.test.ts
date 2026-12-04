@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -30,9 +29,9 @@ function fixture() {
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
-  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+  const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db, new DeliveryAttributionLedger()), queuedMessages: new SqliteQueuedMessages(db) });
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db) });
   outbox.retain({ outboxId: "held-1", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-1` }, guard.target("a"));
   outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-2` }, guard.target("a"));
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {

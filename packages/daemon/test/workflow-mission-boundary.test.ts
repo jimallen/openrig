@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +56,7 @@ describe("authored mission boundary with event-first wait", () => {
   function wire() {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queue.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);
     stopEvents = queue.startWaitReminders();

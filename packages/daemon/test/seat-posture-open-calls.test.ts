@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -332,7 +331,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: async () => ({ kind: "sent" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",

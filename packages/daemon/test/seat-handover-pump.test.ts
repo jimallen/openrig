@@ -1,5 +1,4 @@
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -72,7 +71,7 @@ describe("handover packets through the pump", () => {
     forceStartupStatus(sessions, session.id, "ready", "2026-04-20T12:00:00Z");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.mintOccupantTenure(node.id, "fresh").generationUuid;
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     seen = new Set();
     attempts = [];
     gated = true;

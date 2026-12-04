@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -210,7 +209,7 @@ describe("SessionTransport.send to an hc seat", () => {
 
   describe("every automated send that ends unconfirmed leaves an indeterminate row (security re-review F3)", () => {
     const waiting: HcDeliveryOutcome = { state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: PENDING, message: "queued; do not resend" };
-    const rows = () => new OutboxHandler(db, new DeliveryAttributionLedger()).listHcUnsettled();
+    const rows = () => new OutboxHandler(db).listHcUnsettled();
     const count = () => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;
 
     it.each([
@@ -249,7 +248,7 @@ describe("SessionTransport.send to an hc seat", () => {
 
     it("writes nothing when a row already exists under the delivery id: the queue's wake owns it and finalizes it", async () => {
       bindAs("hc");
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake")!;
       const hc = hcDelivery(waiting);
@@ -261,7 +260,7 @@ describe("SessionTransport.send to an hc seat", () => {
 
     it("writes nothing for a committed queue wake (committedOutboxIds): its rows exist before the send", async () => {
       bindAs("hc");
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q2"], "wake")!;
       const hc = hcDelivery(waiting);

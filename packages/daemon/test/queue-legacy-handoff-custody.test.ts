@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -27,7 +26,7 @@ describe("recorded legacy cross-host custody", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     const app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (key: string, value: unknown) => void;

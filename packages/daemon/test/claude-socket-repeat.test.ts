@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -74,7 +73,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 1 }));
     activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi"), omp: join(home, "omp") },

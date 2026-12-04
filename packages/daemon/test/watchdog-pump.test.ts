@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // S4c: a watchdog wake on a seat the pump serves. The hand-off is the delivery: `ok` and the receipt at commit, and a rescan adds no row and
@@ -48,13 +47,13 @@ function store() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
-  const messages = new MessageStore(db, new DeliveryAttributionLedger());
+  const messages = new MessageStore(db);
   const accept = (id: string, jobId: string, seat = SEAT) => messages.accept({ id: messageId(id), seat, sender: "watchdog@system", body: `body ${id}`, auditPointer: jobId, messageClass: "content" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
   return { db, messages, accept };
 }
 
 function check(f: ReturnType<typeof store>, opts: { jobGeneration?: string | null; live?: string | null } = {}) {
-  return watchdogWakeObligation({ outbox: new OutboxHandler(f.db, new DeliveryAttributionLedger()), targetGenerationOf: () => opts.jobGeneration ?? null, liveGenerationOf: () => opts.live ?? null });
+  return watchdogWakeObligation({ outbox: new OutboxHandler(f.db), targetGenerationOf: () => opts.jobGeneration ?? null, liveGenerationOf: () => opts.live ?? null });
 }
 
 const obliged = (f: ReturnType<typeof store>, id: string, attempts = 0) => {

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // z4 "damaged-row family IV" (OF-159). The rule since OF-117: a listing marks the damaged row, a decision read refuses it by name, a
@@ -98,7 +97,7 @@ describe("OF-159: workflow runtime exception items", () => {
     db = memoryDb();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo });
     errors = [];
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.map(String).join(" ")); });
@@ -270,7 +269,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensureLines: string[] = [];

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -80,7 +79,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
     nodeId = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held, senders, clock: () => now, log: () => undefined,
@@ -95,15 +94,15 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1").occupant_generation).toBe(first);
     });
     it("by the ledger's accept (a seat the pump does not serve)", () => {
-      new MessageLedger(db, new OutboxHandler(db, new DeliveryAttributionLedger())).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "l1").occupant_generation).toBe(first);
     });
     it("by a wake or nudge written straight to the outbox", () => {
-      new OutboxHandler(db, new DeliveryAttributionLedger()).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "wake", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      new OutboxHandler(db).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "wake", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "w1").occupant_generation).toBe(first);
     });
     it("by a message the typing guard holds", () => {
-      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       expect(row(db, "h1").occupant_generation).toBe(first);
     });
     it("not when the seat has no occupant yet, or is not a seat here", () => {
@@ -115,7 +114,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "far1").occupant_generation).toBeNull();
     });
     it("never for a Command, which the pump does not carry, nor for an audit row recorded by hand", () => {
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "c1", senderSession: "lead@r", destinationSession: SEAT, body: "/compact", messageClass: "command" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       outbox.record({ outboxId: "a1", senderSession: "lead@r", destinationSession: SEAT, body: "audit", origin: "manual-record" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "c1").occupant_generation).toBeNull();
@@ -192,7 +191,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1")).toMatchObject({ message_parts_done: 1, message_previous_occupant: first });
     });
     it("held by the typing guard, and the guard lifts on the successor", async () => {
-      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       const changed: HeldMessages = { status: () => "occupant_changed" };
       const heldPump = new MessagePump({ store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: changed, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       newOccupant();
@@ -203,7 +202,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "h1").occupant_generation, "labelled, it is no longer bound to the occupant it was sent to (the pump's rebind)").toBeNull();
     });
     it("a wake or nudge the drain wrote and the pump adopted", async () => {
-      new OutboxHandler(db, new DeliveryAttributionLedger()).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "body of w1", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      new OutboxHandler(db).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "body of w1", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       store.adoptClaimed([messageId("w1")]);
       newOccupant();
       await tick();

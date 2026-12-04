@@ -1,5 +1,4 @@
 import { PackageInstallService } from "../src/domain/package-install-service.js";
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
@@ -180,7 +179,7 @@ function on(db: DB) {
     workflowSpecs: new SqliteWorkflowSpecs(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     inventory: inventoryOver(db),
-    outbox: new OutboxHandler(db, new DeliveryAttributionLedger()),
+    outbox: new OutboxHandler(db),
     outboxPorts: testOutboxPorts(db),
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
@@ -344,7 +343,7 @@ const ROWS: Row[] = [
     site: "domain/outbox-ports.ts",
     text: "${owner} requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
     message: "RowOwner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
-    act: (db, other) => assertOutboxPortsShare(db, { ...testOutboxPorts(db), [member]: member === "outbox" ? new OutboxHandler(other, new DeliveryAttributionLedger()) : new MessageStore(other, new DeliveryAttributionLedger()) }, "RowOwner"),
+    act: (db, other) => assertOutboxPortsShare(db, { ...testOutboxPorts(db), [member]: member === "outbox" ? new OutboxHandler(other) : new MessageStore(other) }, "RowOwner"),
   })),
   { site: "domain/seat-messaging/message-ledger.ts", text: "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
     act: (db, other) => new MessageLedger(db, on(other).outbox) },
@@ -602,14 +601,14 @@ const ROWS: Row[] = [
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      return createApp({ ...createTestApp(db, { tmux }), outboxHandler: new OutboxHandler(other, new DeliveryAttributionLedger()) });
+      return createApp({ ...createTestApp(db, { tmux }), outboxHandler: new OutboxHandler(other) });
     } },
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const sessionTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
-      return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other, new DeliveryAttributionLedger()) });
+      return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },
 ];
 

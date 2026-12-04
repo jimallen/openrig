@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Native comms step 1 (design-native-comms-20261030 §5.6): every settled outbox row says HOW it was settled — the
@@ -53,7 +52,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("markDelivered stores the label and the entry reads it back", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     const entry = outbox.markDelivered(id, { path: "tmux", evidence: "render_unconfirmed" });
     expect(entry.deliveryState).toBe("delivered");
@@ -64,7 +63,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("markFailed keeps the transport's reason code as the detail", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     outbox.markFailed(id, { path: "tmux", evidence: "send_failed", detail: "target_needs_input" });
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "send_failed", ack_detail: "target_needs_input" });
@@ -72,7 +71,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("a settle without a label leaves the row unlabelled (NULL, never a guessed value)", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     const entry = outbox.markDelivered(id);
     expect(labelOf(db, id)).toEqual({ delivery_path: null, ack_evidence: null, ack_detail: null });
@@ -82,7 +81,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("the label is written only with the state change: a second settle of a settled row changes neither", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     outbox.markDelivered(id, { path: "tmux", evidence: "render_verified" });
     outbox.markFailed(id, { path: "tmux", evidence: "send_failed", detail: "late" });
@@ -91,7 +90,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("finalizeDelivery labels a claimed wake intent", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     expect(outbox.claimForDelivery(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "send_timeout", detail: "verify timeout" });
@@ -100,7 +99,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("startup reconciliation labels an abandoned claim crash_reconciled, and only the claimed rows", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const claimed = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     const pending = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(claimed);
@@ -113,7 +112,7 @@ describe("OutboxHandler: settling with a label", () => {
   // is flagged, like an OF-117 damaged column, and never refuses the row.
   it("a stored label outside the vocabulary reads as null, is flagged unreadable, and the row still reads", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     db.prepare("UPDATE outbox_entries SET ack_evidence = 'telepathy', delivery_path = 'pigeon' WHERE outbox_id = ?").run(id);
     const entry = outbox.getById(id)!;
@@ -129,7 +128,7 @@ describe("OutboxHandler: settling with a label", () => {
   // OF-179 F1/F2: a hold is labelled where the row moves; retire keeps that label; markIndeterminate takes one.
   it("retain labels the hold tmux/retained, and a later finalize of the retained row cannot unlabel it", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(id);
     const binding = { nodeId: mintNodeId("n1"), session: "b@r", occupant: null, pane: null };
@@ -145,7 +144,7 @@ describe("OutboxHandler: settling with a label", () => {
 
   it("markIndeterminate stores the label it is given", () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     outbox.markIndeterminate(id, { path: "tmux", evidence: "send_timeout", detail: "t" });
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "t" });
@@ -155,14 +154,14 @@ describe("OutboxHandler: settling with a label", () => {
     const db = createDb();
     dbs.push(db);
     migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = record(outbox);
     const entry = outbox.markDelivered(id, { path: "tmux", evidence: "render_verified" });
     expect(entry.deliveryState).toBe("delivered");
     expect("ackEvidence" in entry).toBe(false);
     // positive control: the same handler code labels once the migration is applied (a new handler reads the columns)
     migrate(db, [outboxOutcomeLabelSchema]);
-    const outbox2 = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox2 = new OutboxHandler(db);
     const id2 = record(outbox2);
     expect(outbox2.markDelivered(id2, { path: "tmux", evidence: "render_verified" }).ackEvidence).toBe("render_verified");
   });
@@ -188,7 +187,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
   type Mode = "verified" | "unverified" | "notok" | "timeout" | "throw" | "retained" | "okfailed" | "okbare";
   function harness(mode: Mode) {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const transport: QueueNudgeTransport = {
@@ -240,7 +239,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
 describe("the wake drain labels the destinations that are not sent through tmux", () => {
   async function drainWith(classify: ReturnType<QueueRepository["classifyDestinationOf"]>) {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const sent: string[] = [];
@@ -272,7 +271,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   // claim and the send (simulated by getById finding nothing for it once).
   it("a wake whose qitem vanished after its claim → failed, none / no_qitem, nothing typed", async () => {
     const db = fullDb();
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const sent: string[] = [];

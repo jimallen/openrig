@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -33,7 +32,7 @@ describe("fucx real keep-open producer", () => {
       const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
-      const ports = testOutboxPorts(db, new DeliveryAttributionLedger()); const id = messageId("released-direct-control");
+      const ports = testOutboxPorts(db); const id = messageId("released-direct-control");
       const tmux = new TmuxAdapter(() => Promise.resolve(""), { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert" });
       Object.defineProperty(tmux, "messageHandOff", { value: { takes: () => false } });
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: rigs, sessionRecords: records, sleep: () => Promise.resolve() });
@@ -56,7 +55,7 @@ describe("fucx real keep-open producer", () => {
       const rig = rigs.createRig("qa-a"); const node = rigs.addNode(rig.id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
-      const attribution = new DeliveryAttributionLedger(); const ports = testOutboxPorts(db, attribution); const store = new MessageStore(db, attribution);
+       const ports = testOutboxPorts(db); const store = new MessageStore(db);
       const id = messageId(postRestartDeliveryId(41, node.id)); const writes: string[] = [];
       let gateAvailable = false;
       const tmux = new TmuxAdapter(() => Promise.resolve(""), { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert" });

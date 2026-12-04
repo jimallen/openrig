@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -308,7 +307,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   });
@@ -375,7 +374,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-      repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+      repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
       for (const id of [QITEM, "qitem-w1_overdue_2"]) {

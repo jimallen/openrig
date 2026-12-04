@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 // workspaces-lchi: a write that meets another connection's write lock past busy_timeout answers a named, retryable 503, decided once at
 // the HTTP edge. RED schedule: verify-qa2's held lock from the zppa round-2 review (connection A in BEGIN IMMEDIATE, connection B posts),
 // through two route files whose own catch-alls answer 500 (queue.ts and watchdog.ts), plus the rows that bound the rule.
@@ -77,7 +76,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
       c.set("eventBus", bus);
       c.set("queueRepo", repo);
       c.set("inboxHandler", inbox);
-      c.set("outboxHandler", new OutboxHandler(writer, new DeliveryAttributionLedger()));
+      c.set("outboxHandler", new OutboxHandler(writer));
       c.set("watchdogJobsRepo", new WatchdogJobsRepository(writer));
       c.set("watchdogHistoryLog", new WatchdogHistoryLog(writer));
       await next();

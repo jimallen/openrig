@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF1 FR-5 (G3): real idempotency — the waiting-replay hole
 // closed by ABSORPTION under the guard-ratified FULL CLOSURE-INTENT
@@ -101,7 +100,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), noSeatBindingsDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-replay-"));
     specPath = join(tmp, "spec.yaml");

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -376,7 +375,7 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     resetNamedRowThrottle();
-    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     sent = [];

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -207,7 +206,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
         }).performWakeSend("fixture-q596", name, "fixture-sender@rotation");
         expect(wake.classified).toBe("indeterminate");
       } else {
-        queue.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(queue.db).seatDirectory);
+        queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
         const source = await queue.create({ sourceSession: "orch@rotation", destinationSession: "owner@rotation", body: "review", nudge: false });
         const { created } = await queue.handoff({ qitemId: source.qitemId, fromSession: "owner@rotation", toSession: name });
         expect(queue.getById(source.qitemId)?.state).toBe("handed-off");

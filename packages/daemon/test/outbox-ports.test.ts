@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // workspaces-pocg.9 U11a-1 (build-arch 05:34Z, CoS 06:51Z option a): the outbox row's two lifecycles are two domain PORTS, OutboxCustody (delivery_state) and
@@ -39,7 +38,6 @@ class FakeSeatMessages implements SeatMessages {
   urgentBehind() { return this.unused("urgentBehind"); }
   sendersWaiting() { return this.unused("sendersWaiting"); }
   groupOf() { return this.unused("groupOf"); }
-  claimAttempt() { return this.unused("claimAttempt"); }
   claimAttempts() { return this.unused("claimAttempts"); }
   nonceOf() { return this.unused("nonceOf"); }
   isRedeliveryTo() { return this.unused("isRedeliveryTo"); }
@@ -115,19 +113,19 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
   afterEach(() => { db.close(); other.close(); });
 
   it("a custody shares the connection it was built on and no other", () => {
-    const custody: OutboxCustody = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const custody: OutboxCustody = new OutboxHandler(db);
     expect(custody.sharesConnectionWith(db)).toBe(true);
     expect(custody.sharesConnectionWith(other)).toBe(false);
   });
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
     const repo = new QueueRepository(db, createTestApp(db).eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    expect(() => repo.attachOutbox(new OutboxHandler(other, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory)).toThrowError(QueueRepositoryError);
-    expect(() => repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory)).not.toThrow();
+    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(repo.db).seatDirectory)).toThrowError(QueueRepositoryError);
+    expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory)).not.toThrow();
   });
 
   it("MessageStore is the SeatMessages port: open while its database is, not after", () => {
-    const lane: SeatMessages = new MessageStore(db, new DeliveryAttributionLedger());
+    const lane: SeatMessages = new MessageStore(db);
     const head: StoredMessage | null = lane.headOf("nobody@r");
     expect(head).toBeNull();
     expect(lane.isOpen).toBe(true);
@@ -151,7 +149,7 @@ describe("MessageLedger takes its outbox as a port", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     try {
-      const spy = new SpyCustody(db, new DeliveryAttributionLedger());
+      const spy = new SpyCustody(db);
       new MessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       expect(spy.recorded).toEqual(["ledger-port-1"]);
     } finally { db.close(); }
@@ -165,12 +163,12 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   afterEach(() => { db.close(); other.close(); });
 
   it("MessageLedger refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => new MessageLedger(db, new OutboxHandler(other, new DeliveryAttributionLedger()))).toThrowError(/SAME database connection/);
-    expect(() => new MessageLedger(db, new OutboxHandler(db, new DeliveryAttributionLedger()))).not.toThrow();
+    expect(() => new MessageLedger(db, new OutboxHandler(other))).toThrowError(/SAME database connection/);
+    expect(() => new MessageLedger(db, new OutboxHandler(db))).not.toThrow();
   });
 
   it("MessageLedger's refusal is at construction: nothing is written to either database", () => {
-    try { new MessageLedger(db, new OutboxHandler(other, new DeliveryAttributionLedger())); } catch { /* refused */ }
+    try { new MessageLedger(db, new OutboxHandler(other)); } catch { /* refused */ }
     expect((other.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
     expect((db.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
   });
@@ -182,8 +180,8 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   it("ClaudeNativeInbox refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(other, new DeliveryAttributionLedger())))).toThrowError(/SAME database connection/);
-    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(db, new DeliveryAttributionLedger())))).not.toThrow();
+    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(other)))).toThrowError(/SAME database connection/);
+    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(db)))).not.toThrow();
   });
 });
 
@@ -213,7 +211,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
 
   for (const [label, outboxDb] of [["the app's own connection", () => db], ["ANOTHER connection (a split composition)", () => other]] as const) {
     it(`an outbox on ${label}: cancel-redeliveries answers 200 with nothing cancelled, as the base did`, async () => {
-      const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN, outboxHandler: new OutboxHandler(outboxDb(), new DeliveryAttributionLedger()) });
+      const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN, outboxHandler: new OutboxHandler(outboxDb()) });
       const res = await post(app, "cancel-redeliveries/worker@r");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
@@ -221,7 +219,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
 
     it(`an outbox on ${label}: cancel-message cancels the message in THE OUTBOX'S database (the lane is over the outbox's own connection), as the base did`, async () => {
       const target = outboxDb();
-      const outbox = new OutboxHandler(target, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(target);
       seed(outbox, "m-f4-1");
       const app = createApp({ ...createTestApp(db), terminalBearerToken: SHELL_TOKEN, outboxHandler: outbox });
       expect(stateIn(target, "m-f4-1"), "positive control: the row is open before the call").toBe("accepted");
@@ -300,7 +298,7 @@ describe("the seat routes read the outbox and the open rows through their ports 
   afterEach(() => { if (db.open) db.close(); });
 
   it("GET queued answers 503 where the reader is not wired", async () => {
-    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()) });
+    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db) });
     const res = await app.request(PATH);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "Queued messages unavailable" });
@@ -309,7 +307,7 @@ describe("the seat routes read the outbox and the open rows through their ports 
   it("GET queued still answers the outbox as unavailable first, and lists once both are wired (control)", async () => {
     const bare = createApp({ ...createTestApp(db) });
     expect(await (await bare.request(PATH)).json()).toEqual({ error: "Outbox unavailable" });
-    const wired = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()), queuedMessages: new SqliteQueuedMessages(db) });
+    const wired = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), queuedMessages: new SqliteQueuedMessages(db) });
     expect((await wired.request(PATH)).status).toBe(200);
   });
 });

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -87,7 +86,7 @@ describe("a wake on a seat the pump serves", () => {
       },
     };
     const ports: SeatMessagingPorts = { gateFor: (seat) => (seat === SEAT && !gone ? gate : null), hopFor: (seat) => (seat === SEAT && !gone ? hop : null) };
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     const obligations = new MessageObligations();
     pump = new MessagePump({
       store, ports, obligations, clock: () => nowMs,
@@ -104,15 +103,15 @@ describe("a wake on a seat the pump serves", () => {
     tmuxAdapter.messageHandOff = handOff;
     transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport(transport);
-    repo.attachMessagePump(handOff, obligations, (own) => new OutboxHandler(own, new DeliveryAttributionLedger()));
+    repo.attachMessagePump(handOff, obligations, (own) => new OutboxHandler(own));
     pumpHandOff = handOff;
   });
   afterEach(() => { pump.stop(); db.close(); });
 
   it("does not hand another attempt's claimed wake to the pump", async () => {
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     const id = "wake-intent-custody";
     outbox.record({ outboxId: id, senderSession: LEAD, destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(outbox.claimDelivery([id], "wake")).not.toBeNull();
@@ -151,7 +150,7 @@ describe("a wake on a seat the pump serves", () => {
   it("uses injected item state for both obligation families and candidates for settlement", () => {
     const state = vi.spyOn(repo["items"], "wakeItemStateOf").mockReturnValue("done");
     expect(repo["whyWakeNotWanted"]("wake-intent-any", "q1")).toContain("is done");
-    const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, own => new OutboxHandler(own, new DeliveryAttributionLedger()));
+    const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, own => new OutboxHandler(own));
     const message = { id: messageId("guard-nudge-1"), seat: SEAT, messageClass: "nudge" as const, attempts: 0, occupantGeneration: null, auditPointer: "q1", redeliveryOf: null };
     expect(obligations.whyNoLongerWanted(message)).toContain("is closed");
     state.mockReturnValue("pending"); expect(obligations.whyNoLongerWanted(message)).toBeNull();
@@ -298,7 +297,7 @@ describe("a wake on a seat the pump serves", () => {
     it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
       const { qitemId } = await baton();
       const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-      bare.attachMessagePump(pumpHandOff, new MessageObligations(), (own) => new OutboxHandler(own, new DeliveryAttributionLedger()));
+      bare.attachMessagePump(pumpHandOff, new MessageObligations(), (own) => new OutboxHandler(own));
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
       expect(bare.pumpedWake(mintQitemId(qitemId))).toEqual(reference);
@@ -340,7 +339,7 @@ describe("a wake on a seat the pump serves", () => {
       store.accept({ id: messageId("content-1"), seat: SEAT, sender: "relay@hr", body: "text", auditPointer: src.qitemId, messageClass: "content" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(repo.pumpedWake(src.qitemId)).toBeNull();
       const other = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "y", nudge: false });
-      new MessageLedger(db, new OutboxHandler(db, new DeliveryAttributionLedger())).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
+      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       expect(row("ledger-1").message_state).toBe("accepted");
       expect(repo.pumpedWake(other.qitemId)).toBeNull();
     });
@@ -397,7 +396,7 @@ describe("a wake on a seat the pump serves", () => {
       const second = await repo.create({ sourceSession: "sender@hr", destinationSession: "relay@hr", body: "more", nudge: false });
       const { created } = await repo.handoff({ qitemId: second.qitemId, fromSession: "relay@hr", toSession: SEAT, nudge: false });
       const secondWake = `wake-intent-${created.qitemId}`;
-      new OutboxHandler(db, new DeliveryAttributionLedger()).record({ outboxId: secondWake, senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      new OutboxHandler(db).record({ outboxId: secondWake, senderSession: "relay@hr", destinationSession: SEAT, body: "second wake", tags: [tag], auditPointer: created.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       await repo.deliverWakeForSuccessor(created.qitemId, SEAT, true);
       await pump.tick();
       expect(row(first.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
@@ -413,7 +412,7 @@ describe("a wake on a seat the pump serves", () => {
 
   describe("a crash between the claim and the hand-over", () => {
     it("the early direct recovery leaves wakes for gated or ungated recovery before any pump send", async () => {
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
       outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
@@ -438,7 +437,7 @@ describe("a wake on a seat the pump serves", () => {
     });
 
     it("the boundary gives the claim to the pump, and an ungated seat's stays closed as ever", async () => {
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
       outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
@@ -485,7 +484,7 @@ describe("a wake on a seat the pump serves", () => {
   describe("controls: a seat with no gate keeps its ladder", () => {
     it("a held row on an ungated seat is not the pump's", async () => {
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
-      new OutboxHandler(db, new DeliveryAttributionLedger()).retain({ outboxId: `wake-intent-${plain.qitemId}`, senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: mintNodeId("n"), session: PLAIN, occupant: null, pane: null });
+      new OutboxHandler(db).retain({ outboxId: `wake-intent-${plain.qitemId}`, senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: mintNodeId("n"), session: PLAIN, occupant: null, pane: null });
       expect(repo.pumpedWake(plain.qitemId)).toBeNull();
     });
 

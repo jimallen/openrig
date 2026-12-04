@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3: a real daemon process killed mid-attempt, on a private core. The daemon is the real createDaemon on a database file
@@ -111,7 +110,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
       dir, db, seat, nodeId: node.id, lead: `lead@lead-rig-${serial}`,
       read: (id) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>; } finally { h.close(); } },
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
-      accept: (id) => { const h = createDb(db); try { new MessageStore(h, new DeliveryAttributionLedger()).accept({ id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },
+      accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },
     };
   }
 
@@ -226,7 +225,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
   const hold = (f: Fixture, id: string, sender: string, messageClass?: "lifecycle") => {
     const h = createDb(f.db);
     try {
-      new OutboxHandler(h, new DeliveryAttributionLedger()).retain({ outboxId: id, senderSession: sender, destinationSession: f.seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(f.nodeId), session: f.seat, occupant: "the-old-occupant", pane: null });
+      new OutboxHandler(h).retain({ outboxId: id, senderSession: sender, destinationSession: f.seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(f.nodeId), session: f.seat, occupant: "the-old-occupant", pane: null });
     } finally { h.close(); }
   };
 

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,14 +88,14 @@ it("reconciles an abandoned direct delivery when the daemon boots", async () => 
     const db = createDb(process.env.OPENRIG_DB);
     try {
       migrate(db, ALL_MIGRATIONS);
-      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+      const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "direct-crash", senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
       expect(outbox.claimDelivery(["direct-crash"])).not.toBeNull();
       expect(outbox.getById("direct-crash")?.deliveryState).toBe("sending");
     } finally { db.close(); }
     const daemon = await createDaemon({ dbPath: process.env.OPENRIG_DB, tmuxExec: () => Promise.resolve("") });
     try {
-      expect(new OutboxHandler(daemon.db, new DeliveryAttributionLedger()).getById("direct-crash")).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "crash_reconciled" });
+      expect(new OutboxHandler(daemon.db).getById("direct-crash")).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "crash_reconciled" });
     } finally {
       daemon.contextMonitor.stop();
       daemon.eventLoopMonitor.stop();

@@ -295,12 +295,6 @@ export interface OutboxCustody {
   releaseDelivery(custody: DeliveryCustody, keepAttempting?: boolean): void;
   /** At boot, no in-process holder survives for a direct non-native, non-pump claim. */
   reconcileAbandonedDirect(path: "tmux" | "hc"): number;
-  /**
-   * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so
-   * this attempt's outcome can settle it. A row a native sweep failed over is not reopened: its tmux copy is in flight and
-   * `settleFallback` owns it. A settled row keeps its state. A Command never gets a message state: the enforcer owns its retry.
-   */
-  beginAttempt(outboxId: string): void;
   /** A committed wake row's attempt: counted only. The drain owns the row, so it takes no message state. */
   countAttempt(outboxId: string): void;
   /** The row is no longer the pump's to carry: today's paths settled it, or a native sweep owns it. `received` is never set here. */

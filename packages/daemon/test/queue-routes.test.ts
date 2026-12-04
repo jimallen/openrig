@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
@@ -76,7 +75,7 @@ describe("queue routes", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
-    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
   });
@@ -1651,7 +1650,7 @@ describe("queue routes", () => {
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });
       const strictInbox = new InboxHandler(strictDb, strictBus, strictRepo);
-      const strictOutbox = new OutboxHandler(strictDb, new DeliveryAttributionLedger());
+      const strictOutbox = new OutboxHandler(strictDb);
       strictRepo.attachOutbox(strictOutbox, fixtureSeatDirectory); // W1 MF2
       strictApp = buildApp({
         eventBus: strictBus,

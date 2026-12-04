@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -1056,7 +1055,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const staleAfter = new Date(now.getTime() + 5 * 60_000).toISOString();
     const jobs = new WatchdogJobsRepository(db, () => now);
     repo.attachWatchdogJobsRepository(jobs);
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport({
       async send() {
         return { ok: false, error: "still usage-limited" };

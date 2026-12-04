@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -80,7 +79,7 @@ function db(): Database.Database {
 
 function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void; onSettled?: (row: OutboxEntry, outcome: NativeSettlement) => void; deadlineMs?: number }) {
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
-  const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+  const outbox = new OutboxHandler(d);
   const inbox = new ClaudeNativeInbox({ seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
     db: d, sessionNames: new SqliteSessionNameLookup(d), outbox, enabled: () => opts?.enabled ?? true, panePid: async () => 100, listProcesses: async () => procs,
     socketExists: () => true,
@@ -100,7 +99,7 @@ async function registered(d: Database.Database, inbox: ClaudeNativeInbox) {
 
 describe("outbox guards: native rows are settled only by their ack or the sweeper", () => {
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
-    const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+    const d = db(); const outbox = new OutboxHandler(d);
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = outbox.claimDelivery([id], "wake")!;
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
@@ -110,7 +109,7 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
   });
 
   it("startup reconciliation preserves an uncertain native wake and still reconciles a tmux one", () => {
-    const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+    const d = db(); const outbox = new OutboxHandler(d);
     const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = outbox.claimDelivery([native], "wake")!; outbox.claimForDelivery(tmux);
@@ -121,7 +120,7 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
   });
 
   it("claimNative refuses a settled row and a row already native", () => {
-    const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+    const d = db(); const outbox = new OutboxHandler(d);
     const done = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.markDelivered(done);
     const fresh = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
@@ -330,7 +329,7 @@ describe("send route: a native send keeps its one row", () => {
     const exec = async (_cmd: string): Promise<string> => "";
     const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(d, new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(d, new SqliteSessionRecords(d)).db), tmuxAdapter: new TmuxAdapter(exec), nativeInbox: inbox });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("sessionTransport" as never, t as never); c.set("outboxHandler" as never, new OutboxHandler(d, new DeliveryAttributionLedger()) as never); await next(); });
+    app.use("*", async (c, next) => { c.set("sessionTransport" as never, t as never); c.set("outboxHandler" as never, new OutboxHandler(d) as never); await next(); });
     app.route("/api/transport", transportRoutes());
     const res = await app.request("/api/transport/send", { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": SENDER },
       body: JSON.stringify({ session: SEAT, text: "hello" }) });
@@ -448,7 +447,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
   });
 
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
-    const d = db(); const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+    const d = db(); const outbox = new OutboxHandler(d);
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
@@ -844,7 +843,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
   it.each(["removed", "guard_target_changed"])("logs a handler failure before the note and continues on %s", async (reason) => {
     const x = io({ ok: false, reason });
     const d = db();
-    const outbox = new OutboxHandler(d, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(d);
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });

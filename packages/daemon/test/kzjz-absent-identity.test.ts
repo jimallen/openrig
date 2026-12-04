@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -34,9 +33,9 @@ function app(opts: { token?: string | null; operatorToken?: string | null } = {}
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
-  const store = new MessageStore(db, new DeliveryAttributionLedger());
+  const store = new MessageStore(db);
   const setup = createTestApp(db, { tmux });
-  const server = createApp({ ...setup, outboxHandler: new OutboxHandler(db, new DeliveryAttributionLedger()), seatMessages: store, queuedMessages: new SqliteQueuedMessages(db),
+  const server = createApp({ ...setup, outboxHandler: new OutboxHandler(db), seatMessages: store, queuedMessages: new SqliteQueuedMessages(db),
     terminalBearerToken: opts.token ?? null, missionControlBearerToken: opts.operatorToken ?? null });
   // `peer` sets the connection's remote address the way @hono/node-server hands it to the routes (env.incoming); omitted = an in-process call.
   const send = (method: string, path: string, h: { session?: string; bearer?: string }, body?: unknown, peer?: string) => server.request(path, {

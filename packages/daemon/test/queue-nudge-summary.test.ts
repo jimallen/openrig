@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // The queue wake nudge carries the item's stored summary, bounded to one safe line,
 // so a recipient knows what arrived without a second queue read. The durable row
@@ -33,7 +32,7 @@ function makeHarness() {
   };
   const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
-  repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   return { db, repo, calls };
 }
 

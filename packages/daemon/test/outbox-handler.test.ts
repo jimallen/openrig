@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -17,7 +16,7 @@ describe("OutboxHandler", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [outboxEntriesSchema]);
-    outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    outbox = new OutboxHandler(db);
   });
 
   afterEach(() => db.close());
@@ -26,7 +25,7 @@ describe("OutboxHandler", () => {
     db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, ts_dispatched) VALUES ('before', 'a', 'b', 'x', '2000-01-01T00:00:00Z')").run();
     migrate(db, [outboxTargetNodeSchema]);
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'before'").get()).toEqual({ target_node_id: null, target_node_recorded: 0 });
-    new OutboxHandler(db, new DeliveryAttributionLedger()).record({ outboxId: "new", senderSession: "a", destinationSession: "b", body: "x" }, targetNode.node(nodeId("deleted-node")));
+    new OutboxHandler(db).record({ outboxId: "new", senderSession: "a", destinationSession: "b", body: "x" }, targetNode.node(nodeId("deleted-node")));
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'new'").get()).toEqual({ target_node_id: "deleted-node", target_node_recorded: 1 });
     db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, ts_dispatched) VALUES ('old-writer', 'a', 'b', 'x', '2000-01-01T00:00:00Z')").run();
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'old-writer'").get()).toEqual({ target_node_id: null, target_node_recorded: 0 });

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // The last hops the pump drives on real seats. The store is real, so what crosses a restart is measured; the core client and the input are
 // fakes that record every call. Screens are as measured on Claude 2.1.316 and Codex 0.166.0 (s0 M1, M3, M4, M8).
@@ -43,7 +42,7 @@ it("umcb: upgrading existing delivery rows starts their first wait when observed
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
     migrate(db, ALL_MIGRATIONS);
     expect(store.startNoSocketWait(ID, T0)).toBe(T0);
@@ -55,7 +54,7 @@ it("umcb: rollback remains valid before migration 140", () => {
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "held" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
     expect(() => db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`)).not.toThrow();
@@ -67,7 +66,7 @@ it("umcb: a legacy drain row adopted after rollback starts a fresh wait", () => 
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "legacy" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET message_state = NULL, delivery_state = 'pending', message_no_socket_since_ms = ? WHERE outbox_id = ?").run(T0, ID);
     store.adoptClaimed([ID]);
@@ -181,11 +180,11 @@ describe("the hops", () => {
   const text = () => `Do the thing\n[openrig-msg m-1:${store.nonceOf(ID)}]`;
 
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
+    db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
     calls = []; writes = []; terminalsRead = []; status = "idle"; screen = "❯ \n──────────────\n"; terminalState = "live"; eligible = true; written = "all"; now = T0; held = false;
     foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
-    store.claimAttempt(store.headOf(SEAT)!, 0);
+    store.claimAttempts([store.headOf(SEAT)!], 0);
   });
 
   describe("the marker", () => {
@@ -196,7 +195,7 @@ describe("the hops", () => {
     });
     it("is the same on every attempt, because (id, nonce) is the gate's identity", () => {
       const first = store.nonceOf(ID);
-      store.claimAttempt(store.headOf(SEAT)!, 0);
+      store.claimAttempts([store.headOf(SEAT)!], 0);
       expect(store.nonceOf(ID)).toBe(first);
       expect(first).toMatch(/^[a-f0-9]{32}$/);
     });
@@ -208,7 +207,7 @@ describe("the hops", () => {
     });
     it("one marker per id of a group", () => {
       store.accept({ id: messageId("m-2"), seat: "qa@r", sender: "l@r", body: "x" }, targetNode.noLocalNode());
-      store.claimAttempt(store.headOf("qa@r")!, 0);
+      store.claimAttempts([store.headOf("qa@r")!], 0);
       expect(parseNativeMarkers(markedText({ ...message, ids: [ID, messageId("m-2")] }, store)!).map((m) => m.id)).toEqual(["m-1", "m-2"]);
     });
   });
@@ -649,7 +648,7 @@ describe("the hops", () => {
         spooled.length = 0;
         refusal = "socket_missing";
         store.accept({ id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
-        store.claimAttempt(store.headOf(SEAT)!, 0);
+        store.claimAttempts([store.headOf(SEAT)!], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
       });
 
@@ -786,18 +785,18 @@ describe("the hops", () => {
           const path = join(dir, "messages.db");
           db.close();
           try {
-            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
             store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
-            store.claimAttempt(store.headOf(SEAT)!, 0);
+            store.claimAttempts([store.headOf(SEAT)!], 0);
             eligible = false;
             let h = hop();
             await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
             now += 4 * 60_000;
-            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger()); h = hop();
+            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
             await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
             expect(calls).toEqual([]);
             now += 4 * 60_000;
-            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger()); h = hop();
+            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
             const result = await h.attempt({ ...message, body: BIG });
             expect(result, `after 8 minutes and two restarts: ${JSON.stringify(result)}`).toMatchObject({ kind: "sent" });
             expect(pasted()).toHaveLength(1);
@@ -886,9 +885,9 @@ describe("the hops", () => {
           const path = join(dir, "messages.db");
           db.close();
           try {
-            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger());
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
             store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
-            store.claimAttempt(store.headOf(SEAT)!, 0);
+            store.claimAttempts([store.headOf(SEAT)!], 0);
             eligible = false;
             await hop().attempt({ ...message, body: BIG });
             now += LONG_INLINE_AFTER_MS;
@@ -899,7 +898,7 @@ describe("the hops", () => {
             const commit = store.markInlineParts.bind(store);
             vi.spyOn(store, "markInlineParts").mockImplementation((id, parts) => { commit(id, parts); throw new Error("interrupted after cut"); });
             await expect(hop().attempt({ ...message, body: BIG })).rejects.toThrow("interrupted after cut");
-            db.close(); db = createDb(path); store = new MessageStore(db, new DeliveryAttributionLedger());
+            db.close(); db = createDb(path); store = new MessageStore(db);
             const row = db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID) as { t: number | null; parts: number | null };
             expect(row.t).toBeNull();
             expect(row.parts).toBeGreaterThan(1);
@@ -1227,7 +1226,7 @@ describe("the hops", () => {
         const second = messageId("m-2");
         beforeEach(() => {
           store.accept({ id: second, seat: SEAT, sender: "lead@r", body: "second" }, targetNode.noLocalNode());
-          store.claimAttempt({ ...store.headOf(SEAT)!, id: second, attempts: 0 }, T0 + 1);
+          store.claimAttempts([{ ...store.headOf(SEAT)!, id: second, attempts: 0 }], T0 + 1);
         });
         const group = (first: string): SeatMessage => ({ ...message, ids: [ID, second], body: `${first}\nsecond`, bodies: [first, "second"] });
 
@@ -1355,7 +1354,7 @@ describe("the hops", () => {
       });
       it("a wake group goes while any of its ids is new to the runner, and waits only when every one is held", async () => {
         store.accept({ id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
-        store.claimAttempt(store.headOf(SEAT)!, 0);
+        store.claimAttempts([store.headOf(SEAT)!], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
         const group: SeatMessage = { ...message, ids: [ID, messageId("m-2")], body: "a\nb", bodies: ["a", "b"] };
         held.add(`m-1:${store.nonceOf(ID)}`);

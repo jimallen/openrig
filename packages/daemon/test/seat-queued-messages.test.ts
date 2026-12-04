@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -37,9 +36,9 @@ function fixture() {
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(async () => "");
   tmux.deliveryGuard = guard;
-  const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+  const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const store = new MessageStore(db, new DeliveryAttributionLedger());
+  const store = new MessageStore(db);
   const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) }, terminalBearerToken: "fixture-terminal-token" } as never);
   const get = async (path: string, headers: Record<string, string> = {}) => { const res = await app.request(path, { headers }); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };
@@ -52,7 +51,7 @@ function seed(f: Fixture): void {
   f.store.accept({ id: messageId("c1"), seat: "worker@test", sender: "lead@test", body: "first content message" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   f.store.accept({ id: messageId("c2"), seat: "worker@test", sender: "qa@test", body: `token ${SECRET} inside` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // c1 (the head while it is the oldest open row) has had one attempt claimed: it is attempting.
-  expect(f.store.claimAttempt(f.store.headOf("worker@test")!, Date.parse("2031-03-04T10:00:00Z"))).toBe(true);
+  expect(f.store.claimAttempts([f.store.headOf("worker@test")!], Date.parse("2031-03-04T10:00:00Z"))).not.toBeNull();
   // Open, startup lane, accepted after c1/c2: the pump takes it first (lowest lane), so the list shows it first.
   f.store.accept({ id: messageId("s1"), seat: "worker@test", sender: "daemon@test", body: "startup packet", messageClass: "lifecycle" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // Settled: received. Not open.

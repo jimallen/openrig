@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-eb1z.1: a replace key lets a sender replace its own message that has not left for the seat. Accepting the new message closes, in the
@@ -58,11 +57,11 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
   };
   /** The state a busy seat leaves: the pump claimed an attempt, the hop paused, and the claim was given back. */
   const pausedOnBusy = (id: string): void => {
-    expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true);
+    expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull();
     store.recordHopPause(messageId(id), "busy", T + 5_000);
   };
 
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db, new DeliveryAttributionLedger()); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db); });
   afterEach(() => db.close());
 
   it("a paused attempting row with the same key is superseded, with superseded_by and the reason", () => {
@@ -92,9 +91,9 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
     expect(db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 2 });
   });
 
-  it("a row claimed by claimAttempt and not paused is not superseded, and the new message is still accepted", () => {
+  it("a row claimed by claimAttempts and not paused is not superseded, and the new message is still accepted", () => {
     accept("old", { key: KEY });
-    expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true);
+    expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull();
     const accepted = accept("new", { key: KEY });
     expect(accepted.supersession).toEqual({ key: KEY, superseded: [], notSuperseded: [{ id: "old", reason: "in_attempt", markers: [] }] });
     expect(row("old")).toMatchObject({ message_state: "attempting", superseded_by: null, attempts: 1 });
@@ -144,11 +143,11 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
     // it; the rest are columns written by OutboxHandler's native-inbox and settle paths and by the relaunch carry, set here by their column.
     const DEPART: Record<DepartureMarker, (id: MessageId) => void> = {
       hop_attempted: (id) => { // a paste: no column, but the attempt that sent keeps its claim; the next try then pauses
-        expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true); store.recordSent(id);
-        expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true); store.recordHopPause(id, "busy", T + 5_000);
+        expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull(); store.recordSent(id);
+        expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull(); store.recordHopPause(id, "busy", T + 5_000);
       },
       socket_write: (id) => { // a socket write, then a pause that gives the attempt back
-        expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true); store.recordSocketWrite(id, T); store.recordHopPause(id, "busy", T + 5_000);
+        expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull(); store.recordSocketWrite(id, T); store.recordHopPause(id, "busy", T + 5_000);
       },
       gate_record: (id) => { pausedOnBusy(id); db.prepare("UPDATE outbox_entries SET gate_recorded_at = '1970-01-01T00:00:00.000Z' WHERE outbox_id = ?").run(id); },
       long_message_parts: (id) => { pausedOnBusy(id); store.markParts(id, 3); },
@@ -175,7 +174,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
 
     it("a gate record closes the row as received, so it is out of scope altogether", () => {
       accept("old", { key: KEY });
-      expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull();
       store.recordSocketWrite(messageId("old"), T);
       expect(store.recordReceived(gateRecordAt(messageId("old"), "1970-01-01T00:00:00.000Z"), 1)).toBe(true);
       expect(accept("new", { key: KEY }).supersession).toEqual({ key: KEY, superseded: [], notSuperseded: [] });
@@ -186,7 +185,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
   describe("one already-departed case per runtime (CoS 12:01Z)", () => {
     it("Claude (socket hop): a socket write, then a busy pause, is never superseded", () => {
       accept("old", { key: KEY });
-      expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull();
       store.recordSocketWrite(messageId("old"), T);
       store.recordHopPause(messageId("old"), "busy", T + 5_000);
       expect(accept("new", { key: KEY }).supersession?.notSuperseded).toEqual([{ id: "old", reason: "departed", markers: ["socket_write"] }]);
@@ -194,9 +193,9 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
 
     it("Codex (paste hop): a paste that went, then a pause on the try that would press Enter, is never superseded", () => {
       accept("old", { key: KEY });
-      expect(store.claimAttempt(store.headOf(SEAT)!, T)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T)).not.toBeNull();
       store.recordSent(messageId("old"));
-      expect(store.claimAttempt(store.headOf(SEAT)!, T + 10_000)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T + 10_000)).not.toBeNull();
       store.recordHopPause(messageId("old"), "draft", T + 15_000);
       expect(row("old")).toMatchObject({ attempts: 1 });
       expect(accept("new", { key: KEY }).supersession?.notSuperseded).toEqual([{ id: "old", reason: "departed", markers: ["hop_attempted"] }]);
@@ -205,7 +204,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
     it("far seat (far hop): a hand-off the far daemon took is never superseded", () => {
       const far = "dev@rig@stu";
       accept("old", { key: KEY, seat: far });
-      expect(store.claimAttempt(store.headOf(far)!, T)).toBe(true);
+      expect(store.claimAttempts([store.headOf(far)!], T)).not.toBeNull();
       store.recordSent(messageId("old"));
       const accepted = accept("new", { key: KEY, seat: far });
       expect(accepted.supersession?.superseded).toEqual([]);
@@ -219,14 +218,14 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
       pausedOnBusy("old");
       const readByPump = store.headOf(SEAT)!;
       expect(accept("new", { key: KEY }).supersession?.superseded).toEqual(["old"]);
-      expect(store.claimAttempt(readByPump, T + 10_000)).toBe(false);
+      expect(store.claimAttempts([readByPump], T + 10_000)).toBeNull();
       expect(row("old")).toMatchObject({ message_state: "undeliverable", superseded_by: "new", attempts: 0 });
     });
 
     it("claim first: the supersede matches nothing, the claim stands, and the new message is still accepted", () => {
       accept("old", { key: KEY });
       pausedOnBusy("old");
-      expect(store.claimAttempt(store.headOf(SEAT)!, T + 10_000)).toBe(true);
+      expect(store.claimAttempts([store.headOf(SEAT)!], T + 10_000)).not.toBeNull();
       expect(accept("new", { key: KEY }).supersession?.notSuperseded).toEqual([{ id: "old", reason: "in_attempt", markers: [] }]);
       expect(row("old")).toMatchObject({ message_state: "attempting", superseded_by: null, attempts: 1 });
       expect(row("new").message_state).toBe("accepted");

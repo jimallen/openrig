@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: the two route-level behaviours around a send to an hc seat that nobody has settled.
@@ -45,7 +44,7 @@ const post = (hono: Hono, path: string, body: unknown, actor: string | null = "p
 describe("/send records a send to an hc seat that is not confirmed", () => {
   let db: Database.Database;
   let outbox: OutboxHandler;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); });
   afterEach(() => db.close());
 
   const unconfirmed = (reason: "waiting_on_person" | "delivery_outcome_unknown"): SendResult => ({ ok: false, sessionName: "dev@rig", path: "hc", reason, error: "not confirmed", hcPending: PENDING });
@@ -84,7 +83,7 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
   let hono: Hono;
   let calls: string[];
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db);
     ({ hono, calls } = app(outbox, () => ({ ok: true, sessionName: "dev@rig" })));
   });
   afterEach(() => db.close());

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.5.6.14 — gateway external routing: the fresh base-scoped REDs.
 // Already folded at this base (regression FLOORS here, never absence REDs):
@@ -84,7 +83,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
       ? { ok: false as const, error: "fixture registry unreadable" }
       : { ok: true as const, entities: opts?.entities?.() ?? [FOUNDER_FRAGMENT] },
   });
-  repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
   // Topology fixture: exactly one known pane-bound seat, dev-a@rig1.
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig1')").run();
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-a', 'rig-1', 'dev.a', 'claude-code')").run();

@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -72,7 +71,7 @@ describe("a seat message's row", () => {
   }
 
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); atWrite = []; sendTextResult = { ok: true };
+    db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); atWrite = []; sendTextResult = { ok: true };
     new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
@@ -97,7 +96,7 @@ describe("a seat message's row", () => {
       const foreign = createDb();
       try {
         migrate(foreign, ALL_MIGRATIONS);
-        const forged = { ...testOutboxPorts(db), messageLedger: () => new MessageLedger(foreign, new OutboxHandler(foreign, new DeliveryAttributionLedger())) };
+        const forged = { ...testOutboxPorts(db), messageLedger: () => new MessageLedger(foreign, new OutboxHandler(foreign)) };
         await transport(forged).send(SEAT, "hello");
         expect(atWrite).toHaveLength(1);
         expect(atWrite[0]).toHaveLength(1);
@@ -245,12 +244,12 @@ describe("a seat message's row", () => {
   });
 
   it("a Command the daemon died on before its first attempt is still not the pump's", () => {
-    new MessageLedger(db, new OutboxHandler(db, new DeliveryAttributionLedger())).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ class: "command", message_state: null, attempts: 0 });
   });
 
   it("a message the daemon died on before its first attempt reads accepted, 0 attempts: it certainly never went out", () => {
-    new MessageLedger(db, new OutboxHandler(db, new DeliveryAttributionLedger())).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ message_state: "accepted", attempts: 0, delivery_state: "pending" });
   });
 
@@ -330,10 +329,10 @@ describe("a seat message's row", () => {
     });
 
     it("a held row the pump took goes back to the guard, so the old build holds it and the second forward can judge it again", async () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       outbox.retain({ outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
       expect(store.adoptHeld(messageId("h"), "1970-01-01T00:00:00.000Z", "g1")).toBe(true);
-      store.claimAttempt(store.headOf(SEAT)!, 5_000);
+      store.claimAttempts([store.headOf(SEAT)!], 5_000);
       store.recordSocketWrite(messageId("h"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
       expect(outbox.heldForNode(mintNodeId("n")).items.map((e) => e.outboxId)).toEqual(["h"]);  // what the old build lists
@@ -344,9 +343,9 @@ describe("a seat message's row", () => {
     });
 
     it("an open row's schedule and pause do not outlive the rollback; a closed row's record does", () => {
-      const store = new MessageStore(db, new DeliveryAttributionLedger());
+      const store = new MessageStore(db);
       store.accept({ id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      store.claimAttempt(store.headOf(SEAT)!, 5_000);
+      store.claimAttempts([store.headOf(SEAT)!], 5_000);
       store.recordHopPause(messageId("o"), "busy", 9_000);
       store.accept({ id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.recordReceived(gateRecordAt(messageId("r"), "1970-01-01T00:00:00.000Z"), 1);

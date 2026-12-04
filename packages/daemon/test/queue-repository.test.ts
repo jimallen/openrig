@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -41,7 +40,7 @@ describe("QueueRepository", () => {
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     // W1 MF2: a nudge-intended terminal handoff now requires an attached wake-intent
     // store (production always wires one at startup) — mirror that in the harness.
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), fixtureSeatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -49,7 +48,7 @@ describe("QueueRepository", () => {
   afterEach(() => db.close());
 
   it("leaves a pending wake untouched when its destination becomes ambiguous", async () => {
-    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
+    const outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, fixtureSeatDirectory);
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
     const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
@@ -1054,7 +1053,7 @@ describe("QueueRepository", () => {
         },
       };
       const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
-      nudgingRepo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), fixtureSeatDirectory); // W1 MF2: handoff needs a wake-intent store
+      nudgingRepo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory); // W1 MF2: handoff needs a wake-intent store
       const original = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -1600,7 +1599,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    repo.attachOutbox(new OutboxHandler(db, new DeliveryAttributionLedger()), fixtureSeatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -1827,7 +1826,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
     const minPorts = sqliteQueuePorts(minDb);
     const minRepo = new QueueRepository(minDb, minBus, minPorts);
-    minRepo.attachOutbox(new OutboxHandler(minDb, new DeliveryAttributionLedger()), fixtureSeatDirectory);
+    minRepo.attachOutbox(new OutboxHandler(minDb), fixtureSeatDirectory);
 
     const events: PersistedEvent[] = [];
     minBus.subscribe((e) => events.push(e));

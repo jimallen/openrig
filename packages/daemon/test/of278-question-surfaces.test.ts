@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -153,7 +152,7 @@ describe("MessageStore.openFor counts what waits for one seat, oldest by time", 
     insert("m3", "s@r", "received", "delivered", "2031-03-04T08:00:00.000Z");
     insert("m4", "other@r", "accepted", "pending", "2031-03-04T07:00:00.000Z");
     insert("m5", "s@r", null, "delivered", "2031-03-04T06:00:00.000Z");
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     expect(store.openFor("s@r")).toEqual({ open: 2, oldestAcceptedAt: "2031-03-04T09:00:00.000Z", oldestAcceptedAtText: "2031-03-04T09:00:00.000Z" });
     expect(store.openFor("other@r")).toEqual({ open: 1, oldestAcceptedAt: "2031-03-04T07:00:00.000Z", oldestAcceptedAtText: "2031-03-04T07:00:00.000Z" });
     expect(store.openFor("nobody@r")).toBeNull();
@@ -220,7 +219,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
-    const messages = new MessageStore(db, new DeliveryAttributionLedger());
+    const messages = new MessageStore(db);
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
     store.recordHookEvent({ sessionName: "exec-cos@eztrack", runtime: "claude-code", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: iso(T0) });
     const put = (id: string, ts: string) => db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, ts_dispatched, message_state) VALUES (?, 'b@eztrack', 'exec-cos@eztrack', 'x', 'pending', ?, 'attempting')").run(id, ts);

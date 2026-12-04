@@ -201,9 +201,6 @@ export interface SeatMessages {
   /** `message` and the rows that go out with it, in staging order, which is rowid. Only rows that can be one text: still open, and for the same
    *  seat, lane and occupant. A member that left any of those goes on its own when its turn comes. */
   groupOf(message: StoredMessage): StoredMessage[];
-  /** Write-ahead for an attempt: the count and the next time are committed before a byte leaves, so a crash mid-attempt resumes from
-   *  here on the same schedule. The CAS on `attempts` means one claim per attempt. Leaves `accepted`. */
-  claimAttempt(message: StoredMessage, nextAttemptAtMs: number): boolean;
   /** One attempt of one text: every row claims it, or none does. A claimed row remains pump-owned through retries until settled. */
   claimAttempts(messages: readonly StoredMessage[], nextAttemptAtMs: number): PumpCustody | null;
   /** The nonce every attempt of this message carries, or null before its first. A gate's record is this message's only under it. */

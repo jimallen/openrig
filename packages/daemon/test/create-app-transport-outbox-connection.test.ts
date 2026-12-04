@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import Database from "better-sqlite3";
@@ -33,7 +32,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const sessionTransport = transportDb
     ? new SessionTransport({ seatHistory: testSeatHistory(transportDb), seatInventoryFacts: testSeatInventoryFacts(transportDb), seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(transportDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb)).db), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
     : undefined;
-  return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb, new DeliveryAttributionLedger()) } : {}) });
+  return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }
 
 describe("createApp: a session transport and the route outbox must share one connection", () => {

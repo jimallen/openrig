@@ -2,7 +2,6 @@
 // database the test already hands that class (a plain function of the db, never a hidden global).
 import type Database from "better-sqlite3";
 import { MessageStore, OutboxHandler } from "../../src/adapters/sqlite-outbox-entries.js";
-import { DeliveryAttributionLedger } from "../../src/domain/seat-messaging/delivery-attribution.js";
 import type { OutboxPorts } from "../../src/domain/outbox-ports.js";
 import { DbSeatDirectory } from "../../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
@@ -14,9 +13,9 @@ export const noSeatBindingsDirectory: SeatDirectory = { fate: () => ({ kind: "go
 /** For curated schemas without the occupant-tenure records the directory requires. */
 export const noSeatRecordsDirectory: SeatDirectory = { fate: () => ({ kind: "gone", reason: "fixture has no seat-directory records" }) };
 
-export function testOutboxPorts(db: Database.Database, attribution = new DeliveryAttributionLedger()): OutboxPorts {
-  const outbox = new OutboxHandler(db, attribution);
-  return { outbox, seatMessages: new MessageStore(db, attribution), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };
+export function testOutboxPorts(db: Database.Database): OutboxPorts {
+  const outbox = new OutboxHandler(db);
+  return { outbox, seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };
 }
 
 /** For a fixture whose database is a hand-made stand-in typed `any` (compaction-preparation.test.ts): the same bundle, over whatever that stand-in is. */

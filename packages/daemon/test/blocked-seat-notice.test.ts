@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -133,7 +132,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
   const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") || s === HUMAN });
 
   it("the store names who sent the seat's open messages, each once, oldest first, and no one whose message ended", () => {
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     for (const [id, sender] of [["a", "qa@r"], ["b", "lead@r"], ["c", "qa@r"], ["d", "ux@r"]] as const) store.accept({ id: messageId(id), seat: "dev@r", sender, body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "dev@r"));
     store.accept({ id: messageId("e"), seat: "other@r", sender: "ops@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "other@r"));
     db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'd'").run();
@@ -148,7 +147,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
   const items = () => db.prepare("SELECT qitem_id, destination_session, source_session, body, summary FROM queue_items ORDER BY rowid").all() as Array<Record<string, string | null>>;
 
   it("names an urgent head and its own acceptance time when an older routine message waits behind it", async () => {
-    const store = new MessageStore(db, new DeliveryAttributionLedger());
+    const store = new MessageStore(db);
     const target = targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "cos@ok");
     store.accept({ id: messageId("routine"), seat: "cos@ok", sender: "lead@ok", body: "old" }, target);
     store.accept({ id: messageId("urgent"), seat: "cos@ok", sender: "lead@ok", body: "new", urgency: "urgent" }, target);

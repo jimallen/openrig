@@ -1,4 +1,3 @@
-import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -86,7 +85,7 @@ describe("startup text through the pump", () => {
     forceSessionStatus(sessions, sessionId, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
-    store = new MessageStore(db, new DeliveryAttributionLedger());
+    store = new MessageStore(db);
     guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     seen = new Set();
     attempts = [];
@@ -352,7 +351,7 @@ describe("startup text through the pump", () => {
       });
       it("never records on a note: the hand-off has no short form to find", () => {
         store.accept({ id: messageId("x"), seat: SEAT, sender: "startup@system", body: "b" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-        store.claimAttempt(store.headOf(SEAT)!, 0);
+        store.claimAttempts([store.headOf(SEAT)!], 0);
         store.markParts(messageId("x"), 1);
         expect((tmux.messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${store.nonceOf(messageId("x"))}]`);
       });
