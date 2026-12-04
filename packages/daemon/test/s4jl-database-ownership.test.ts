@@ -6,7 +6,7 @@ import fs, { chmodSync, existsSync, linkSync, readFileSync, mkdirSync, mkdtempSy
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { createDatabaseOwnershipClaim } from "../src/adapters/sqlite-database-ownership.js";
 import { claimDaemonDatabase } from "../src/daemon-database-claim.js";
@@ -38,8 +38,13 @@ afterEach(async () => {
       await exited;
     }
   }
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   ownershipRoot = undefined;
+});
+
+// Daemon claims retain file identities for the process lifetime. Keep the files
+// until this file finishes so a later row cannot inherit an earlier inode.
+afterAll(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 function scratchDb(): string {
@@ -368,6 +373,7 @@ if (result.kind === "owned") result.release();`;
 });
 
 describe("workspaces-s4jl: the daemon claims its database before it opens it", () => {
+  let firstClaimedPath: string | undefined;
   it("refuses to start when another process owns the database, naming the lock and what to do", async () => {
     const dbPath = scratchDb();
     const holder = claimInChild(dbPath, 0);
@@ -385,6 +391,7 @@ describe("workspaces-s4jl: the daemon claims its database before it opens it", (
 
   it("holds the claim for the life of the process, keeps it on a second start, and never claims an in-memory database", async () => {
     const dbPath = scratchDb();
+    firstClaimedPath = dbPath;
     const claims: string[] = [];
     const counting = (path: string, opts: { waitMs: number }) => { claims.push(path); return claimDatabaseOwnership(path, opts); };
     claimDaemonDatabase(dbPath, counting, 0);
@@ -395,6 +402,9 @@ describe("workspaces-s4jl: the daemon claims its database before it opens it", (
     expect(await kind).toBe("owned_elsewhere");
   });
   it("a second in-process start through a hard link reuses the already held identity", () => {
+    if (firstClaimedPath !== undefined) {
+      expect(existsSync(firstClaimedPath), "an earlier retained claim must still name its original file").toBe(true);
+    }
     const dbPath = scratchDb();
     writeFileSync(dbPath, "");
     const alias = `${dbPath}.hardlink`;
