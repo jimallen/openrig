@@ -1,3 +1,4 @@
+import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -161,6 +162,7 @@ function on(db: DB) {
   const eventBus = new EventBus(db, eventLog);
   return {
     db,
+    endpoints: new SqliteNativeEndpoints(db),
     rigRepo,
     sessionRecords,
     sessionNames: new SqliteSessionNameLookup(db),

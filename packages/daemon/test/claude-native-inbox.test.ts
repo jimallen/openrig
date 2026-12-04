@@ -1,3 +1,4 @@
+import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -12,8 +13,9 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { publicOutboxEntry, WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
-  ClaudeNativeInbox, nativeMarker, parseNativeMarkers, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeInboxDeps, type NativeSeatGate, type ProcessRow,
+  ClaudeNativeInbox, nativeMarker, parseNativeMarkers, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeEndpointRow, type NativeInboxDeps, type NativeSeatGate, type ProcessRow,
 } from "../src/domain/claude-native-inbox.js";
+import { FakeNativeEndpoints } from "./helpers/fake-native-endpoints.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -24,6 +26,54 @@ import { endpointLost } from "../src/domain/seat-messaging/endpoint-lost.js";
 // 7w59 N1: seat_lacks_accept_setting is a live endpoint that lacks the setting, not a lost one.
 const LOST_BY_DESIGN = new Set(["socket_missing", "claude_pid_dead", "claude_not_in_seat_pane"]);
 
+describe("native endpoint storage boundary", () => {
+  it("refuses registration when the supplied endpoint store is unavailable", async () => {
+    const endpoints = new FakeNativeEndpoints(false);
+    const overrides = { endpoints, enabled: () => true };
+    const f = make(overrides);
+    await expect(register(f)).resolves.toBeNull();
+  });
+
+  it("returns the endpoint supplied by the endpoint store", () => {
+    const endpoints = new FakeNativeEndpoints();
+    endpoints.put(sampleEndpoint());
+    const f = make({ endpoints, enabled: () => true });
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))).toEqual(sampleEndpoint());
+  });
+
+  it("stores a registration in the supplied endpoint store", async () => {
+    const endpoints = new FakeNativeEndpoints();
+    const f = make({ endpoints, enabled: () => true });
+    const registered = await register(f);
+    expect(registered?.probe_result).toBe("pass");
+    expect(endpoints.rowFor(mintNodeId("node-a"))).toEqual(registered);
+    expect(f.db.prepare("SELECT count(*) AS n FROM seat_native_endpoints").get()).toEqual({ n: 0 });
+  });
+
+  it("reconciles the transcripts supplied by the endpoint store at boot", () => {
+    const endpoints = new FakeNativeEndpoints();
+    endpoints.put(sampleEndpoint());
+    const calls: Array<[string, Array<string | null>]> = [];
+    const gate: NativeSeatGate = {
+      reconcile: (seat, transcripts) => { calls.push([seat, transcripts]); return { received: [], cleared: [] }; },
+      seenBy: () => null,
+      markReceived: () => undefined,
+    };
+    const f = make({ endpoints, gate, enabled: () => true });
+    f.inbox.reconcileAtBoot();
+    expect(calls).toEqual([[SEAT, [TRANSCRIPT]]]);
+  });
+
+  it("heals a failed endpoint in the supplied store after a successful re-probe", async () => {
+    const endpoints = new FakeNativeEndpoints();
+    endpoints.put({ ...sampleEndpoint(), probe_result: "fail:exec_path_unresolved" });
+    const f = make({ endpoints, enabled: () => true });
+    expect(await f.inbox.eligibility(SEAT)).toMatchObject({ ok: false, reason: "probe_fail:exec_path_unresolved" });
+    await f.inbox.idle();
+    expect(endpoints.rowFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.314" });
+  });
+});
+
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 
@@ -32,6 +82,13 @@ const SENDER = "dev-lead@rig1";
 const SOCK = "/tmp/cc-socks/4242.sock";
 const TRANSCRIPT = "/fake/transcript.jsonl";
 const ACCEPT_ARGS = `claude --dangerously-skip-permissions --settings {"skipDangerousModePermissionPrompt":true,${ACCEPT_SETTING_ARGV_FRAGMENT}}`;
+
+function sampleEndpoint(): NativeEndpointRow {
+  return { node_id: mintNodeId("node-a"), session_name: mintSessionName(SEAT), generation: "gen-1", socket_path: SOCK,
+    transcript_path: TRANSCRIPT, claude_pid: 4242, exec_path: "/bin/claude", claude_version: "2.1.314", probe_result: "pass",
+    name_envelope: 0, registered_at: "2026-10-30T12:00:00.000Z" };
+}
+
 
 interface Fake {
   db: Database.Database; outbox: OutboxHandler; inbox: ClaudeNativeInbox;
@@ -65,7 +122,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
   } as Fake;
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
-    db, sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
+    db, endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
     enabled: () => f.enabled,
     panePid: async () => f.panePid,
     listProcesses: async () => f.procs,
@@ -232,6 +289,17 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     s.unreadable();
     s.startedIs(new Date(s.f.clock.t - 60_000));
     expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+  });
+
+  it.each([
+    ["2026-10-30T13:00:00+01:00", "pass"],
+    ["2026-10-30T12:00:00.000Z", "pass"],
+    ["not a registration time", "fail:exec_path_unresolved"],
+  ] as const)("keeps the existing decision for stored registration time %s", async (stored, expected) => {
+    const s = await passedThen();
+    s.f.db.prepare("UPDATE seat_native_endpoints SET registered_at = ? WHERE node_id = ?").run(stored, "node-a");
+    s.unreadable();
+    expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
   });
 
   // OF-191 nit: the rule is "start time NOT AFTER the earlier registration". A process that started in the very
@@ -1010,7 +1078,7 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
+    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
       listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
       probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);

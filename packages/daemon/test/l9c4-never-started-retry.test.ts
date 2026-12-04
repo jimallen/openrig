@@ -1,3 +1,4 @@
+import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -85,7 +86,7 @@ describe("same-id retries after a native write", () => {
       const now = Date.now();
       const log = new SqliteRigEventLog(db);
       vi.spyOn(log, "hasAgentBoundarySince").mockReturnValue(true);
-      const inbox = new ClaudeNativeInbox({ db, sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+      const inbox = new ClaudeNativeInbox({ db, endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
         eventLog: log, now: () => new Date(now), deadlineMs: 1, outbox: ports.outbox, enabled: () => true,
         panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
         write: () => { nativeWrites++; return Promise.resolve("all" as const); }, fileIncludes: () => false,

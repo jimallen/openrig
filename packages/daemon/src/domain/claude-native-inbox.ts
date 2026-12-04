@@ -18,7 +18,9 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 import { randomBytes } from "node:crypto";
 import { targetNode } from "./seat-messaging/target-node.js";
 import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
-import { storedInstantOf } from "./time-values.js";
+import { storedInstantOf, timeTextOf } from "./time-values.js";
+import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from "./native-endpoints.js";
+export type { NativeEndpointRow } from "./native-endpoints.js";
 import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
@@ -42,21 +44,6 @@ export const INJECT_FORMAT_LITERAL = '{"type":"user","message":{"role":"user","c
 /** The setting a seat's running claude must carry in its argv for native delivery (launch-flag scope, §8 P3/P10). */
 export const ACCEPT_SETTING_ARGV_FRAGMENT = '"crossSessionInbound":"accept"';
 
-export interface NativeEndpointRow {
-  node_id: NodeId;
-  session_name: SessionName | null;
-  generation: string | null;
-  socket_path: string | null;
-  transcript_path: string | null;
-  claude_pid: number | null;
-  exec_path: string | null;
-  claude_version: string | null;
-  probe_result: string | null;
-  /** ncomms-3d: 1 when the binary parses the sender-name envelope (the launch probe found its parser literal). */
-  name_envelope?: number | null;
-  registered_at: string;
-}
-
 export interface ProcessRow { pid: number; ppid: number; args: string }
 
 /** S2: the seat's own gate, the seen store its relay writes before the agent sees a prompt (adapters/hook-seen-store.ts). Absent: the
@@ -72,6 +59,7 @@ export interface NativeSeatGate {
 /** OS and tmux access, injected so tests never reach a live seat, socket or process. */
 export interface NativeInboxDeps {
   db: Database.Database;
+  endpoints: NativeEndpoints;
   /** The running-seat lookup reads on the inbox transaction connection. */
   sessionNames: SessionNameLookup;
   seatDirectory: SeatDirectory;
@@ -212,7 +200,7 @@ export class ClaudeNativeInbox {
   }
 
   private hasTables(): boolean {
-    return this.deps.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='seat_native_endpoints'").get() !== undefined;
+    return this.deps.endpoints.available();
   }
 
   /** SessionStart: the relay reports the seat's socket, transcript and claude pid. The binary is found from the pid and
@@ -225,16 +213,14 @@ export class ClaudeNativeInbox {
     let execPath = probedPath, version = probedVersion, probe = probed, envelope = probedEnvelope;
     const kept = REINSPECTION_FAILURES.has(probe) ? await this.provenSameProcess(input) : null;
     if (kept) { execPath = kept.exec_path; version = kept.claude_version; probe = "pass"; envelope = kept.name_envelope === 1; }
-    const row: NativeEndpointRow = {
+    const registeredAt = this.now().toISOString();
+    const row = {
       node_id: input.nodeId, session_name: input.sessionName, generation: input.generation, socket_path: input.socketPath,
       transcript_path: input.transcriptPath, claude_pid: input.claudePid, exec_path: execPath, claude_version: version,
-      probe_result: probe, name_envelope: envelope ? 1 : 0, registered_at: this.now().toISOString(),
-    };
-    this.deps.db.prepare(`INSERT INTO seat_native_endpoints (node_id, session_name, generation, socket_path, transcript_path, claude_pid, exec_path, claude_version, probe_result, name_envelope, registered_at)
-      VALUES (@node_id, @session_name, @generation, @socket_path, @transcript_path, @claude_pid, @exec_path, @claude_version, @probe_result, @name_envelope, @registered_at)
-      ON CONFLICT(node_id) DO UPDATE SET session_name=excluded.session_name, generation=excluded.generation, socket_path=excluded.socket_path,
-        transcript_path=excluded.transcript_path, claude_pid=excluded.claude_pid, exec_path=excluded.exec_path, claude_version=excluded.claude_version,
-        probe_result=excluded.probe_result, name_envelope=excluded.name_envelope, registered_at=excluded.registered_at`).run(row);
+      probe_result: probe, name_envelope: envelope ? 1 : 0, registered_at: registeredAt,
+    } satisfies NativeEndpointRow;
+    const { registered_at, ...endpoint } = row;
+    this.deps.endpoints.upsert({ ...endpoint, registeredAtText: timeTextOf(registered_at) });
     if (input.claudePid !== null && prior?.claude_pid !== input.claudePid) this.reconcileGate(input.sessionName, [prior?.transcript_path ?? null, input.transcriptPath]);
     return row;
   }
@@ -315,8 +301,8 @@ export class ClaudeNativeInbox {
   private async reprobe(endpoint: NativeEndpointRow): Promise<void> {
     const found = await this.probeProcess({ claudePid: endpoint.claude_pid, execPath: endpoint.exec_path, transcriptPath: endpoint.transcript_path });
     if (found.probe !== "pass") return;
-    this.deps.db.prepare("UPDATE seat_native_endpoints SET exec_path=@exec_path, claude_version=@claude_version, probe_result='pass', name_envelope=@name_envelope WHERE node_id=@node_id AND claude_pid=@claude_pid AND probe_result=@was")
-      .run({ exec_path: found.execPath, claude_version: found.version, name_envelope: found.envelope ? 1 : 0, node_id: endpoint.node_id, claude_pid: endpoint.claude_pid, was: endpoint.probe_result });
+    this.deps.endpoints.repairProbe({ execPath: found.execPath, version: found.version, nameEnvelope: found.envelope,
+      nodeId: endpoint.node_id, claudePid: endpoint.claude_pid, was: endpoint.probe_result });
   }
 
   /** S2, a new agent process on the seat: the crash window (M5) and a hook that crashed both leave the seen store and the transcript
@@ -347,7 +333,7 @@ export class ClaudeNativeInbox {
    *  unless its process is proven dead, so this is safe for a seat that is still running. */
   reconcileAtBoot(): void {
     if (!this.deps.gate || !this.hasTables()) return;
-    for (const row of this.deps.db.prepare("SELECT session_name AS seat, transcript_path AS transcript FROM seat_native_endpoints WHERE session_name IS NOT NULL").all() as Array<{ seat: string; transcript: string | null }>) {
+    for (const row of this.deps.endpoints.sessions()) {
       this.reconcileGate(row.seat, [row.transcript]);
     }
   }
@@ -361,19 +347,29 @@ export class ClaudeNativeInbox {
    *  registration (a recycled pid starts later). With no start time known, nothing is kept: the failure stands. */
   private async provenSameProcess(input: { nodeId: NodeId; sessionName: SessionName; generation: string | null; socketPath: string; claudePid: number | null }): Promise<NativeEndpointRow | null> {
     if (!input.claudePid || !this.deps.processStartedAt) return null;
-    const prior = this.endpointFor(input.nodeId);
+    const snapshot = this.endpointSnapshotFor(input.nodeId);
+    const prior = snapshot ? this.endpointRow(snapshot) : null;
     if (!prior || prior.probe_result !== "pass" || !prior.claude_version || !prior.exec_path) return null;
     if (prior.claude_pid !== input.claudePid || prior.socket_path !== input.socketPath
       || prior.session_name !== input.sessionName || prior.generation !== input.generation) return null;
     let started: Date | null = null;
     try { started = await this.deps.processStartedAt(input.claudePid); } catch { started = null; }
-    const registered = Date.parse(prior.registered_at);
-    return started && Number.isFinite(registered) && started.getTime() <= registered ? prior : null;
+    const registered = snapshot?.registration.at;
+    return started && registered && started.getTime() <= Date.parse(registered) ? prior : null;
   }
 
   endpointFor(nodeId: NodeId): NativeEndpointRow | null {
-    if (!this.hasTables()) return null;
-    return (this.deps.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as NativeEndpointRow | undefined) ?? null;
+    const snapshot = this.endpointSnapshotFor(nodeId);
+    return snapshot ? this.endpointRow(snapshot) : null;
+  }
+
+  private endpointSnapshotFor(nodeId: NodeId): NativeEndpointSnapshot | null {
+    return this.hasTables() ? this.deps.endpoints.get(nodeId) : null;
+  }
+
+  private endpointRow(snapshot: NativeEndpointSnapshot): NativeEndpointRow {
+    const { registration, ...endpoint } = snapshot;
+    return { ...endpoint, registered_at: registration.text };
   }
 
   /** The current node and runtime a running session name answers to, or null. */

@@ -248,6 +248,7 @@ import { labelForTmuxSend } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
 import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
+import { SqliteNativeEndpoints } from "./adapters/sqlite-native-endpoints.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
@@ -2038,7 +2039,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     isAgentSeat: (sender: string) => !/@system$/.test(sender) && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({
-    db,
+    db, endpoints: new SqliteNativeEndpoints(db),
     sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
     eventLog: eventBus.eventLog,

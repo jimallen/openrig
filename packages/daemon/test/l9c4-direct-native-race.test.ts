@@ -1,3 +1,4 @@
+import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -45,7 +46,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       const sentText = vi.spyOn(tmux, "sendMessage");
       const submitted = vi.spyOn(tmux, "sendKeystrokes");
       if (scenario === "unique") { sentText.mockResolvedValue({ ok: true }); submitted.mockResolvedValue({ ok: true }); }
-      const inbox = new ClaudeNativeInbox({ db, sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+      const inbox = new ClaudeNativeInbox({ db, endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
         eventLog: new SqliteRigEventLog(db), outbox: ports.outbox, enabled: () => true, panePid: () => Promise.resolve(null),
         listProcesses: () => Promise.resolve([]), socketExists: () => false, write: () => Promise.resolve("none"), fileIncludes: () => false,
         probeBinary: () => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }), liveGeneration: () => null });
