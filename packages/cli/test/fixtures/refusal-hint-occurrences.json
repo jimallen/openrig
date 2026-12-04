@@ -1253,7 +1253,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/down.ts:174",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared rig-handle resolver discards the response."
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -4433,7 +4433,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/add.ts:125",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared resolver loses the response before this command receives it."
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/add.ts",
@@ -5668,7 +5668,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/edge.ts:25",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/edge.ts",
@@ -5677,7 +5677,7 @@
       "verdict": "connect delegates to rig-handle resolver which discards refusal body and may pass through the handle",
       "evidence": "packages/cli/src/commands/edge.ts:20-31; packages/cli/src/rig-handle.ts:78-85",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/edge.ts",
@@ -5695,7 +5695,7 @@
       "verdict": "connect delegates to rig-handle resolver which discards refusal body and may pass through the handle",
       "evidence": "packages/cli/src/commands/edge.ts:20-31; packages/cli/src/rig-handle.ts:78-85",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/edge.ts",
@@ -6464,7 +6464,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/spec-source.ts:21",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "workspaces-yrq3 group 1: preserve and report the resolver refusal"
     },
     {
       "file": "packages/cli/src/commands/spec-source.ts",
