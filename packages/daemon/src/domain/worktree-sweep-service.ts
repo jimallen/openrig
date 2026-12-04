@@ -9,9 +9,10 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep,
+  parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
+import type { KeepReason } from "./worktree-removal.js";
 
 export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
 export const WORKTREE_SWEEP_HUMAN = "human@kernel";
@@ -65,8 +66,12 @@ export interface WorktreeSweepPorts {
   rigs(): readonly SweepRig[];
   rig(rigId: RigId): SweepRig | null;
   liveSeats(): LiveSeats;
+  /** All seats in every rig, including stopped and archived seats. A failure is never absence. */
+  existingSeats(): LiveSeats;
   inventory: WorktreeInventory;
   processCwds(): Promise<ProcessCwds>;
+  /** Apply the shared removal rule to a candidate; no empty result unless every fact was read. */
+  assessRemoval(repo: SweepRepo, tree: WorktreeFacts, listing: RepoListing, processes: ProcessCwds): Promise<readonly KeepReason[]>;
   recipient(rigId: RigId): SweepRecipient;
   ledger: SweepLedger;
   file(notice: SweepNotice): Promise<void>;
@@ -178,12 +183,44 @@ export class WorktreeSweepService {
       errors.push(`the live seats could not be read: ${message(err)}`);
       live = { ok: false, reason: message(err) };
     }
+    let existing: LiveSeatsRead;
+    try { existing = this.ports.existingSeats(); } catch (err) {
+      errors.push(`the existing seats could not be read: ${message(err)}`);
+      existing = { ok: false, reason: message(err) };
+    }
     const processes = await this.ports.processCwds().catch((err: unknown): ProcessCwds => ({ ok: false, reason: message(err) }));
     if (!processes.ok) errors.push(`the process table could not be read: ${processes.reason}`);
     const swept: RepoSweep[] = [];
     for (const repo of repos.values()) {
       try {
-        swept.push(sweepRepo(repo, await this.ports.inventory.list(repo), live, processes));
+        const listing = await this.ports.inventory.list(repo);
+        const initial = sweepRepo(repo, listing, live, processes);
+        const rows = [];
+        for (const row of initial.rows) {
+          if (row.cls !== "OWNER_STOPPED") { rows.push(row); continue; }
+          if ("ok" in existing) {
+            rows.push({ ...row, cls: "UNREADABLE" as const, why: `the existing seats could not be read (${existing.reason}), so owner absence is unknown` });
+            continue;
+          }
+          const tree = listing.trees.find((candidate) => candidate.path === row.path)!;
+          const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
+          if (!owner || (owner.node !== null && existing.nodeIds.has(owner.node)) || (owner.session !== null && existing.sessions.has(owner.session))) {
+            rows.push(row);
+            continue;
+          }
+          if (repo.mergeTarget === null) {
+            rows.push({ ...row, why: "owner absent; no merge target is known, so removal safety is unknown" });
+            continue;
+          }
+          try {
+            const reasons = await this.ports.assessRemoval(repo, tree, listing, processes);
+            rows.push(reasons.length ? { ...row, why: `owner absent; not safe to remove: ${reasons.map((r) => r.detail).join("; ")}` }
+              : { ...row, cls: "SAFE_TO_REMOVE" as const, why: `owner absent from every rig; clean and merged into ${repo.mergeTarget}; removal checks passed at sweep time` });
+          } catch (err) {
+            rows.push({ ...row, cls: "UNREADABLE" as const, why: `removal checks failed: ${message(err)}` });
+          }
+        }
+        swept.push({ ...initial, rows });
       } catch (err) {
         swept.push({ repo, error: `the worktrees could not be listed: ${message(err)}`, rows: [] });
       }

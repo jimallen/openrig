@@ -32,11 +32,13 @@ function harness(over: Partial<WorktreeSweepPorts> = {}) {
     rigs: () => rigs,
     rig: (id) => rigs.find((r) => r.rigId === id) ?? null,
     liveSeats: () => ({ sessions: new Set(), nodeIds: new Set() }),
+    existingSeats: () => ({ sessions: new Set(), nodeIds: new Set() }),
     inventory: {
       repoOf: (cwd) => Promise.resolve(cwd.startsWith("/r/") ? repo : null),
       list: (r) => { listCalls.push(r.mainWorktree); return Promise.resolve(listing); },
     },
     processCwds: (): Promise<ProcessCwds> => Promise.resolve({ ok: true, cwds: [] }),
+    assessRemoval: () => Promise.resolve([]),
     recipient: () => recipient,
     ledger: { lastFiled: (id) => ledger.get(id) ?? null, record: (id, fp) => { ledger.set(id, fp); } },
     file: (n) => { filed.push(n); return Promise.resolve(); },

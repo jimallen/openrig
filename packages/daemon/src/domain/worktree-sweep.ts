@@ -6,7 +6,7 @@
 // REPORT ONLY. Nothing here removes a tree, deletes a branch or stops a process, and nothing here names git, the file system or /proc: the facts
 // arrive through the ports in worktree-sweep-service.ts and this module turns them into rows.
 //
-// NO REMOVAL JUDGEMENT. Whether a tree may be removed is one rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
+// Removal safety uses the same rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
 // merged into the remote default branch, clean, unlocked, not in use, not freshly touched (CoS, 2026-11-25 20:39Z, option A). This core reports
 // only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement. Every worktree row's next command is
 // `rig worktree gc`'s dry run, which applies that rule and marks each tree REMOVE or KEEP with its reason (workspaces-2kk9 U1, verify-qa F3; it
@@ -48,11 +48,11 @@ export const SWEEP_GC_NOTE = "Each `rig worktree gc ... --dry-run` command marks
 export const SWEEP_ROWS_MAX = 200;
 
 export type SweepClass =
-  | "PRUNABLE" | "OUTSIDE" | "LIVE" | "LOCKED" | "UNREADABLE" | "DIRTY" | "UNKNOWN_OWNER" | "OWNER_STOPPED" | "STRAY";
+  | "PRUNABLE" | "OUTSIDE" | "LIVE" | "LOCKED" | "UNREADABLE" | "DIRTY" | "UNKNOWN_OWNER" | "OWNER_STOPPED" | "SAFE_TO_REMOVE" | "STRAY";
 
 /** The order rows are listed in, and the summary's count order. */
 export const SWEEP_CLASS_ORDER: readonly SweepClass[] = [
-  "PRUNABLE", "OUTSIDE", "STRAY", "LOCKED", "UNREADABLE", "DIRTY", "UNKNOWN_OWNER", "OWNER_STOPPED", "LIVE",
+  "PRUNABLE", "OUTSIDE", "STRAY", "LOCKED", "UNREADABLE", "DIRTY", "UNKNOWN_OWNER", "OWNER_STOPPED", "SAFE_TO_REMOVE", "LIVE",
 ];
 
 /** A repo the rig's seats work in: git's common dir (its identity), its main work tree, and the ref its origin/HEAD names (`origin/main`),
@@ -263,7 +263,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
 
   const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE")
     .map((c) => [c, listedRows.filter((r) => r.cls === c).length] as const).filter(([, n]) => n > 0)
-    .map(([c, n]) => `${c.toLowerCase().replace("_", " ")} ${n}`);
+    .map(([c, n]) => `${c.toLowerCase().replaceAll("_", " ")} ${n}`);
   const rig = escapeSweepField(report.rigName);
   const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${errors.length ? `, ${errors.length} error(s)` : ""}`;
 

@@ -1872,6 +1872,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
   const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
+  const { assessSweepRemoval } = await import("./adapters/node-worktree-sweep-safety.js");
+  const { composeSeatName, deriveSessionName } = await import("./domain/session-name.js");
   const sweepRigOf = (rigId: RigId) => {
     const rig = rigRepo.getRig(rigId);
     if (!rig) return null;
@@ -1885,8 +1887,25 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const live = rigRepo.listRigs().flatMap((r) => sessionRecords.latestLiveSessionsOfRig(r.id));
       return { sessions: new Set(live.map((s) => String(s.sessionName))), nodeIds: new Set(live.map((s) => String(s.nodeId))) };
     },
+    existingSeats: () => {
+      const sessions = new Set<string>();
+      const nodeIds = new Set<string>();
+      for (const rig of rigRepo.listRigs({ includeArchived: true })) {
+        const detail = rigRepo.getRig(rig.id);
+        if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
+        for (const node of detail.nodes) {
+          nodeIds.add(String(node.id));
+          sessions.add(String(composeSeatName(node.logicalId, rig.name)));
+          sessions.add(String(deriveSessionName(rig.name, node.logicalId)));
+          if (node.binding?.tmuxSession) sessions.add(String(node.binding.tmuxSession));
+          for (const session of sessionRecords.sessionsOfSeat(node.id, "creation")) sessions.add(String(session.session_name));
+        }
+      }
+      return { sessions, nodeIds };
+    },
     inventory: nodeWorktreeInventory(),
     processCwds: hostProcessCwds(),
+    assessRemoval: assessSweepRemoval,
     recipient: (rigId) => {
       const cos = rigChiefOfStaff(db, rigId);
       return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
