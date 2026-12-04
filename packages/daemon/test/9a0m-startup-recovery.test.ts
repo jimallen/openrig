@@ -2,6 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { createDaemon } from "../src/startup.js";
 import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -66,6 +71,37 @@ it("does not start senders if wake recovery cannot complete", async () => {
     expect(nativeSpy).not.toHaveBeenCalled();
   } finally {
     recoverySpy.mockRestore(); pumpSpy.mockRestore(); nativeSpy.mockRestore();
+    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it("reconciles an abandoned direct delivery when the daemon boots", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "9a0m-direct-recovery-"));
+  const saved = new Map(["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL"].map(key => [key, process.env[key]]));
+  process.env.OPENRIG_HOME = join(dir, "home");
+  process.env.OPENRIG_DB = join(dir, "test.sqlite");
+  delete process.env.OPENRIG_URL;
+  delete process.env.OPENRIG_PORT;
+  process.env.OPENRIG_NO_KERNEL = "1";
+  try {
+    const db = createDb(process.env.OPENRIG_DB);
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const outbox = new OutboxHandler(db);
+      outbox.record({ outboxId: "direct-crash", senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
+      expect(outbox.claimDelivery(["direct-crash"])).not.toBeNull();
+      expect(outbox.getById("direct-crash")?.deliveryState).toBe("sending");
+    } finally { db.close(); }
+    const daemon = await createDaemon({ dbPath: process.env.OPENRIG_DB, tmuxExec: () => Promise.resolve("") });
+    try {
+      expect(new OutboxHandler(daemon.db).getById("direct-crash")).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "crash_reconciled" });
+    } finally {
+      daemon.contextMonitor.stop();
+      daemon.eventLoopMonitor.stop();
+      daemon.db.close();
+    }
+  } finally {
     for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(dir, { recursive: true, force: true });
   }
