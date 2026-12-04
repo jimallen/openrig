@@ -219,6 +219,8 @@ export interface QueueItems {
   deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[];
   /** Whether this store supports one optional Queue item field. */
   supportsOptionalField(field: QueueOptionalField): boolean;
+  /** Whether the store supports the bounded creation-ordered list path. */
+  supportsBoundedCreatedWindow(): boolean;
   /** Insert a validated new item inside the caller's transaction. */
   insertCreatedItem(item: QueueItemCreation): void;
   /** Persist a validated handoff successor in the caller's transaction. */

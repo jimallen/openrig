@@ -31,3 +31,33 @@ describe("Queue item optional field capabilities", () => {
     db.close(); expect(items.supportsOptionalField("summary")).toBe(false);
   });
 });
+
+
+describe("Queue created-list capability", () => {
+  it("keeps the creation-time index probe behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = \?/);
+    expect(source).toContain("this.items.supportsBoundedCreatedWindow()");
+  });
+
+  it("observes index creation and removal on each call", () => {
+    const { db, items } = fixture();
+    db.exec("CREATE TABLE queue_items (ts_created TEXT)");
+    expect(items.supportsBoundedCreatedWindow()).toBe(false);
+    db.exec("CREATE INDEX unrelated ON queue_items(ts_created)");
+    expect(items.supportsBoundedCreatedWindow()).toBe(false);
+    db.exec("CREATE INDEX idx_queue_items_ts_created ON queue_items(ts_created)");
+    expect(items.supportsBoundedCreatedWindow()).toBe(true);
+    db.exec("DROP INDEX idx_queue_items_ts_created");
+    expect(items.supportsBoundedCreatedWindow()).toBe(false);
+  });
+
+  it("propagates failed and closed store probes", () => {
+    const { db, items } = fixture();
+    const prepare = vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("index lookup failed"); });
+    expect(() => items.supportsBoundedCreatedWindow()).toThrow("index lookup failed");
+    prepare.mockRestore();
+    db.close();
+    expect(() => items.supportsBoundedCreatedWindow()).toThrow();
+  });
+});

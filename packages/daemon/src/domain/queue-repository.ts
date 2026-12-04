@@ -873,7 +873,7 @@ export class QueueRepository {
     this.hasTargetRepoColumn = this.items.supportsOptionalField("targetRepo");
     this.hasSummaryColumn = this.items.supportsOptionalField("summary");
     this.hasHumanIntentColumn = this.items.supportsOptionalField("humanIntent");
-    this.hasCreatedIndex = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
+    this.hasCreatedIndex = this.items.supportsBoundedCreatedWindow();
     this.hasReplyToColumn = this.items.supportsOptionalField("replyTo");
     this.hasHumanQuestionsColumn = this.items.supportsOptionalField("humanQuestions");
     this.hasEvidenceRefColumn = this.items.supportsOptionalField("evidenceRef");

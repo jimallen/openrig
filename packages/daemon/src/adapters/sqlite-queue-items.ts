@@ -22,6 +22,10 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), deliveredAt: timeTextOf(row.delivered_at), receipt: row.delivery_receipt }));
   }
 
+  supportsBoundedCreatedWindow(): boolean {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
+  }
+
   supportsOptionalField(field: QueueOptionalField): boolean {
     const columns: Record<QueueOptionalField, string> = {
       targetRepo: "target_repo", summary: "summary", humanIntent: "human_intent", replyTo: "reply_to",

@@ -87,6 +87,24 @@ describe("QueueRepository", () => {
     expect(() => new QueueRepository(db, bus, ports)).toThrow();
   });
 
+  it("reads the created-list capability once from the same-connection port", () => {
+    const ports = sqliteQueuePorts(db);
+    const read = vi.spyOn(ports.items, "supportsBoundedCreatedWindow").mockReturnValue(true);
+    const subject = new QueueRepository(db, bus, ports);
+    expect(read).toHaveBeenCalledOnce();
+    expect(subject["hasCreatedIndex"]).toBe(true);
+    read.mockReturnValue(false);
+    expect(subject["hasCreatedIndex"]).toBe(true);
+    expect(new QueueRepository(db, bus, ports)["hasCreatedIndex"]).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockImplementation(() => { throw new Error("created-list capability unavailable"); });
+    expect(() => new QueueRepository(db, bus, ports)).toThrow("created-list capability unavailable");
+    vi.spyOn(ports.items, "sharesConnectionWith").mockReturnValue(false);
+    read.mockClear();
+    expect(() => new QueueRepository(db, bus, ports)).toThrow();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("reads transition capabilities from the injected same-connection port", () => {
     const ports = sqliteQueuePorts(db);
     const read = vi.spyOn(ports.transitions, "constructionCapabilities");
