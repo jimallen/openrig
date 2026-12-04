@@ -51,7 +51,7 @@ import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { configuredPathConflict, dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
-import { claimDaemonDatabase } from "./daemon-database-claim.js";
+import { claimDaemonDatabase, sweepOwnershipLocks } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
 import {
@@ -357,7 +357,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   let currentBindPlan: BindPlan = bindPlan;
   // workspaces-s4jl: own the database before createDaemon opens it, so nothing moves or removes it while this daemon runs.
   logStartupPhase("database ownership claim begin");
-  claimDaemonDatabase(dbPath);
+  const ownedIdentity = claimDaemonDatabase(dbPath);
   logStartupPhase("database ownership claim complete");
   logStartupPhase("daemon assembly begin");
   const { app, contextMonitor, db, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
@@ -480,6 +480,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   };
   logStartupPhase("listener bind begin");
   for (const host of bindHosts) listen(host);
+  // workspaces-lwpv: remove the identity lock files nobody holds, once per start, after this daemon's claim and off the startup path.
+  setImmediate(() => { sweepOwnershipLocks(ownedIdentity ? [ownedIdentity] : []); });
 
   // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener
   // when the address appears (the host's own wait for Tailscale gives up after a bound, and nothing rebound before this).

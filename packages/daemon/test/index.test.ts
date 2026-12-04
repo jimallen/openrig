@@ -26,10 +26,17 @@ const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
 const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
 vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/daemon-database-claim.js")>();
-  const { createDatabaseOwnershipClaim } = await import("../src/adapters/sqlite-database-ownership.js");
+  const { createDatabaseOwnershipClaim, createLockPruner } = await import("../src/adapters/sqlite-database-ownership.js");
   const { default: Database } = await import("better-sqlite3");
   const claim = createDatabaseOwnershipClaim(() => Database, () => ownershipTestRoot.value);
-  return { ...actual, claimDatabaseOwnership: claim, claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim) };
+  // workspaces-lwpv: the sweep after listen runs on the same private root as the claim, never on the production one.
+  const prune = createLockPruner(() => Database, () => ownershipTestRoot.value);
+  return {
+    ...actual,
+    claimDatabaseOwnership: claim,
+    claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim),
+    sweepOwnershipLocks: (held: Parameters<typeof actual.sweepOwnershipLocks>[0]) => actual.sweepOwnershipLocks(held, prune),
+  };
 });
 vi.mock("../src/middleware/peer-trust-gate.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/middleware/peer-trust-gate.js")>();
@@ -146,6 +153,24 @@ describe("daemon startServer", () => {
     await startServer(7441);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatch(/ owned_elsewhere$/);
+  });
+
+  it("sweeps the identity lock root once after listen, leaving the lock of the database it claimed (workspaces-lwpv)", async () => {
+    const { startServer } = await import("../src/index.js");
+    // Earlier rows' starts queued their own sweeps, and moving between rows gives the event loop no turn: drain them first (FIFO).
+    await new Promise((resolve) => setImmediate(resolve));
+    const log = vi.spyOn(console, "log");
+    try {
+      await startServer(7441);
+      const before = log.mock.calls.filter(([line]) => String(line).startsWith("[db-owner] lock sweep")).length;
+      expect(before).toBe(0);
+      await new Promise((resolve) => setImmediate(resolve));
+      const sweeps = log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith("[db-owner] lock sweep"));
+      expect(sweeps, JSON.stringify(sweeps)).toHaveLength(1);
+      expect(sweeps[0]).toMatch(/^\[db-owner\] lock sweep: removed \d+, held by another process 0, left \d+ \(.*\b1 held by this process\b.*\)$/);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("gives each listener's serve() its own websocket option while the terminal WebSocket is on, and none otherwise (workspaces-o9o.125)", async () => {

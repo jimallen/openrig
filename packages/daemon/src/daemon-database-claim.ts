@@ -2,8 +2,11 @@
 // Its own module, apart from the entrypoint (index.ts), so tests drive it without loading the daemon's entry.
 import fs from "node:fs";
 import Database from "better-sqlite3";
-import { createDatabaseOwnershipClaim, databaseOwnershipRoot } from "./adapters/sqlite-database-ownership.js";
-import { DAEMON_NOT_STARTED_DATABASE, sameDatabaseIdentity, type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership } from "./domain/database-ownership.js";
+import { createDatabaseOwnershipClaim, createLockPruner, databaseOwnershipRoot, LOCK_PRUNE_GRACE_MS } from "./adapters/sqlite-database-ownership.js";
+import {
+  DAEMON_NOT_STARTED_DATABASE, sameDatabaseIdentity,
+  type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership, type LockPruneReport, type PruneUnheldLocks,
+} from "./domain/database-ownership.js";
 
 /** The daemon's claim, over the daemon's own SQLite binding (the daemon loads better-sqlite3 at start; the CLI does not). */
 export const claimDatabaseOwnership: ClaimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database, databaseOwnershipRoot);
@@ -16,23 +19,44 @@ export const DATABASE_OWNERSHIP_START_WAIT_MS = 10_000;
 const ownedDatabases: Array<Extract<DatabaseOwnership, { kind: "owned" }>> = [];
 const ownedIdentities: DatabaseIdentity[] = [];
 
-/** Claim the daemon's database before anything opens it, or refuse to start, naming why. */
-export function claimDaemonDatabase(dbPath: string, claim = claimDatabaseOwnership, waitMs = DATABASE_OWNERSHIP_START_WAIT_MS): void {
-  if (dbPath === ":memory:") return;
+/** Claim the daemon's database before anything opens it, or refuse to start, naming why. Returns the database's identity, whose identity
+ *  lock this daemon now holds (none for an in-memory database). */
+export function claimDaemonDatabase(dbPath: string, claim = claimDatabaseOwnership, waitMs = DATABASE_OWNERSHIP_START_WAIT_MS): DatabaseIdentity | undefined {
+  if (dbPath === ":memory:") return undefined;
   try {
     const stat = fs.statSync(dbPath, { bigint: true });
     const identity = { device: stat.dev, inode: stat.ino };
-    if (ownedIdentities.some((owned) => sameDatabaseIdentity(owned, identity))) return;
+    const already = ownedIdentities.find((owned) => sameDatabaseIdentity(owned, identity));
+    if (already) return already;
   } catch { /* The claim reports a missing or unreadable database itself. */ }
   const ownership = claim(dbPath, { waitMs, createIfMissing: true });
   if (ownership.kind === "owned") {
     ownedDatabases.push(ownership);
     if (ownership.identity) ownedIdentities.push(ownership.identity);
-    return;
+    return ownership.identity;
   }
   const why = ownership.kind === "owned_elsewhere"
     ? `another OpenRig process holds its ownership lock ${ownership.lockPath} (waited ${waitMs / 1000} s)`
     : `its ownership lock ${ownership.lockPath} could not be checked: ${ownership.reason}`;
   throw new Error(`${DAEMON_NOT_STARTED_DATABASE}${dbPath} is not this daemon's to open, because ${why}. `
     + "Stop the daemon that uses this database, or point OPENRIG_DB at another file, then start again.");
+}
+
+/** workspaces-lwpv: the daemon's sweep of the identity lock root, over the same root as its claim. */
+export const pruneUnheldOwnershipLocks: PruneUnheldLocks = createLockPruner(() => Database, databaseOwnershipRoot);
+
+/** One sweep after this daemon's own claim, leaving the identities it holds (`held`, from claimDaemonDatabase). It logs one line, and a sweep
+ *  that fails is logged and changes nothing about the daemon. */
+export function sweepOwnershipLocks(held: readonly DatabaseIdentity[], prune: PruneUnheldLocks = pruneUnheldOwnershipLocks, log: (line: string) => void = console.log): LockPruneReport | null {
+  try {
+    const report = prune({ held, graceMs: LOCK_PRUNE_GRACE_MS });
+    const reasons = new Map<string, number>();
+    for (const { reason } of report.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${count} ${reason}`).join(", ");
+    log(`[db-owner] lock sweep: removed ${report.removed.length}, held by another process ${report.held.length}, left ${report.skipped.length}${left ? ` (${left})` : ""}`);
+    return report;
+  } catch (err) {
+    log(`[db-owner] lock sweep failed, nothing changed after the failure: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }

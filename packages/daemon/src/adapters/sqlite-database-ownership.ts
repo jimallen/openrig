@@ -5,10 +5,29 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type DatabaseConstructor from "better-sqlite3";
-import { databaseOwnerLockPath, sameDatabaseIdentity, type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership } from "../domain/database-ownership.js";
+import {
+  databaseOwnerLockPath, sameDatabaseIdentity,
+  type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership, type LockPruneReport, type PruneUnheldLocks,
+} from "../domain/database-ownership.js";
 
 const MAX_CLAIM_ATTEMPTS = 3;
+/** workspaces-lwpv P2: a claimer that does not wait, and meets a lock whose path did not change, looks again this many times, this far apart,
+ *  before it answers `owned_elsewhere`. It outlasts a pruner's hold, which is a few system calls; a live owner holds for its whole life, so
+ *  the answer for it is the same, 15 ms later. These looks are not attempts: MAX_CLAIM_ATTEMPTS counts path changes. */
+export const BUSY_GRACE_MS = 5;
+export const BUSY_GRACE_RETRIES = 3;
+/** workspaces-lwpv P3(c): the default age under which the pruner leaves a lock file alone (liveness only, see PruneUnheldLocks). */
+export const LOCK_PRUNE_GRACE_MS = 60_000;
 type Held = Extract<DatabaseOwnership, { kind: "owned" }>;
+/** Test hooks of a claim; production passes none. `waitBusy` is how a claimer waits between its looks (P2); the default sleeps. */
+export interface ClaimHooks {
+  afterIdentity?: (identity: DatabaseIdentity) => void;
+  onLockAttempt?: (file: string, timeoutMs: number) => void;
+  afterLockOpen?: (file: string) => void;
+  waitBusy?: (ms: number) => void;
+}
+
+function sleepSync(ms: number): void { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
 
 function errorCode(err: unknown): string | undefined {
   if (typeof err !== "object" || err === null || !("code" in err)) return undefined;
@@ -39,26 +58,46 @@ function prepareLock(file: string): void {
   if (fileIdentity(file, false) === null) throw new Error("the lock file is not a regular file");
 }
 
+/** The identity lock's file name under the root. */
+export function identityLockName(identity: DatabaseIdentity): string { return `${identity.device}-${identity.inode}.owner`; }
+const IDENTITY_LOCK_NAME = /^[0-9]+-[0-9]+\.owner$/;
+const JOURNAL = "-journal";
+
 /** Take one lock, validating that the path still names the inode SQLite locked. */
-function takeLock(file: string, sqlite: () => typeof DatabaseConstructor, deadline: number, onAttempt?: (file: string, timeoutMs: number) => void): DatabaseOwnership {
+function takeLock(file: string, sqlite: () => typeof DatabaseConstructor, deadline: number, hooks: ClaimHooks): DatabaseOwnership {
+  let looksLeft = BUSY_GRACE_RETRIES;
   for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
     try { prepareLock(file); }
     catch (err) { return { kind: "unknown", lockPath: file, reason: `the lock file could not be prepared: ${message(err)}` }; }
     const before = fileIdentity(file, false);
     if (!before) return { kind: "unknown", lockPath: file, reason: "the lock file is not a regular file" };
     let lock: DatabaseConstructor.Database | undefined;
+    let timeout = 0;
     try {
       const Database = sqlite();
-      const timeout = Math.max(0, deadline - Date.now());
-      onAttempt?.(file, timeout);
+      timeout = Math.max(0, deadline - Date.now());
+      hooks.onLockAttempt?.(file, timeout);
       lock = new Database(file, { timeout });
+      hooks.afterLockOpen?.(file);
       lock.pragma("locking_mode = EXCLUSIVE");
       lock.exec("BEGIN EXCLUSIVE");
     } catch (err) {
       lock?.close();
-      if (errorCode(err) === "SQLITE_BUSY") return { kind: "owned_elsewhere", lockPath: file };
       const now = fileIdentity(file, false);
-      if (!now || !sameDatabaseIdentity(now, before)) continue;
+      const pathChanged = !now || !sameDatabaseIdentity(now, before);
+      if (errorCode(err) === "SQLITE_BUSY") {
+        // workspaces-lwpv P2: a pruner holds a lock file for a moment before it removes it. A lock whose path changed is tried again; a
+        // claimer that does not wait looks again a few times before it reads an unchanged path as a live owner.
+        if (pathChanged) continue;
+        if (timeout === 0 && looksLeft > 0) {
+          looksLeft -= 1;
+          (hooks.waitBusy ?? sleepSync)(BUSY_GRACE_MS);
+          attempt -= 1;
+          continue;
+        }
+        return { kind: "owned_elsewhere", lockPath: file };
+      }
+      if (pathChanged) continue;
       return { kind: "unknown", lockPath: file, reason: `the lock could not be taken: ${message(err)}` };
     }
     const after = fileIdentity(file, false);
@@ -85,7 +124,7 @@ function canonicalDatabase(dbPath: string): string {
 export function createDatabaseOwnershipClaim(
   sqlite: () => typeof DatabaseConstructor,
   root: () => string,
-  hooks: { afterIdentity?: (identity: DatabaseIdentity) => void; onLockAttempt?: (file: string, timeoutMs: number) => void } = {},
+  hooks: ClaimHooks = {},
 ): ClaimDatabaseOwnership {
   return (dbPath, { waitMs, createIfMissing = false }): DatabaseOwnership => {
     const deadline = Date.now() + Math.max(0, waitMs);
@@ -101,14 +140,14 @@ export function createDatabaseOwnershipClaim(
       } catch (err) {
         return { kind: "unknown", lockPath: givenLock, reason: `the legacy lock could not be prepared: ${message(err)}` };
       }
-      const canonical = takeLock(canonicalLock, sqlite, deadline, hooks.onLockAttempt);
+      const canonical = takeLock(canonicalLock, sqlite, deadline, hooks);
       if (canonical.kind !== "owned") return canonical;
       held.push(canonical);
       const canonicalId = fileIdentity(canonicalLock, false);
       const givenId = fileIdentity(givenLock, false);
       if (!canonicalId || !givenId) { release(); continue; }
       if (!sameDatabaseIdentity(canonicalId, givenId)) {
-        const given = takeLock(givenLock, sqlite, deadline, hooks.onLockAttempt);
+        const given = takeLock(givenLock, sqlite, deadline, hooks);
         if (given.kind !== "owned") { release(); return given; }
         held.push(given);
       }
@@ -131,8 +170,8 @@ export function createDatabaseOwnershipClaim(
         }
         if (identity) {
           hooks.afterIdentity?.(identity);
-          const lockPath = path.join(databaseOwnershipRoot(root()), `${identity.device}-${identity.inode}.owner`);
-          const inode = takeLock(lockPath, sqlite, deadline, hooks.onLockAttempt);
+          const lockPath = path.join(databaseOwnershipRoot(root()), identityLockName(identity));
+          const inode = takeLock(lockPath, sqlite, deadline, hooks);
           if (inode.kind !== "owned") { release(); return inode; }
           held.push(inode);
           const after = fileIdentity(dbPath, true);
@@ -146,5 +185,83 @@ export function createDatabaseOwnershipClaim(
       }
     }
     return { kind: "unknown", lockPath: givenLock, reason: `the database changed ${MAX_CLAIM_ATTEMPTS} times while it was being claimed` };
+  };
+}
+
+/** Test hooks of a sweep; production passes none. `beforeOpen` runs after a candidate's lstat, `afterLock` while the pruner holds it,
+ *  `afterUnlink` between its unlinks and its close. */
+export interface PruneHooks {
+  beforeOpen?: (file: string) => void;
+  afterLock?: (file: string) => void;
+  afterUnlink?: (file: string) => void;
+}
+
+/**
+ * workspaces-lwpv: remove the identity lock files under the root that no process holds (PruneUnheldLocks). Per candidate, an exact
+ * `<dev>-<ino>.owner` name only: lstat it (a private regular file with one link, older than the grace), lock it without waiting on a
+ * connection that keeps no file journal, check that the path still names the inode it locked, and then, holding the lock, unlink the
+ * journal and the lock file, and close. A lock it cannot take is held by another process and is left. It never creates a lock file.
+ */
+export function createLockPruner(sqlite: () => typeof DatabaseConstructor, root: () => string, hooks: PruneHooks = {}): PruneUnheldLocks {
+  return ({ held, graceMs }): LockPruneReport => {
+    const dir = databaseOwnershipRoot(root());
+    const own = new Set(held.map(identityLockName));
+    const uid = process.getuid?.();
+    const now = Date.now();
+    const removed: string[] = [];
+    const busy: string[] = [];
+    const skipped: Array<{ name: string; reason: string }> = [];
+    const names = fs.readdirSync(dir).sort();
+    const present = new Set(names);
+    for (const name of names) {
+      if (!IDENTITY_LOCK_NAME.test(name)) {
+        // A journal goes with its lock; one whose lock is gone, and every other name, is left and named.
+        const lockOfJournal = name.endsWith(JOURNAL) ? name.slice(0, -JOURNAL.length) : null;
+        if (!(lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) && present.has(lockOfJournal))) {
+          skipped.push({ name, reason: lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) ? "a journal without its lock" : "not an identity lock name" });
+        }
+        continue;
+      }
+      if (own.has(name)) { skipped.push({ name, reason: "held by this process" }); continue; }
+      const file = path.join(dir, name);
+      let st: fs.BigIntStats;
+      try { st = fs.lstatSync(file, { bigint: true }); }
+      catch { skipped.push({ name, reason: "gone before it was checked" }); continue; }
+      if (!st.isFile() || st.nlink !== 1n || (uid !== undefined && st.uid !== BigInt(uid))) {
+        skipped.push({ name, reason: "not a regular file of this user with one link" });
+        continue;
+      }
+      if (Number(st.ctimeMs) > now - graceMs) { skipped.push({ name, reason: "fresh" }); continue; }
+      const before: DatabaseIdentity = { device: st.dev, inode: st.ino };
+      let lock: DatabaseConstructor.Database | undefined;
+      try {
+        const Database = sqlite();
+        hooks.beforeOpen?.(file);
+        lock = new Database(file, { fileMustExist: true, timeout: 0 });
+        lock.pragma("locking_mode = EXCLUSIVE");
+        lock.pragma("journal_mode = MEMORY");
+        lock.exec("BEGIN EXCLUSIVE");
+      } catch (err) {
+        lock?.close();
+        if (errorCode(err) === "SQLITE_BUSY") busy.push(name);
+        else skipped.push({ name, reason: `could not be locked: ${message(err)}` });
+        continue;
+      }
+      try {
+        hooks.afterLock?.(file);
+        const after = fileIdentity(file, false);
+        if (!after || !sameDatabaseIdentity(before, after)) { skipped.push({ name, reason: "changed while it was being locked" }); continue; }
+        try { fs.unlinkSync(`${file}${JOURNAL}`); }
+        catch (err) { if (errorCode(err) !== "ENOENT") throw err; }
+        fs.unlinkSync(file);
+        hooks.afterUnlink?.(file);
+        removed.push(name);
+      } catch (err) {
+        skipped.push({ name, reason: `could not be removed: ${message(err)}` });
+      } finally {
+        lock.close();
+      }
+    }
+    return { removed, held: busy, skipped };
   };
 }

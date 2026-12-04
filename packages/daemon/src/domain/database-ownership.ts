@@ -42,3 +42,30 @@ export type DatabaseOwnership =
 
 /** The outbound port: claim a database's lock, waiting up to `waitMs` for a holder to let it go. */
 export type ClaimDatabaseOwnership = (dbPath: string, opts: { waitMs: number; createIfMissing?: boolean }) => DatabaseOwnership;
+
+/** What one sweep of the identity lock root did, by file name. `held` are the locks another process holds now; `skipped` names why a file
+ *  was left (this process's own lock, a name that is not an identity lock, a file younger than the grace, one that changed or vanished). */
+export interface LockPruneReport {
+  readonly removed: readonly string[];
+  readonly held: readonly string[];
+  readonly skipped: ReadonlyArray<{ readonly name: string; readonly reason: string }>;
+}
+
+/**
+ * workspaces-lwpv: the outbound port that removes the identity lock files nobody holds. A lock file names an identity, not a database, and
+ * an inode can be reused, so neither existence nor age says a lock is dead: the only criterion is that no process holds it now, and
+ * removing an unheld one costs nothing, because the next claimer creates it again.
+ *
+ * The invariant: only the holder of a lock file's lock removes the lock file, and it removes the file's journal only while it holds that
+ * lock, on a connection that keeps no file journal, so closing it deletes nothing by name. Every claimer locks first and then checks that
+ * the path still names the inode it locked, so a claimer that locked a file the pruner had just removed tries again on a new one.
+ *
+ * The residual (verify-sec, lwpv design re-review R-1): a claimer that opened a lock file before the pruner removed it, and waited for it,
+ * locks the removed inode afterwards and opens the journal by its path name. When a third claimer has created the name again meanwhile,
+ * the waiting claimer replaces that holder's journal and, when it closes after its check fails, deletes it by name. The holder still owns
+ * its lock, because ownership rests on the lock alone; a lock journal never holds a page, so nothing is rolled back or lost.
+ *
+ * `held` are the identities this process holds itself, which are left alone. `graceMs` leaves a file younger than it, so concurrent sweeps
+ * do not spend a claimer's retries on a lock it has just created; that is liveness only, the held check alone keeps a live claim.
+ */
+export type PruneUnheldLocks = (opts: { held: readonly DatabaseIdentity[]; graceMs: number }) => LockPruneReport;

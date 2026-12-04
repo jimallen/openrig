@@ -10,6 +10,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The daemon removes the database ownership lock files nobody holds (workspaces-lwpv)
+
+- **Behaviour change.** Once per start, after it has claimed its own database and opened its listeners, the daemon sweeps the identity lock root `~/.local/state/openrig/db-owner` (in the account's passwd home) and deletes every `<device>-<inode>.owner` file that no process holds, with its `-journal`. It logs one line: `[db-owner] lock sweep: removed N, held by another process N, left N (reasons)`. Before, these files were only ever created, one per database identity claimed, and accumulated.
+- **Test daemons delete too.** Spawned test daemons use the same root (they have no test-home signal), so any daemon start, a test daemon's included, now deletes unheld lock files there, where before it only created them. A lock another process holds is never removed: the only criterion is that no process holds it now, checked by taking its lock without waiting.
+- Left alone: this daemon's own lock, any name that is not an identity lock (the legacy URL-encoded names and other files), a journal without its lock, anything that is not a regular file of this user with one link, and a file younger than 60 seconds (so concurrent sweeps do not spend a fresh claim's retries).
+- **Claim change.** A claimer that does not wait (`rig destroy`) and finds the lock busy now looks again three times, 5 ms apart, before it reports the database as owned elsewhere, so a sweep's brief hold is not read as a live owner.
+- A claimer that waited on a lock file the sweep then removed may replace and later delete a new holder's `-journal` by name. The holder keeps its lock, and so its ownership; a lock file's journal never holds data. This is documented in the ownership port and pinned by a test.
+
 ### Trust the tailnet: the daemon listens only on its tailnet address and holds no tokens (workspaces-06u5)
 
 **Breaking.** Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token".

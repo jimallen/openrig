@@ -1,6 +1,7 @@
 // ipzz: in-process ownership probes must inject a private lock root. Spawned real-daemon tests deliberately use the production root.
 // This census covers direct factory calls, direct daemon claims, imports of the production singleton and the existing daemon-like child
-// script shape; an obfuscated alias or dynamically assembled program is outside this accidental-test-regression check.
+// script shape; an obfuscated alias or dynamically assembled program is outside this accidental-test-regression check. workspaces-lwpv adds
+// the lock pruner, which deletes files under its root: the same rule holds for its factory, the daemon's sweep and its singleton.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
@@ -25,16 +26,20 @@ function unsafeClaims(source: string): string[] {
       if (name === "createDatabaseOwnershipClaim" && (node.arguments.length < 2 || node.arguments[1]?.getText(file) === "databaseOwnershipRoot")) findings.push("factory root");
       if (name === "claimDaemonDatabase" && node.arguments.length < 2) findings.push("daemon singleton");
       if (name === "claimDatabaseWithoutWaiting") findings.push("destroy singleton");
+      if (name === "createLockPruner" && (node.arguments.length < 2 || node.arguments[1]?.getText(file) === "databaseOwnershipRoot")) findings.push("pruner root");
+      if (name === "sweepOwnershipLocks" && node.arguments.length < 2) findings.push("sweep singleton");
     }
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.includes("daemon-database-claim")) {
       const named = node.importClause?.namedBindings;
       if (named && ts.isNamedImports(named) && named.elements.some((e) => (e.propertyName ?? e.name).text === "claimDatabaseOwnership")) findings.push("claim singleton import");
+      if (named && ts.isNamedImports(named) && named.elements.some((e) => (e.propertyName ?? e.name).text === "pruneUnheldOwnershipLocks")) findings.push("pruner singleton import");
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
   // Child scripts are strings to the TypeScript parser. Catch the existing one-argument spelling in them too.
   if (/createDatabaseOwnershipClaim\s*\(\s*\(\s*\)\s*=>\s*Database\s*\)/.test(source)) findings.push("child factory root");
+  if (/createLockPruner\s*\(\s*\(\s*\)\s*=>\s*Database\s*\)/.test(source)) findings.push("child pruner root");
   return findings;
 }
 
@@ -46,7 +51,7 @@ describe("ipzz: private roots for in-process ownership claims", () => {
     const violations: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");
-      if (text.includes("createDatabaseOwnershipClaim") || text.includes("claimDaemonDatabase") || text.includes("claimDatabaseWithoutWaiting")) population++;
+      if (["createDatabaseOwnershipClaim", "claimDaemonDatabase", "claimDatabaseWithoutWaiting", "createLockPruner", "sweepOwnershipLocks"].some((name) => text.includes(name))) population++;
       for (const finding of unsafeClaims(text)) violations.push(`${relative(repo, file)}: ${finding}`);
     }
     console.log(`ipzz test-root census: ${files.length} test sources, ${population} claim-bearing files`);
@@ -61,5 +66,11 @@ describe("ipzz: private roots for in-process ownership claims", () => {
     expect(unsafeClaims('claimDatabaseWithoutWaiting(file);')).toContain("destroy singleton");
     expect(unsafeClaims('import { claimDatabaseOwnership } from "../src/daemon-database-claim.js";')).toContain("claim singleton import");
     expect(unsafeClaims('createDatabaseOwnershipClaim(() => Database, () => privateRoot);')).toEqual([]);
+    expect(unsafeClaims('createLockPruner(() => Database);')).toContain("pruner root");
+    expect(unsafeClaims('createLockPruner(() => Database, databaseOwnershipRoot);')).toContain("pruner root");
+    expect(unsafeClaims('sweepOwnershipLocks([identity]);')).toContain("sweep singleton");
+    expect(unsafeClaims('import { pruneUnheldOwnershipLocks } from "../src/daemon-database-claim.js";')).toContain("pruner singleton import");
+    expect(unsafeClaims('const s = `createLockPruner(() => Database)`;')).toContain("child pruner root");
+    expect(unsafeClaims('createLockPruner(() => Database, () => privateRoot); sweepOwnershipLocks([], prune);')).toEqual([]);
   });
 });

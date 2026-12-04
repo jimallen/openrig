@@ -61,8 +61,9 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       // The daemon's own database: each registers stored_instant_ms (rows above).
       "db/connection.ts:1",
       "adapters/sqlite-crash-cart-facts.ts:1",
-      // The ownership adapter opens the sibling .owner lock database, not the daemon database, solely to hold an exclusive lock.
-      "adapters/sqlite-database-ownership.ts:1",
+      // The ownership adapter opens .owner lock databases, never the daemon database, solely to hold an exclusive lock: the claim's own
+      // lock, and (workspaces-lwpv) the pruner's open of a lock file it may remove.
+      "adapters/sqlite-database-ownership.ts:2",
       // Codex's own state and log databases: another schema, which no daemon query that orders by a stored instant reads.
       "domain/codex-thread-id.ts:2",
       "adapters/node-context-usage-sources.ts:1",
