@@ -21,7 +21,6 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { buildPendingRunnerState, piSeatPaths, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -54,7 +53,7 @@ const SESSION_FILE = "/state/pi/dev-pi@my-rig/sessions/s.jsonl";
 
 // ── Layer 1: what the runner writes ──
 describe("OF-88 runner: the sidecar carries the runner's turn state", () => {
-  function core(runtime: "pi" | "omp") {
+  function core(runtime: "pi") {
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
@@ -75,14 +74,14 @@ describe("OF-88 runner: the sidecar carries the runner's turn state", () => {
     expect(last()).toMatchObject({ ready: true, busy: false });
   });
 
-  it("OMP: attention is display-only. The sidecar never carries it (any write), and the next turn clears it (the turn's Stop is posted)", () => {
+  it("Pi: attention is display-only. The sidecar never carries it (any write), and the next turn clears it (the turn's Stop is posted)", () => {
     const sidecars: PiRunnerState[] = [];
     const activity: Record<string, unknown>[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
       postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => sidecars.push(st), now: () => "2026-10-27T10:00:00Z",
     };
-    const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime: "omp" });
+    const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     c.start();
     c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
     c.handlePiLine(JSON.stringify({ type: "agent_start" }));
@@ -139,33 +138,32 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
         writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(deps);
-    const omp = new OmpRuntimeAdapter(deps);
     // As startup.ts builds it: the factory over the map holding every runtime.
-    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
+    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi };
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { pi, omp, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };
+    return { pi, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };
   }
   const target = { sessionName: SEAT, nodeId: null };
 
-  it("the factory over the adapter map asks pi and omp, and only the runner runtimes", () => {
+  it("the factory over the adapter map asks pi, and only the runner runtimes", () => {
     const { map } = setup("node");
-    expect([...runnerSendReadinessFromAdapters(map).runtimes].sort()).toEqual(["omp", "pi"]);
+    expect([...runnerSendReadinessFromAdapters(map).runtimes].sort()).toEqual(["pi"]);
   });
 
   it("adapter: idle and running read from the sidecar; an attention field is ignored (display-only)", async () => {
-    const { pi, omp } = setup("node");
+    const { pi } = setup("node");
     sidecar();
     expect(await pi.sendReadiness(target)).toMatchObject({ state: "idle", reason: "runner_idle", evidenceSource: "runner_sidecar", runtime: "pi" });
     sidecar({ busy: true });
     expect(await pi.sendReadiness(target)).toMatchObject({ state: "running", reason: "run_active" });
     sidecar({ attention: "runtime_error" });
-    expect(await omp.sendReadiness(target)).toMatchObject({ state: "idle", reason: "runner_idle", runtime: "omp" });
+    expect(await pi.sendReadiness(target)).toMatchObject({ state: "idle", reason: "runner_idle", runtime: "pi" });
     sidecar({ attention: "permission_prompt", busy: true });
-    expect(await omp.sendReadiness(target)).toMatchObject({ state: "running", reason: "run_active", runtime: "omp" });
+    expect(await pi.sendReadiness(target)).toMatchObject({ state: "running", reason: "run_active", runtime: "pi" });
   });
 
   it.each([
@@ -210,13 +208,12 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     expect(sendKeys).not.toHaveBeenCalled();
   });
 
-  it("transport: an OMP seat with runner attention accepts a plain send and --dangerously-interact; the next turn clears the attention (end to end from a real RunnerCore)", async () => {
-    db.prepare("UPDATE nodes SET runtime = 'omp'").run();
+  it("transport: a Pi seat with runner attention accepts a plain send and --dangerously-interact; the next turn clears the attention (end to end from a real RunnerCore)", async () => {
     const activity: Record<string, unknown>[] = [];
     const core = new RunnerCore({
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
       postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => fs.writeFileSync(sidecarPath(), JSON.stringify(st)), now: () => new Date().toISOString(),
-    } as RunnerIo, { sessionName: SEAT, launchId: "l1" }, { runtime: "omp" });
+    } as RunnerIo, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     core.start();
     core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
     core.handlePiLine(JSON.stringify({ type: "agent_start" }));
@@ -239,11 +236,11 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
   // launch writes before typing the runner's command is the runner's answer: starting. A path that types directly (a command, a shell
   // escape, a send with the pump off) refuses, and types nothing, until this launch's runner is ready.
   it("d7l: a seat whose launch is pending (the record the launch writes) refuses every direct send, 0 bytes; the ready runner takes it", async () => {
-    for (const runtime of ["pi", "omp"] as const) {
+    for (const runtime of ["pi"] as const) {
       db.prepare("UPDATE nodes SET runtime = ?").run(runtime);
       fs.writeFileSync(sidecarPath(), JSON.stringify(buildPendingRunnerState("l1", new Date().toISOString(), null)));
-      const { pi, omp, transport, sendText, sendKeys } = setup("node");
-      expect(await (runtime === "pi" ? pi : omp).sendReadiness(target)).toMatchObject({ state: "unknown", reason: "runner_starting", evidenceSource: "runner_sidecar", runtime });
+      const { pi, transport, sendText, sendKeys } = setup("node");
+      expect(await pi.sendReadiness(target)).toMatchObject({ state: "unknown", reason: "runner_starting", evidenceSource: "runner_sidecar", runtime });
       for (const text of ["hello", "/compact", "!ls"]) {
         const r = await transport.send(SEAT, text);
         expect(r.ok, `${runtime} ${text}`).toBe(false);
@@ -274,7 +271,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const store = new MessageStore(db);
     const hopInput = vi.fn(async () => ({ ok: true as const }));
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot, omp: path.join(dir, "state", "omp") },
+      db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot },
       client: { call: async () => { throw new Error("no core here"); } }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     });

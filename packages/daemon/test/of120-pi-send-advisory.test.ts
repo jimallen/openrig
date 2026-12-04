@@ -26,7 +26,6 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -55,7 +54,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     fs.mkdirSync(piSeatPaths(stateRoot, SEAT).seatRoot, { recursive: true });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "omp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
@@ -67,7 +66,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   const sidecar = (busy: boolean) => fs.writeFileSync(piSeatPaths(stateRoot, SEAT).runnerStatePath,
     JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy }));
   const hook = (hookEvent: string, subtype: string | null, atMs = NOW - 1000) =>
-    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "omp", hookEvent, subtype, occurredAt: iso(atMs) }).ok).toBe(true);
+    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent, subtype, occurredAt: iso(atMs) }).ok).toBe(true);
 
   function setup(over: { store?: AgentActivityStore; extra?: Record<string, RuntimeAdapter> } = {}) {
     const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -82,7 +81,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
       tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
-    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), omp: new OmpRuntimeAdapter(deps), ...over.extra };
+    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), ...over.extra };
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: over.store ?? store, eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
@@ -163,7 +162,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
       resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
     sidecar(false);
-    expect(live.recordHookEvent({ sessionName: SEAT, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);
+    expect(live.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);
     const { transport } = setup({ store: live });
     const r = await transport.send(SEAT, "hello");
     expect(r.ok).toBe(true);

@@ -29,7 +29,7 @@ const ME = 4242;
 const N = "0123456789abcdef0123456789abcdef";
 
 function sights(sightings: Partial<Record<string, Partial<RuntimeSighting>>>): RuntimeSighting[] {
-  return ["claude-code", "codex", "pi", "omp"].map((runtime) => ({ runtime, found: "", version: "", ...sightings[runtime] }));
+  return ["claude-code", "codex", "pi"].map((runtime) => ({ runtime, found: "", version: "", ...sightings[runtime] }));
 }
 const SEAT_PATH = "/seat/bin:/usr/bin";
 
@@ -67,8 +67,8 @@ describe("runtime paths: the program a seat's shell finds against the daemon's",
   });
 
   it("a runtime installed nowhere fails when used and is skipped when not", () => {
-    expect(row(judgeRuntimePaths(sights({}), sights({}), new Set(["omp"]), SEAT_PATH), "seat_runtime_omp")?.status).toBe("fail");
-    expect(row(judgeRuntimePaths(sights({}), sights({}), null, SEAT_PATH), "seat_runtime_omp")?.status).toBe("skipped");
+    expect(row(judgeRuntimePaths(sights({}), sights({}), new Set(["pi"]), SEAT_PATH), "seat_runtime_pi")?.status).toBe("fail");
+    expect(row(judgeRuntimePaths(sights({}), sights({}), null, SEAT_PATH), "seat_runtime_pi")?.status).toBe("skipped");
   });
 
   it("a runtime whose lookup failed is skipped with the reason, never judged missing", () => {

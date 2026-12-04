@@ -23,9 +23,6 @@ describe("buildPiChildArgs extensions", () => {
   it("leaves the argv unchanged when none are given", () => {
     expect(buildPiChildArgs(base)).toEqual(["--mode", "rpc", "--session-dir", "/s", "--name", "seat@rig", "--approve"]);
   });
-  it("does not pass them to OMP (a different runtime with its own extension scheme)", () => {
-    expect(buildPiChildArgs({ ...base, runtime: "omp", extensions: ["/g/one.cjs"] })).not.toContain("--extension");
-  });
 });
 
 describe("resolvePiRigBodyGuard", () => {

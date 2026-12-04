@@ -39,7 +39,7 @@ import { chunkUsagePost } from "../domain/usage-post-limits.js";
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, type ChargeProvenance } from "./pi-openrouter-charge.js";
 import {
   piSeatPaths, buildPiChildArgs, buildPiChildEnv, buildPendingRunnerState, parsePiRunnerState, piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides, type PiModelOverrides,
-  PI_RUNNER_READY_MARKER, PI_RUNNER_EXIT_MARKER, PI_RUNNER_ERROR_MARKER, PI_PROVIDER_ENV_VARS, PI_SIDECAR_TICK_MS, PI_SIDECAR_CHECK_MS,
+  PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER, PI_PROVIDER_ENV_VARS, PI_SIDECAR_TICK_MS, PI_SIDECAR_CHECK_MS,
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
@@ -108,11 +108,10 @@ function diagnosticsText(diagnostics: unknown): string {
   return shown.length ? ` [diagnostics: ${shown.join("; ")}]` : "";
 }
 
-function errorNotice(details: unknown[], runtime: RunnerRuntime, diagnostics?: unknown): string {
+function errorNotice(details: unknown[], _runtime: RunnerRuntime, diagnostics?: unknown): string {
   // Empty or control-only fields must not hide a later usable diagnostic.
   const text = details.map(detail => typeof detail === "string" ? oneLine(detail) : "").find(Boolean) ?? "";
-  const marker = runtime === "omp" ? "[omp-runner] ERROR" : PI_RUNNER_ERROR_MARKER;
-  return `${marker} ${text.slice(0, 400) || "request failed"}${diagnosticsText(diagnostics)}${runtime === "pi" ? piCredentialHint(text) : ""}`;
+  return `${PI_RUNNER_ERROR_MARKER} ${text.slice(0, 400) || "request failed"}${diagnosticsText(diagnostics)}${piCredentialHint(text)}`;
 }
 
 /** The one model-failure detector for both runtimes. Pi and OMP report a
@@ -159,9 +158,7 @@ export function mapPiEvent(event: Record<string, unknown>, runtime: RunnerRuntim
         ? { mirrorLines: [""], activity: { hookEvent: "Stop", subtype: "agent_end" }, streaming: false }
         : { mirrorLines: [], streaming: true };
     case "turn_end":
-      // OMP repeats an assistant failure on turn_end (sometimes only there).
-      // Pi keeps main's mapping: turn_end carries no notice.
-      return runtime === "omp" ? { mirrorLines: [], ...modelErrorNotice(event, runtime) } : { mirrorLines: [] };
+      return { mirrorLines: [] };
     case "turn_start":
     case "message_start":
       return { mirrorLines: [] };
@@ -219,14 +216,10 @@ export function mapPiEvent(event: Record<string, unknown>, runtime: RunnerRuntim
       return { mirrorLines: [`[${runtime}] compacting context…`], activity: { hookEvent: "active", subtype: "compaction" } };
     case "compaction_end":
       return { mirrorLines: [`[${runtime}] compaction done`] };
-    // OMP names its automatic compaction separately. Pi keeps main's mapping
-    // (unmapped), so an idle Pi seat never reads as running after one.
     case "auto_compaction_start":
-      return runtime === "omp"
-        ? { mirrorLines: ["[omp] compacting context…"], activity: { hookEvent: "active", subtype: "compaction" } }
-        : { mirrorLines: [] };
+      return { mirrorLines: [] };
     case "auto_compaction_end":
-      return runtime === "omp" ? { mirrorLines: ["[omp] compaction done"] } : { mirrorLines: [] };
+      return { mirrorLines: [] };
     case "auto_retry_start":
       return { mirrorLines: ["[pi] transient error — retrying"], activity: { hookEvent: "active", subtype: "auto_retry" } };
     case "auto_retry_end": {
@@ -255,9 +248,8 @@ export interface RunnerIo {
   mirrorLine(line: string): void;
   /** Append raw text to the current pane line (streamed deltas). */
   mirrorAppend(text: string): void;
-  /** POST to the daemon activity endpoint. May resolve to the parsed JSON
-   *  response (null on transport failure) so identity delivery can retry. */
-  postActivity(payload: Record<string, unknown>): void | Promise<Record<string, unknown> | null>;
+  /** POST to the daemon activity endpoint (best-effort fire-and-forget). */
+  postActivity(payload: Record<string, unknown>): void;
   /** Persist the runner-state sidecar. */
   writeSidecar(state: PiRunnerState): void;
   /** OMP can announce a path before a session file exists. */
@@ -313,9 +305,6 @@ export async function interpretChargesReply(res: Response): Promise<ReadonlySet<
 const GET_STATE_ID = "pi-runner-get-state";
 const CATCH_UP_ID = "pi-runner-catch-up";
 const CURSOR_REFRESH_ID = "pi-runner-cursor-refresh";
-/** RPC commands that carry operator input. Their failure means the seat
- *  cannot do the requested work; other command failures are not attention. */
-const INPUT_COMMANDS: Record<string, true> = { prompt: true, steer: true, follow_up: true };
 
 /** OPR.0.7.0.2: the largest fork parent read to decide a header tie; a larger parent leaves the tie unknown. */
 const PARENT_SESSION_READ_LIMIT_BYTES = 64 * 1024 * 1024;
@@ -462,17 +451,10 @@ export class RunnerCore {
 
   /** Kick off identity capture. Called once pi's RPC stream is up. */
   start(): void {
-    // K4: the first credential observation, before Pi can make any request of this runner's.
-    if (this.opts.openRouterCharge && this.runtime === "pi" && this.io.credentialEvidence) {
+    if (this.opts.openRouterCharge && this.io.credentialEvidence) {
       // The production runner observes before it spawns Pi (launchCredentialEvidence), so Pi loads after it.
       this.lastCredentialEvidence = this.opts.launchCredentialEvidence ?? this.io.credentialEvidence();
       this.noteTaint(this.lastCredentialEvidence);
-    }
-    // OMP's start is driven by the transport `ready` frame and must run once;
-    // Pi keeps main's unconditional start.
-    if (this.runtime === "omp") {
-      if (this.started) return;
-      this.started = true;
     }
     this.io.sendRpc({ type: "get_state", id: GET_STATE_ID });
     if (this.opts.catchUpSince) {
@@ -735,18 +717,10 @@ export class RunnerCore {
       if (record.id === GET_STATE_ID) {
         this.ready = false;
         this.writeSidecar({});
-        this.io.mirrorLine(this.runtime === "omp" ? `[omp-runner] ERROR rpc get_state: ${message}` : `${PI_RUNNER_ERROR_MARKER} rpc: ${message}`);
-        // OMP cannot provide a resume token without get_state; stop it so the
-        // launch fails now instead of waiting out readiness.
-        if (this.runtime === "omp") this.io.stopChild?.();
+        this.io.mirrorLine(`${PI_RUNNER_ERROR_MARKER} rpc: ${message}`);
         return;
       }
       this.io.mirrorLine(`[${this.runtime}-runner] ERROR rpc: ${message}`);
-      // Only a rejected input means the seat cannot do the requested work.
-      // A mistimed /abort (or any control command) leaves the seat idle.
-      if (this.runtime === "omp" && typeof record.command === "string" && Object.hasOwn(INPUT_COMMANDS, record.command)) {
-        this.raiseAttention("runtime_error");
-      }
       return;
     }
     if (record.id === GET_STATE_ID && this.restartingOn !== null) {
@@ -760,15 +734,10 @@ export class RunnerCore {
       const sessionId = typeof data.sessionId === "string" ? data.sessionId : undefined;
       this.sessionFile = sessionFile ?? this.sessionFile;
       this.sessionId = sessionId ?? this.sessionId;
-      this.ready = this.runtime === "pi" || !!this.sessionFile;
-      if (!this.ready) {
-        this.io.mirrorLine("[omp-runner] ERROR rpc get_state returned no session file; cannot provide a resume token");
-        this.io.stopChild?.();
-        return;
-      }
+      this.ready = true;
       this.writeSidecar({});
       this.settleGate();
-      this.io.mirrorLine(`${this.runtime === "omp" ? "[omp-runner] READY" : PI_RUNNER_READY_MARKER} session=${this.sessionFile ?? "unknown"}`);
+      this.io.mirrorLine(`${PI_RUNNER_READY_MARKER} session=${this.sessionFile ?? "unknown"}`);
       // Ready and not mid-run: a seat that has said nothing yet is `silent` to hc, which no send can be tied to.
       if (!this.streaming) this.io.reportHcStatus?.("idle");
       this.postSessionIdentity();
@@ -929,23 +898,20 @@ export class RunnerCore {
   }
 
   private handleEvent(event: Record<string, unknown>): void {
-    if (event.type === "extension_ui_request" && (this.runtime === "omp" || isExtensionDialog(event.method))) {
+    if (event.type === "extension_ui_request" && isExtensionDialog(event.method)) {
       // RPC does not mount an interactive UI. Reply at once; otherwise the
       // child can wait forever for approval that cannot be given in the pane.
-      // OMP cancels every request that has an id; Pi only needs its dialogs answered (the rest is fire-and-forget).
       if (typeof event.id === "string") {
         this.io.sendRpc({ type: "extension_ui_response", id: event.id, cancelled: true });
       }
-      if (isExtensionDialog(event.method)) {
-        this.io.mirrorLine(`[${this.runtime}-runner] Approval/input requested; cancelled because the managed RPC pane cannot answer it. Operator action required: review the denied action and re-send a safe instruction, or change the seat permission policy explicitly.`);
-        this.raiseAttention("permission_prompt");
-      }
+      this.io.mirrorLine(`[${this.runtime}-runner] Approval/input requested; cancelled because the managed RPC pane cannot answer it. Operator action required: review the denied action and re-send a safe instruction, or change the seat permission policy explicitly.`);
+      this.raiseAttention("permission_prompt");
       return;
     }
     const message = event.message as Record<string, unknown> | undefined;
     // OF-286: the flag is rewritten the moment it changes, so a seat that stops after giving up still carries it.
     if (this.modelErrorLoop.observe(event) && this.ready) this.writeSidecar({});
-    if (this.runtime === "pi") this.judgeRecovery(event, message);
+    this.judgeRecovery(event, message);
     if (event.type === "message_start" && message?.role === "user") {
       const shown = userMessageText(message);
       if (shown !== null) {
@@ -955,35 +921,15 @@ export class RunnerCore {
     if (event.type === "agent_start" || (event.type === "message_start" && message?.role === "assistant")) {
       this.assistantErrorShown = false;
     }
-    // Durable cursor. For Pi it comes ONLY from a get_entries result (the catch-up and the refresh after each
-    // agent_end): the cursor must mean "every entry up to here went through a get_entries batch", because a restored
-    // runner's catch-up reads from it to report usage. No Pi 1.3.0 stdout event carries a top-level entry id (its
-    // `entry_appended` nests one, but running the cursor ahead of the last batch would make a restart skip those
-    // entries' usage), while `extension_ui_request` and `bash_execution_update` carry a top-level `id` that is a
-    // random UUID / a command id, which a restore rejects ("Entry not found"). OMP keeps the generic path (any event
-    // carrying `entryId` or `id`): its event shapes were not available to check, so its behaviour is unchanged.
-    const entryId = this.runtime !== "omp" ? undefined
-      : typeof event.entryId === "string" ? event.entryId
-      : (typeof event.id === "string" ? event.id : undefined);
-    if (entryId) {
-      this.lastEntryId = entryId;
-      this.writeSidecar({});
-    }
 
-    // A cancelled dialog's attention (either runtime) ends with the next run.
+    // A cancelled dialog's attention ends with the next run.
     if (event.type === "agent_start") this.clearAttention();
-    if (this.runtime === "omp") {
-      // A successful automatic retry supersedes the failed attempt.
-      if (event.type === "auto_retry_start" && this.attention === "runtime_error") this.clearAttention();
-      // Some paths omit agent_start; turn_start still opens a new turn.
-      if (event.type === "turn_start") this.assistantErrorShown = false;
-    }
     let mapped = mapPiEvent(event, this.runtime);
     // A willRetry agent_end holds the seat busy for a retry that may never come: /abort during the backoff ends with
     // auto_retry_end{success:false} and agent_settled, and no further agent_start/agent_end. Pi emits agent_settled
     // once, when the whole run (retries included) is over, so a Pi seat still busy at that point has ended its run.
     // After a normal final agent_end the seat is already idle, so this adds nothing there.
-    if (this.runtime === "pi" && event.type === "agent_settled" && this.streaming) {
+    if (event.type === "agent_settled" && this.streaming) {
       mapped = { mirrorLines: [""], activity: { hookEvent: "Stop", subtype: "agent_end" }, streaming: false };
     }
     if (mapped.unhandledType !== undefined) this.noteUnhandledEvent(mapped.unhandledType);
@@ -992,14 +938,11 @@ export class RunnerCore {
       this.writeSidecar({});
     }
     // o9o.13: Pi has finished the whole run (retries included) and is idle, so a prompt now starts a new run.
-    if (this.runtime === "pi" && event.type === "agent_settled" && this.pendingRecovery !== null && !this.streaming) {
+    if (event.type === "agent_settled" && this.pendingRecovery !== null && !this.streaming) {
       const kind = this.pendingRecovery;
       this.pendingRecovery = null;
       this.recover(kind);
     }
-    // OMP writes its JSONL lazily; re-announce identity after each turn until
-    // the daemon confirms the token. Pi's get_state identity is final.
-    if (event.type === "agent_end" && this.runtime === "omp") this.postSessionIdentity();
     if (event.type === "agent_end") {
       // QA RED fold (qitem-20260707020922): live events do not reliably carry
       // session-entry ids, so the durable cursor starved (lastEntryId stayed
@@ -1011,23 +954,12 @@ export class RunnerCore {
     if (mapped.mirrorAppend) this.io.mirrorAppend(mapped.mirrorAppend);
     for (const line of mapped.mirrorLines) this.io.mirrorLine(line);
     if (mapped.errorNotice) {
-      // Pi can announce the same failed message again when retries exhaust,
-      // and OMP repeats it on turn_end. Keep the first useful detail even if
-      // the repeat lacks it, then reset at the next assistant message/agent
-      // turn, not at agent_end.
       if (event.type === "message_end" || !this.assistantErrorShown) {
         this.io.mirrorLine(mapped.errorNotice);
       }
       this.assistantErrorShown = true;
-      // OMP still ends the turn normally after a model failure; the operator
-      // has to act, so the seat shows attention rather than idle.
-      if (this.runtime === "omp") this.raiseAttention("runtime_error");
     }
-    // Pi: when the run ends on a model error (no retry left, or a 400 Pi does not retry) the seat is idle with its task undone, and the operator
-    // has to act, as for OMP. Raised at the final agent_end rather than on each failed message: Pi announces a retry with agent_end{willRetry}
-    // and auto_retry_start and clears nothing itself, so attention per message would flash on every retried cut that later succeeds.
-    // assistantErrorShown is true here only if the run's latest assistant message failed (it resets at each assistant message_start).
-    if (this.runtime === "pi" && isFinalAgentEnd(event, this.runtime)) {
+    if (isFinalAgentEnd(event, this.runtime)) {
       if (this.assistantErrorShown) {
         this.raiseAttention("runtime_error");
       } else if (this.runOutcome === "incomplete" && this.pendingRecovery === null) {
@@ -1052,17 +984,8 @@ export class RunnerCore {
     }
   }
 
-  /** Re-deliver OMP identity until the daemon confirms the resume token.
-   *  Called from a timer so a daemon restart during the first turn cannot
-   *  leave a seat with history but no restorable token. */
-  retrySessionIdentity(): void {
-    if (this.runtime === "omp" && this.ready) this.postSessionIdentity();
-  }
-
   private postSessionIdentity(): void {
-    if (this.runtime === "omp" && (!this.sessionFile || !this.io.sessionFileExists?.(this.sessionFile))) return;
-    if (this.runtime === "omp" && (this.identityPersisted || this.identityInFlight)) return;
-    const result = this.io.postActivity({
+    this.io.postActivity({
       eventFamily: "session_identity",
       sessionName: this.identity.sessionName,
       nodeId: this.identity.nodeId ?? null,
@@ -1073,12 +996,6 @@ export class RunnerCore {
       sessionFile: this.sessionFile ?? null,
       occurredAt: this.io.now(),
     });
-    if (this.runtime !== "omp" || !result) return;
-    this.identityInFlight = true;
-    void result.then(
-      (body) => { if (body?.tokenPersisted === true) this.identityPersisted = true; },
-      () => { /* unacknowledged; the next agent_end or retry tick re-posts */ },
-    ).finally(() => { this.identityInFlight = false; });
   }
 
   private activityPayload(hookEvent: string, subtype: string | null, toolCallId?: string): Record<string, unknown> {
@@ -1243,7 +1160,7 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
       case "--session-name": args.sessionName = next(); break;
       case "--runtime": {
         const runtime = next();
-        if (runtime !== "pi" && runtime !== "omp") throw new Error(`unsupported runtime: ${runtime}`);
+        if (runtime !== "pi") throw new Error(`unsupported runtime: ${runtime}`);
         args.runtime = runtime;
         break;
       }
@@ -1282,12 +1199,6 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
       case "--link-operator-models": args.linkOperatorModels = true; break;
       case "--approve": args.trust = "approve"; break;
       case "--no-approve": args.trust = "no-approve"; break;
-      case "--approval-mode": {
-        const mode = next();
-        if (mode !== "yolo" && mode !== "always-ask") throw new Error(`unsupported OMP approval mode: ${mode}`);
-        args.trust = mode === "yolo" ? "approve" : "no-approve";
-        break;
-      }
       default: throw new Error(`unknown flag: ${flag}`);
     }
   }
@@ -1295,14 +1206,8 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
   if (!args.stateRoot) throw new Error("--state-root is required");
   if (!args.cwd) throw new Error("--cwd is required");
   if (!args.launchId) throw new Error("--launch-id is required (launch-attempt scoping)");
-  if (args.runtime === "omp" && args.modelOverrides !== undefined) throw new Error("--model-overrides is for Pi seats only");
-  if (args.runtime === "omp" && (args.operatorLoginDir !== undefined || args.linkOperatorModels)) throw new Error("--operator-login-dir and --link-operator-models are for Pi seats only");
   if (args.linkOperatorModels && args.modelOverrides !== undefined) throw new Error("--link-operator-models and --model-overrides cannot be combined: a linked models.json is the operator's, and model_overrides are written into the seat's own (use one or the other)");
-  if (args.runtime === "omp") {
-    if (!argv.includes("--approval-mode") || argv.some((flag) => flag === "--approve" || flag === "--no-approve")) {
-      throw new Error("OMP requires --approval-mode yolo or always-ask, not Pi trust flags");
-    }
-  } else if (!args.trust || argv.includes("--approval-mode")) {
+  if (!args.trust) {
     throw new Error("an explicit trust flag is required: --approve or --no-approve");
   }
   if (args.sessionFile && args.forkRef) throw new Error("--session and --fork are mutually exclusive");
@@ -1362,9 +1267,6 @@ export function writeSidecarAtomic(
     fsOps.rename(tmp, path);
   } catch { /* best-effort; the adapter falls back to pane markers */ }
 }
-
-/** How often an OMP runner re-delivers an unconfirmed session identity. */
-const IDENTITY_RETRY_MS = 30_000;
 
 export interface ExecutableResolverOps {
   isExecutable(path: string): boolean;
@@ -1600,33 +1502,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   console.log(sanitizeForPane(`[${runtime}-runner] starting ${runtime} --mode rpc (seat ${args.sessionName})`));
   console.log(sanitizeForPane(`[${runtime}-runner] send text normally; prefixes: "/followup <text>" queues after the turn, "/abort" cancels`));
 
-  // OMP runs under a per-seat HOME. A HOME-dependent launcher on PATH (a mise
-  // shim) cannot find its target there, so resolve the real binary first,
-  // with the runner's own environment.
-  let command: string = runtime;
-  if (runtime === "omp") {
-    const resolved = resolveRuntimeExecutable("omp", process.env);
-    if (!resolved.ok) {
-      console.error(sanitizeForPane(`[omp-runner] ERROR launch: ${resolved.error}`));
-      // Record the exit for this launch so the adapter fails it now instead
-      // of waiting out its readiness timeout. The durable cursor survives.
-      const at = new Date().toISOString();
-      try {
-        const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
-        const exitedState: PiRunnerState = { ready: false, launchId: args.launchId, lastEntryId: pending?.lastEntryId, updatedAt: at, exited: { code: 127, at } };
-        fs.writeFileSync(paths.runnerStatePath, JSON.stringify(exitedState));
-      } catch { /* the pane ERROR marker still fails readiness */ }
-      process.exitCode = 127;
-      return;
-    }
-    command = resolved.path;
-  }
+  const command = "pi";
 
   // OPR.0.7.0.2 K4: OpenRouter's charge, looked up with the key this runner forwarded to Pi, only for requests whose
   // credential is established as that key by the observations before and after them.
   // Observed before Pi is spawned, so whatever Pi loads at its start was there for this observation to see
   // (or was added after it, and is then seen by the next one).
-  const launchCredentialEvidence = args.openRouterCharge === true && runtime === "pi" ? credentialEvidence() : undefined;
+  const launchCredentialEvidence = args.openRouterCharge === true ? credentialEvidence() : undefined;
 
   const spawnChild = (childArgv: string[]) => {
     const spawned = spawn(command, childArgv, {
@@ -1670,33 +1552,23 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     mirrorAppend: (text) => process.stdout.write(sanitizeForPane(text)),
     reportHcStatus: createRunnerHcStatusSink(process.env, (text) => { paneGuard.statusWrite(text); },
       // OF-213: the status record carries the seat's name as its app, which hc and the Herdr pane header show as the detected program.
-      hcAppNameForSeat(args.sessionName, runtime === "omp" ? "omp-runner" : "pi-runner")),
+      hcAppNameForSeat(args.sessionName, "pi-runner")),
     postActivity: (payload) => {
       if (!endpoint || typeof fetch !== "function") return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 1500);
-      const request = safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
+      safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
-      });
-      if (runtime !== "omp") {
-        request.catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));
-        return;
-      }
-      // OMP reads the acknowledgement so identity delivery can retry; null
-      // (transport failure or a non-OK reply) means "not yet persisted".
-      return request
-        .then(async (response) => response.ok ? await response.json() as Record<string, unknown> : null)
-        .catch(() => null)
-        .finally(() => clearTimeout(timeout));
+      }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));
     },
     writeSidecar: (state) => writeSidecarAtomic(
       { writeFile: (p, c) => fs.writeFileSync(p, c), rename: (a, b) => fs.renameSync(a, b) }, paths.runnerStatePath, state),
     now: () => new Date().toISOString(),
     stopChild: () => { child.kill(); },
-    ...(runtime === "pi" ? { restartChild: (sessionFile: string) => { restartPi(sessionFile); } } : {}),
+    restartChild: (sessionFile: string) => { restartPi(sessionFile); },
     sessionFileExists: (path) => fs.existsSync(path),
     postUsageFacts: async (payload) => {
       if (!endpoint || typeof fetch !== "function") return false;
@@ -1709,7 +1581,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         signal: controller.signal,
       }).then(interpretUsageFactsReply, () => false /* best-effort: a later refresh re-sends what wasn't stored */).finally(() => clearTimeout(timeout));
     },
-    ...(args.openRouterCharge === true && runtime === "pi" ? {
+    ...(args.openRouterCharge === true ? {
       enqueueChargeLookups: (piSessionId: string, items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>, charged: ReadonlySet<string>) =>
         chargeLookup.enqueue(piSessionId, items, charged),
       credentialEvidence,
@@ -1735,35 +1607,17 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     generation: process.env.OPENRIG_OCCUPANT_GENERATION,
   }, { catchUpSince, runtime, usageFacts: args.usageFacts === true, openRouterCharge: args.openRouterCharge === true, launchCredentialEvidence, gate: SeatGateStore.open(seatGateLogPath(paths.seatRoot)) });
 
-  let transportUp = runtime === "pi";
   const attachStdout = (from: ChildProcessWithoutNullStreams) => readline.createInterface({ input: from.stdout }).on("line", (line) => {
     if (replaced.has(from)) return;
-    if (runtime === "omp" && !core.isReady()) {
-      try {
-        const frame = JSON.parse(line) as { type?: string };
-        if (frame.type === "ready") {
-          transportUp = true;
-          core.start();
-        }
-      } catch { /* surface non-JSON stdout through the core */ }
-    }
     core.handlePiLine(line);
   });
   attachStdout(child);
   startAliveTick(core);
-  // Re-deliver OMP identity until the daemon confirms the resume token.
-  const identityRetry = runtime === "omp" ? setInterval(() => core.retrySessionIdentity(), IDENTITY_RETRY_MS) : undefined;
-  identityRetry?.unref();
-  // The last few stderr lines, so an OMP that exits during startup is
-  // reported with its own words in the error, not only above it.
-  const stderrTail: string[] = [];
   let reportedPiCapability = false;
   const attachStderr = (from: ChildProcessWithoutNullStreams) => readline.createInterface({ input: from.stderr }).on("line", (line) => {
     if (!line.trim() || replaced.has(from)) return;
     process.stdout.write(`[${runtime}:err] ${sanitizeForPane(line)}\n`);
-    stderrTail.push(line.length > OMP_STDERR_TAIL_CHARS ? `${line.slice(0, OMP_STDERR_TAIL_CHARS)}...` : line);
-    if (stderrTail.length > OMP_STDERR_TAIL_LINES) stderrTail.shift();
-    if (runtime === "pi" && !core.isReady() && !reportedPiCapability) {
+    if (!core.isReady() && !reportedPiCapability) {
       const detail = piLaunchCapabilityError(command, args.trust, line, () => {
         const version = spawnSync(command, ["--version"], { cwd: args.cwd, env: childEnv, encoding: "utf8",
           timeout: 3000, killSignal: "SIGKILL", maxBuffer: 4096, stdio: ["ignore", "pipe", "pipe"] });
@@ -1780,83 +1634,45 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   attachStderr(child);
   const input = wirePiRunnerInput(core, process.stdin, process.stdout, frame);
 
-  if (runtime === "pi") {
-    // A child stopped on purpose (restartPi) ends neither the launch nor the runner: no `exited` record, the pane stays open.
-    const attachPiExit = (from: ChildProcessWithoutNullStreams) => {
-      from.on("error", (err) => {
-        if (replaced.has(from)) return;
-        console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} failed to spawn pi: ${err.message}`));
-        const code = (err as NodeJS.ErrnoException).code === "ENOENT" ? 127 : 1;
-        core.handlePiExit(code);
-        input.close();
-        process.exitCode = code;
-      });
-      from.on("exit", (code) => {
-        if (replaced.has(from)) return;
-        core.handlePiExit(code);
-        input.close();
-        process.exitCode = code ?? 1;
-      });
-    };
-    attachPiExit(child);
-    // o9o.13 (RunnerCore.recover): stop the current pi, then start one resuming the same session file. The new child is wired exactly as
-    // the first; the core asks it get_state and finishes the restart on its answer.
-    restartPi = (sessionFile) => {
-      const old = child;
-      replaced.add(old);
-      const startNext = () => {
-        child = spawnChild(childArgsFor({ sessionFile }));
-        attachStdout(child);
-        attachStderr(child);
-        attachPiExit(child);
-        core.childRestarted();
-      };
-      if (old.exitCode !== null || old.signalCode !== null) { startNext(); return; }
-      const killTimer = setTimeout(() => { old.kill("SIGKILL"); }, PI_RESTART_KILL_GRACE_MS);
-      killTimer.unref();
-      old.once("exit", () => { clearTimeout(killTimer); startNext(); });
-      old.kill();
-    };
-    core.start();
-    return;
-  }
-
-  // OMP: one exit record per launch. When the RPC session never became
-  // resumable, say which startup phase OMP reached and how it exited, and
-  // show its own last output; the runner does not know why OMP stopped.
-  let exited = false;
-  const recordExit = (code: number | null, signal?: NodeJS.Signals | null): void => {
-    if (exited) return;
-    exited = true;
-    clearInterval(identityRetry);
-    if (!core.isReady()) {
-      const how = signal ? `signal ${signal}` : `exit code ${code ?? "unknown"}`;
-      const output = stderrTail.length > 0 ? ` Its last output: ${stderrTail.join(" | ")}` : " It printed nothing on stderr.";
-      console.error(sanitizeForPane(transportUp
-        ? "[omp-runner] ERROR OMP did not establish a resumable RPC session. Authenticate this isolated seat using HOME=<seat-root> PI_CODING_AGENT_DIR=<seat-root>/agent omp and /login, or provide its declared model provider key in the OpenRig daemon environment. Default OMP credentials are not shared."
-        : `[omp-runner] ERROR OMP exited during startup, before its RPC transport started (${command}, ${how}).${output}`));
-    }
-    core.handlePiExit(code);
-    input.close();
-    process.exitCode = code ?? 1;
+  // A child stopped on purpose (restartPi) ends neither the launch nor the runner: no `exited` record, the pane stays open.
+  const attachPiExit = (from: ChildProcessWithoutNullStreams) => {
+    from.on("error", (err) => {
+      if (replaced.has(from)) return;
+      console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} failed to spawn pi: ${err.message}`));
+      const code = (err as NodeJS.ErrnoException).code === "ENOENT" ? 127 : 1;
+      core.handlePiExit(code);
+      input.close();
+      process.exitCode = code;
+    });
+    from.on("exit", (code) => {
+      if (replaced.has(from)) return;
+      core.handlePiExit(code);
+      input.close();
+      process.exitCode = code ?? 1;
+    });
   };
-  child.on("error", (err) => {
-    console.error(sanitizeForPane(`[omp-runner] ERROR failed to spawn omp: ${err.message}`));
-    recordExit(null);
-  });
-  // "close" fires once OMP's stdio is drained, so its stderr is in the tail
-  // before the exit is reported. A child that inherited OMP's stdio (an LSP
-  // or MCP server) can hold "close" open, so "exit" also records the exit
-  // after a short grace period; recordExit runs once, whichever comes first.
-  child.on("close", (code, signal) => recordExit(code, signal));
-  child.on("exit", (code, signal) => { setTimeout(() => recordExit(code, signal), OMP_EXIT_GRACE_MS).unref(); });
+  attachPiExit(child);
+  // o9o.13 (RunnerCore.recover): stop the current pi, then start one resuming the same session file. The new child is wired exactly as
+  // the first; the core asks it get_state and finishes the restart on its answer.
+  restartPi = (sessionFile) => {
+    const old = child;
+    replaced.add(old);
+    const startNext = () => {
+      child = spawnChild(childArgsFor({ sessionFile }));
+      attachStdout(child);
+      attachStderr(child);
+      attachPiExit(child);
+      core.childRestarted();
+    };
+    if (old.exitCode !== null || old.signalCode !== null) { startNext(); return; }
+    const killTimer = setTimeout(() => { old.kill("SIGKILL"); }, PI_RESTART_KILL_GRACE_MS);
+    killTimer.unref();
+    old.once("exit", () => { clearTimeout(killTimer); startNext(); });
+    old.kill();
+  };
+  core.start();
 }
 
-/** Stderr lines kept for an OMP startup failure report, and their length cap. */
-const OMP_STDERR_TAIL_LINES = 5;
-const OMP_STDERR_TAIL_CHARS = 300;
-/** How long after OMP's own exit to wait for its stderr to drain. */
-const OMP_EXIT_GRACE_MS = 1_000;
 /** o9o.13: how long a pi stopped for a transport reset has to exit after SIGTERM before it is killed. */
 const PI_RESTART_KILL_GRACE_MS = 5_000;
 

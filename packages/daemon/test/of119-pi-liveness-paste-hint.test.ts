@@ -27,7 +27,6 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { piSeatPaths, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, startAliveTick, wirePiRunnerInput, writeSidecarAtomic, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
@@ -50,7 +49,7 @@ const SESSION_FILE = "/state/pi/dev-pi@my-rig/sessions/s.jsonl";
 
 // ── the runner writes an alive tick ──
 describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks", () => {
-  function core(runtime: "pi" | "omp", clock: { t: number }) {
+  function core(runtime: "pi", clock: { t: number }) {
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
@@ -75,7 +74,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
 
   it("a tick before the runner is ready writes nothing (the pending record is not an answer)", () => {
     const clock = { t: NOW };
-    const { c, sidecars } = core("omp", clock);
+    const { c, sidecars } = core("pi", clock);
     c.start();
     c.tickAlive();
     expect(sidecars).toEqual([]);
@@ -201,14 +200,13 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(deps);
-    const omp = new OmpRuntimeAdapter(deps);
-    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
+    const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi };
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { pi, omp, transport, sendText, sendMessage: sendText };
+    return { pi, transport, sendText, sendMessage: sendText };
   }
   const target = { sessionName: SEAT, nodeId: null };
 
@@ -221,9 +219,9 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     ["180 s in the future (a clock jump)", NOW + 180_000, true],
     ["181 s in the future (a forged or skewed file)", NOW + 181_000, false],
   ])("adapter: aliveAt %s", async (_name, aliveMs, believed) => {
-    const { pi, omp } = setup();
+    const { pi } = setup();
     sidecar({ aliveAt: iso(aliveMs) });
-    for (const adapter of [pi, omp]) {
+    for (const adapter of [pi]) {
       const answer = await adapter.sendReadiness(target);
       if (believed) expect(answer).toMatchObject({ state: "idle", reason: "runner_idle", evidenceSource: "runner_sidecar" });
       else expect(answer).toBeNull();
@@ -241,10 +239,9 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
   });
 
   it("adapter: a sidecar with no aliveAt is a runner older than OF-119, believed as before from busy (idle, and running)", async () => {
-    const { pi, omp } = setup();
+    const { pi } = setup();
     sidecar({ aliveAt: undefined });
     expect(await pi.sendReadiness(target)).toMatchObject({ state: "idle", reason: "runner_idle", evidenceSource: "runner_sidecar" });
-    expect(await omp.sendReadiness(target)).toMatchObject({ state: "idle", reason: "runner_idle", evidenceSource: "runner_sidecar" });
     sidecar({ aliveAt: undefined, busy: true });
     expect(await pi.sendReadiness(target)).toMatchObject({ state: "running", reason: "run_active" });
   });
@@ -284,9 +281,9 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     ["180 s in the future", NOW + 180_000, true],
     ["181 s in the future", NOW + 181_000, false],
   ])("checkReady: a ready sidecar whose aliveAt is %s", async (_name, aliveMs, ready) => {
-    const { pi, omp } = setup();
+    const { pi } = setup();
     sidecar({ aliveAt: iso(aliveMs) });
-    for (const adapter of [pi, omp]) {
+    for (const adapter of [pi]) {
       const result = await adapter.checkReady(binding);
       if (ready) expect(result).toEqual({ ready: true });
       else expect(result).toMatchObject({ ready: false, code: "runner_stale" });

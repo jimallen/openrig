@@ -24,7 +24,6 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { piSeatPaths, parsePiRunnerState, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, wirePiRunnerInput, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
@@ -50,8 +49,8 @@ const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
 const iso = (ms: number) => new Date(ms).toISOString();
 const SESSION_FILE = "/state/pi/dev-pi@my-rig/sessions/s.jsonl";
 
-function isTtyIn(s: PassThrough): s is PassThrough & NodeJS.ReadStream { return true; }
-function isTtyOut(s: PassThrough): s is PassThrough & NodeJS.WriteStream { return true; }
+function isTtyIn(s: PassThrough): s is PassThrough & NodeJS.ReadStream { return Boolean(s); }
+function isTtyOut(s: PassThrough): s is PassThrough & NodeJS.WriteStream { return Boolean(s); }
 
 function terminal() {
   const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
@@ -137,8 +136,8 @@ describe("OF-148 TerminalSessionBroker: a text message is stripped of paste term
   afterEach(() => { for (const b of liveBrokers.splice(0)) b.dispose(); });
 
   function broker() {
-    const sendText = vi.fn(async (_name: string, _text: string) => ({ ok: true as const }));
-    const sendKeys = vi.fn(async (_name: string, _keys: string[]) => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux: BrokerTmux = {
       hasSession: async () => true, setWindowOption: async () => ({ ok: true }), resizeWindow: async () => ({ ok: true }),
       startPipePane: async () => ({ ok: true }), stopPipePane: async () => ({ ok: true }), sendKeys, sendText,
@@ -203,9 +202,9 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
   function setup(pane: string = PANE) {
-    const sendText = vi.fn(async (..._args: unknown[]) => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const capture = vi.fn(async (..._args: unknown[]) => pane);
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const capture = vi.fn(() => Promise.resolve(pane));
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
       capturePaneContent: capture, getPanePid: async () => null, getPaneCommand: async () => "node",
@@ -486,7 +485,7 @@ describe("OF-153 pane editor: a flagged-open paste that closed leaves its text o
 
 // ── (3) the Pi/OMP runner records it ──
 describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the line holds a recovered paste", () => {
-  function core(runtime: "pi" | "omp", clock: { t: number }) {
+  function core(runtime: "pi", clock: { t: number }) {
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
@@ -497,7 +496,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
     return { c, sidecars, ready };
   }
 
-  it.each(["pi", "omp"] as const)("%s: held writes at once with the key; ticks keep it; free writes at once without it", (runtime) => {
+  it.each(["pi"] as const)("%s: held writes at once with the key; ticks keep it; free writes at once without it", (runtime) => {
     const clock = { t: NOW };
     const { c, sidecars, ready } = core(runtime, clock);
     c.start();
@@ -561,7 +560,6 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
 // ── (3) the daemon refuses ──
 describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered paste refuses; ordinary partial lines do not", () => {
   const PI_SEAT = "dev-pi@my-rig";
-  const OMP_SEAT = "dev-omp@my-rig";
   const PANE = ["you ▸ plan it", "Plan drafted.", "── idle ──"].join("\n");
   let db: Database.Database;
   let dir: string;
@@ -576,7 +574,6 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
-      [OMP_SEAT, "dev.omp", "omp", piRoot, piSeatPaths],
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
@@ -592,8 +589,8 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
 
   function setup(options: { clock?: { t: number } } = {}) {
     const clock = options.clock ?? { t: NOW };
-    const sendText = vi.fn(async (..._args: unknown[]) => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
       capturePaneContent: async () => PANE, getPanePid: async () => null, getPaneCommand: async () => "node",
@@ -604,20 +601,18 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(piDeps);
-    const omp = new OmpRuntimeAdapter(piDeps);
-    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp };
+    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { transport, sendText, sendKeys, pi, omp, clock };
+    return { transport, sendText, sendKeys, pi, clock };
   }
 
   const SEATS = [
     ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
-    ["omp", OMP_SEAT, (over: Record<string, unknown> = {}) => piSidecar(OMP_SEAT, over)],
   ] as const;
 
   describe.each(SEATS)("%s seat", (runtime, seat, write) => {
@@ -696,8 +691,8 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
 
     it("a non-boolean pasteLeftover is an unreadable record: no runner answer, so today's pane logic decides (as for a non-boolean pasteOpen, x1)", async () => {
       write({ pasteLeftover: "yes" });
-      const { transport, pi, omp } = setup();
-      const adapter = seat === OMP_SEAT ? omp : pi;
+      const { transport, pi } = setup();
+      const adapter = pi;
       expect(await adapter.sendReadiness({ sessionName: seat, nodeId: null })).toBeNull();
       expect((await transport.send(seat, "hello")).ok).toBe(true);
     });

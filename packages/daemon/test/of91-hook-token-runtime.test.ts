@@ -80,7 +80,7 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
 
 describe("OF-91: the resume-token type is bound to the seat's stored runtime", () => {
   // Own-runtime hooks keep working unchanged (the legitimate posters).
-  it.each(["claude-code", "codex", "pi", "omp"] as const)("%s seat, hook claims its own runtime: persisted as that runtime's own token type", async (rt) => {
+  it.each(["claude-code", "codex", "pi"] as const)("%s seat, hook claims its own runtime: persisted as that runtime's own token type", async (rt) => {
     const r = await post(rt, rt);
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ ok: true, tokenPersisted: true });
@@ -88,8 +88,8 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     expect(r.eventsAdded).toBe(1);
   });
 
-  it("pda seat, hook claims pda: refused (a pda token is recorded by the launch), stored token unchanged", async () => {
-    const r = await post("pda", "pda");
+  it.each(["pda", "omp"] as const)("%s seat, hook claims %s (retired runtime): refused, stored token unchanged", async (rt) => {
+    const r = await post(rt, rt);
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false });
     expect(r.after).toEqual(r.before);
@@ -113,7 +113,11 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     expect(r.after).toEqual(r.before); // the reported symptom first: the seat's token must not be relabelled or overwritten
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, tokenPersisted: false });
-    expect(r.body["code"]).toBe(seat === "pda" || claim === "pda" ? "session_identity_not_accepted" : "runtime_mismatch");
+    expect(r.body["code"]).toBe(
+      seat === "pda" || claim === "pda" || seat === "omp" || claim === "omp"
+        ? "session_identity_not_accepted"
+        : "runtime_mismatch",
+    );
     expect(r.after).toEqual(r.before);
     expect(r.eventsAdded).toBe(0);
   });
@@ -130,7 +134,6 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     "claude-code": ["Claude-Code", "CLAUDE-CODE", " claude-code ", "claude-code\n"],
     codex: ["Codex", "CODEX", " codex ", "codex\n", "\tcodex"],
     pi: ["Pi", "PI", " pi ", "pi\n"],
-    omp: ["Omp", "OMP", " omp ", "omp\n"],
   };
   const variantRows: Array<[Runtime, string]> = [];
   for (const [rt, spellings] of Object.entries(SPELLINGS)) for (const s of spellings) variantRows.push([rt as Runtime, s]);
@@ -141,16 +144,15 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     expect(r.body).toMatchObject({ ok: false, code: "runtime_mismatch", tokenPersisted: false });
     expect(r.eventsAdded).toBe(0);
   });
-  // The OMP block's own runtime check (activity.ts, after the OF-91 compare) is reachable only by a null claim.
-  it("omp seat, hook names no runtime: refused 409 runtime_mismatch (OMP identity is claimed, never inferred), nothing written", async () => {
+  it("omp seat (retired), hook names no runtime: refused 409 session_identity_not_accepted, nothing written", async () => {
     const r = await post("omp", null);
     expect(r.after).toEqual(r.before);
     expect(r.status).toBe(409);
-    expect(r.body).toMatchObject({ ok: false, code: "runtime_mismatch", tokenPersisted: false });
+    expect(r.body).toMatchObject({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false });
     expect(r.eventsAdded).toBe(0);
   });
-  it("the variant table is exhaustive: 4 own-runtimes, 4+5+4+4 = 17 spellings", () => {
-    expect(variantRows.length).toBe(17);
+  it("the variant table is exhaustive: 3 own-runtimes, 4+5+4 = 13 spellings", () => {
+    expect(variantRows.length).toBe(13);
   });
 
   // A claim-less hook is not a claim: it never persisted anything and must not start to.

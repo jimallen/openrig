@@ -18,9 +18,9 @@ import type { RunnerRuntime, PiModelErrorLoop } from "./pi-runner-protocol.js";
 import { PI_MODEL_ERROR_LOOP_THRESHOLD, PI_MODEL_ERROR_LOOP_WINDOW_MS } from "./pi-runner-protocol.js";
 import { MODEL_ERROR_FAILED_TURNS_THRESHOLD, PROVIDER_REJECTED_REASON, classifyPiAssistantMessage, isProviderRejection } from "../domain/model-error-loop-rule.js";
 
-/** OMP marks a non-final agent_end with isTerminal:false; Pi with willRetry:true (its retry's own agent_start/agent_end follow). */
-export function isFinalAgentEnd(event: Record<string, unknown>, runtime: RunnerRuntime): boolean {
-  return event.type === "agent_end" && !((runtime === "omp" && event.isTerminal === false) || (runtime === "pi" && event.willRetry === true));
+/** Pi marks a non-final agent_end with willRetry:true (its retry's own agent_start/agent_end follow). */
+export function isFinalAgentEnd(event: Record<string, unknown>, runtime: RunnerRuntime = "pi"): boolean {
+  return runtime === "pi" && event.type === "agent_end" && event.willRetry !== true;
 }
 
 const MAX_ERROR_TEXT = 200;
@@ -64,7 +64,7 @@ export class ModelErrorLoopTracker {
       return false;
     }
     if (type === "message_start" && message?.role === "assistant") { this.counted = false; return false; }
-    if (message?.role === "assistant" && (type === "message_end" || (type === "turn_end" && this.runtime === "omp"))) {
+    if (message?.role === "assistant" && type === "message_end") {
       const candidateError = message.stopReason === "error" ? errorText([message.errorMessage, message.error, event.error]) : "";
       const outcome = classifyPiAssistantMessage({
         stopReason: message.stopReason,
@@ -72,15 +72,12 @@ export class ModelErrorLoopTracker {
         errorText: candidateError,
       });
       if (outcome !== "error" && outcome !== "refusal") {
-        if (type === "message_end") {
-          this.lastWasError = false;
-          this.counted = false;
-          this.openTurn();
-          if (outcome === "answer") this.turnAnswers++;
-        }
+        this.lastWasError = false;
+        this.counted = false;
+        this.openTurn();
+        if (outcome === "answer") this.turnAnswers++;
         return false;
       }
-      if (type === "turn_end" && this.counted) return false;
       this.counted = true;
       return this.fail(candidateError);
     }
@@ -107,7 +104,8 @@ export class ModelErrorLoopTracker {
     this.lastFailure = { at: nowIso, error: lastError };
     this.failures =[...this.failures.filter((t) => nowMs - t < PI_MODEL_ERROR_LOOP_WINDOW_MS), nowMs].slice(-MAX_REMEMBERED_FAILURES);
     if (this.loop) {
-      const { gaveUpAt: _gone, ...rest } = this.loop;
+      const rest: PiModelErrorLoop = { ...this.loop };
+      delete rest.gaveUpAt;
       this.loop = { ...rest, count: this.failures.length, total: this.loop.total + 1, lastAt: nowIso, lastError };
       return true;
     }
@@ -134,7 +132,8 @@ export class ModelErrorLoopTracker {
     }
     if (gaveUp) {
       // The reason follows the turn that gave up last: a refusal sets it, a give-up on any other error drops it.
-      const { reason: _was, ...rest } = this.loop;
+      const rest: PiModelErrorLoop = { ...this.loop };
+      delete rest.reason;
       const next: PiModelErrorLoop = { ...rest, gaveUpAt: this.loop.gaveUpAt ?? this.now(), ...(rejected ? { reason: PROVIDER_REJECTED_REASON } : {}) };
       if (next.gaveUpAt === this.loop.gaveUpAt && next.reason === this.loop.reason) return false;
       this.loop = next;

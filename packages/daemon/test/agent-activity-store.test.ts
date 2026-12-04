@@ -79,20 +79,7 @@ describe("AgentActivityStore", () => {
     expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "unknown", runtime: "omp" });
   });
 
-  it("projects an OMP model/auth error as needs_input until a later turn succeeds", () => {
-    const rig = rigRepo.createRig("omp-rig");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("qa.worker"), { runtime: "omp" });
-    const sessionName = "qa-worker@omp-rig";
-    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
-    forceSessionStatus(sessionRegistry, session.id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
-    store.recordHookEvent({ sessionName, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error" });
-    expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "needs_input", reason: "runtime_error" });
-    store.recordHookEvent({ sessionName, runtime: "omp", hookEvent: "Stop" });
-    expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "idle" });
-  });
-
-  it("projects a Pi seat's runtime_error (its turn ended on a model error) as needs_input until a later turn, as for OMP", () => {
+  it("projects a Pi seat's runtime_error (its turn ended on a model error) as needs_input until a later turn", () => {
     const rig = rigRepo.createRig("pi-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     const sessionName = "verify-sec@pi-rig";

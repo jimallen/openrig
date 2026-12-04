@@ -11,7 +11,7 @@ const execAsync = promisify(exec);
  * only when the daemon's inherited cwd is unavailable. Profile/config probes
  * and all other commands keep their existing context. */
 export function runtimeVersionProbeCwd(cmd: string): string | undefined {
-  if (!/^(pi|omp|codex|claude) --version$/.test(cmd)) return undefined;
+  if (!/^(pi|codex|claude) --version$/.test(cmd)) return undefined;
   try {
     const cwd = process.cwd();
     // Node can cache cwd even after the directory has been removed.

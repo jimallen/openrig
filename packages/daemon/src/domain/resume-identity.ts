@@ -28,7 +28,7 @@ import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 
 /** workspaces-kpp: the runtimes whose session identity comes from OpenRig's own runner (RPC get_state), which always carries the occupant generation it was launched with. Their identity
  *  is written only for the seat's registered current occupant: none is held for a launch in flight and none is written for a seat with no tenure, unlike a Claude or Codex hook. */
-const RUNNER_REPORTED_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
+const RUNNER_REPORTED_RUNTIMES: ReadonlySet<string> = new Set(["pi"]);
 
 /** The one view of the launch in flight that the attribution needs: which generation it is, and a place to keep a hook's identity for the registration that consumes the launch. */
 export interface LaunchStanding {

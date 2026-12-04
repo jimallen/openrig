@@ -9,7 +9,7 @@ import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 
 const SESSION = "devpi-a@some-rig";
 
-function pi(runtime: "pi" | "omp" = "pi") {
+function pi(runtime: "pi" = "pi") {
   const rpc: Record<string, unknown>[] = [];
   const lines: string[] = [];
   const activity: Record<string, unknown>[] = [];
@@ -58,13 +58,6 @@ describe("OF-121 Pi extension dialogs", () => {
     r.feed({ type: "extension_ui_request", method: "confirm" });
     expect(r.rpc).toEqual([]);
     expect(hooks(r.activity)).toEqual([["Notification", "permission_prompt"]]);
-  });
-
-  it("OMP's own reply is unchanged: it still cancels non-dialog traffic with an id and names omp-runner", () => {
-    const r = pi("omp");
-    r.feed({ type: "extension_ui_request", id: "w1", method: "setWidget" }, { type: "extension_ui_request", id: "c1", method: "confirm" });
-    expect(r.rpc).toEqual([{ type: "extension_ui_response", id: "w1", cancelled: true }, { type: "extension_ui_response", id: "c1", cancelled: true }]);
-    expect(r.lines.join("\n")).toContain("[omp-runner] Approval/input requested");
   });
 });
 
@@ -130,13 +123,10 @@ describe("OF-121 Pi agent_end willRetry", () => {
     expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(1);
   });
 
-  it("an agent_settled on an idle seat posts nothing; OMP is untouched", () => {
+  it("an agent_settled on an idle seat posts nothing", () => {
     const r = pi();
     r.feed({ type: "agent_settled", aborted: false });
     expect(r.activity).toEqual([]);
-    const o = pi("omp");
-    o.feed({ type: "agent_start" }, { type: "agent_settled", aborted: true });
-    expect(o.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(0);
   });
 
   it("an agent_end without willRetry (older Pi) stops", () => {

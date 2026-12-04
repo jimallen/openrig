@@ -20,7 +20,7 @@ import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS } from "../domai
 import nodePath from "node:path";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
 import { shellQuote } from "./shell-quote.js";
-export type RunnerRuntime = "pi" | "omp";
+export type RunnerRuntime = "pi";
 
 // ── Seat state layout ────────────────────────────────────────────────────────
 // <stateRoot>/<sessionName>/agent     → PI_CODING_AGENT_DIR (auth.json, models.json, skills, …)
@@ -197,63 +197,6 @@ export const PI_PROVIDER_ENV_VARS: Record<string, string> = {
   "minimax": "MINIMAX_API_KEY",
 };
 
-/** Explicit OMP chat-provider credential names. Only the declared provider's
- *  key can cross into the child; arbitrary *_KEY variables are never forwarded. */
-export const OMP_PROVIDER_ENV_VARS: Record<string, string> = {
-  anthropic: "ANTHROPIC_API_KEY",
-  openai: "OPENAI_API_KEY",
-  "openai-codex": "OPENAI_CODEX_OAUTH_TOKEN",
-  google: "GEMINI_API_KEY",
-  openrouter: "OPENROUTER_API_KEY",
-  zai: "ZAI_API_KEY",
-  "zhipu-coding-plan": "ZHIPU_API_KEY",
-  "kimi-coding": "KIMI_API_KEY",
-  moonshot: "MOONSHOT_API_KEY",
-  xai: "XAI_API_KEY",
-  mistral: "MISTRAL_API_KEY",
-  deepseek: "DEEPSEEK_API_KEY",
-  groq: "GROQ_API_KEY",
-  cerebras: "CEREBRAS_API_KEY",
-  fireworks: "FIREWORKS_API_KEY",
-  together: "TOGETHER_API_KEY",
-  minimax: "MINIMAX_API_KEY",
-  "minimax-code": "MINIMAX_CODE_API_KEY",
-  "minimax-code-cn": "MINIMAX_CODE_CN_API_KEY",
-  qianfan: "QIANFAN_API_KEY",
-  "qwen-portal": "QWEN_PORTAL_API_KEY",
-  "opencode-go": "OPENCODE_API_KEY",
-  "opencode-zen": "OPENCODE_API_KEY",
-  huggingface: "HUGGINGFACE_HUB_TOKEN",
-  "github-copilot": "COPILOT_GITHUB_TOKEN",
-  "vercel-ai-gateway": "AI_GATEWAY_API_KEY",
-  "ollama-cloud": "OLLAMA_CLOUD_API_KEY",
-  baseten: "BASETEN_API_KEY",
-  deepinfra: "DEEPINFRA_API_KEY",
-  siliconflow: "SILICONFLOW_API_KEY",
-  "siliconflow-cn": "SILICONFLOW_CN_API_KEY",
-  litellm: "LITELLM_API_KEY",
-};
-
-/** Providers whose credential is a (key, endpoint) PAIR. A gateway, proxy or
- *  compatible endpoint issues a key that is only valid against one base URL, so
- *  sending the key alone hands the seat an unusable credential. startup's
- *  KNOWN_PROVIDER_AUTH_ENV already makes this pairing for ANTHROPIC_BASE_URL and
- *  OPENAI_BASE_URL; those reach a seat's launch env but die at the child
- *  boundary below without an entry here.
- *
- *  Each entry is the provider's key variable with _API_KEY swapped for _BASE_URL
- *  (asserted in omp-runner tests). The bar for an entry is that OMP's CHAT
- *  provider reads that variable as an endpoint override: a base URL OMP holds
- *  as a fixed constant, or reads only in another package, earns none —
- *  forwarding it would do nothing, or would mislead someone pointing chat at a
- *  proxy. Extending this map is a reviewed change, never a convenience edit,
- *  and the other OMP providers deliberately have none. */
-export const OMP_PROVIDER_EXTRA_ENV_VARS: Record<string, readonly string[]> = {
-  anthropic: ["ANTHROPIC_BASE_URL"],
-  openai: ["OPENAI_BASE_URL"],
-  litellm: ["LITELLM_BASE_URL"],
-};
-
 // Baseline process needs. No host credential families or shell customization. XDG_RUNTIME_DIR is the seat pane's own value, never a
 // default: without it a `rig` or `hc` run by the seat resolves the host's runtime dir (incident 2026-11-02). It is the one XDG name here:
 // the other XDG dirs derive from HOME, and the session bus, ssh agent and display stay out. Note it also lets the seat's tools find the
@@ -319,30 +262,9 @@ export function buildPiChildEnv(
   env.PI_CODING_AGENT_DIR = opts.agentDir;
   env.PI_CODING_AGENT_SESSION_DIR = opts.sessionsDir;
   const provider = providerFromModel(opts.model);
-  const providerVar = provider ? (opts.runtime === "omp" ? OMP_PROVIDER_ENV_VARS : PI_PROVIDER_ENV_VARS)[provider] : undefined;
+  const providerVar = provider ? PI_PROVIDER_ENV_VARS[provider] : undefined;
   if (providerVar && source[providerVar] !== undefined) {
     env[providerVar] = source[providerVar]!;
-  }
-  // The declared provider's endpoint, for the providers whose key is scoped to one.
-  if (opts.runtime === "omp" && provider) {
-    for (const extra of OMP_PROVIDER_EXTRA_ENV_VARS[provider] ?? []) {
-      const value = source[extra];
-      if (value !== undefined) env[extra] = value;
-    }
-  }
-  if (opts.runtime === "omp") {
-    // The per-seat HOME prevents OMP from consulting the operator's ~/.omp
-    // and ~/.env. Project cwd/.env remains an OMP discovery surface. The
-    // runner resolves the OMP binary before this HOME applies.
-    env.HOME = nodePath.dirname(opts.agentDir);
-    // OMP seats also pin their managed identity and daemon locator from the
-    // runner's own arguments (never a credential: the runner's POST client
-    // sends none, 06u5 D3).
-    if (opts.sessionName) env.OPENRIG_SESSION_NAME = opts.sessionName;
-    env.OPENRIG_RUNTIME = "omp";
-    if (opts.nodeId) env.OPENRIG_NODE_ID = opts.nodeId;
-    if (opts.openrigHome) env.OPENRIG_HOME = opts.openrigHome;
-    if (opts.openrigUrl) env.OPENRIG_URL = opts.openrigUrl;
   }
   return env;
 }
@@ -394,9 +316,7 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
     "--state-root", shellQuote(opts.stateRoot),
     "--cwd", shellQuote(opts.cwd),
     "--launch-id", shellQuote(opts.launchId),
-    ...(opts.runtime === "omp"
-      ? ["--runtime", "omp", "--approval-mode", opts.trust === "approve" ? "yolo" : "always-ask"]
-      : [`--${opts.trust}`]),
+    `--${opts.trust}`,
   ];
   if (opts.model?.trim()) {
     parts.push("--model", shellQuote(opts.model.trim()));
@@ -407,19 +327,17 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
   if (opts.forkRef) {
     parts.push("--fork", shellQuote(opts.forkRef));
   }
-  if (opts.usageFacts && opts.runtime !== "omp") {
+  if (opts.usageFacts) {
     parts.push("--usage-facts");
     if (opts.openRouterCharge) parts.push("--openrouter-charge");
   }
   const extra = [...new Set(opts.envPassthrough ?? [])].filter((name) => piEnvPassthroughRefusal(name) === null);
   if (extra.length > 0) parts.push("--env-pass", shellQuote(extra.join(",")));
-  const overrides = opts.runtime === "omp" || opts.modelOverrides === undefined ? null : normalizePiModelOverrides(opts.modelOverrides);
+  const overrides = opts.modelOverrides === undefined ? null : normalizePiModelOverrides(opts.modelOverrides);
   if (overrides) parts.push("--model-overrides", shellQuote(JSON.stringify(overrides)));
-  if (opts.runtime !== "omp") {
-    const operatorLoginDir = opts.operatorLoginDir?.trim();
-    if (operatorLoginDir) parts.push("--operator-login-dir", shellQuote(operatorLoginDir));
-    if (opts.linkOperatorModels) parts.push("--link-operator-models");
-  }
+  const operatorLoginDir = opts.operatorLoginDir?.trim();
+  if (operatorLoginDir) parts.push("--operator-login-dir", shellQuote(operatorLoginDir));
+  if (opts.linkOperatorModels) parts.push("--link-operator-models");
   return parts.join(" ");
 }
 
@@ -441,13 +359,10 @@ export function buildPiChildArgs(opts: {
   const args = [
     "--mode", "rpc",
     "--session-dir", opts.sessionsDir,
-    ...(opts.runtime === "omp"
-      ? ["--approval-mode", opts.trust === "approve" ? "yolo" : "always-ask"]
-      : ["--name", opts.sessionName, `--${opts.trust}`]),
+    "--name", opts.sessionName,
+    `--${opts.trust}`,
   ];
-  if (opts.runtime !== "omp") {
-    for (const extension of opts.extensions ?? []) args.push("--extension", extension);
-  }
+  for (const extension of opts.extensions ?? []) args.push("--extension", extension);
   if (opts.model?.trim()) {
     args.push("--model", opts.model.trim());
   }

@@ -76,7 +76,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi"), omp: join(home, "omp") },
+      db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi") },
       client: {
         call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
           terminalReads.push(`${method}:${params?.terminal}`);

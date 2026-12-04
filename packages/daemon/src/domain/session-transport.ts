@@ -3133,7 +3133,7 @@ export class SessionTransport {
    *  refuses. Null for any other runtime and when the
    *  latest hook is anything else, which is the case once the next turn has started. */
   private runnerAttentionAdvisory(sessionName: string, runtime: string | null): string | null {
-    if (runtime !== "omp" && runtime !== "pi") return null;
+    if (runtime !== "pi") return null;
     let latest: AgentActivity | null | undefined;
     try { latest = this.agentActivityStore?.getLatestForNode({ sessionName, now: this.now() }); } catch { return null; }
     if (!latest || latest.evidenceSource !== "runtime_hook" || latest.rawEvent !== "Notification") return null;

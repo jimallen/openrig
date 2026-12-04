@@ -25,7 +25,6 @@ import type Database from "better-sqlite3";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -60,7 +59,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 // ── runner ──────────────────────────────────────────────────────────────────────────────────────
 
-function runner(runtime: "pi" | "omp") {
+function runner(runtime: "pi" = "pi") {
   const activity: Record<string, unknown>[] = [];
   const sidecars: PiRunnerState[] = [];
   let clock = T0;
@@ -123,7 +122,7 @@ const SHAPES = {
   omp: { cut: ompCut, step: ompStep, done: ompDone, giveUp: ompGiveUp },
 } as const;
 
-describe.each(["pi", "omp"] as const)("OF-286 the %s runner flags 3 failed model requests within 15 minutes", (runtime) => {
+describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model requests within 15 minutes", (runtime) => {
   const s = SHAPES[runtime];
 
   it("is silent for two, flags the third with the count, the first failure's time and the last error", () => {
@@ -233,7 +232,7 @@ describe.each(["pi", "omp"] as const)("OF-286 the %s runner flags 3 failed model
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut()); r.at(6, ...s.cut());
     const attention = r.activity.filter((a) => a.hookEvent === "Notification").map((a) => `${a.runtime}:${a.subtype}`);
-    expect(new Set(attention)).toEqual(runtime === "omp" ? new Set(["omp:runtime_error"]) : new Set());
+    expect(new Set(attention)).toEqual(new Set());
     expect(r.activity.filter((a) => a.subtype === "auto_retry").length).toBe(4);
     expect(r.sidecars.every((x) => x.busy !== undefined)).toBe(true);
   });
@@ -265,7 +264,7 @@ const FAIL_ONCE = { pi: piFailOnce, omp: (text = "terminated") => ompGiveUp(text
 // verify-sec@cel-identity, 2026-11-13/14: after a WebSocket failure Pi's Codex provider stayed on HTTP and every turn ended on one
 // `{"detail":"Bad Request"}`, 14-15 minutes or hours apart. Never 3 failures in 15 minutes, so the window rule never flagged it for 19 hours.
 // A 400 now flags on its first turn (the provider-rejection rule below); this rule is exercised with an error that is not a 4xx.
-describe.each(["pi", "omp"] as const)("the %s runner flags 2 turns in a row that end on a model error, whatever their spacing", (runtime) => {
+describe.each(["pi"] as const)("the %s runner flags 2 turns in a row that end on a model error, whatever their spacing", (runtime) => {
   const s = SHAPES[runtime];
   const failOnce = FAIL_ONCE[runtime];
 
@@ -319,7 +318,7 @@ describe.each(["pi", "omp"] as const)("the %s runner flags 2 turns in a row that
 
 // verify-sec@eztrack, 2026-11-16: after pi-ai switched to its HTTP fallback every turn ended on `{"detail":"Bad Request"}` (a 400 Pi does not retry),
 // 16 minutes apart, until a relaunch. A refusal of the request is not a cut: the next prompt sends the same history, so one such turn flags the seat.
-describe.each(["pi", "omp"] as const)("the %s runner flags one turn that ends on a non-retryable provider 4xx", (runtime) => {
+describe.each(["pi"] as const)("the %s runner flags one turn that ends on a non-retryable provider 4xx", (runtime) => {
   const s = SHAPES[runtime];
   const failOnce = FAIL_ONCE[runtime];
 
@@ -432,49 +431,11 @@ describe("OF-286 a Pi run aborted during the retry backoff", () => {
   });
 });
 
-describe("OF-286 OMP's own event order", () => {
-  it("auto_retry_start followed by a non-terminal agent_end does not reset the count (the first draft reset on every OMP retry and could never publish)", () => {
-    const r = runner("omp");
-    for (let i = 0; i < 5; i++) r.at(i * 2, ...ompCut());
-    expect(r.loop()).toMatchObject({ total: 5 });
-  });
-
-  it("an OMP failure that appears only on turn_end counts once", () => {
-    const r = runner("omp");
-    const onlyOnTurnEnd = (t: number) => r.at(t, { type: "turn_start" }, { type: "turn_end", message: err("terminated") }, { type: "auto_retry_start", attempt: 1 }, { type: "agent_end", messages: [], isTerminal: false });
-    onlyOnTurnEnd(0); onlyOnTurnEnd(1);
-    expect(r.anyFlag()).toBe(false);
-    onlyOnTurnEnd(2);
-    expect(r.loop()).toMatchObject({ total: 3 });
-  });
-
-  it("an OMP failure announced on message_end and again on turn_end counts once", () => {
-    const r = runner("omp");
-    r.at(0, ...ompGiveUp()); r.at(1, ...ompGiveUp());
-    // Two turns in a row ended on a model error, so the flag is up; it counts two failures, each repeated on turn_end: 2, not 4.
-    expect(r.loop()).toMatchObject({ count: 2, total: 2 });
-    r.at(2, ...ompGiveUp());
-    expect(r.loop()).toMatchObject({ count: 3, total: 3 });
-  });
-
-  it("OMP's terminal agent_end after a failure is giving up; its non-terminal one is not", () => {
-    const r = runner("omp");
-    r.at(0, ...ompCut()); r.at(1, ...ompCut()); r.at(2, ...ompCut());
-    expect(r.loop()!.gaveUpAt).toBeUndefined();
-    r.at(3, ...ompGiveUp());
-    expect(r.loop()!.gaveUpAt).toBe(iso(T0 + 3 * MIN));
-  });
-});
-
 describe("OF-286 the one definition of a final agent_end", () => {
-  it("Pi's willRetry and OMP's isTerminal are not interchangeable: each runtime reads its own", async () => {
+  it("Pi reads willRetry (isTerminal is ignored)", async () => {
     const { isFinalAgentEnd } = await import("../src/adapters/pi-model-error-loop.js");
     expect(isFinalAgentEnd({ type: "agent_end", willRetry: true }, "pi")).toBe(false);
     expect(isFinalAgentEnd({ type: "agent_end" }, "pi")).toBe(true);
-    expect(isFinalAgentEnd({ type: "agent_end", isTerminal: false }, "omp")).toBe(false);
-    expect(isFinalAgentEnd({ type: "agent_end", isTerminal: true }, "omp")).toBe(true);
-    expect(isFinalAgentEnd({ type: "agent_end" }, "omp")).toBe(true);
-    expect(isFinalAgentEnd({ type: "agent_end", willRetry: true }, "omp")).toBe(true); // OMP has no willRetry
     expect(isFinalAgentEnd({ type: "agent_end", isTerminal: false }, "pi")).toBe(true); // Pi has no isTerminal
     expect(isFinalAgentEnd({ type: "turn_end" }, "pi")).toBe(false);
   });
@@ -495,9 +456,6 @@ describe("OF-286 the adapters read the flag only from a live sidecar", () => {
     expect(adapterFor({ ...live, modelErrorLoop: loop }).readModelErrorLoop("s@r")).toEqual({ observed: true, loop });
     const gave = { ...loop, gaveUpAt: iso(NOW - 30_000) };
     expect(adapterFor({ ...live, modelErrorLoop: gave }).modelErrorLoop("s@r")).toEqual(gave);
-  });
-  it("OMP's adapter inherits it", () => {
-    expect(adapterFor({ ...live, modelErrorLoop: loop }, OmpRuntimeAdapter).modelErrorLoop("s@r")).toEqual(loop);
   });
   it("reports the launch id of the runner it read, with or without a flag", () => {
     expect(adapterFor({ ...live, launchId: "L7", modelErrorLoop: loop }).readModelErrorLoop("s@r")).toEqual({ observed: true, loop, launchId: "L7" });
@@ -571,9 +529,6 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(gave.explanation).toContain("idle with its task undone");
     expect(records([seat()], { "verify-qa@eztrack": loop })[0]!.summary).not.toContain("gave up");
   });
-  it("covers an OMP seat the same way", () => {
-    expect(records([seat({ runtime: "omp" })], { "verify-qa@eztrack": loop })[0]!.summary).toContain("(omp)");
-  });
   it("says nothing for a seat with no flag, so it clears when the runner drops the field", () => {
     expect(records([seat()], { "verify-qa@eztrack": loop })).toHaveLength(1);
     expect(records([seat()], { "verify-qa@eztrack": null })).toEqual([]);
@@ -611,7 +566,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("eztrack");
     const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime }); forceSessionStatus(sessions, sessions.registerSession(n.id, mintSessionName(session)).id, "running"); return n; };
-    mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("build.omp", "omp", "build-omp@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
+    mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
     return { db, rig };
   }
   const NOW = new Date(T0 + MIN * 120);
@@ -619,9 +574,9 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   const store = (db: Database.Database, flags: Record<string, PublishedModelErrorLoop | null>) =>
     new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
 
-  it("ATTN counts a flagged Pi seat and an OMP seat once each, and a seat with no flag not at all", () => {
+  it("ATTN counts flagged Pi seats once each, and a seat with no flag not at all", () => {
     const { db } = world();
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "build-omp@eztrack": flag() }) });
+    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
     expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(2);
     expect(new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
     db.close();
@@ -691,7 +646,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
       const sidecar = { ready: true, busy: true, updatedAt: iso(NOW.getTime()), aliveAt: iso(NOW.getTime()), ...(withFlag ? { modelErrorLoop: flag() } : {}) };
       writeFileSync(join(stateRoot, session, "runner-state.json"), JSON.stringify(sidecar));
     };
-    for (const [Adapter, name] of [[PiRuntimeAdapter, "pi"], [OmpRuntimeAdapter, "omp"]] as Array<[AdapterClass, string]>) {
+    for (const [Adapter, name] of [[PiRuntimeAdapter, "pi"]] as Array<[AdapterClass, string]>) {
       const stateRoot = join(home, name);
       write(stateRoot, "a@r", true); write(stateRoot, "b@r", false);
       const a = new Adapter({ tmux: {} as TmuxAdapter, stateRoot, runnerEntryPath: "/x", now: () => NOW,
@@ -721,8 +676,8 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), mintSessionName(session)).id, "running");
     if (opts.cos !== false) run(cos.id, "exec-cos@eztrack");
-    for (const [i, id] of ["verify.qa", "verify.sec"].entries()) {
-      const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: i === 1 ? "omp" : "pi" });
+    for (const id of ["verify.qa", "verify.sec"]) {
+      const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "pi" });
       run(n.id, `${id.replace(".", "-")}@eztrack`);
       rigs.addEdge(rig.id, cos.id, n.id, "delegates_to");
     }

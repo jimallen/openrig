@@ -20,7 +20,6 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { piSeatPaths, parsePiRunnerState, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, wirePiRunnerInput, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
@@ -43,8 +42,8 @@ const SESSION_FILE = "/state/pi/dev-pi@my-rig/sessions/s.jsonl";
 
 // A PassThrough with the three TTY members the editor reads. These guards are the one place the double is declared to
 // be the runner's stdin/stdout; the editor touches nothing else (isTTY, setRawMode, isRaw, write/on).
-function isTtyIn(s: PassThrough): s is PassThrough & NodeJS.ReadStream { return true; }
-function isTtyOut(s: PassThrough): s is PassThrough & NodeJS.WriteStream { return true; }
+function isTtyIn(s: PassThrough): s is PassThrough & NodeJS.ReadStream { return Boolean(s); }
+function isTtyOut(s: PassThrough): s is PassThrough & NodeJS.WriteStream { return Boolean(s); }
 
 function terminal() {
   const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
@@ -157,7 +156,7 @@ describe("OF-148 pane editor: an open paste is reported once it has stayed open,
 
 // ── the Pi/OMP runner records it ──
 describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste is open", () => {
-  function core(runtime: "pi" | "omp", clock: { t: number }) {
+  function core(runtime: "pi", clock: { t: number }) {
     const sidecars: PiRunnerState[] = [];
     const io: RunnerIo = {
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
@@ -168,7 +167,7 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
     return { c, sidecars, ready };
   }
 
-  it.each(["pi", "omp"] as const)("%s: open writes at once with pasteOpen true; every tick keeps it; closing writes at once without the key", (runtime) => {
+  it.each(["pi"] as const)("%s: open writes at once with pasteOpen true; every tick keeps it; closing writes at once without the key", (runtime) => {
     const clock = { t: NOW };
     const { c, sidecars, ready } = core(runtime, clock);
     c.start();
@@ -256,7 +255,6 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
 // ── the daemon refuses ──
 describe("OF-148 daemon: rig send to a runner seat with an open paste refuses with the remedy", () => {
   const PI_SEAT = "dev-pi@my-rig";
-  const OMP_SEAT = "dev-omp@my-rig";
   // Neutral pane text: when the runner gives no answer, today's pane logic lets a send through (so a refusal here is the sidecar's).
   const PANE = ["you ▸ plan it", "Plan drafted.", "── idle ──"].join("\n");
   let db: Database.Database;
@@ -272,7 +270,6 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
-      [OMP_SEAT, "dev.omp", "omp", piRoot, piSeatPaths],
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
@@ -300,21 +297,19 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(piDeps);
-    const omp = new OmpRuntimeAdapter(piDeps);
-    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp };
+    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { transport, sendText, sendKeys, pi, omp, clock };
+    return { transport, sendText, sendKeys, pi, clock };
   }
 
   const REMEDY = "Esc then [201~";
   const SEATS = [
     ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
-    ["omp", OMP_SEAT, (over: Record<string, unknown> = {}) => piSidecar(OMP_SEAT, over)],
   ] as const;
 
   describe.each(SEATS)("%s seat", (runtime, seat, write) => {
@@ -440,8 +435,8 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
 
     it("a pasteOpen that is not a boolean is a record the daemon does not understand: no runner answer, and nothing is read as open or closed", async () => {
       write({ pasteOpen: "yes" });
-      const { transport, pi, omp } = setup();
-      const adapter = seat === OMP_SEAT ? omp : pi;
+      const { transport, pi } = setup();
+      const adapter = pi;
       expect(await adapter.sendReadiness({ sessionName: seat, nodeId: null })).toBeNull();
       // And the send falls to today's logic, which this neutral pane lets through.
       expect((await transport.send(seat, "hello")).ok).toBe(true);

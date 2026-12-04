@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";

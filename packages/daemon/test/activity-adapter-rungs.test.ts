@@ -40,7 +40,8 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
   it("runtime resolution: claude/codex map to their inventories, OpenRig-runner runtimes to the runner's, anything else the generic floor", () => {
     expect(runtimeRungInventory("claude-code")).toBe(CLAUDE_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("codex")).toBe(CODEX_ACTIVITY_RUNG_INVENTORY);
-    for (const runtime of ["pi", "omp"]) expect(runtimeRungInventory(runtime), runtime).toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("pi"), "pi").toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("omp"), "omp (retired)").toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory("stub")).toBe(STUB_RUNNER_ACTIVITY_RUNG_INVENTORY); // workspaces-knd: hooks bounded by runner liveness
     expect(runtimeRungInventory("terminal")).toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory(null)).toBe(TMUX_GENERIC_RUNG_INVENTORY);

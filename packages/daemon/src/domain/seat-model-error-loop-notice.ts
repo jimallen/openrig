@@ -33,7 +33,7 @@ export interface ModelErrorLoopNoticeDeps {
   /** Every seat of every live rig (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
   /** The runner's flag for a seat: `observed` is false when its sidecar is no answer (not live, not ready), which is neither looping nor recovered. */
-  read(runtime: "pi" | "omp", sessionName: SessionName): { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
+  read(runtime: "pi", sessionName: SessionName): { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
   now?: () => Date;
   log?: (line: string) => void;
   intervalMs?: number;
@@ -102,7 +102,7 @@ export class SeatModelErrorLoopNotifier {
     try {
       const live = new Set<string>();
       for (const entry of this.deps.inventory()) {
-        if ((entry.runtime !== "pi" && entry.runtime !== "omp") || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;
+        if (entry.runtime !== "pi" || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;
         const session = entry.canonicalSessionName;
         live.add(session);
         let read: { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };

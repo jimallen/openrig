@@ -14,8 +14,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { tmuxStub } from "./helpers/tmux-stub.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -46,29 +44,14 @@ function sessionFiles() {
   return { parent, own };
 }
 
-/** The OMP adapter's sidecar read, answering the file the runner last reported (what the route compares the body against). */
-class SidecarOmp extends OmpRuntimeAdapter {
-  constructor(private readonly sidecar: { file: string | null }) {
-    super({
-      tmux: tmuxStub({}),
-      fsOps: { readFile: () => "", writeFile: () => undefined, exists: () => false, mkdirp: () => undefined },
-      stateRoot: "/unused",
-      runnerEntryPath: "unused",
-    });
-  }
-  override readSessionFile(): { ok: true; sessionFile: string } | { ok: false; reason: string } {
-    return this.sidecar.file ? { ok: true, sessionFile: this.sidecar.file } : { ok: false, reason: "missing_sidecar" };
-  }
-}
-
 type Row = { id: string; status: string; resume_token: string | null; resume_provenance: string | null };
 
 /** A seat handed over once: the retiree's superseded row holding `retireeFile`, the successor's running row with none yet, the
  *  successor's generation current. `forked` marks the node a fork whose own file is pending. */
-function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean) {
+function handedOver(runtime: "pi", retireeFile: string, forked: boolean) {
   const db: Database.Database = createFullTestDb();
   cleanups.push(() => db.close());
-  const resumeType = runtime === "pi" ? "pi_session_file" : "omp_session_file";
+  const resumeType = "pi_session_file";
   const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("runner-attr");
   const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -78,10 +61,8 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   const successor = reg.registerSession(node.id, mintSessionName(SEAT), "handover", SUCCESSOR_GEN);
   forceSessionStatus(reg, successor.id, "running");
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
-  const sidecar = { file: null as string | null };
-  const { app, sessionRegistry } = createTestApp(db, { activityHookToken: "tok", adapters: { omp: new SidecarOmp(sidecar) } });
+  const { app, sessionRegistry } = createTestApp(db, { activityHookToken: "tok" });
   const post = async (sessionFile: string, generation?: string) => {
-    sidecar.file = sessionFile;
     const res = await app.request("/api/activity/hooks", {
       method: "POST",
       headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
@@ -94,8 +75,8 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   return { db, reg: sessionRegistry, nodeId: node.id, resumeType, post, rows, successorRow, successorId: successor.id, retireeId: retiree.id };
 }
 
-for (const runtime of ["pi", "omp"] as const) {
-  const label = runtime === "pi" ? "Pi" : "OMP";
+for (const runtime of ["pi"] as const) {
+  const label = "Pi";
   describe(`workspaces-kpp: ${label} session identity goes through the registry's one decision`, () => {
     it("a forked seat's running row never takes the fork parent's session file, which another row holds", async () => {
       const files = sessionFiles();

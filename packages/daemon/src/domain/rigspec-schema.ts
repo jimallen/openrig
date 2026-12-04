@@ -603,8 +603,8 @@ function validateMember(member: Record<string, unknown>, index: number, podPrefi
   }
   if (!member["runtime"] || typeof member["runtime"] !== "string") {
     errors.push(`${prefix}.runtime: required non-empty string`);
-  } else if (member["runtime"] === "pda") {
-    errors.push(`${prefix}.runtime: unsupported runtime 'pda'`);
+  } else if (member["runtime"] === "pda" || member["runtime"] === "omp") {
+    errors.push(`${prefix}.runtime: unsupported runtime '${member["runtime"]}'`);
   }
   if (member["codex_config_profile"] !== undefined) {
     if (typeof member["codex_config_profile"] !== "string" || !member["codex_config_profile"].trim()) {
@@ -1380,7 +1380,7 @@ function normalizePod(raw: Record<string, unknown>): RigSpecPod {
 // -- Legacy flat-node RigSpec validation (pre-reboot) --
 // TODO: Remove when AS-T08b/AS-T12 migrate all consumers
 
-const LEGACY_KNOWN_RUNTIMES = new Set(["claude-code", "codex", "pi", "omp"]);
+const LEGACY_KNOWN_RUNTIMES = new Set(["claude-code", "codex", "pi"]);
 const LEGACY_KNOWN_RESTORE_POLICIES = new Set(["resume_if_possible", "relaunch_fresh", "checkpoint_only"]);
 const LEGACY_KNOWN_EDGE_KINDS = new Set(["delegates_to", "spawned_by", "can_observe"]);
 

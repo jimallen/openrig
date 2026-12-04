@@ -42,7 +42,7 @@ describe("what the text carries", () => {
 });
 
 describe("carriesDeliveryToken", () => {
-  it.each([["claude-code", true], ["codex", true], ["pi", true], ["omp", true], ["terminal", false], ["pda", false], ["something-new", false], [null, false], [undefined, false]] as const)(
+  it.each([["claude-code", true], ["codex", true], ["pi", true], ["omp", false], ["terminal", false], ["pda", false], ["something-new", false], [null, false], [undefined, false]] as const)(
     "%s -> %s", (runtime, expected) => { expect(carriesDeliveryToken(runtime)).toBe(expected); },
   );
 });

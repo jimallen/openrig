@@ -32,7 +32,7 @@ export interface RuntimeSeatPortsDeps {
   eventLog: RigEventLog;
   rows: HopRows & { nonceOf(id: MessageId): string | null };
   hookStore: HookSeenStore;
-  stateRoots: { pi: string; omp: string };
+  stateRoots: { pi: string };
   /** A pi or omp seat's runner files: its sidecar and its state folder (src/adapters/runner-seat-files.ts). */
   piRunner: PiSeatRunner<PiHopRunnerState>;
   client: Pick<HcClient, "call">;
@@ -93,7 +93,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
   }
 
   private stateRoot(runtime: string | null): string | null {
-    return runtime === "pi" ? this.deps.stateRoots.pi : runtime === "omp" ? this.deps.stateRoots.omp : null;
+    return runtime === "pi" ? this.deps.stateRoots.pi : null;
   }
 
   private runnerState(seat: string, target?: TargetNode): PiHopRunnerState | null {

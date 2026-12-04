@@ -16,8 +16,7 @@ import { OPENRIG_HOME } from "../src/openrig-compat.js";
 const RIG = "01RIGOF286000000000000000A";
 const seats = [
   { node: "01NODEOF286000000000000PI1", logical: "verify.qa", session: "verify-qa@wired", runtime: "pi", root: "pi" },
-  { node: "01NODEOF286000000000000OMP", logical: "build.omp", session: "build-omp@wired", runtime: "omp", root: "omp" },
-  { node: "01NODEOF286000000000000PI2", logical: "verify.sec", session: "verify-sec@wired", runtime: "pi", root: "omp" }, // a Pi seat whose flag sits in the wrong root
+  { node: "01NODEOF286000000000000PI2", logical: "verify.sec", session: "verify-sec@wired", runtime: "pi", root: "other" }, // a Pi seat whose flag sits in the wrong root
 ];
 
 function sidecar(root: string, session: string): void {
@@ -30,8 +29,8 @@ function sidecar(root: string, session: string): void {
   }));
 }
 
-describe("OF-286 a daemon built over a database with looping Pi and OMP seats", () => {
-  it("lists a finding, marks ATTN, serves the flag on the node, and tells the Chief of Staff, for the Pi seat and the OMP seat, not for the seat whose flag is in the wrong runtime's root", async () => {
+describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
+  it("lists a finding, marks ATTN, serves the flag on the node, and tells the Chief of Staff, for the Pi seat, not for the seat whose flag is in the wrong root", async () => {
     expect(OPENRIG_HOME.includes("fixture"), `OPENRIG_HOME ${OPENRIG_HOME} is not a fixture home: this test writes sidecars under it`).toBe(true);
     const dir = mkdtempSync(join(tmpdir(), "of286-wired-"));
     const file = join(dir, "openrig.sqlite");
@@ -53,18 +52,17 @@ describe("OF-286 a daemon built over a database with looping Pi and OMP seats", 
       daemon.db.prepare("UPDATE sessions SET status = 'running'").run();
       // rig health
       const found = daemon.deps.healthProjection!.list().records.filter((r) => r.detector === "seat.model-error-loop");
-      expect(found.map((r) => (r.scope as { seatId: string }).seatId).sort()).toEqual([seats[0]!.node, seats[1]!.node].sort());
-      expect(found.find((r) => (r.scope as { seatId: string }).seatId === seats[1]!.node)!.summary).toContain("(omp)");
+      expect(found.map((r) => (r.scope as { seatId: string }).seatId).sort()).toEqual([seats[0]!.node]);
+      expect(found[0]!.summary).toContain("(pi)");
       // rig ps: the rig's ATTN count
       const entry = daemon.deps.psProjectionService!.getEntries().find((e) => e.name === "wired")!;
-      expect(entry.attentionCount).toBe(2);
+      expect(entry.attentionCount).toBe(1);
       // rig ps --nodes: the flag on the node
       const res = await daemon.app.request(`/api/rigs/${RIG}/nodes`);
       expect(res.status).toBe(200);
       const nodes = await res.json() as Array<{ logicalId: string; modelErrorLoop?: { total: number; line: string }; agentActivity?: { state: string } }>;
       expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop).toMatchObject({ total: 7 });
       expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop!.line).toContain("looping on model errors: 7 failed requests");
-      expect(nodes.find((n) => n.logicalId === "build.omp")!.modelErrorLoop).toMatchObject({ total: 7 });
       expect(nodes.find((n) => n.logicalId === "verify.sec")!.modelErrorLoop).toBeUndefined();
       expect(nodes.find((n) => n.logicalId === "exec.cos")!.modelErrorLoop).toBeUndefined();
       // the Chief of Staff is told, once per looping seat
@@ -73,7 +71,7 @@ describe("OF-286 a daemon built over a database with looping Pi and OMP seats", 
       await notifier.tick();
       await notifier.tick();
       const items = daemon.db.prepare("SELECT summary, source_session FROM queue_items WHERE destination_session = 'exec-cos@wired' ORDER BY summary").all() as Array<{ summary: string; source_session: string }>;
-      expect(items.map((i) => i.summary)).toEqual(["build.omp@wired is looping on model errors", "verify.qa@wired is looping on model errors"]);
+      expect(items.map((i) => i.summary)).toEqual(["verify.qa@wired is looping on model errors"]);
       expect(items.every((i) => i.source_session === "daemon@kernel")).toBe(true);
     } finally {
       daemon.hcCoreWatch?.stop();

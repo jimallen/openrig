@@ -165,10 +165,9 @@ import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
-import { OmpResumeAdapter } from "./adapters/omp-resume.js";
 import { programOfNative } from "./domain/runtime.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
-import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS, piSeatPaths } from "./adapters/pi-runner-protocol.js";
+import { piSeatPaths } from "./adapters/pi-runner-protocol.js";
 import { resolvePiLaunchMode } from "./domain/pi-launch-mode.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
@@ -343,7 +342,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "./domain/activity-endpoint.js";
 import { readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
-import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { userLoginPaths } from "./domain/user-login-paths.js";
 import { mergeProtectedPaths } from "./domain/files/path-safety.js";
 import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
@@ -461,31 +460,17 @@ const KNOWN_PROVIDER_AUTH_ENV = new Set([
 // can pass is always admissible. Admitted only into OMP seats' launch env;
 // every other runtime keeps KNOWN_PROVIDER_AUTH_ENV above. Double opt-in is
 // unchanged: the operator names each var, and the runner forwards only the
-// declared provider's var.
-// A provider whose key is scoped to one endpoint (a self-hosted LiteLLM proxy)
-// contributes its base-URL variable too: admitting the key alone would hand the
-// seat an unusable credential, so the pair travels together — the same pairing
-// KNOWN_PROVIDER_AUTH_ENV makes for ANTHROPIC_BASE_URL / OPENAI_BASE_URL.
-const OMP_PROVIDER_AUTH_ENV: Record<string, true> = Object.fromEntries(
-  [
-    ...Object.values(OMP_PROVIDER_ENV_VARS),
-    ...Object.values(OMP_PROVIDER_EXTRA_ENV_VARS).flat(),
-  ].map((name) => [name, true as const]),
-);
-
 /** Select configured provider credentials from the launch environment allowlist. */
 export function collectAllowlistedProviderAuthEnv(
   raw: string | null | undefined,
   env: Record<string, string | undefined>,
-  runtime?: "omp",
 ): Record<string, string> {
-  const admitOmp = runtime === "omp";
   const out: Record<string, string> = {};
   for (const item of (raw ?? "").split(",")) {
     const name = item.trim();
     if (!name) continue;
     if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) continue;
-    if (!KNOWN_PROVIDER_AUTH_ENV.has(name) && !(admitOmp && Object.hasOwn(OMP_PROVIDER_AUTH_ENV, name))) continue;
+    if (!KNOWN_PROVIDER_AUTH_ENV.has(name)) continue;
     const value = env[name];
     if (typeof value === "string" && value.length > 0) {
       out[name] = value;
@@ -846,11 +831,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     startupSettings.recoveryProviderAuthEnvAllowlistRaw,
     process.env,
   );
-  // OMP's extra provider keys reach OMP seats only (fresh launch and handover
-  // successors); every other runtime's seat env is unchanged.
-  const runtimeSessionEnv: Record<string, Record<string, string | undefined>> = {
-    omp: collectAllowlistedProviderAuthEnv(startupSettings.recoveryProviderAuthEnvAllowlistRaw, process.env, "omp"),
-  };
+  const runtimeSessionEnv: Record<string, Record<string, string | undefined>> = {};
   // workspaces-70be: the transcripts folders are resolved once here, to absolute paths against this process's working directory (the
   // one a relative path already meant to the store), and given to the store, to history and to the file routes' protected list, so
   // the folder the file routes refuse is the one the store writes to (review F001).
@@ -1041,7 +1022,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // dist). Shared by the Pi runtime adapter, the resume adapter, and the
   // resume-token capture sidecar reader.
   const piStateRoot = nodePath.join(OPENRIG_HOME, PI_STATE_FOLDER);
-  const ompStateRoot = nodePath.join(OPENRIG_HOME, OMP_STATE_FOLDER);
   const piRunnerEntryPath = nodePath.resolve(import.meta.dirname, "./adapters/pi-runner.js");
   // OPR.0.7.0.2: Pi seats report cost facts from persisted entries only while usage.pi_cost_facts is on;
   // read at each launch and resume, so the switch takes effect at the next one.
@@ -1084,11 +1064,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     { stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath },
     { seatLaunchEnvironment, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, launchMode: piLaunchMode, readSeatMcpServersFor: readSeatMcpBySession, mcpTrustIo: pathJudgeIo },
   );
-  const ompResume = new OmpResumeAdapter(
-    tmuxAdapter,
-    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }) },
-    { stateRoot: ompStateRoot, runnerEntryPath: piRunnerEntryPath },
-  );
   // Services infrastructure (RigEnv) — created early so restore/bootstrap can use it
   const { ComposeServicesAdapter } = await import("./adapters/compose-services-adapter.js");
   const { ServiceOrchestrator } = await import("./domain/service-orchestrator.js");
@@ -1112,7 +1087,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume,
+    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
     seatHomeAgentsPath,
     transcriptStore, serviceOrchestrator,
@@ -1274,7 +1249,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
   const { CodexRuntimeAdapter } = await import("./adapters/codex-runtime-adapter.js");
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
-  const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
   const startupOrchestrator = new StartupOrchestrator({ launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
   const runtimeSettings = openSettingsStore().resolveConfig();
@@ -1290,7 +1264,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
   const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m) }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo });
-  const ompAdapter = new OmpRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; } }, stateRoot: ompStateRoot, runnerEntryPath: piRunnerEntryPath });
   // OPR.0.5.1.1 — the stub runtime adapter (Pi-shaped node-script runner in a pane).
   // Same fsOps shape as Pi; the compiled runner entry lives in the daemon dist.
   const { StubRuntimeAdapter } = await import("./adapters/stub-runtime-adapter.js");
@@ -1485,7 +1458,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
     storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
-    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
+    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
     agentImageLibrary,
     continuityPolicyMaterializer,
@@ -1677,7 +1650,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const codexOpenCalls = new CodexRolloutOpenCalls(currentSessionCodexRollout);
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
   const localSeatMessagingPorts = opts?.seatMessagingPorts ?? (hcClient && hcAdapter ? new RuntimeSeatPorts({
-    db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot, omp: ompStateRoot }, piRunner: piSeatRunner,
+    db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot }, piRunner: piSeatRunner,
     foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
@@ -1718,13 +1691,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
   const seatModelErrorLoopHealth = new SeatModelErrorLoopHealthSource({
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
-    modelErrorLoop: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(session),
+    modelErrorLoop: (_runtime, session) => piAdapter.modelErrorLoop(session),
   });
   // OF-286: the rig's Chief of Staff is told once when such a seat starts looping and once when it stops (OF-221's queue notice path; started post-bind by index.ts).
   const { SeatModelErrorLoopNotifier } = await import("./domain/seat-model-error-loop-notice.js");
   const seatModelErrorLoopNotifier = new SeatModelErrorLoopNotifier({
     db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
-    read: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).readModelErrorLoop(session),
+    read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
   const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
@@ -1750,7 +1723,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resumeTokenCapturer: resumeMetadataRefresher,
     // OPR.0.4.6.PI1 FR-6 — pi-runner sidecar reader (the adapter exposes it).
     piRunnerStateStore: piAdapter,
-    ompRunnerStateStore: ompAdapter,
   });
   // OF-208: iOS simulator lifecycle. The cap is read fresh from the settings store on every sweep.
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
@@ -1792,7 +1764,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       sessionRecords.generationRegisteredOn(nodeId, generation),
     heldMessages: (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()),
     // OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), for the `rig ps` marker. Each runtime reads its own state root.
-    modelErrorLoop: (sessionName, runtime) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(sessionName),
+    modelErrorLoop: (sessionName) => piAdapter.modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore),
   });
   // workspaces-gy8r: which open task represents each live seat. Sources: OpenRig's own open queue rows always, and the host's tracker command when
@@ -2066,7 +2038,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The runtime adapter map the routes see, and the one map used for runner send readiness.
   // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
-  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
+  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
   // Native comms step 3 (review R3/F3): the queue write-back and the sender notice (domain/native-inbox-settlement.ts).
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
@@ -3491,7 +3463,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,
-    omp: ompAdapter,
   }, usageSamples, () => providerWindowSamplesFromSignals(
     collectClaudeSignalsFromProviderUsageDirectory(
       nodeClaudeUsageFiles,

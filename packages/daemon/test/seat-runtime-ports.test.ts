@@ -99,8 +99,8 @@ describe("the seats the pump serves", () => {
     expect(paste).not.toHaveBeenCalled();
   });
 
-  it("a Pi or OMP seat is gated when its runner says it carries the gate, and not on an older runner", () => {
-    for (const runtime of ["pi", "omp"] as const) {
+  it("a Pi seat is gated when its runner says it carries the gate, and not on an older runner", () => {
+    for (const runtime of ["pi"] as const) {
       const { name } = seat(runtime);
       sidecar(roots()[runtime], name, {});
       expect(ports.gateFor(name)).toBeNull();
@@ -112,8 +112,8 @@ describe("the seats the pump serves", () => {
 
   // workspaces-d7l (verify-qa2): the launch writes this record before it types the runner's command, and this daemon's runner always carries
   // the gate. Ungated, an ordinary send in that window went straight to the pane, while the runner was not yet reading its input.
-  it("d7l: a Pi or OMP seat whose launch is pending (the record the launch writes) is gated, so a send in that window goes to the pump", () => {
-    for (const runtime of ["pi", "omp"] as const) {
+  it("d7l: a Pi seat whose launch is pending (the record the launch writes) is gated, so a send in that window goes to the pump", () => {
+    for (const runtime of ["pi"] as const) {
       const { name } = seat(runtime);
       const { runnerStatePath, seatRoot } = piSeatPaths(roots()[runtime], name);
       mkdirSync(seatRoot, { recursive: true });

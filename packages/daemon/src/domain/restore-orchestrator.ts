@@ -206,7 +206,6 @@ export interface RestoreOrchestratorDeps {
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
    *  resume without the adapter falls through to the honest no-adapter error. */
   piResume?: PiSeatResume;
-  ompResume?: PiSeatResume;
   /** Roadmap #41: live Pi runner sidecar reader port for full-restore reconciliation. */
   piIdentityReader?: PiSeatIdentityReader;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for restore guidance repair/check. */
@@ -260,7 +259,6 @@ export class RestoreOrchestrator {
   private claudeResume: ClaudeSeatResume;
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
-  private ompResume: PiSeatResume | null;
   private readonly piIdentityReader: PiSeatIdentityReader | undefined;
   private readonly seatHomeAgentsPath: ((runtime: string, sessionName: SessionName) => string | null) | undefined;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
@@ -301,7 +299,6 @@ export class RestoreOrchestrator {
     this.claudeResume = deps.claudeResume;
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
-    this.ompResume = deps.ompResume ?? null;
     this.piIdentityReader = deps.piIdentityReader;
     this.seatHomeAgentsPath = deps.seatHomeAgentsPath;
     this.seatLeases = deps.seatLeases ?? null;
@@ -695,7 +692,7 @@ export class RestoreOrchestrator {
             const runtime = liveTarget?.runtime ?? node.runtime;
             // Launch needs consistent positive evidence: both samples idle with the same fingerprint, and the
             // bound pane still in this session (a recycled pane id could name another session's shell).
-            if (pane && ["claude-code", "codex", "pi", "omp"].includes(runtime ?? "")
+            if (pane && ["claude-code", "codex", "pi"].includes(runtime ?? "")
               && isShellForeground(await this.tmuxAdapter.getPaneCommand(pane) ?? "")
               && (await this.tmuxAdapter.listPanes(session.sessionName)).some(candidate => candidate.id === pane)
               && (await observeClaudeDelivery({ target: pane, tmux: this.tmuxAdapter, listProcesses: this.listProcesses }, { unknownKeepsIdle: false })).state === "idle_shell"
@@ -2156,7 +2153,7 @@ export class RestoreOrchestrator {
     try {
       const runtime = this.claudeResume.canResume(resumeType, resumeToken) ? "claude-code"
         : this.codexResume.canResume(resumeType, resumeToken) ? "codex"
-        : this.ompResume?.canResume(resumeType, resumeToken) ? "omp" : "pi";
+        : "pi";
       const override = this.nativePermissions.launchOverride(nodeId, runtime);
       kernelAuthority = override.kernelAuthority === true;
       teamPermissionDefault = override.teamPermissionDefault === true;
@@ -2244,18 +2241,6 @@ export class RestoreOrchestrator {
           message: result.message,
           evidence: (result as { evidence?: string }).evidence,
         };
-      }
-      return { kind: "failed", message: result.message };
-    }
-    if (this.ompResume?.canResume(resumeType, resumeToken)) {
-      const result = await this.ompResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture);
-      if (result.ok) {
-        if (result.appliedLaunch && launchGeneration) this.appliedLaunchStore.recordGeneration(launchGeneration, result.appliedLaunch);
-        return { kind: "resumed" };
-      }
-      if (result.code === "retry_fresh") return { kind: "retry_fresh" };
-      if (result.code === "attention_required") {
-        return { kind: "attention_required", message: result.message, evidence: (result as { evidence?: string }).evidence };
       }
       return { kind: "failed", message: result.message };
     }

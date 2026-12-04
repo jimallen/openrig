@@ -24,9 +24,21 @@ describe("retired pda runtime", () => {
     expect(bareResult.errors.join("\n")).toMatch(/unsupported runtime 'pda'/i);
   });
 
-  it("does not recognize pda as a runnable runtime", () => {
+  it("does not recognize pda or omp as runnable runtimes", () => {
     expect(parseRuntime("pda")).toBeNull();
+    expect(parseRuntime("omp")).toBeNull();
     expect(parseRuntime("pi")).toBe("pi");
+  });
+
+  it("rejects omp in new rig specs with a clear runtime error", () => {
+    const spec = {
+      version: "0.2", name: "legacy-omp", pods: [{ id: "dev", label: "Dev", members: [
+        { id: "seat", agent_ref: "local:agents/seat", profile: "default", runtime: "omp", cwd: "/work" },
+      ], edges: [] }], edges: [],
+    };
+    const result = RigSpecSchema.validate(spec);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toMatch(/unsupported runtime 'omp'/i);
   });
 
   it("no longer exposes the retired cost setting", () => {

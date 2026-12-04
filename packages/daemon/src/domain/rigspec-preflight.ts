@@ -9,6 +9,7 @@ import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, 
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import { RUNTIME_BINARIES } from "./host-readiness.js";
+import { isRetiredRuntime } from "./runtime.js";
 
 const RUNTIME_COMMANDS: Record<string, string> = Object.fromEntries(
   Object.entries(RUNTIME_BINARIES).map(([runtime, binary]) => [runtime, `${binary} --version`]),
@@ -53,8 +54,6 @@ export class RigSpecPreflight {
   async check(spec: RigSpec): Promise<PreflightResult> {
     const errors: string[] = [];
     const warnings: string[] = [];
-  const seatFootprints: SeatPrefixFootprint[] = [];
-  let cultureBytes = 0;
 
     // Derived session-name validity
     for (const node of spec.nodes) {
@@ -118,6 +117,11 @@ export class RigSpecPreflight {
       if (checkedRuntimes.has(node.runtime)) continue;
       checkedRuntimes.add(node.runtime);
 
+      if (isRetiredRuntime(node.runtime)) {
+        errors.push(`Runtime '${node.runtime}' is no longer supported; use 'pi', 'claude-code', or 'codex'`);
+        continue;
+      }
+
       const cmd = RUNTIME_COMMANDS[node.runtime];
       if (cmd) {
         try {
@@ -161,7 +165,7 @@ import { estimateSeatPrefixFootprint, extractSkillFrontmatterBytes, type SeatPre
 
 // Slice 51-01 (OPR.0.5.1.1): `stub` is a first-class runtime (the deterministic node-script fake harness
 // through the real orchestrator) — admitted at the modern-pod preflight gate alongside the real runtimes.
-const SUPPORTED_RUNTIMES = new Set(["claude-code", "codex", "pi", "omp", "terminal", "stub"]);
+const SUPPORTED_RUNTIMES = new Set(["claude-code", "codex", "pi", "terminal", "stub"]);
 
 // Default daemon-shipped asset paths for the managed Claude activity hooks — the SAME files the
 // ClaudeCodeAdapter is wired with in startup.ts (validation is the shared module either way).
@@ -259,8 +263,6 @@ export function permissionPolicyDiscoveryWarnings(
   preflightCtx: Pick<PreflightSpecContext, "rigRoot" | "fsOps" | "inheritedPermissionPolicy">,
 ): string[] {
   const warnings: string[] = [];
-  const seatFootprints: SeatPrefixFootprint[] = [];
-  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       const logicalId = qualifyLogicalId(pod.id, member.id);
@@ -294,8 +296,6 @@ export function permissionPolicyDiscoveryWarnings(
  */
 export function modelOverrideDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
   const warnings: string[] = [];
-  const seatFootprints: SeatPrefixFootprint[] = [];
-  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       if (!member.modelOverrides) continue;
@@ -315,8 +315,6 @@ export function modelOverrideDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
  */
 export function operatorModelsLinkDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
   const warnings: string[] = [];
-  const seatFootprints: SeatPrefixFootprint[] = [];
-  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       if (!member.piLinkOperatorModels) continue;
@@ -604,7 +602,6 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
     // The daemon's PATH may differ from the pane's login-shell PATH.
     const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.exec, warnings, preflightCtx.probeSeatRuntime);
     errors.push(...piErrors);
-    errors.push(...await verifyOmpRuntimeAvailable(rigSpec, preflightCtx.exec));
   }
 
   // §6 RECONCILIATION — WARNING EMISSION ORDER (PM ruling 2026-08-05): ACTIVITY-HOOK-FIRST,
@@ -670,17 +667,6 @@ function piAvailabilityFailure(err: unknown, warnings: string[], onSeatPath = fa
   }
   warnings.push(`Pi version unknown ('pi --version' failed: ${detail}); launch continues. Check 'pi --version' in the pane's shell. If Pi is not installed, install @earendil-works/pi-coding-agent and ensure 'pi' is on PATH.`);
   return [];
-}
-
-/** Probe only OMP seats. An OMP spec must never depend on the Pi binary. */
-export async function verifyOmpRuntimeAvailable(rigSpec: PodRigSpec, exec: ShellExec): Promise<string[]> {
-  if (!rigSpec.pods.some((pod) => pod.members.some((member) => member.runtime === "omp"))) return [];
-  try {
-    await exec(RUNTIME_COMMANDS["omp"]!);
-    return [];
-  } catch (err) {
-    return [`Runtime "omp" not available ('omp --version' failed: ${runtimeProbeFailure(err)}). If OMP is not installed, install Oh My Pi and ensure 'omp' is on PATH.`];
-  }
 }
 
 /**

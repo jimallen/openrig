@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
@@ -11,6 +10,7 @@ import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
 import * as parkedQuery from "../domain/parked-query.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
+import { isRetiredRuntime } from "../domain/runtime.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -283,57 +283,15 @@ activityRoutes.post("/hooks", async (c) => {
       return c.json({ ok: false, code: "session_not_found", error: `No session found for ${sessionName}` }, 404);
     }
     // A hook must not mutate identity for a retired runtime or impersonate one.
-    if (runtime === "pda" || resolved.runtime === "pda") {
-      return c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: "The pda runtime is unsupported; a hook cannot set its identity." }, 409);
+    if (isRetiredRuntime(runtime) || isRetiredRuntime(resolved.runtime)) {
+      const retired = isRetiredRuntime(runtime) ? runtime : resolved.runtime;
+      return c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: `The ${retired} runtime is unsupported; a hook cannot set its identity.` }, 409);
     }
     // OF-91: the resume-token type a hook may write is the one of the seat's STORED runtime (nodes.runtime), never
     // the runtime the body claims. A body that names another runtime is refused whole: no token written, no
     // identity event. (A hook naming no runtime is not a claim; it persists nothing below.)
     if (runtime !== null && runtime !== resolved.runtime) {
       return c.json({ ok: false, code: "runtime_mismatch", tokenPersisted: false, error: "Session identity runtime does not match the managed seat." }, 409);
-    }
-    // OMP session identity (hook or seat) is strict: the exact seat name, the
-    // seat's own runtime, the current occupant generation, and a materialized
-    // session file that matches the seat's runner sidecar. Every refusal
-    // reports tokenPersisted: false so the OMP runner keeps re-announcing.
-    // Pi, Claude, Codex and terminal seats keep the paths below unchanged.
-    if (runtime === "omp" || resolved.runtime === "omp") {
-      if (sessionName !== resolved.sessionName) {
-        return c.json({ ok: false, code: "session_not_found", tokenPersisted: false, error: "Session identity does not match the managed seat." }, 404);
-      }
-      // OF-97: since the OF-91 check above, a non-null `runtime` here already equals `resolved.runtime` (an exact,
-      // case- and whitespace-sensitive compare), so this refuses only the remaining case: a hook that names NO
-      // runtime (null) against an OMP seat. OMP identity must be claimed, never inferred. Do not remove it as dead.
-      if (runtime !== resolved.runtime) {
-        return c.json({ ok: false, code: "runtime_mismatch", tokenPersisted: false, error: "Session identity runtime does not match the managed seat." }, 409);
-      }
-      const validation = validateResumeToken("omp", stringOrNull(body.sessionFile));
-      // OMP reports a path before its first turn is written. Persist only
-      // materialized history; the runner can re-announce identity later.
-      const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
-      const omp = adapters?.["omp"] as { readSessionFile?: (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } } | undefined;
-      const ownFile = typeof omp?.readSessionFile === "function" ? omp.readSessionFile(resolved.sessionName) : null;
-      const materialized = validation.ok && ownFile?.ok === true && ownFile.sessionFile === validation.token && existsSync(validation.token)
-        ? validation.token : null;
-      // workspaces-kpp: the registry decides, under the runner policy: the occupant-generation gate first (its refusal wins over
-      // any file eligibility), then sl1's fork-only rule, then the write. tokenPersisted reports the stored state.
-      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
-        sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "omp", type: "omp_session_file", token: materialized,
-        generation: stringOrNull(body.generation),
-      });
-      if (decision.refused) return runnerIdentityRefusal(c, "OMP", decision.refused);
-      const tokenPersisted = materialized !== null
-        && (decision.written || records.resumeTokenMatches(resolved.sessionId, "omp_session_file", materialized));
-      eventBus.emit({
-        type: "agent.session_identity",
-        rigId: resolved.rigId,
-        nodeId: resolved.nodeId,
-        sessionName: resolved.sessionName,
-        runtime: "omp",
-        sessionId,
-        provenance: "rpc",
-      });
-      return c.json({ ok: true, sessionId, provenance: "rpc", tokenPersisted });
     }
 
     // OPR.0.4.6.PI1 FR-5 — Pi session identity arrives from the pi-runner's

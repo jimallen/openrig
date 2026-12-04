@@ -3,7 +3,7 @@
 // Launches `pi` directly inside the seat's tmux pane (interactive TUI, never the
 // read-only transcript mirror) backed by OpenRig's managed Pi extensions:
 // - rig-body-guard.cjs (REQUIRED; fails closed if missing)
-// - openrig-tui-bridge.cjs (REQUIRED; writes runner-state.json sidecar from Pi events)
+// - openrig-tui-bridge.mjs (REQUIRED; writes runner-state.json sidecar from Pi events)
 // - killed-command-note.cjs (OPTIONAL; appended when present)
 //
 // Keeps RPC child argv construction strictly confined to `pi-runner-protocol.ts`
@@ -27,7 +27,7 @@ export function piAssetsDir(fromDir = import.meta.dirname): string {
 }
 
 export function piTuiBridgeExtensionPath(fromDir = import.meta.dirname): string {
-  return nodePath.join(piAssetsDir(fromDir), "openrig-tui-bridge.cjs");
+  return nodePath.join(piAssetsDir(fromDir), "openrig-tui-bridge.mjs");
 }
 
 export function piRigBodyGuardPath(fromDir = import.meta.dirname): string {
@@ -67,12 +67,12 @@ export function buildPiTuiCommand(opts: BuildPiTuiCommandOptions): BuildPiTuiCom
   const exists = opts.exists ?? ((p: string) => fs.existsSync(p));
   const dir = opts.assetsDir ?? piAssetsDir();
   const guardPath = nodePath.join(dir, "rig-body-guard.cjs");
-  const bridgePath = nodePath.join(dir, "openrig-tui-bridge.cjs");
+  const bridgePath = nodePath.join(dir, "openrig-tui-bridge.mjs");
   const killedPath = nodePath.join(dir, "killed-command-note.cjs");
 
   const resolvedExt = resolvePiExtensions([
     { id: "rig-body-guard", path: guardPath, required: true, missingReason: "not starting Pi without rig-body-guard.cjs" },
-    { id: "openrig-tui-bridge", path: bridgePath, required: true, missingReason: "not starting interactive Pi TUI without openrig-tui-bridge.cjs" },
+    { id: "openrig-tui-bridge", path: bridgePath, required: true, missingReason: "not starting interactive Pi TUI without openrig-tui-bridge.mjs" },
     { id: "killed-command-note", path: killedPath, required: false, missingReason: "killed-command-note.cjs missing; continuing without killed-command note" },
   ], exists);
   if (!resolvedExt.ok) {

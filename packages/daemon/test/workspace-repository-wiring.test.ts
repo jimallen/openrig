@@ -91,7 +91,6 @@ const TAKERS: Array<[name: string, constructions: number, how: { prop: string } 
   ["ClaudeCodeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["CodexRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["PiRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
-  ["OmpRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["StubRuntimeAdapter", 1, { prop: "workspaceRepository" }, true],
   ["NodeLauncher", 1, { prop: "workspaceRepository" }, false],
   ["BootstrapOrchestrator", 1, { prop: "workspaceRepository" }, true],

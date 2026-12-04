@@ -344,17 +344,15 @@ describe("the runner command and arguments", () => {
   const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: mintSessionName("verify-qa@ez"), stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
   const argv = ["--session-name", "s", "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--approve"];
 
-  it("--model-overrides carries the canonical JSON; no flag without overrides; none for OMP", () => {
+  it("--model-overrides carries the canonical JSON; no flag without overrides", () => {
     expect(buildPiRunnerCommand({ ...opts, modelOverrides: LUNA })).toContain(`--model-overrides '{"openai-codex":{"gpt-6-luna":{"contextWindow":820000}}}'`);
     expect(buildPiRunnerCommand(opts)).not.toContain("--model-overrides");
-    expect(buildPiRunnerCommand({ ...opts, runtime: "omp", modelOverrides: LUNA })).not.toContain("--model-overrides");
   });
 
-  it("the runner parses the flag and refuses bad JSON, an unknown key and use with OMP", () => {
+  it("the runner parses the flag and refuses bad JSON and unknown keys", () => {
     expect(parseRunnerArgs([...argv, "--model-overrides", JSON.stringify(LUNA)]).modelOverrides).toEqual(LUNA);
     expect(() => parseRunnerArgs([...argv, "--model-overrides", "{"])).toThrow(/not JSON/);
     expect(() => parseRunnerArgs([...argv, "--model-overrides", '{"p":{"m":{"cost":1}}}'])).toThrow(/unknown key/);
-    expect(() => parseRunnerArgs(["--session-name", "s", "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--runtime", "omp", "--approval-mode", "yolo", "--model-overrides", JSON.stringify(LUNA)])).toThrow(/Pi seats only/);
   });
 });
 

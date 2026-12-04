@@ -90,7 +90,7 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
     fs.writeFileSync(role, content);
     const file: ResolvedStartupFile = { orientation: "role", path: "role.md", absolutePath: role, ownerRoot: scratch, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const binding: NodeBinding = { id: "private-binding", nodeId: mintNodeId("private-node"), tmuxSession: mintSessionName("wiring@private"), tmuxWindow: null, tmuxPane: null, cwd: scratch, updatedAt: timeTextOf("") };
-    for (const runtime of ["claude-code", "codex", "pi", "omp", "stub"]) {
+    for (const runtime of ["claude-code", "codex", "pi", "stub"]) {
       const adapter = deps.runtimeAdapters?.[runtime];
       if (!adapter) throw new Error(`missing ${runtime} runtime adapter`);
       const sent: string[] = [];

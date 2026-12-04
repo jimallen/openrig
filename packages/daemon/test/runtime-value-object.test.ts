@@ -37,7 +37,7 @@ describe("the Runtime value object", () => {
     const line = /const runtimeAdapterMap: Record<string, RuntimeAdapter> = \{([^}]*)\}/.exec(startup.replace(/\n/g, " "));
     expect(line, "positive control: the registry line is found").not.toBeNull();
     const keys = [...line![1]!.matchAll(/"([a-z-]+)":/g)].map((match) => match[1]!);
-    expect(keys.length, "positive control: the registry has its keys").toBeGreaterThanOrEqual(6);
+    expect(keys.length, "positive control: the registry has its keys").toBeGreaterThanOrEqual(5);
     expect([...RUNTIMES].sort()).toEqual([...keys].sort());
   });
 
@@ -46,8 +46,9 @@ describe("the Runtime value object", () => {
     for (const other of ["claude", "Claude-Code", "claude_code", "gemini", "", " codex", null, undefined, 3]) expect(isRuntime(other), String(other)).toBe(false);
   });
 
-  it("identifies the retired runtime without reclassifying other stored values", () => {
+  it("identifies the retired runtimes without reclassifying other stored values", () => {
     expect(isRetiredRuntime("pda")).toBe(true);
+    expect(isRetiredRuntime("omp")).toBe(true);
     for (const other of ["builtin:terminal", "terminal", "unknown", null]) expect(isRetiredRuntime(other)).toBe(false);
   });
 
@@ -99,15 +100,15 @@ describe("the Runtime value object", () => {
 
   it("names the program each runtime launches, and none for a runtime with no program of its own", () => {
     expect(RUNTIMES.map((runtime) => [runtime, programOf(runtime)])).toEqual([
-      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["omp", "omp"], ["stub", null], ["terminal", null],
+      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["stub", null], ["terminal", null],
     ]);
-    expect(Object.keys(RUNTIME_PROGRAMS).sort()).toEqual(["claude-code", "codex", "omp", "pi"]);
+    expect(Object.keys(RUNTIME_PROGRAMS).sort()).toEqual(["claude-code", "codex", "pi"]);
   });
 
   it("the named subsets are subsets of the one set, with the members each use needs", () => {
     for (const subset of [NATIVE_RUNTIMES, RUNNER_RUNTIMES, SKILL_RUNTIMES]) for (const runtime of subset) expect(RUNTIMES).toContain(runtime);
     expect([...NATIVE_RUNTIMES]).toEqual(["claude-code", "codex"]);
-    expect([...RUNNER_RUNTIMES]).toEqual(["pi", "omp"]);
+    expect([...RUNNER_RUNTIMES]).toEqual(["pi"]);
     expect([...SKILL_RUNTIMES]).toEqual(["claude-code", "codex", "pi"]);
     expectTypeOf<NativeRuntime>().toEqualTypeOf<"claude-code" | "codex">();
     expectTypeOf<SkillRuntime>().toEqualTypeOf<"claude-code" | "codex" | "pi">();

@@ -159,12 +159,12 @@ describe("RigSpecPreflight", () => {
     expect(codexCall![0]).toBe("codex --version");
   });
 
-  it("probes OMP independently of Pi for an OMP-only legacy rig", async () => {
+  it("refuses retired OMP runtime for a legacy rig", async () => {
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const pf = createPreflight({ exec });
     const result = await pf.check(validSpec({ nodes: [{ id: "worker", runtime: "omp", cwd: "/" }] }));
-    expect(result.ready).toBe(true);
-    expect(exec).toHaveBeenCalledWith("omp --version");
+    expect(result.ready).toBe(false);
+    expect(exec).not.toHaveBeenCalledWith("omp --version");
     expect(exec).not.toHaveBeenCalledWith("pi --version");
   });
 

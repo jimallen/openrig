@@ -86,7 +86,7 @@ describe("the sink", () => {
 
 describe("the Pi runner core", () => {
   const SESSION_FILE = "/state/s.jsonl";
-  function pi(runtime: "pi" | "omp" = "pi") {
+  function pi(runtime: "pi" = "pi") {
     // The production sink, writing to a string: the states are read back from the bytes the pane would get.
     const states: string[] = [];
     const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, (text) => states.push(/state=(\w+)/.exec(text)![1]!), "pi-runner");
@@ -143,12 +143,6 @@ describe("the Pi runner core", () => {
     r.feed({ type: "agent_start" }, { type: "compaction_start" }, { type: "compaction_end" });
     expect(r.states).toEqual(["idle", "working"]);
     r.feed({ type: "agent_end", messages: [], willRetry: false });
-    expect(r.states).toEqual(["idle", "working", "idle"]);
-  });
-  it("QA A2: OMP's automatic compaction outside a run likewise ends idle", () => {
-    const r = pi("omp");
-    r.ready();
-    r.feed({ type: "auto_compaction_start" }, { type: "auto_compaction_end" });
     expect(r.states).toEqual(["idle", "working", "idle"]);
   });
   it("is not reported when the host has no sink (reportHcStatus absent)", () => {

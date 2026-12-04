@@ -3,7 +3,7 @@
 //
 // - "tui" (default for live daemon seats per Jim's ruling): launches interactive
 //   `pi` directly in the pane with OpenRig's managed extensions (`rig-body-guard.cjs`,
-//   `openrig-tui-bridge.cjs`, and optional `killed-command-note.cjs`), giving operators
+//   `openrig-tui-bridge.mjs`, and optional `killed-command-note.cjs`), giving operators
 //   the full interactive Pi TUI while preserving structured sidecar readiness,
 //   activity, and session-identity tracking (zero pane scraping).
 // - "rpc": legacy pane-hosted `pi-runner` wrapping `pi --mode rpc` with a read-only

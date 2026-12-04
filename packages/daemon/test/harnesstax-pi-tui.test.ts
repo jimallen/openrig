@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/pi-launch-mode.js";
 import { buildPiTuiCommand, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
@@ -10,16 +9,13 @@ import { parsePiRunnerState, piSeatPaths, piSidecarAlive } from "../src/adapters
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { nodeId } from "../src/domain/node-id.js";
-import { rigId } from "../src/domain/rig-id.js";
-import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { mockTmuxAdapter } from "./helpers/test-app.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 
-const require = createRequire(import.meta.url);
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
-const BRIDGE_PATH = nodePath.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "openrig-tui-bridge.cjs");
+const BRIDGE_PATH = nodePath.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "openrig-tui-bridge.mjs");
 
 describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
   const dirs: string[] = [];
@@ -72,7 +68,7 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     if (!missing.ok) expect(missing.error).toContain("openrig-tui-bridge");
   });
 
-  it("openrig-tui-bridge.cjs updates runner-state.json across session_start, agent_start, message_end, agent_end, and session_shutdown without seatGate", async () => {
+  it("openrig-tui-bridge.mjs updates runner-state.json across session_start, agent_start, message_end, agent_end, and session_shutdown without seatGate", async () => {
     expect(fs.existsSync(BRIDGE_PATH)).toBe(true);
     const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-pi-tui-bridge-"));
     dirs.push(tmp);
@@ -87,10 +83,10 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     process.env.OPENRIG_PI_LAUNCH_ID = "tui-launch-42";
 
     try {
-      const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
-      const fakePi = { on: (name: string, fn: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(name, fn) };
-      const bridge = require(BRIDGE_PATH) as (pi: typeof fakePi) => void;
-      bridge(fakePi);
+      const handlers = new Map<string, (event: unknown, ctx: unknown) => void | Promise<void>>();
+      const fakePi = { on: (name: string, fn: (event: unknown, ctx: unknown) => void | Promise<void>) => handlers.set(name, fn) };
+      const mod = await import(pathToFileURL(BRIDGE_PATH).href) as { default: (pi: typeof fakePi) => void };
+      mod.default(fakePi);
 
       const ctx = { sessionManager: { getSessionFile: () => sessionFile, getSessionId: () => "sess-1" } };
       await handlers.get("session_start")!({}, ctx);
@@ -138,24 +134,23 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     fs.writeFileSync(sessionFile, '{"type":"session","id":"s1"}\n', "utf8");
 
     const commands: string[] = [];
-    const tmux = {
-      sendShellCommand: vi.fn(async (_sess: string, cmd: string) => {
-        commands.push(cmd);
-        // Simulate openrig-tui-bridge.cjs marking the sidecar ready
-        const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
-        expect(pending.seatGate).toBeUndefined();
-        fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
-          ready: true,
-          busy: false,
-          launchId: pending.launchId,
-          sessionFile,
-          sessionId: "s1",
-          updatedAt: new Date().toISOString(),
-          aliveAt: new Date().toISOString(),
-        }));
-        return { ok: true };
-      }),
-    } as unknown as TmuxAdapter;
+    const tmux = mockTmuxAdapter();
+    tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
+      commands.push(cmd);
+      // Simulate openrig-tui-bridge.mjs marking the sidecar ready
+      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+      expect(pending.seatGate).toBeUndefined();
+      fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+        ready: true,
+        busy: false,
+        launchId: pending.launchId,
+        sessionFile,
+        sessionId: "s1",
+        updatedAt: new Date().toISOString(),
+        aliveAt: new Date().toISOString(),
+      }));
+      return Promise.resolve({ ok: true as const });
+    });
 
     const fsOps = {
       readFile: (p: string) => fs.readFileSync(p, "utf8"),
@@ -175,10 +170,8 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     });
 
     const binding: NodeBinding = {
+      id: "b-pi",
       nodeId: nodeId("n-pi"),
-      rigId: rigId("r-pi"),
-      logicalId: logicalId("dev.pi"),
-      runtime: "pi",
       tmuxSession: sName,
       tmuxWindow: null,
       tmuxPane: null,
@@ -186,12 +179,12 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
       cwd: tmp,
     };
 
-    const launchRes = await adapter.launchHarness(binding, {});
+    const launchRes = await adapter.launchHarness(binding, { name: sName });
     expect(launchRes.ok).toBe(true);
     if (launchRes.ok) expect(launchRes.resumeToken).toBe(sessionFile);
     expect(commands[0]).not.toContain("pi-runner");
     expect(commands[0]).not.toContain("--mode");
-    expect(commands[0]).toContain("openrig-tui-bridge.cjs");
+    expect(commands[0]).toContain("openrig-tui-bridge.mjs");
     expect(commands[0]).toContain("rig-body-guard.cjs");
 
     const readiness = await adapter.sendReadiness({ sessionName: sName, nodeId: binding.nodeId });

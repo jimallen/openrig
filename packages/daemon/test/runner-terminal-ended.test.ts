@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionProbe } from "../src/adapters/tmux.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "../src/adapters/runner-terminal-ended.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
-import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
@@ -52,7 +51,6 @@ const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () 
 
 describe.each([
   ["Pi", (tmux: unknown) => new PiRuntimeAdapter({ tmux: tmux as never, fsOps: noFiles as never, stateRoot: "/state", runnerEntryPath: "/r.js", sleep: async () => {} }), "pi-runner exited: its terminal has ended"],
-  ["OMP", (tmux: unknown) => new OmpRuntimeAdapter({ tmux: tmux as never, fsOps: noFiles as never, stateRoot: "/state", runnerEntryPath: "/r.js", sleep: async () => {} }), "omp-runner exited: its terminal has ended"],
   ["stub", (tmux: unknown) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: tmux as never, fsOps: { ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) } as never }), "stub-runner exited: its terminal has ended"],
 ] as const)("%s checkReady when the runner's terminal has finished", (_name, make, reason) => {
   const binding = { tmuxSession: "dev@rig", cwd: "/work" } as never;

@@ -11,7 +11,7 @@ export interface SeatModelErrorLoopHealthDeps {
   /** Every seat of every live rig, as `rig ps` reads them (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
   /** The flag the seat's runner publishes (Pi or OMP), or null. Reads the runner's sidecar only. */
-  modelErrorLoop(runtime: "pi" | "omp", sessionName: SessionName): PublishedModelErrorLoop | null;
+  modelErrorLoop(runtime: "pi", sessionName: SessionName): PublishedModelErrorLoop | null;
   now?: () => Date;
 }
 
@@ -32,7 +32,7 @@ export class SeatModelErrorLoopHealthSource implements HealthObservationSource {
     const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();
     const observations: HealthDetectorObservation[] = [];
     for (const entry of this.deps.inventory()) {
-      if ((entry.runtime !== "pi" && entry.runtime !== "omp") || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;
+      if (entry.runtime !== "pi" || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;
       let loop: PublishedModelErrorLoop | null;
       try { loop = this.deps.modelErrorLoop(entry.runtime, entry.canonicalSessionName); } catch { loop = null; }
       if (!loop) continue;

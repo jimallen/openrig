@@ -11,6 +11,6 @@ export function runtimeProbeFailure(err: unknown): string {
   const stderr = Buffer.isBuffer(failure.stderr) ? failure.stderr.toString() : failure.stderr;
   const diagnostic = [stderr, failure.message].filter((value) => typeof value === "string").join("\n");
   if (/\b(?:uv_cwd|getcwd)\b/.test(diagnostic)) detail.push("working-directory lookup failed");
-  else if (/(?:command not found|: (?:pi|omp|codex|claude): not found)/.test(diagnostic)) detail.push("executable not found on PATH");
+  else if (/(?:command not found|: (?:pi|codex|claude): not found)/.test(diagnostic)) detail.push("executable not found on PATH");
   return detail.join("; ") || "execution failed";
 }

@@ -12,7 +12,7 @@ const NONCE = "0123456789abcdef";
 const M = { id: "m1", nonce: NONCE };
 const marked = (text: string, id = "m1") => `${text}\n[openrig-msg ${id}:${NONCE}]`;
 
-describe.each<RunnerRuntime>(["pi", "omp"])("the gate in RunnerCore, %s", (runtime) => {
+describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => {
   let dir: string;
   let log: string;
   let session: string;

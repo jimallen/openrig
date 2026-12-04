@@ -93,7 +93,6 @@ interface SessionReconcilerDeps {
   piRunnerStateStore?: {
     readSessionFile(sessionName: SessionName): { ok: true; sessionFile: string } | { ok: false; reason: string };
   };
-  ompRunnerStateStore?: ResumeTokenCaptureDeps["ompRunnerStateStore"];
 }
 
 /**
@@ -115,7 +114,6 @@ export class SessionReconciler {
   private claudeProcessStartedAt: SessionReconcilerDeps["claudeProcessStartedAt"] | null;
   private resumeTokenCapturer: SessionReconcilerDeps["resumeTokenCapturer"] | null;
   private piRunnerStateStore: SessionReconcilerDeps["piRunnerStateStore"] | null;
-  private ompRunnerStateStore: SessionReconcilerDeps["ompRunnerStateStore"] | null;
 
   constructor(deps: SessionReconcilerDeps) {
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: rigRepo must share the same db handle");
@@ -136,7 +134,6 @@ export class SessionReconciler {
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
     this.resumeTokenCapturer = deps.resumeTokenCapturer ?? null;
     this.piRunnerStateStore = deps.piRunnerStateStore ?? null;
-    this.ompRunnerStateStore = deps.ompRunnerStateStore ?? null;
   }
 
   private async observeBindingPane(
@@ -218,7 +215,7 @@ export class SessionReconciler {
       // FR-3's adoption provenance/audit semantics are unchanged.
       const derived = await deriveResumeToken(
         { runtime: input.runtime, sessionName: input.sessionName },
-        { contextUsageStore: this.contextUsageStore, claudeProcessStartedAt: this.claudeProcessStartedAt, resumeTokenCapturer: this.resumeTokenCapturer, piRunnerStateStore: this.piRunnerStateStore, ompRunnerStateStore: this.ompRunnerStateStore },
+        { contextUsageStore: this.contextUsageStore, claudeProcessStartedAt: this.claudeProcessStartedAt, resumeTokenCapturer: this.resumeTokenCapturer, piRunnerStateStore: this.piRunnerStateStore },
       );
       if (derived.outcome === "exempt" || derived.outcome === "noop") return;
       const runtime = input.runtime as string; // non-null past exempt

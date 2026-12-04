@@ -266,7 +266,7 @@ export const TMUX_GENERIC_RUNG_INVENTORY: AdapterRungInventory = {
 export function runtimeRungInventory(runtime: string | null): AdapterRungInventory {
   if (runtime === "claude-code") return CLAUDE_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "codex") return CODEX_ACTIVITY_RUNG_INVENTORY;
-  if (runtime === "pi" || runtime === "omp") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "pi") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "stub") return STUB_RUNNER_ACTIVITY_RUNG_INVENTORY;
   return TMUX_GENERIC_RUNG_INVENTORY;
 }

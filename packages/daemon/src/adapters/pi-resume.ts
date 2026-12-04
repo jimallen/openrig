@@ -17,14 +17,14 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
 import type { PiSeatResume } from "../domain/seat-resume-ports.js";
-import { piTrust, yoloEnabled } from "./yolo-mode.js";
+import { piTrust } from "./yolo-mode.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, type RunnerRuntime,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { buildPiTuiCommand, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
-import { observePiResourceTrust, observeOmpApprovalMode } from "../domain/permission-drift.js";
+import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 
@@ -70,7 +70,7 @@ interface PiResumeOptions {
 export class PiResumeAdapter implements PiSeatResume {
   protected readonly runtime: RunnerRuntime = "pi";
   /** Operator-facing name in resume messages; Pi keeps main's wording. */
-  private get label(): string { return this.runtime === "pi" ? "Pi" : "OMP"; }
+  private get label(): string { return "Pi"; }
   constructor(
     private tmux: TmuxAdapter,
     private fs: PiResumeFsOps,
@@ -126,12 +126,8 @@ export class PiResumeAdapter implements PiSeatResume {
       JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior, { includeSeatGate: !useTui })),
     );
 
-    const trust = this.runtime === "omp"
-      ? (yoloEnabled(process.env, resolvedPosture) ? "approve" : "no-approve")
-      : piTrust(this.options.trustPosture, process.env, resolvedPosture);
-    const appliedLaunch = this.runtime === "omp"
-      ? observeOmpApprovalMode(`--approval-mode ${trust === "approve" ? "yolo" : "always-ask"}`)
-      : observePiResourceTrust(trust);
+    const trust = piTrust(this.options.trustPosture, process.env, resolvedPosture);
+    const appliedLaunch = observePiResourceTrust(trust);
     let cmd: string;
     if (useTui) {
       const prepared = preparePiTuiSeatAgentDir({

@@ -14,18 +14,23 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
-import type { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { createFullTestDb } from "./helpers/test-app.js";
+import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
-import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
-import type { GuardedReadOps } from "../src/domain/guarded-file-read.js";
+import type { GuardedReadOps } from "../src/domain/credential-file.js";
+import type { NodeStartupSnapshot } from "../src/domain/snapshot-repository.js";
+import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 
 describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Codex & Pi", () => {
   it("schema accepts codex and pi seat_home / AGENTS.md and rejects AGENTS.override.md and unknown runtimes", () => {
@@ -76,23 +81,21 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
     const symlinks = new Set<string>([seatAgents]);
 
     const adapter = new CodexRuntimeAdapter({
-      tmux: {} as TmuxAdapter,
+      tmux: mockTmuxAdapter(),
       stateDir,
       fsOps: {
         readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT ${p}`); return files[p]!; },
         writeFile: (p, c) => { files[p] = c; },
         exists: (p) => p in files,
         mkdirp: () => undefined,
-        lstat: (p) => (symlinks.has(p) ? "symlink" : p in files ? "file" : "missing"),
+        lstat: (p) => (symlinks.has(p) ? "symlink" : p in files ? "file" : null),
         removeFile: (p) => { symlinks.delete(p); delete files[p]; },
       },
     });
 
     const binding: NodeBinding = {
+      id: "b-codex",
       nodeId: nodeId("n-codex"),
-      rigId: rigId("r-64"),
-      logicalId: logicalId("dev.codex"),
-      runtime: "codex",
       tmuxSession: sName,
       tmuxWindow: null,
       tmuxPane: null,
@@ -103,6 +106,7 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
     const startupFile: ResolvedStartupFile = {
       path: "role.md",
       absolutePath: "/spec/role.md",
+      ownerRoot: "/spec",
       deliveryHint: "guidance_merge",
       required: true,
       appliesOn: ["fresh_start"],
@@ -130,7 +134,7 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
       "/spec/role-b.md": "Role B guidance",
     };
     const adapter = new PiRuntimeAdapter({
-      tmux: {} as TmuxAdapter,
+      tmux: mockTmuxAdapter(),
       stateRoot,
       runnerEntryPath: "/fake/pi-runner.js",
       fsOps: {
@@ -141,10 +145,8 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
       },
     });
     const makeBinding = (id: string, sName: ReturnType<typeof sessionName>): NodeBinding => ({
+      id: `b-${id}`,
       nodeId: nodeId(id),
-      rigId: rigId("r-64"),
-      logicalId: logicalId(id),
-      runtime: "pi",
       tmuxSession: sName,
       tmuxWindow: null,
       tmuxPane: null,
@@ -153,8 +155,8 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
       piManagedBlockDestination: "seat_home",
     });
 
-    await adapter.deliverStartup([{ path: "role-a.md", absolutePath: "/spec/role-a.md", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.a", seatA));
-    await adapter.deliverStartup([{ path: "role-b.md", absolutePath: "/spec/role-b.md", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.b", seatB));
+    await adapter.deliverStartup([{ path: "role-a.md", absolutePath: "/spec/role-a.md", ownerRoot: "/spec", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.a", seatA));
+    await adapter.deliverStartup([{ path: "role-b.md", absolutePath: "/spec/role-b.md", ownerRoot: "/spec", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.b", seatB));
 
     expect(files[repoAgents]).toBe(repoContent);
     const agentsA = `${piSeatPaths(stateRoot, seatA).agentDir}/AGENTS.md`;
@@ -166,9 +168,22 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
   });
 
   it("seatGuidance resolves seatHomeAgentsPath for both Codex and Pi restores", () => {
-    const guardedRead = {} as GuardedReadOps;
+    const guardedRead: GuardedReadOps = {
+      realpath: (p) => p,
+      openNoFollow: () => { throw new Error("unused"); },
+      fstat: () => { throw new Error("unused"); },
+      read: () => 0,
+      close: () => undefined,
+      pathIdentity: () => { throw new Error("unused"); },
+    };
+    const startupCtx: NodeStartupSnapshot = {
+      runtime: "pi",
+      resolvedStartupFiles: [],
+      startupActions: [],
+      projectionEntries: [],
+    };
     const piRes = seatGuidance(
-      { runtime: "pi", resolvedStartupFiles: [], projectionEntries: [] } as unknown as Parameters<typeof seatGuidance>[0],
+      startupCtx,
       "/repo",
       null,
       () => false,
@@ -214,7 +229,18 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
       const sessionRecords = new SqliteSessionRecords(db);
       const rigRecords = new SqliteRigRecords(db, rigRepo);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const snapshotCapture = { sharesConnectionWith: (h: unknown) => h === db } as unknown as SnapshotCapture;
+      const sessionRegistry = new SessionRegistry(db, sessionRecords);
+      const snapshotCapture = new SnapshotCapture({
+        store: new SqliteSnapshotCaptureStore(db),
+        podRepo: new SqlitePodRepository(db),
+        rigRepo,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(db),
+        checkpointStore: new SqliteCheckpointStore(db),
+        continuityStates: new SqliteContinuityStates(db),
+      });
       const teardown = new RigTeardownOrchestrator({
         db,
         rigRepo,
@@ -222,11 +248,7 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
         rigRecords,
         eventBus,
         snapshotCapture,
-        tmuxAdapter: {
-          killSession: async () => ({ ok: true }),
-          sendKeys: async () => ({ ok: true }),
-          capturePane: async () => ({ ok: true, output: "" }),
-        } as unknown as ConstructorParameters<typeof RigTeardownOrchestrator>[0]["tmuxAdapter"],
+        tmuxAdapter: mockTmuxAdapter(),
         seatHomeAgentsPath: (rt, sess) => (rt === "pi" && sess === sName ? seatAgents : null),
       });
 

@@ -14,7 +14,6 @@ import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 afterEach(() => setSelfHostId(null));
@@ -148,7 +147,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
 
     const res = await postIdentity(app, { sessionId: "rpc-id", sessionName: "dev-impl@r", runtime: "omp", sessionFile: "/tmp/state/omp/seat/sessions/turn.jsonl" });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "runtime_mismatch", tokenPersisted: false });
+    expect(await res.json()).toMatchObject({ code: "session_identity_not_accepted", tokenPersisted: false });
     const row = db.prepare("SELECT resume_type, resume_token FROM sessions WHERE session_name = ?").get("dev-impl@r") as { resume_type: string | null; resume_token: string | null };
     expect(row.resume_type).toBeNull();
     expect(row.resume_token).toBeNull();
@@ -183,14 +182,14 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
 
     const res = await postIdentity(app, { sessionId: "rpc-id", sessionName: "dev-worker@r3", runtime: "omp", sessionFile: "/tmp/state/omp/seat/sessions/turn.jsonl" });
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "runtime_mismatch", tokenPersisted: false });
+    expect(await res.json()).toMatchObject({ code: "session_identity_not_accepted", tokenPersisted: false });
     const row = db.prepare("SELECT resume_type, resume_token FROM sessions WHERE id = ?").get(sess.id) as { resume_type: string | null; resume_token: string | null };
     expect(row.resume_type).toBeNull();
     expect(row.resume_token).toBeNull();
     db.close();
   });
 
-  it("defers an OMP identity token until its session JSONL exists", async () => {
+  it("refuses retired OMP identity tokens without persisting", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -198,52 +197,16 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "omp" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r4"));
     forceSessionStatus(reg, sess.id, "running");
-    const ownFile = { current: "" };
-    const { app } = createTestApp(db, { activityHookToken: "tok", adapters: { omp: { readSessionFile: () => ownFile.current ? { ok: true, sessionFile: ownFile.current } : { ok: false, reason: "missing_sidecar" } } as never } });
+    const { app } = createTestApp(db, { activityHookToken: "tok" });
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-identity-"));
     const sessionFile = path.join(root, "turn.jsonl");
     try {
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
-      const body = { sessionId: "rpc-id", sessionName: "dev-worker@r4", runtime: "omp", sessionFile, generation };
-      // The occupant gate runs before any file eligibility: a retired runner is
-      // refused with tokenPersisted: false so it never overwrites the token.
       fs.writeFileSync(sessionFile, "persisted turn");
-      ownFile.current = sessionFile;
-      for (const stale of [null, "retired-generation"]) {
-        const refused = await postIdentity(app, { ...body, generation: stale });
-        expect(refused.status).toBe(409);
-        expect(await refused.json()).toMatchObject({ tokenPersisted: false });
-      }
+      const refused = await postIdentity(app, { sessionId: "rpc-id", sessionName: "dev-worker@r4", runtime: "omp", sessionFile, generation });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: "session_identity_not_accepted", tokenPersisted: false });
       expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: null });
-      fs.rmSync(sessionFile);
-      ownFile.current = "";
-      const before = await postIdentity(app, body);
-      expect(await before.json()).toMatchObject({ tokenPersisted: false });
-      expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: null });
-      fs.writeFileSync(sessionFile, "persisted turn");
-      ownFile.current = sessionFile;
-      const after = await postIdentity(app, body);
-      expect(await after.json()).toMatchObject({ tokenPersisted: true });
-      expect(db.prepare("SELECT resume_type, resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_type: "omp_session_file", resume_token: sessionFile });
-      const otherFile = path.join(root, "other.jsonl");
-      fs.writeFileSync(otherFile, "another seat");
-      const crossSeat = await postIdentity(app, { ...body, sessionFile: otherFile });
-      expect(await crossSeat.json()).toMatchObject({ tokenPersisted: false });
-      expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: sessionFile });
-      // A different operator token must remain protected and unacknowledged.
-      updateResumeToken(reg, sess.id, "omp_session_file", otherFile, "operator");
-      const protectedToken = await postIdentity(app, body);
-      expect(await protectedToken.json()).toMatchObject({ tokenPersisted: false });
-      expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sess.id)).toMatchObject({ resume_token: otherFile });
-      // An already matching operator token needs no write or further retry.
-      updateResumeToken(reg, sess.id, "omp_session_file", sessionFile, "operator");
-      const matchingToken = await postIdentity(app, body);
-      expect(await matchingToken.json()).toMatchObject({ tokenPersisted: true });
-      expect(db.prepare("SELECT resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(sess.id)).toEqual({ resume_type: "omp_session_file", resume_token: sessionFile, resume_provenance: "operator" });
-      // Matching the path alone is insufficient if its stored type differs.
-      updateResumeToken(reg, sess.id, "pi_session_file", sessionFile, "operator");
-      const wrongType = await postIdentity(app, body);
-      expect(await wrongType.json()).toMatchObject({ tokenPersisted: false });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
       db.close();

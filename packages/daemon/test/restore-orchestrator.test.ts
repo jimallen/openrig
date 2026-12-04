@@ -48,7 +48,6 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { TmuxAdapter, type SessionProbe, type TmuxResult } from "../src/adapters/tmux.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { PiResumeAdapter } from "../src/adapters/pi-resume.js";
-import type { OmpResumeAdapter } from "../src/adapters/omp-resume.js";
 import type { ResumeResult } from "../src/adapters/claude-resume.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
@@ -57,7 +56,7 @@ import type { RestoreOutcome } from "../src/domain/restore-orchestrator.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildRestorePlanPreview } from "../src/domain/restore-plan-preview.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
-import { observeClaudePermission, observeCodexSandbox, observePiResourceTrust, observeOmpApprovalMode, type AppliedLaunchObservation } from "../src/domain/permission-drift.js";
+import { observeClaudePermission, observeCodexSandbox, observePiResourceTrust, type AppliedLaunchObservation } from "../src/domain/permission-drift.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
@@ -203,7 +202,6 @@ describe("RestoreOrchestrator", () => {
     claude?: ClaudeResumeAdapter;
     codex?: CodexResumeAdapter;
     pi?: PiResumeAdapter;
-    omp?: OmpResumeAdapter;
     listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
     serviceOrchestrator?: import("../src/domain/service-orchestrator.js").ServiceOrchestrator;
     eventBus?: EventBus;
@@ -218,7 +216,6 @@ describe("RestoreOrchestrator", () => {
       claudeResume: opts?.claude ?? mockClaudeResume(),
       codexResume: opts?.codex ?? mockCodexResume(),
       piResume: opts?.pi,
-      ompResume: opts?.omp,
       listProcesses: opts?.listProcesses ?? nativeProcessListerOf(createNodeProcessTable()),
       serviceOrchestrator: opts?.serviceOrchestrator,
     });
@@ -711,7 +708,6 @@ describe("RestoreOrchestrator", () => {
     { runtime: "claude-code" as const, resumeType: "claude_id", applied: observeClaudePermission("--permission-mode acceptEdits") },
     { runtime: "codex" as const, resumeType: "codex_id", applied: observeCodexSandbox("-s workspace-write") },
     { runtime: "pi" as const, resumeType: "pi_session_file", applied: observePiResourceTrust("no-approve") },
-    { runtime: "omp" as const, resumeType: "omp_session_file", applied: observeOmpApprovalMode("--approval-mode always-ask") },
   ])("records the applied launch for a successful $runtime resume through the injected writer", async ({ runtime, resumeType, applied }) => {
     const rig = rigRepo.createRig(`resume-observation-${runtime}`);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, cwd: WORK_DIR });
@@ -722,22 +718,20 @@ describe("RestoreOrchestrator", () => {
       ...(runtime === "claude-code" ? { claude: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => true), resume }) } : {}),
       ...(runtime === "codex" ? { codex: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume }) } : {}),
       ...(runtime === "pi" ? { pi: stubOf<PiResumeAdapter>({ canResume: vi.fn(() => true), resume }) } : {}),
-      ...(runtime === "omp" ? { omp: stubOf<OmpResumeAdapter>({ canResume: vi.fn(() => true), resume }) } : {}),
     });
     expect(await orch["attemptResume"](node.id, name, resumeType, "resume-token", "/work", null, null, "floor")).toMatchObject({ kind: "resumed" });
     expect(new SqliteAppliedLaunchObservations(db).readCurrent(node.id)).toMatchObject(applied);
   });
 
-  it("never resurrects an invalidated generation from delayed legacy Claude, Codex, Pi, or OMP resume", async () => {
+  it("never resurrects an invalidated generation from delayed legacy Claude, Codex, or Pi resume", async () => {
     const cases: Array<{
-      runtime: "claude-code" | "codex" | "pi" | "omp";
-      resumeType: "claude_id" | "codex_id" | "pi_session_file" | "omp_session_file";
+      runtime: "claude-code" | "codex" | "pi";
+      resumeType: "claude_id" | "codex_id" | "pi_session_file";
       appliedLaunch: AppliedLaunchObservation;
     }> = [
       { runtime: "claude-code", resumeType: "claude_id", appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") },
       { runtime: "codex", resumeType: "codex_id", appliedLaunch: observeCodexSandbox("-s workspace-write") },
       { runtime: "pi", resumeType: "pi_session_file", appliedLaunch: observePiResourceTrust("no-approve") },
-      { runtime: "omp", resumeType: "omp_session_file", appliedLaunch: observeOmpApprovalMode("--approval-mode always-ask") },
     ];
 
     for (const [index, testCase] of cases.entries()) {
@@ -761,9 +755,6 @@ describe("RestoreOrchestrator", () => {
           : {}),
         ...(testCase.runtime === "pi"
           ? { pi: stubOf<PiResumeAdapter>({ canResume: vi.fn(() => true), resume }) }
-          : {}),
-        ...(testCase.runtime === "omp"
-          ? { omp: stubOf<OmpResumeAdapter>({ canResume: vi.fn(() => true), resume }) }
           : {}),
       });
 
@@ -3549,7 +3540,6 @@ describe("RestoreOrchestrator", () => {
   // observer is the label itself: the spy reads the runtime argument launchOverride was called with.
   it.each([
     // [adapter that owns the token, resume type, label expected]
-    ["omp", "omp_session_file", "omp"],
     ["pi", "pi_session_file", "pi"],
   ] as const)("a resume through the %s adapter (token type %s) asks the permission store for the runtime label '%s'", async (adapterName, resumeType, expected) => {
     const { NativePermissionStore } = await import("../src/domain/native-permission-store.js");
@@ -3558,10 +3548,8 @@ describe("RestoreOrchestrator", () => {
       const rig = rigRepo.createRig(`resume-label-${adapterName}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: adapterName, cwd: "/work" });
       const resume = vi.fn(async () => ({ ok: true as const }));
-      // Both adapters are present and each claims only its own token type, so the label must follow the token.
       const pi = stubOf<PiResumeAdapter>({ canResume: vi.fn((type: string | null) => type === "pi_session_file"), resume });
-      const omp = stubOf<OmpResumeAdapter>({ canResume: vi.fn((type: string | null) => type === "omp_session_file"), resume });
-      const orch = createOrchestrator({ pi, omp });
+      const orch = createOrchestrator({ pi });
 
       const outcome = await orch["attemptResume"](node.id, mintSessionName(`resume-label-${adapterName}-session`), resumeType, "resume-token", "/work", null, null, "floor");
 
@@ -6839,7 +6827,6 @@ describe("RestoreOrchestrator", () => {
       ["claude-code", "claude_name"],
       ["codex", "codex_id"],
       ["pi", "pi_session_file"],
-      ["omp", "omp_session_file"],
     ])("%s, resuming by %s: the launch continues the conversation", async (runtime, resumeType) => {
       const calls = await launchOptsOf({ runtime, resumeType });
       expect(calls).toHaveLength(1);

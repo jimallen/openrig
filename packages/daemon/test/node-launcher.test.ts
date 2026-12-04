@@ -284,22 +284,22 @@ describe("NodeLauncher", () => {
       expect(claudeEnv?.["CODEX_HOME"]).toBeUndefined();
   });
 
-  it("adds runtime-scoped launch env (OMP provider keys) to that runtime's seats only", async () => {
+  it("adds runtime-scoped launch env to that runtime's seats only", async () => {
     const rig = rigRepo.createRig("r02");
-    rigRepo.addNode(rig.id, mintLogicalId("omp-worker"), { role: "worker", runtime: "omp" });
+    rigRepo.addNode(rig.id, mintLogicalId("pi-worker"), { role: "worker", runtime: "pi" });
     rigRepo.addNode(rig.id, mintLogicalId("claude-worker"), { role: "worker", runtime: "claude-code" });
     const envs: Record<string, Record<string, string> | undefined> = {};
     const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       tmuxAdapter: mockTmuxAdapter({ createSession: async (name, _cwd, env) => { envs[name] = env; return { ok: true }; } }),
       sessionEnv: { OPENRIG_HOME: "/home" },
-      runtimeSessionEnv: { omp: { MISTRAL_API_KEY: "omp-only" } },
+      runtimeSessionEnv: { pi: { MISTRAL_API_KEY: "pi-only" } },
     });
-    const omp = await launcher.launchNode(rig.id, mintLogicalId("omp-worker"));
+    const pi = await launcher.launchNode(rig.id, mintLogicalId("pi-worker"));
     const claude = await launcher.launchNode(rig.id, mintLogicalId("claude-worker"));
-    expect(omp.ok && claude.ok).toBe(true);
-    if (!omp.ok || !claude.ok) return;
-    expect(envs[omp.sessionName]).toMatchObject({ OPENRIG_HOME: "/home", MISTRAL_API_KEY: "omp-only" });
+    expect(pi.ok && claude.ok).toBe(true);
+    if (!pi.ok || !claude.ok) return;
+    expect(envs[pi.sessionName]).toMatchObject({ OPENRIG_HOME: "/home", MISTRAL_API_KEY: "pi-only" });
     expect(envs[claude.sessionName]).toMatchObject({ OPENRIG_HOME: "/home" });
     expect(envs[claude.sessionName]).not.toHaveProperty("MISTRAL_API_KEY");
   });

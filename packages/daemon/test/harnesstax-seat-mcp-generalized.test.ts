@@ -12,12 +12,10 @@ import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths, parsePiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { piAssetsDir } from "../src/adapters/pi-tui-launch.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
+import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { nodeId } from "../src/domain/node-id.js";
-import { rigId } from "../src/domain/rig-id.js";
-import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 
 describe("HarnessTax 3C — Generalize enabled_tools MCP allowlisting beyond Codex", () => {
@@ -99,33 +97,32 @@ describe("HarnessTax 3C — Generalize enabled_tools MCP allowlisting beyond Cod
     // Restore binary & verify ClaudeCodeAdapter launch command
     fs.writeFileSync(binPath, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
     const commands: string[] = [];
-    const tmux = {
-      sendShellCommand: vi.fn(async (_s: string, cmd: string) => { commands.push(cmd); return { ok: true }; }),
-    } as unknown as TmuxAdapter;
+    const tmux = mockTmuxAdapter();
+    tmux.sendShellCommand = vi.fn((_s: string, cmd: string) => { commands.push(cmd); return Promise.resolve({ ok: true as const }); });
     const adapter = new ClaudeCodeAdapter({
       tmux,
       stateDir,
       fsOps: {
         readFile: (p) => fs.readFileSync(p, "utf8"),
         writeFile: (p, c) => { fs.mkdirSync(nodePath.dirname(p), { recursive: true }); fs.writeFileSync(p, c, "utf8"); },
+        copyFile: (src, dst) => { fs.mkdirSync(nodePath.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); },
         exists: (p) => fs.existsSync(p),
         mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
       },
       readSeatMcpServers: () => selection,
       mcpTrustIo: io,
     });
+    const clSession = sessionName("dev-cl@demo");
     const binding: NodeBinding = {
+      id: "b-cl",
       nodeId: nodeId("n-cl"),
-      rigId: rigId("r-3c"),
-      logicalId: logicalId("dev.cl"),
-      runtime: "claude-code",
-      tmuxSession: sessionName("dev-cl@demo"),
+      tmuxSession: clSession,
       tmuxWindow: null,
       tmuxPane: null,
       updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
       cwd: repoDir,
     };
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession });
+    const res = await adapter.launchHarness(binding, { name: clSession });
     expect(res.ok).toBe(true);
     expect(commands[0]).toContain("--mcp-config");
     expect(commands[0]).toContain("--strict-mcp-config");
@@ -181,16 +178,15 @@ describe("HarnessTax 3C — Generalize enabled_tools MCP allowlisting beyond Cod
     const sessionFile = nodePath.join(paths.sessionsDir, "2026-12-04_p1.jsonl");
     fs.mkdirSync(paths.sessionsDir, { recursive: true });
     fs.writeFileSync(sessionFile, '{"type":"session","id":"p1"}\n', "utf8");
-    const tmux = {
-      sendShellCommand: vi.fn(async () => {
-        const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
-        fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
-          ready: true, busy: false, launchId: pending.launchId, sessionFile, sessionId: "p1",
-          updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(),
-        }));
-        return { ok: true };
-      }),
-    } as unknown as TmuxAdapter;
+    const tmux = mockTmuxAdapter();
+    tmux.sendShellCommand = vi.fn(() => {
+      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+      fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+        ready: true, busy: false, launchId: pending.launchId, sessionFile, sessionId: "p1",
+        updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(),
+      }));
+      return Promise.resolve({ ok: true as const });
+    });
     const piAdapter = new PiRuntimeAdapter({
       tmux,
       stateRoot,
@@ -207,20 +203,19 @@ describe("HarnessTax 3C — Generalize enabled_tools MCP allowlisting beyond Cod
       mcpTrustIo: io,
     });
     const launchRes = await piAdapter.launchHarness({
+      id: "b-pi",
       nodeId: nodeId("n-pi"),
-      rigId: rigId("r-3c"),
-      logicalId: logicalId("dev.pi"),
-      runtime: "pi",
       tmuxSession: sName,
       tmuxWindow: null,
       tmuxPane: null,
       updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
       cwd: repoDir,
-    }, {});
+    }, { name: sName });
     expect(launchRes.ok).toBe(true);
     const piMcpFile = nodePath.join(paths.agentDir, "mcp.json");
     expect(fs.existsSync(piMcpFile)).toBe(true);
-    expect(JSON.parse(fs.readFileSync(piMcpFile, "utf8")).mcpServers.lsp.exposure).toBe("hidden");
+    const parsedPiMcp = JSON.parse(fs.readFileSync(piMcpFile, "utf8")) as { mcpServers: Record<string, { exposure?: string }> };
+    expect(parsedPiMcp.mcpServers.lsp?.exposure).toBe("hidden");
 
     // 97aa027b merge hazard: project .pi/mcp.json defines same server name -> REFUSED!
     fs.mkdirSync(nodePath.join(repoDir, ".pi"), { recursive: true });

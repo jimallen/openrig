@@ -61,7 +61,7 @@ describe("runtime version preflight cwd", () => {
     expect(exec).not.toHaveBeenCalled();
   });
 
-  it.each(["pi", "omp", "codex", "claude"])("preserves a healthy cwd for %s --version", (runtime) => {
+  it.each(["pi", "codex", "claude"])("preserves a healthy cwd for %s --version", (runtime) => {
     const cwd = runtimeVersionProbeCwd(`${runtime} --version`);
     expect(cwd).toBe(process.cwd());
     expect(fs.statSync(cwd!).isDirectory()).toBe(true);
@@ -87,7 +87,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.generic).toBe(result.nonVersion);
   });
 
-  it.skipIf(process.platform === "win32").each(["pi", "omp"])("survives a deleted daemon cwd for %s through all preflight paths", (runtime) => {
+  it.skipIf(process.platform === "win32").each(["pi"])("survives a deleted daemon cwd for %s through all preflight paths", (runtime) => {
     const result = probe("deleted", runtime);
     expect(result.core).toMatchObject({ ready: true, errors: [] });
     expect(result.route).toMatchObject({ ready: true, errors: [] });
@@ -95,7 +95,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
   });
 
-  it.skipIf(process.platform === "win32").each(["pi", "omp"])("keeps relative PATH lookup in a healthy cwd for %s", (runtime) => {
+  it.skipIf(process.platform === "win32").each(["pi"])("keeps relative PATH lookup in a healthy cwd for %s", (runtime) => {
     const result = probe("relative", runtime);
     expect(fs.realpathSync(result.generic)).toBe(fs.realpathSync(result.work));
     expect(result.core).toMatchObject({ ready: true, errors: [] });
@@ -104,7 +104,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
   });
 
-  it.skipIf(process.platform === "win32").each(["pi", "omp"])("does not trust a cached cwd after deletion for %s", (runtime) => {
+  it.skipIf(process.platform === "win32").each(["pi"])("does not trust a cached cwd after deletion for %s", (runtime) => {
     const result = probe("deleted-cached", runtime);
     expect(result.core).toMatchObject({ ready: true, errors: [] });
     expect(result.route).toMatchObject({ ready: true, errors: [] });
@@ -123,13 +123,12 @@ describe("runtime version preflight cwd", () => {
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
   });
 
-  it.skipIf(process.platform === "win32")("keeps the existing absent-OMP refusal", () => {
+  it.skipIf(process.platform === "win32")("refuses retired omp runtime during preflight", () => {
     const result = probe("missing", "omp");
     for (const value of [result.core, result.route, result.legacy]) {
       expect(value.ready).toBe(false);
-      expect(value.errors.join("\n")).toContain("executable not found on PATH");
     }
-    expect(result.bootstrap).toMatchObject({ status: 409, result: { status: "failed" } });
+    expect(result.bootstrap).toMatchObject({ status: 400, result: { status: "failed" } });
   });
 
   it("distinguishes cwd lookup failure without echoing arbitrary process output", async () => {

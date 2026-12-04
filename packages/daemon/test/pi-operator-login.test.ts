@@ -478,14 +478,12 @@ describe("the runner command and arguments", () => {
     expect(buildPiRunnerCommand({ ...opts, operatorLoginDir: "/home/me/.pi/agent", linkOperatorModels: true })).toContain("--operator-login-dir '/home/me/.pi/agent' --link-operator-models");
     expect(buildPiRunnerCommand(opts)).not.toMatch(/--operator-login-dir|--link-operator-models/);
     expect(buildPiRunnerCommand({ ...opts, operatorLoginDir: "  " })).not.toContain("--operator-login-dir");
-    expect(buildPiRunnerCommand({ ...opts, runtime: "omp", operatorLoginDir: "/x", linkOperatorModels: true })).not.toMatch(/--operator-login-dir|--link-operator-models/);
   });
 
   it("the runner parses both and refuses a relative dir, `..`, OMP, and the models link beside model overrides", () => {
     expect(parseRunnerArgs([...argv, "--operator-login-dir", "/o", "--link-operator-models"])).toMatchObject({ operatorLoginDir: "/o", linkOperatorModels: true });
     expect(() => parseRunnerArgs([...argv, "--operator-login-dir", "o"])).toThrow(/absolute folder path/);
     expect(() => parseRunnerArgs([...argv, "--operator-login-dir", "/o/../p"])).toThrow(/absolute folder path/);
-    expect(() => parseRunnerArgs(["--session-name", "s", "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--runtime", "omp", "--approval-mode", "yolo", "--operator-login-dir", "/o"])).toThrow(/Pi seats only/);
     expect(() => parseRunnerArgs([...argv, "--link-operator-models", "--model-overrides", JSON.stringify({ p: { m: { contextWindow: 1 } } })])).toThrow(/cannot be combined/);
   });
 });

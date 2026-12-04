@@ -21,7 +21,7 @@ import {
 import type { NodeId } from "../domain/node-id.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
-export const PI_RUNNER_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
+export const PI_RUNNER_RUNTIMES: ReadonlySet<string> = new Set(["pi"]);
 
 export function readPiRunnerSelfReportEvidence(input: {
   /** The parsed sidecar (parsePiRunnerState), or null when there is none or it does not parse. */

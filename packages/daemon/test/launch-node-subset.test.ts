@@ -429,7 +429,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   }
 
   // pda L2a (T18, census row 12): a pda seat whose runner exited leaves its shell preserved, like the other agents.
-  it.each(["claude-code", "codex", "pi", "omp"])("reports an exited %s agent without replacing its preserved shell", async (runtime) => {
+  it.each(["claude-code", "codex", "pi"])("reports an exited %s agent without replacing its preserved shell", async (runtime) => {
     const { rigId, nodeIds, session } = seedPreservedShell(runtime);
     const before = sessionRegistry.getBindingForNode(mintNodeId(nodeIds[0]!));
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);

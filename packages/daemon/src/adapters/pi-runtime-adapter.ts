@@ -14,7 +14,7 @@ import nodePath from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
-import { piTrust, yoloEnabled } from "./yolo-mode.js";
+import { piTrust } from "./yolo-mode.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
@@ -26,7 +26,7 @@ import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
-import { observePiResourceTrust, observeOmpApprovalMode } from "../domain/permission-drift.js";
+import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
@@ -90,7 +90,7 @@ export interface PiRuntimeAdapterDeps {
   linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
   /** The clock `sendReadiness` judges the sidecar's alive tick against (tests inject; defaults to the wall clock). */
   now?: () => Date;
-  /** HarnessTax 3B-tui: "tui" launches interactive `pi` directly in the pane (with openrig-tui-bridge.cjs);
+  /** HarnessTax 3B-tui: "tui" launches interactive `pi` directly in the pane (with openrig-tui-bridge.mjs);
    *  "rpc" launches the legacy `pi-runner` wrapper. Live daemon wiring passes `resolvePiLaunchMode()` ("tui" default). */
   launchMode?: PiLaunchMode;
   /** Test seam for interactive TUI extension discovery. */
@@ -159,9 +159,6 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         : { ok: false, reason: "missing_sidecar" };
     }
     if (!state.sessionFile) return { ok: false, reason: "missing_sidecar" };
-    // OMP announces a future path before its first persisted turn. A path
-    // that does not exist cannot be used as a resume token.
-    if (this.runtime === "omp" && !this.fs.exists(state.sessionFile)) return { ok: false, reason: "missing_sidecar" };
     return { ok: true, sessionFile: state.sessionFile };
   }
 
@@ -328,7 +325,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // and only trust sidecar states stamped with THIS attempt's launchId.
     // The prior record is read FIRST so the durable catch-up cursor
     // (lastEntryId, FR-5) survives the reset.
-    const useTui = this.runtime === "pi" && this.launchMode === "tui";
+    const useTui = this.launchMode === "tui";
     const launchId = this.newLaunchId();
     const prior = this.readRunnerState(sessionName);
     this.fs.writeFile(
@@ -336,12 +333,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior, { includeSeatGate: !useTui })),
     );
 
-    const trust = this.runtime === "omp"
-      ? (yoloEnabled(process.env, binding.launchPosture) ? "approve" : "no-approve")
-      : piTrust(this.trustPosture, process.env, binding.launchPosture);
-    const appliedLaunch = this.runtime === "omp"
-      ? observeOmpApprovalMode(`--approval-mode ${trust === "approve" ? "yolo" : "always-ask"}`)
-      : observePiResourceTrust(trust);
+    const trust = piTrust(this.trustPosture, process.env, binding.launchPosture);
+    const appliedLaunch = observePiResourceTrust(trust);
     let cmd: string;
     if (useTui) {
       const prepared = preparePiTuiSeatAgentDir({
@@ -415,12 +408,6 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     if (!sessionFile) {
       return { ok: false, error: `${this.runtime} launch: the runner became ready but reported no session file` };
     }
-    if (this.runtime === "omp" && opts.resumeToken && sessionFile !== opts.resumeToken) {
-      // An exact OMP resume must continue the requested history; a runner
-      // that came up on any other file started a different session. Same
-      // contract as the separate resume adapter's verifyResume.
-      return { ok: false, error: "omp resume: the runner is ready but does not report the requested session file" };
-    }
     if (forkRef && sessionFile === forkRef) {
       // The adapter contract requires the NEW post-fork token, never the
       // parent's (runtime-adapter.ts fork rule).
@@ -431,9 +418,6 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       return { ok: false, error: `${this.runtime} launch: the runner reported a malformed session file (${validation.error})` };
     }
 
-    // OMP lazily creates its JSONL on the first persisted turn. Readiness
-    // is real, but until then there is no history to resume after a reboot.
-    if (this.runtime === "omp" && !this.fs.exists(validation.token)) return { ok: true, appliedLaunch };
     return { ok: true, resumeToken: validation.token, resumeType: `${this.runtime}_session_file`, appliedLaunch };
   }
 
@@ -473,7 +457,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // Runner-authored pane marker as the secondary signal (FR-2) — still the
     // runner's own output, never Pi TUI heuristics; same foreground guard.
     const paneContent = (await this.tmux.capturePaneContent(binding.tmuxSession, 40)) ?? "";
-    const marker = this.runtime === "omp" ? "[omp-runner]" : "[pi-runner]";
+    const marker = "[pi-runner]";
     if (paneContent.includes(`${marker} ERROR`)) {
       return { ready: false, reason: `${this.runtime}-runner reported an error in the pane`, code: "runner_error" };
     }

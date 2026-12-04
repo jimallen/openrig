@@ -653,7 +653,6 @@ describe("contract pieces", () => {
     const base = { runnerEntryPath: "/d/pi-runner.js", sessionName: SESSION, stateRoot: "/s", cwd: "/w", trust: "no-approve" as const, launchId: "L" };
     expect(buildPiRunnerCommand({ ...base, usageFacts: true, openRouterCharge: true })).toBe(`${buildPiRunnerCommand(base)} --usage-facts --openrouter-charge`);
     expect(buildPiRunnerCommand({ ...base, usageFacts: false, openRouterCharge: true })).toBe(buildPiRunnerCommand(base));
-    expect(buildPiRunnerCommand({ ...base, runtime: "omp", usageFacts: true, openRouterCharge: true })).not.toContain("--openrouter-charge");
     expect(parseRunnerArgs(["--session-name", SESSION, "--state-root", "/s", "--cwd", "/w", "--launch-id", "L", "--no-approve", "--usage-facts", "--openrouter-charge"]).openRouterCharge).toBe(true);
   });
 

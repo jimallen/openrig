@@ -181,13 +181,11 @@ describe("workspaces-adn: createSeatSelfReportReader routes each seat to its run
     return { fn, read, claude };
   }
 
-  it("pi and omp read their runner's sidecar under the runtime's own state root", () => {
-    for (const runtime of ["pi", "omp"]) {
-      const r = reader(runtime);
-      expect(r.fn(NAME, mintNodeId(SEAT))?.activity, runtime).toBe("working");
-      expect(r.read, runtime).toEqual([`/home/x/.openrig/state/${runtime}/${NAME}/runner-state.json`]);
-      expect(r.claude, runtime).toEqual([]);
-    }
+  it("pi reads its runner's sidecar under the pi state root", () => {
+    const r = reader("pi");
+    expect(r.fn(NAME, mintNodeId(SEAT))?.activity, "pi").toBe("working");
+    expect(r.read, "pi").toEqual([`/home/x/.openrig/state/pi/${NAME}/runner-state.json`]);
+    expect(r.claude, "pi").toEqual([]);
   });
 
   it("any other seat goes to the Claude reader and no sidecar is read", () => {

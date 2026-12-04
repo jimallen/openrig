@@ -28,7 +28,7 @@ function fakeIo() {
     sendRpc: (cmd) => rpc.push(cmd),
     mirrorLine: (line) => lines.push(line),
     mirrorAppend: (text) => appends.push(text),
-    postActivity: (payload) => activity.push(payload),
+    postActivity: (payload) => { activity.push(payload); },
     writeSidecar: (state) => sidecars.push(state),
     now: () => "2026-07-06T10:00:00Z",
   };
@@ -252,16 +252,6 @@ describe("RunnerCore identity + sidecar", () => {
     expect(f.rpc).toContainEqual({ type: "get_entries", since: "entry-42", id: "pi-runner-catch-up" });
   });
 
-  it("OMP: events carrying entry ids advance the sidecar cursor (Pi takes its cursor only from get_entries)", () => {
-    const f = fakeIo();
-    const core = new RunnerCore(f.io, { sessionName: SESSION, nodeId: "node-1", launchId: "launch-77" }, { runtime: "omp" });
-    const { sidecars } = f;
-    core.start();
-    core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "0197a2f0" } }));
-    core.handlePiLine(JSON.stringify({ type: "agent_start", entryId: "entry-7" }));
-    expect(sidecars.at(-1)!.lastEntryId).toBe("entry-7");
-  });
-
   it("pi exit → EXIT marker + sidecar exited + idle activity (honest, never frozen)", () => {
     const { core, lines, sidecars, activity } = readyCore();
     core.handlePiExit(1);
@@ -440,7 +430,6 @@ describe("mapPiEvent", () => {
       expect(mapPiEvent({ type })).toEqual({ mirrorLines: [] });
       expect(mapPiEvent({ type }, "pi")).toEqual({ mirrorLines: [] });
     }
-    expect(mapPiEvent({ type: "auto_compaction_start" }, "omp").activity).toEqual({ hookEvent: "active", subtype: "compaction" });
   });
 });
 
@@ -619,7 +608,7 @@ const PI13_QUIET_EVENTS = ["agent_settled", "entry_appended", "tool_execution_up
   "extension_ui_request"];
 
 describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one stop turn)", () => {
-  const run = (events: Record<string, unknown>[], runtime: "pi" | "omp" = "pi") => {
+  const run = (events: Record<string, unknown>[], runtime: "pi" = "pi") => {
     const f = fakeIo();
     const core = new RunnerCore(f.io, { sessionName: SESSION, nodeId: "node-1", launchId: "launch-77" }, { runtime });
     core.start();
@@ -681,14 +670,6 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
     expect(r.sidecars.at(-1)!.lastEntryId).toBe("a0");
   });
 
-  it("OMP keeps its generic path: an event carrying entryId or id still advances the cursor", () => {
-    const r = run([{ type: "agent_start", entryId: "omp-entry-1" }, { type: "turn_start", id: "omp-entry-2" }], "omp");
-    // The cursor's progression, not the raw write list: the runner also writes the sidecar for other reasons (a
-    // streaming flip), which repeats the current cursor.
-    const progression = r.sidecars.map(s => s.lastEntryId).filter((id, i, all) => id !== undefined && id !== all[i - 1]);
-    expect(progression).toEqual(["omp-entry-1", "omp-entry-2"]);
-  });
-
   it("the transcript triggers no unhandled-event marker, and each named quiet event is known by name", () => {
     const r = run(PI13_RPC_TRANSCRIPT);
     expect(r.pane).not.toContain("unhandled event");
@@ -708,12 +689,10 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
     // The marker is bounded: 40 distinct types print at most 16 lines.
     const many = run(Array.from({ length: 40 }, (_, i) => ({ type: `novel_${i}` })));
     expect(many.pane.split("\n").filter(Boolean)).toHaveLength(16);
-    // OMP's event surface is not enumerated, so it stays silent.
-    expect(run([{ type: "agent_before_settle" }], "omp").pane).toBe("");
   });
 });
 
-describe.each(["pi", "omp"] as const)("%s terminal diagnostic fallbacks", runtime => {
+describe.each(["pi"] as const)("%s terminal diagnostic fallbacks", runtime => {
   const notice = (detail: string) => `[${runtime}-runner] ERROR ${detail}`;
   const unusable = ["", " \n\t ", "\u001b[2J\u001b]0;title\u0007\u202e", null, undefined, {}, 7];
   const failure = (errorMessage: unknown, error: unknown, eventError: unknown) => ({
@@ -752,7 +731,7 @@ describe.each(["pi", "omp"] as const)("%s terminal diagnostic fallbacks", runtim
     expect(mapPiEvent({ ...event, message: { ...event.message, stopReason: "stop" } }, runtime).errorNotice)
       .toBeUndefined();
     expect(mapPiEvent({ ...event, type: "turn_end" }, runtime).errorNotice)
-      .toBe(runtime === "omp" ? notice("message detail") : undefined);
+      .toBeUndefined();
   });
 
   it("cleans and bounds the selected fallback just like the primary detail", () => {
@@ -817,12 +796,11 @@ describe("RunnerCore terminal assistant failures", () => {
     expect(errors(lines)[0]).not.toContain("CUSTOM_PROVIDER_API_KEY");
   });
 
-  it("keeps unrelated errors, OMP diagnostics and successful Pi replies unchanged", () => {
+  it("keeps unrelated errors and successful Pi replies unchanged", () => {
     for (const detail of ["401 Unauthorized", "No model found", "Network unavailable", "API key rejected"]) {
       expect(mapPiEvent(failure(detail)).errorNotice).toBe(`[pi-runner] ERROR ${detail}`);
     }
     const detail = "No API key found for openrouter.";
-    expect(mapPiEvent(failure(detail), "omp").errorNotice).toBe(`[omp-runner] ERROR ${detail}`);
     expect(mapPiEvent({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: detail }] } }).errorNotice).toBeUndefined();
   });
 

@@ -178,7 +178,7 @@ export class AgentActivityStore {
 
   /** OF-286: the seat's model-error flag as served to `rig ps` (with its human line), or null. Never throws. */
   modelErrorLoopFor(sessionName: string, runtime: string | null, now: Date): import("./seat-model-error-loop.js").SeatModelErrorLoop | null {
-    if (runtime !== "pi" && runtime !== "omp") return null;
+    if (runtime !== "pi") return null;
     try {
       const loop = this.modelErrorLoop?.(sessionName, runtime) ?? null;
       return loop ? describeModelErrorLoop(loop, now.getTime(), sessionName) : null;
@@ -427,13 +427,7 @@ export class AgentActivityStore {
   resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null {
     const row = this.sessions.resolve(input);
     if (!row) return null;
-    // OMP identity is node-scoped so a reused session name on another node can
-    // never receive this seat's resume token. Other runtimes keep main's name lookup, but only
-    // when the name is what was asked: an explicit nodeId (a hook event may name an archived
-    // node) answers with that node's own session, so the pair never mixes two nodes.
-    const sessionId = row.runtime === "omp"
-      ? this.sessions.newestIdOnNode(row.sessionName, row.nodeId)
-      : row.sessionId;
+    const sessionId = row.sessionId;
     if (sessionId === null) return null;
     return { sessionId, rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, runtime: row.runtime };
   }
@@ -635,7 +629,7 @@ export function hookEventState(rawEvent: string | null | undefined, rawSubtype: 
   // the relay forwards tool_name as the subtype, so `evidence` names the tool being approved.
   if (rawEvent === "PermissionRequest") return "needs_input";
   if (rawEvent === "Notification") {
-    if (rawSubtype === "permission_prompt" || rawSubtype === "elicitation_dialog" || ((seatRuntime === "omp" || seatRuntime === "pi") && rawSubtype === "runtime_error")) return "needs_input";
+    if (rawSubtype === "permission_prompt" || rawSubtype === "elicitation_dialog" || (seatRuntime === "pi" && rawSubtype === "runtime_error")) return "needs_input";
     return rawSubtype === "idle_prompt" ? "idle" : "unknown";
   }
   if (rawEvent === "Stop" || rawEvent === "SessionEnd" || rawEvent === "stop" || rawEvent === "idle") return "idle";

@@ -1,5 +1,3 @@
-"use strict";
-
 // HarnessTax 3B-tui: managed OpenRig Pi extension for full interactive Pi TUI seats.
 //
 // Runs inside interactive `pi` (`pi --extension <this file>`) so operators get the
@@ -12,11 +10,11 @@
 // Intentionally omits `seatGate` so SessionTransport delivers text directly to Pi's
 // interactive TUI pane (the same native surface used for Claude Code and Codex).
 //
-// Standalone CommonJS (Node built-ins only; zero @earendil-works/* imports).
+// Standalone ESM (Node built-ins only; zero @earendil-works/* imports).
 // Never throws: a bridge fault must never disrupt interactive Pi usage.
 
-const fs = require("node:fs");
-const path = require("node:path");
+import fs from "node:fs";
+import path from "node:path";
 
 const SIDECAR_TICK_MS = 60_000;
 const ERROR_LOOP_THRESHOLD = 3;
@@ -71,7 +69,7 @@ function classifyAssistantMessage(msg) {
   return { kind: "ignore" };
 }
 
-module.exports = function openrigTuiBridge(pi) {
+export default function openrigTuiBridge(pi) {
   const sidecarPath = process.env.OPENRIG_PI_SIDECAR_PATH;
   if (!sidecarPath || !pi || typeof pi.on !== "function") return;
 
@@ -125,16 +123,16 @@ module.exports = function openrigTuiBridge(pi) {
   }, SIDECAR_TICK_MS);
   if (typeof heartbeat.unref === "function") heartbeat.unref();
 
-  pi.on("session_start", async (_event, ctx) => {
+  pi.on("session_start", (_event, ctx) => {
     try { syncSession(ctx); } catch { /* ignore */ }
   });
-  pi.on("session_switch", async (_event, ctx) => {
+  pi.on("session_switch", (_event, ctx) => {
     try { syncSession(ctx); } catch { /* ignore */ }
   });
-  pi.on("session_fork", async (_event, ctx) => {
+  pi.on("session_fork", (_event, ctx) => {
     try { syncSession(ctx); } catch { /* ignore */ }
   });
-  pi.on("agent_start", async (_event, ctx) => {
+  pi.on("agent_start", (_event, ctx) => {
     try {
       turnHadError = false;
       const info = extractSessionInfo(ctx);
@@ -145,7 +143,7 @@ module.exports = function openrigTuiBridge(pi) {
       flush();
     } catch { /* ignore */ }
   });
-  pi.on("message_end", async (event) => {
+  pi.on("message_end", (event) => {
     try {
       const verdict = classifyAssistantMessage(event && event.message);
       if (verdict.kind === "error") {
@@ -178,7 +176,7 @@ module.exports = function openrigTuiBridge(pi) {
       }
     } catch { /* ignore */ }
   });
-  pi.on("agent_end", async (_event, ctx) => {
+  pi.on("agent_end", (_event, ctx) => {
     try {
       const info = extractSessionInfo(ctx);
       if (info.sessionFile) state.sessionFile = info.sessionFile;
@@ -190,11 +188,11 @@ module.exports = function openrigTuiBridge(pi) {
       flush();
     } catch { /* ignore */ }
   });
-  pi.on("session_shutdown", async () => {
+  pi.on("session_shutdown", () => {
     try { recordShutdown(0); } catch { /* ignore */ }
   });
 
   process.on("exit", (code) => {
     recordShutdown(code);
   });
-};
+}

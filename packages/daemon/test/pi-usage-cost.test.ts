@@ -177,7 +177,7 @@ async function eventually(assertion: () => void, ms = 60_000): Promise<void> {
   }
 }
 
-function runner(opts: { usageFacts?: boolean; runtime?: "pi" | "omp"; header?: string | null | (() => string | null); accept?: () => boolean } = {}) {
+function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | null | (() => string | null); accept?: () => boolean } = {}) {
   const posted: Record<string, any>[] = [];
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
@@ -258,9 +258,6 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
     const off = runner({ usageFacts: false });
     off.refresh(ENTRIES);
     expect(off.posted).toEqual([]);
-    const omp = runner({ runtime: "omp" });
-    omp.refresh(ENTRIES);
-    expect(omp.posted).toEqual([]);
   });
 
   it("the cursor still advances as before, with or without the switch", () => {
@@ -274,10 +271,9 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
 
 describe("the runner command and args", () => {
   const base = { runnerEntryPath: "/d/pi-runner.js", sessionName: SESSION, stateRoot: "/s", cwd: "/w", trust: "no-approve" as const, launchId: "L" };
-  it("adds --usage-facts only when on, and only for Pi; off is today's command byte for byte", () => {
+  it("adds --usage-facts only when on; off is today's command byte for byte", () => {
     expect(buildPiRunnerCommand({ ...base, usageFacts: false })).toBe(buildPiRunnerCommand(base));
     expect(buildPiRunnerCommand({ ...base, usageFacts: true })).toBe(`${buildPiRunnerCommand(base)} --usage-facts`);
-    expect(buildPiRunnerCommand({ ...base, runtime: "omp", usageFacts: true })).not.toContain("--usage-facts");
     expect(parseRunnerArgs(["--session-name", SESSION, "--state-root", "/s", "--cwd", "/w", "--launch-id", "L", "--no-approve", "--usage-facts"]).usageFacts).toBe(true);
     expect(parseRunnerArgs(["--session-name", SESSION, "--state-root", "/s", "--cwd", "/w", "--launch-id", "L", "--no-approve"]).usageFacts).toBeUndefined();
   });

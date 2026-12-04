@@ -106,7 +106,7 @@ export type HealthDetectorObservation =
       rigName: string;
       logicalId: LogicalId;
       sessionName: string;
-      runtime: "pi" | "omp";
+      runtime: "pi";
       failedRequests: number;
       lastError: string;
       gaveUpAt: string | null;

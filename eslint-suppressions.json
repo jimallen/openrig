@@ -4146,11 +4146,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/adapters/pi-model-error-loop.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "packages/daemon/src/adapters/pi-model-overrides.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 3
@@ -4189,9 +4184,6 @@
     }
   },
   "packages/daemon/src/adapters/pi-runner.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 3
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
@@ -4199,9 +4191,6 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "@typescript-eslint/require-await": {
@@ -7614,9 +7603,6 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
     }
   },
   "packages/daemon/test/codex-update-input.test.ts": {
@@ -9596,9 +9582,6 @@
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 8
     }
@@ -9708,25 +9691,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 2
-    }
-  },
-  "packages/daemon/test/omp-runner.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/omp-runtime-adapter.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 3
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 3
     }
   },
   "packages/daemon/test/one-honest-resolution-path.test.ts": {
@@ -10266,10 +10230,10 @@
       "count": 6
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 37
+      "count": 36
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
@@ -12054,7 +12018,7 @@
   },
   "packages/daemon/test/runner-terminal-ended.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/require-await": {
       "count": 5
@@ -14828,11 +14792,8 @@
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 9
-    },
     "@typescript-eslint/require-await": {
-      "count": 26
+      "count": 19
     }
   },
   "packages/daemon/test/yaml-import-replaces-stopped-generation.test.ts": {

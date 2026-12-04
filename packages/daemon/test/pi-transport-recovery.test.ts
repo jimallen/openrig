@@ -277,23 +277,6 @@ describe("o9o.13: when the runner recovers, and when it does not", () => {
     s.turn({ stopReason: "error", errorMessage: CAP_ERROR });
     expect(s.continues(), "a turn answered since: the next cap is recovered again").toHaveLength(2);
   });
-
-  it("an OMP seat is left alone", () => {
-    const rpc: Array<Record<string, unknown>> = [];
-    const restarts: string[] = [];
-    const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {},
-      writeSidecar: () => {}, now: () => "2026-11-16T21:00:00.000Z", restartChild: (f: string) => { restarts.push(f); } } as RunnerIo;
-    const c = new RunnerCore(io, { sessionName: "fixture" }, { runtime: "omp" });
-    const feed = (o: Record<string, unknown>) => c.handlePiLine(JSON.stringify(o));
-    feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: "/s/session.jsonl", sessionId: "sid" } });
-    feed({ type: "agent_start" });
-    feed({ type: "message_end", message: { role: "assistant", ...rejected([TRANSPORT_DIAGNOSTIC]) } });
-    feed({ type: "agent_end", messages: [], isTerminal: true });
-    feed({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: CAP_ERROR } });
-    feed({ type: "agent_end", messages: [], isTerminal: true });
-    expect(restarts).toEqual([]);
-    expect(rpc.filter((r) => r.type === "prompt")).toEqual([]);
-  });
 });
 
 describe("o9o.13: what a recovery leaves behind", () => {
