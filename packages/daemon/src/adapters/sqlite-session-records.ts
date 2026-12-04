@@ -747,7 +747,7 @@ export class SqliteSessionRecords implements SessionRecords {
       this.db
         .prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind, native_session_id_at_boot) VALUES (?, ?, ?, ?, ?, ?)")
         .run(id, seat, nextOrdinal, generationUuid, kind, nativeSessionIdAtBoot ?? null);
-      if (continuesConversation && this.tenuresHaveConversationColumn()) {
+      if (continuesConversation && tenuresHaveConversationColumn(this.db)) {
         this.db.prepare(
           `UPDATE occupant_tenures SET conversation_uuid = (
              SELECT coalesce(p.conversation_uuid, p.generation_uuid) FROM occupant_tenures p WHERE p.node_id = ? AND p.generation_ordinal = ?
@@ -766,11 +766,6 @@ export class SqliteSessionRecords implements SessionRecords {
     } catch {
       return null; // UNKNOWN on any lookup failure (e.g. a db without the tenure ledger)
     }
-  }
-
-  /** The column check is a PRAGMA per call, as the other column guards here are. */
-  private tenuresHaveConversationColumn(): boolean {
-    return (this.db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
   }
 
   // U12c-4a: the resume-token, resume-proof and launch-arming SQL, moved VERBATIM from SessionRegistry (which keeps its copies until U12c-6).
@@ -1119,4 +1114,9 @@ export class SqliteSessionRecords implements SessionRecords {
   sharesConnectionWith(handle: object): boolean {
     return handle === this.db;
   }
+}
+
+/** The tenure schema probe is owned by the session-records adapter. */
+export function tenuresHaveConversationColumn(db: Database.Database): boolean {
+  return (db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
 }

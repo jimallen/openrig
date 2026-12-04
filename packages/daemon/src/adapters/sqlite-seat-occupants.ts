@@ -1,6 +1,26 @@
 import type Database from "better-sqlite3";
-import { seatRowsByNodes, type SeatRow } from "../domain/seat-messaging/seat-occupant.js";
+import { currentConversationOfRows, type SeatRow } from "../domain/seat-messaging/seat-occupant.js";
+import type { NodeId } from "../domain/node-id.js";
+import { tenuresHaveConversationColumn } from "./sqlite-session-records.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
+
+const conversationColumn = new WeakMap<Database.Database, boolean>();
+
+function seatRowsByNodes(db: Database.Database, nodes: readonly NodeId[]): SeatRow[] {
+  if (nodes.length === 0) return [];
+  let withConversation = conversationColumn.get(db);
+  if (withConversation === undefined) {
+    withConversation = tenuresHaveConversationColumn(db);
+    conversationColumn.set(db, withConversation);
+  }
+  const placeholders = nodes.map(() => "?").join(", ");
+  const latest = (column: string) => `(SELECT ${column} FROM occupant_tenures t WHERE t.node_id = n.id ORDER BY generation_ordinal DESC LIMIT 1)`;
+  const sql = `SELECT n.id AS nodeId, r.name AS rig, r.archived_at AS archivedAt, ${latest("generation_uuid")} AS occupant,
+    ${withConversation ? latest("coalesce(conversation_uuid, generation_uuid)") : latest("generation_uuid")} AS conversation
+  FROM nodes n JOIN rigs r ON r.id = n.rig_id
+  WHERE n.id IN (${placeholders})`;
+  return db.prepare(sql).all(...nodes) as SeatRow[];
+}
 
 /** Resolve and read the selected seats in one snapshot. */
 export function seatRows(db: Database.Database, name: string): SeatRow[] {
@@ -14,8 +34,7 @@ export function seatRows(db: Database.Database, name: string): SeatRow[] {
 /** Missing or ambiguous occupants provide no conversation evidence. */
 export function currentConversationOfSeat(db: Database.Database, name: string): string | null {
   try {
-    const live = seatRows(db, name).filter((row) => row.archivedAt === null);
-    return live.length === 1 ? live[0]!.conversation : null;
+    return currentConversationOfRows(seatRows(db, name));
   } catch {
     return null;
   }
