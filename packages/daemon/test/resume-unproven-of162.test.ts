@@ -1,3 +1,4 @@
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -114,7 +115,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
       sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true), sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: vi.fn(async () => "❯ \n") });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
-    const orch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(reg.db), eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
+    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(reg.db), eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,

@@ -1,16 +1,16 @@
 import { committedHandoverRole } from "../domain/seat-handover-persistence.js";
 import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "../domain/session-registry.js";
-import { AppliedLaunchObservationStore } from "../domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
 import { handoverResultOf, type HandoverCommitInput, type HandoverPersistenceDependencies, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { writeSeatBinding } from "./sqlite-seat-binding.js";
 import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 
 export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
-  private readonly appliedLaunchObservations: AppliedLaunchObservationStore;
+  private readonly appliedLaunchObservations: SqliteAppliedLaunchObservations;
   constructor(private readonly db: Database.Database, private readonly deps: HandoverPersistenceDependencies) {
-    this.appliedLaunchObservations = new AppliedLaunchObservationStore(db);
+    this.appliedLaunchObservations = new SqliteAppliedLaunchObservations(db);
   }
   commitHandover(input: HandoverCommitInput) {
     const tx = this.db.transaction(() => {

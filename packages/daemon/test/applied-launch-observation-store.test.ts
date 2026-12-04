@@ -4,15 +4,15 @@ import type { Database as DatabaseType } from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
-describe("AppliedLaunchObservationStore", () => {
+describe("SqliteAppliedLaunchObservations", () => {
   let db: DatabaseType;
   let registry: SessionRegistry;
-  let store: AppliedLaunchObservationStore;
+  let store: SqliteAppliedLaunchObservations;
 
   beforeEach(() => {
     db = createFullTestDb();
@@ -20,7 +20,7 @@ describe("AppliedLaunchObservationStore", () => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)")
       .run("node-1", "rig-1", "dev.impl", "worker", "claude-code", "/tmp/project");
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    store = new AppliedLaunchObservationStore(db);
+    store = new SqliteAppliedLaunchObservations(db);
   });
 
   afterEach(() => db.close());
@@ -83,7 +83,7 @@ describe("AppliedLaunchObservationStore", () => {
   it("degrades missing migration/read/write failures to unknown without throwing", () => {
     const bare = new Database(":memory:");
     try {
-      const missing = new AppliedLaunchObservationStore(bare);
+      const missing = new SqliteAppliedLaunchObservations(bare);
       expect(missing.recordGeneration("missing-generation", observeClaudePermission("--permission-mode acceptEdits"))).toBe(false);
       expect(missing.invalidateGeneration("missing-generation")).toBe(false);
       expect(missing.readCurrent(mintNodeId("node-1"))).toBeNull();

@@ -1,4 +1,4 @@
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -28,7 +28,7 @@ describe("SeatHandoverPlanner", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    planner = new SeatHandoverPlanner({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    planner = new SeatHandoverPlanner({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
   });
 
   afterEach(() => {

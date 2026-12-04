@@ -22,7 +22,7 @@ import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { validateNativePermissionSelection } from "../src/domain/native-permission-selection.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeCodexSandbox, observeClaudePermission, diagnoseRuntimePosture, parseClaudePermissionModes } from "../src/domain/permission-drift.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { Hono } from "hono";
@@ -144,10 +144,10 @@ describe("S03 future native permission selections (offline; no native effect cla
   });
   it("keeps desired choice separate from generation-bound launch arguments and native effect", async () => {
     const f = fixture(); const tenure = f.registry.currentOccupantTenure(f.node.id)!;
-    const observations = new AppliedLaunchObservationStore(f.db);
+    const observations = new SqliteAppliedLaunchObservations(f.db);
     expect(observations.recordGeneration(tenure.generationUuid, observeCodexSandbox("-s danger-full-access -a never"))).toBe(true);
     await f.service.setPermissions(input("floor"));
-    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new AppliedLaunchObservationStore(f.db), eventLog: new SqliteRigEventLog(f.db), rigRepo: f.rigRepo, inventory: inventoryOver(f.db) }).getStatus(input("").seatRef);
+    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new SqliteAppliedLaunchObservations(f.db), eventLog: new SqliteRigEventLog(f.db), rigRepo: f.rigRepo, inventory: inventoryOver(f.db) }).getStatus(input("").seatRef);
     expect(status).toMatchObject({ ok: true, status: { permissions: { desired: { mode: "floor" }, lastLaunchArguments: { value: "danger-full-access", approvalPolicy: "never" }, nativeEffect: "unverified" } } });
     // workspaces-pocg.15: the store reads its time as a StoredTime; the status still reports the text the store holds, byte for byte.
     const stored = (f.db.prepare("SELECT updated_at FROM node_permission_selections WHERE node_id = ?").get(f.node.id) as { updated_at: string }).updated_at;
@@ -158,7 +158,7 @@ describe("S03 future native permission selections (offline; no native effect cla
   });
   it("does not call an unreadable selection inherit", () => {
     const f = fixture(); f.db.exec("DROP TABLE node_permission_selections");
-    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new AppliedLaunchObservationStore(f.db), eventLog: new SqliteRigEventLog(f.db), rigRepo: f.rigRepo, inventory: inventoryOver(f.db) }).getStatus(input("").seatRef)).toMatchObject({ ok: true, status: { permissions: { selectionState: "unknown", nativeEffect: "unverified" } } });
+    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new SqliteAppliedLaunchObservations(f.db), eventLog: new SqliteRigEventLog(f.db), rigRepo: f.rigRepo, inventory: inventoryOver(f.db) }).getStatus(input("").seatRef)).toMatchObject({ ok: true, status: { permissions: { selectionState: "unknown", nativeEffect: "unverified" } } });
     expect(() => f.store.apply(binding(f.node.id), "codex")).toThrow();
   });
   it.each([
@@ -210,7 +210,7 @@ describe("S03 future native permission selections (offline; no native effect cla
   it.each(["codex", "claude-code"])("legacy restore resolves current stored selection for %s", async runtime => {
     const f = fixture(runtime); await f.service.setPermissions(input(runtime === "codex" ? "full_bypass" : "auto"));
     const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
-    const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new AppliedLaunchObservationStore(f.db),
+    const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new SqliteAppliedLaunchObservations(f.db),
       claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
     await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
     expect(resume).toHaveBeenCalledWith(...(runtime === "codex"
@@ -222,7 +222,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop before native launch" }));
     const adapter = { runtime: "claude-code", project: async () => ({ projected: [], skipped: [], failed: [] }),
       deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-    const orchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
     await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
       binding: { ...binding(f.node.id), launchPosture: "full_bypass" }, adapter, plan: { entries: [] } as never,
       resolvedStartupFiles: [], startupActions: [], isRestore: path === "resume",

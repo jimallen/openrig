@@ -8,7 +8,7 @@ import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
 import { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
@@ -187,7 +187,7 @@ function on(db: DB) {
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
-    launchObservations: new AppliedLaunchObservationStore(db),
+    launchObservations: new SqliteAppliedLaunchObservations(db),
   };
 }
 
@@ -276,7 +276,7 @@ const ROWS: Row[] = [
   { site: "domain/event-bus.ts", text: "EventBus: the event log must write through the same database connection as the bus's own (db)",
     act: (db, other) => new EventBus(db, on(other).eventLog) },
   { site: "domain/seat-status-service.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
-    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db) }) },
+    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db) }) },
 
   // ---- watchdog jobs readers ----
   { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
@@ -412,6 +412,15 @@ const ROWS: Row[] = [
   })),
   // workspaces-pocg.15.4 N1: every holder of the native permission store refuses one on another database.
   // workspaces-yn3o.2: the orchestrators no longer build a RigRepository from their handle; each takes one and refuses one on another connection.
+  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: launchObservations must share the same db handle",
+    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
+  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: launchObservations must share the same db handle",
+    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
+      ...on(db), launchObservations: on(other).launchObservations, outboxPorts: testOutboxPorts(db),
+      startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}),
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      nodeLauncher: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["nodeLauncher"]>({ db }),
+    }))) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), rigRepo: on(other).rigRepo })) },
   { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: runtimeVerifier must share the same db handle",

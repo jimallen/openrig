@@ -40,7 +40,7 @@ export interface SeatStatus {
   permissions: {
     selectionState: "explicit" | "inherit" | "unknown";
     desired: StoredNativePermissionSelection | null;
-    lastLaunchArguments: StoredAppliedLaunchObservation | null;
+    lastLaunchArguments: (Omit<StoredAppliedLaunchObservation, "observedAt"> & { observedAt: string }) | null;
     nativeEffect: "unverified";
     error?: string;
     effective?: ResolvedSeatPermission;
@@ -166,7 +166,9 @@ export class SeatStatusService {
   }
 
   private permissionStatus(nodeId: NodeId, runtime?: string | null): SeatStatus["permissions"] {
-    const lastLaunchArguments = this.launchObservations.readCurrent(nodeId);
+    const observation = this.launchObservations.readCurrent(nodeId);
+    const lastLaunchArguments = observation ? { ...observation, observedAt: "text" in observation.observedAt
+      ? observation.observedAt.text : observation.observedAt.nonText as string } : null;
     try {
       const store = this.nativePermissions;
       const desired = store.read(nodeId);

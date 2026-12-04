@@ -23,7 +23,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // qat8 added nodeOfGeneration; pocg.9.18 moved fresh-occupant; pocg.9.21 moved the shadow capture join into the adapter that owns tenures.
   "daemon/src/adapters/sqlite-session-records.ts": 11,
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
-  "daemon/src/domain/applied-launch-observation-store.ts": 2,
+  "daemon/src/adapters/sqlite-applied-launch-observations.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
   "daemon/src/domain/provider/claude/claude-managed-launch.ts": 1,
   "daemon/src/domain/rigspec-instantiator.ts": 2,

@@ -21,7 +21,7 @@ import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
@@ -454,7 +454,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     } as unknown as RuntimeAdapter;
 
-    const orchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRecords: new SqliteSessionRecords(registry.db),
       eventBus,
@@ -506,7 +506,7 @@ describe("Restore & Handover Continuity", () => {
       rigRepo,
       sessionRegistry: registry,
       sessionRecords: new SqliteSessionRecords(registry.db),
-      appliedLaunchStore: new AppliedLaunchObservationStore(db),
+      appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
       claudeResume: { canResume: () => true, resume },
       codexResume: { canResume: () => false, resume },
     };
@@ -577,7 +577,7 @@ description: Custom member policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
@@ -663,7 +663,7 @@ description: Custom member policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
@@ -752,7 +752,7 @@ description: Custom rig policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
@@ -837,7 +837,7 @@ description: Custom member policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves floor
@@ -867,7 +867,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -935,7 +935,7 @@ description: Custom member policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves full_bypass
@@ -965,7 +965,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -1036,7 +1036,7 @@ description: Custom rig policy
           rigRepo,
           sessionRegistry: registry,
           sessionRecords: new SqliteSessionRecords(registry.db),
-          appliedLaunchStore: new AppliedLaunchObservationStore(db),
+          appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves floor
@@ -1065,7 +1065,7 @@ description: Custom rig policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -1126,7 +1126,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
@@ -1185,7 +1185,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
     registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
 
     // Member-level provenance: member's own builtin:locked is NOT outranked by rig
     const memberStatus = statusService.getStatus("member-seat@provenance-rig");
@@ -1258,7 +1258,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
     registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
 
     const codexStatus = statusService.getStatus("codex-seat@fallback-rig");
     expect(codexStatus).toMatchObject({

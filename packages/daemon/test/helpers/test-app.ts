@@ -1,5 +1,6 @@
 import { withSeatEffortReads } from "./seat-effort-reads.js";
 import { SqliteRuntimeVerifications } from "../../src/adapters/sqlite-runtime-verifications.js";
+import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./seat-history.js";
@@ -427,7 +428,7 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+  const restoreOrchestrator = new RestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
@@ -465,7 +466,7 @@ export function createTestApp(
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
   const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
-  const startupOrchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),
     "claude-code": readyRuntimeAdapter("claude-code"),

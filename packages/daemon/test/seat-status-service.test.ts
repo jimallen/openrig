@@ -1,4 +1,4 @@
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -29,12 +29,28 @@ describe("SeatStatusService", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    service = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    service = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+  });
+
+  it("preserves unreadable saved launch time text in the public seat status", () => {
+    const rig = rigRepo.createRig("seat-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
+    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const observations = new SqliteAppliedLaunchObservations(db);
+    expect(observations.recordGeneration(generation, { runtime: "claude-code", axis: "permission", state: "observed", value: "default" })).toBe(true);
+    db.prepare("UPDATE applied_launch_observations SET observed_at = ? WHERE generation_uuid = ?").run("bad time", generation);
+    expect(observations.readCurrent(node.id)?.observedAt).toMatchObject({ at: null, text: "bad time" });
+    expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({ ok: true, status: { permissions: { lastLaunchArguments: { observedAt: "bad time" } } } });
+    const bytes = Buffer.from([1, 2, 3]);
+    db.prepare("UPDATE applied_launch_observations SET observed_at = ? WHERE generation_uuid = ?").run(bytes, generation);
+    expect(observations.readCurrent(node.id)?.observedAt).toMatchObject({ nonText: bytes });
+    expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({ ok: true, status: { permissions: { lastLaunchArguments: { observedAt: bytes } } } });
   });
 
   it("refuses, at construction, an event log that writes through another connection than the rig repository's", () => {
     const other = createFullTestDb();
-    expect(() => new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(other), rigRepo, inventory: inventoryOver(db) })).toThrow(/same database connection/);
+    expect(() => new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(other), rigRepo, inventory: inventoryOver(db) })).toThrow(/same database connection/);
     other.close();
   });
 

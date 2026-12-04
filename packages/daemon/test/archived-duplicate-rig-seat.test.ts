@@ -1,4 +1,4 @@
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
@@ -136,7 +136,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat status and handover resolution no longer see the archived duplicate", () => {
-    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
+    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
 
     expect(status.ok).toBe(true);
     expect(status.ok && status.status.rig_id).toBe(live.rigId);
@@ -152,7 +152,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   it("control: an unarchived duplicate is still reported as ambiguous", () => {
     seat(RIG, "running", "lead.planner");
-    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
+    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
 
     expect(status.ok).toBe(false);
     expect(!status.ok && status.code).toBe("seat_ambiguous");

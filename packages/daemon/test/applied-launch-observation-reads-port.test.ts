@@ -1,10 +1,10 @@
-// workspaces-yn3o.1 N1: the seat services depend on the AppliedLaunchObservationReads port, never on AppliedLaunchObservationStore
+// workspaces-yn3o.1 N1: the seat services depend on the AppliedLaunchObservationReads port, never on SqliteAppliedLaunchObservations
 // (the domain class that owns the SQL and a private handle). The pin is the assignments below: a plain object holding only the port's
 // two members is accepted as each service's launchObservations. Were a service to name the store class again, this file would stop
 // type-checking (TS2741: the class's private db is missing) and scripts/check-daemon-test-types.mjs would fail on it.
 import { describe, expect, it } from "vitest";
 import type { AppliedLaunchObservationReads } from "../src/domain/applied-launch-observation-reads.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import type { SeatStatusService } from "../src/domain/seat-status-service.js";
 import type { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
 import type { SeatHandoverService } from "../src/domain/seat-handover-service.js";
@@ -25,7 +25,7 @@ describe("the seat services take launch observations through the AppliedLaunchOb
   it("the store implements the port: it answers the same-connection question for its own handle", () => {
     const db = createFullTestDb();
     try {
-      const port: AppliedLaunchObservationReads = new AppliedLaunchObservationStore(db);
+      const port: AppliedLaunchObservationReads = new SqliteAppliedLaunchObservations(db);
       expect(port.sharesConnectionWith(db)).toBe(true);
       expect(port.sharesConnectionWith({})).toBe(false);
     } finally {

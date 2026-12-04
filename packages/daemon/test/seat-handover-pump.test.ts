@@ -1,6 +1,6 @@
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -120,7 +120,7 @@ describe("handover packets through the pump", () => {
       };
     }
     const handovers = new SeatHandoverService({ ...(withRole ? { startupRecords: testSeatStartupPorts(db).startupRecords } : {}), launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
-      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
+      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
       now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => {},
       contextUsageStore: { readSidecar: () => null } as never, resumeTokenCapturer: { captureCodexThreadId: async () => null } as never, packetWaitMs: waitMs,
     });

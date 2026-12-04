@@ -5,7 +5,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqlitePermissionDriftFacts } from "../src/adapters/sqlite-permission-drift-facts.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import { PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
 import type { PermissionDriftFacts } from "../src/domain/permission-drift-facts.js";
@@ -37,7 +37,7 @@ function harness(kind: "fake" | "sqlite"): Harness {
   const empty = rigs.addNode(rig.id, logicalId("dev.two"), { runtime: "codex" });
   sessions.registerClaimedSession(observed.id, "dev-one@drift-contract");
   const generation = sessions.currentOccupantTenure(observed.id)!.generationUuid;
-  expect(new AppliedLaunchObservationStore(db).recordGeneration(generation, applied)).toBe(true);
+  expect(new SqliteAppliedLaunchObservations(db).recordGeneration(generation, applied)).toBe(true);
   return {
     facts: new SqlitePermissionDriftFacts(db), observed: observed.id, empty: empty.id,
     close: () => { if (db.open) db.close(); },

@@ -1,4 +1,4 @@
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -39,7 +39,7 @@ describe("seat verbs with same-name rig history", () => {
   it("seat status prefers the running rig when two generations share a session name", () => {
     rigWithCos("history-rig", "stopped");
     const live = rigWithCos("history-rig", "running");
-    const svc = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    const svc = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
     const out = svc.getStatus("exec-cos@history-rig");
     expect(out.ok).toBe(true);
   });
@@ -47,7 +47,7 @@ describe("seat verbs with same-name rig history", () => {
   it("all generations stopped: unarchived duplicates stay ambiguous until the stale one is archived", () => {
     rigWithCos("history-rig", "stopped");
     rigWithCos("history-rig", "stopped");
-    const svc = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
+    const svc = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
     const out = svc.getStatus("exec-cos@history-rig");
     expect(out).toMatchObject({ ok: false, code: "seat_ambiguous" });
   });

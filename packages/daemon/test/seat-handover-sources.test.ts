@@ -1,4 +1,4 @@
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -120,7 +120,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   }
 
   function newService(): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
@@ -188,6 +188,8 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     // the parent's token.
     const successor = sessionRegistry.getBindingForNode(node.id);
     expect(successor?.tmuxSession).toBe("dev-impl@seat-rig");
+    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(node.id)).toMatchObject({ generationUuid: generation, value: "workspace-write" });
   });
 
   it("fork: refuses honestly BEFORE any respawn when no native resume id is discoverable — no successor is created, the seat is untouched", async () => {

@@ -5,7 +5,7 @@ import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.
 import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
-import { AppliedLaunchObservationStore } from "./domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
 import { SqliteLiveRigTopology } from "./adapters/sqlite-live-rig-topology.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
@@ -625,7 +625,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // The seat routes' native permission store, on the rig database the seat status read used before it was handed in (workspaces-pocg.15.4).
   const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));
   // The seat routes' launch-observation store, on the rig database the seat status read built it on before it was handed in (workspaces-yn3o.1).
-  const launchObservations = new AppliedLaunchObservationStore(rigDb);
+  const launchObservations = new SqliteAppliedLaunchObservations(rigDb);
   // The bundle routes' live topology, on the rig database the route built it on before it was handed in (workspaces-yn3o.1).
   const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.rigRepo);
   if (deps.pendingRenewalRunner && (!deps.pendingRenewals || !deps.pendingRenewalRunner.servesStore(deps.pendingRenewals))) {

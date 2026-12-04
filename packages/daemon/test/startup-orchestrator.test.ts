@@ -31,7 +31,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type { StartupAction } from "../src/domain/startup-block.js";
 import { deriveOriented, issueStartupChallenge, verifyStartupProof, STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
@@ -150,7 +150,7 @@ describe("StartupOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = createFullTestDb();
     try {
-      expect(() => new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      expect(() => new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
         db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
@@ -162,7 +162,7 @@ describe("StartupOrchestrator", () => {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
       : (opts ?? {});
-    return new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    return new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
@@ -672,7 +672,7 @@ describe("StartupOrchestrator", () => {
     const adapter = mockAdapter({ launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true, appliedLaunch })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
-    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toMatchObject(appliedLaunch);
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toMatchObject(appliedLaunch);
   });
 
   it("binds a delayed launch observation to the generation that actually launched", async () => {
@@ -693,7 +693,7 @@ describe("StartupOrchestrator", () => {
     releaseLaunch();
     expect((await pending).ok).toBe(true);
 
-    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
     expect(db.prepare("SELECT generation_uuid FROM applied_launch_observations").get()).toEqual({
       generation_uuid: launchedGeneration,
     });
@@ -714,11 +714,11 @@ describe("StartupOrchestrator", () => {
 
     const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
     await vi.waitFor(() => expect(adapter.checkReady).toHaveBeenCalledTimes(1));
-    expect(new AppliedLaunchObservationStore(db).invalidateGeneration(generation)).toBe(true);
+    expect(new SqliteAppliedLaunchObservations(db).invalidateGeneration(generation)).toBe(true);
     releaseReady();
     expect((await pending).ok).toBe(true);
 
-    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observations WHERE generation_uuid = ?").get(generation)).toEqual({ n: 0 });
   });
 
@@ -727,7 +727,7 @@ describe("StartupOrchestrator", () => {
     const adapter = mockAdapter({ launchHarness: vi.fn(async () => ({ ok: false, error: "provider refused" })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(false);
-    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
   });
 
   it("keeps a successful provider launch successful when observation persistence is unavailable", async () => {

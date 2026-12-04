@@ -31,7 +31,7 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
@@ -150,7 +150,7 @@ describe("SeatHandoverService", () => {
 
   function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
@@ -783,7 +783,7 @@ describe("SeatHandoverService", () => {
     expect(result.ok).toBe(true);
     const successor = sessionRegistry.currentOccupantTenure(node.id)!;
     expect(successor.generationUuid).not.toBe(predecessor.generationUuid);
-    expect(new AppliedLaunchObservationStore(db).readCurrent(node.id)).toMatchObject({
+    expect(new SqliteAppliedLaunchObservations(db).readCurrent(node.id)).toMatchObject({
       generationUuid: successor.generationUuid,
       runtime: "codex",
       axis: "sandbox",
@@ -1027,7 +1027,7 @@ describe("SeatHandoverService", () => {
     afterEach(() => { rmSync(claudeHome, { recursive: true, force: true }); });
 
     function claudeService(): SeatHandoverService {
-      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1073,7 +1073,7 @@ describe("SeatHandoverService", () => {
     const home = mkdtempSync(`${tmpdir()}/sh-shim-home-`);
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1189,7 +1189,7 @@ describe("SeatHandoverService", () => {
     sendText.mockImplementation(async () => { orderedCalls.push("send_text"); return { ok: true }; });
     sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
     const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
-    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1597,7 +1597,7 @@ describe("SeatHandoverService", () => {
 
   it("preserves predecessor posture truth when handover fails before physical replacement", async () => {
     const { node } = seedSeat();
-    const store = new AppliedLaunchObservationStore(db);
+    const store = new SqliteAppliedLaunchObservations(db);
     const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
     listPanes.mockRejectedValue(new Error("socket unavailable"));
@@ -1610,7 +1610,7 @@ describe("SeatHandoverService", () => {
     "invalidates predecessor posture truth when %s fails after physical replacement",
     async (failure) => {
       const { node } = seedSeat();
-      const store = new AppliedLaunchObservationStore(db);
+      const store = new SqliteAppliedLaunchObservations(db);
       const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
       store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
       if (failure === "launch") launchHarness.mockResolvedValue({ ok: false, error: "provider refused" });
@@ -1625,7 +1625,7 @@ describe("SeatHandoverService", () => {
 
   it("invalidates predecessor posture at physical cutover before successor readiness", async () => {
     const { node } = seedSeat();
-    const store = new AppliedLaunchObservationStore(db);
+    const store = new SqliteAppliedLaunchObservations(db);
     const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
     let releaseReady!: () => void;
@@ -1645,7 +1645,7 @@ describe("SeatHandoverService", () => {
 
   it("invalidates predecessor posture before a failed respawn when sole-pane exit removes the tmux server", async () => {
     const { node } = seedSeat();
-    const store = new AppliedLaunchObservationStore(db);
+    const store = new SqliteAppliedLaunchObservations(db);
     const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
 

@@ -7,7 +7,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission, observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { ClaudePermissionModeCache, PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -23,7 +23,7 @@ describe("PermissionDriftObserver", () => {
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/project" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-rig");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-      new AppliedLaunchObservationStore(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
+      new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
       const readFile = vi.fn(() => JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }));
       const observer = new PermissionDriftObserver({
         env: {},
@@ -88,7 +88,7 @@ describe("PermissionDriftObserver", () => {
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/denied" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eacces");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-      new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
+      new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
       const observer = new PermissionDriftObserver({
         env: {},
@@ -117,7 +117,7 @@ describe("PermissionDriftObserver", () => {
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/uncapturable" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eio");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-      new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
+      new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const observer = new PermissionDriftObserver({
         env: {},
         facts: new SqlitePermissionDriftFacts(db),
@@ -148,7 +148,7 @@ describe("PermissionDriftObserver: the injected PATH is the one the command look
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, cwd: "/work/path" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-path");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-      new AppliedLaunchObservationStore(db).recordGeneration(generation, runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--permission-mode acceptEdits"));
+      new SqliteAppliedLaunchObservations(db).recordGeneration(generation, runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--permission-mode acceptEdits"));
       const observer = new PermissionDriftObserver({ env: makeEnv(dir), facts: new SqlitePermissionDriftFacts(db), accessSync: () => undefined });
       return observer.diagnose(node.id)?.commandPath.state;
     } finally {

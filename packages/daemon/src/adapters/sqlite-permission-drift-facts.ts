@@ -1,12 +1,12 @@
 import type Database from "better-sqlite3";
-import { AppliedLaunchObservationStore } from "../domain/applied-launch-observation-store.js";
+import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
 import type { PermissionDriftFacts } from "../domain/permission-drift-facts.js";
 import type { NodeId } from "../domain/node-id.js";
 
 export class SqlitePermissionDriftFacts implements PermissionDriftFacts {
-  private readonly observations: AppliedLaunchObservationStore;
+  private readonly observations: SqliteAppliedLaunchObservations;
   constructor(private readonly db: Database.Database) {
-    this.observations = new AppliedLaunchObservationStore(db);
+    this.observations = new SqliteAppliedLaunchObservations(db);
   }
 
   of(nodeId: NodeId) {

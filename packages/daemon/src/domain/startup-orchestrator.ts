@@ -24,7 +24,7 @@ import { adapterStartupContent, isAttentionRequiredReadinessCode } from "./runti
 import type { ProjectionPlan } from "./projection-planner.js";
 import { issueStartupChallenge, STARTUP_PROOF_INSTRUCTION_LINE } from "./startup-proof.js";
 import { resolveStartupProof } from "./startup-resolver.js";
-import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
@@ -238,6 +238,8 @@ interface StartupOrchestratorDeps {
   seatHistory: SeatHistory;
   seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   db: Database.Database;
+  /** Generation-scoped launch evidence, on this orchestrator's connection. */
+  launchObservations: AppliedLaunchObservationWriter;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
   nativePermissions: NativePermissionStore;
   /** The rig repository (workspaces-yn3o.2): handed in on the same connection, never built from a database handle in the domain. */
@@ -298,7 +300,7 @@ export class StartupOrchestrator {
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
-  private appliedLaunchStore: AppliedLaunchObservationStore;
+  private appliedLaunchStore: AppliedLaunchObservationWriter;
   private readonly rigRepo: RigRepository;
   /** Sessions whose startup must end as attention_required because typing was stopped on an unreadable pane. */
   private guardAttention = new Map<string, string>();
@@ -331,7 +333,8 @@ export class StartupOrchestrator {
     this.now = deps.now ?? Date.now;
     this.launchLines = deps.launchLines;
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
-    this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
+    if (!deps.launchObservations.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
+    this.appliedLaunchStore = deps.launchObservations;
     this.sessionTransport = new SessionTransport({
       seatInventoryFacts: deps.seatInventoryFacts,
       seatWriter: deps.seatWriter,

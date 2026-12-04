@@ -41,7 +41,7 @@ import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-dr
 import { projectRereadSkills, readSnapshotStartupCopy, skillsAfterLaunch, specSourceUntrusted, startupFromSnapshotId, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import { asReplayContext, decideListedFreshSeat, startupToValidateForSeat } from "./fresh-seat-restore-decision.js";
 import { writeStartupContext } from "./startup-orchestrator.js";
-import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
@@ -193,6 +193,8 @@ interface RestoreOrchestratorDeps {
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
+  /** Generation-scoped launch evidence, on this orchestrator's connection. */
+  launchObservations: AppliedLaunchObservationWriter;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in and passed on to the StartupOrchestrator a restore builds, never built from a database handle in the domain. */
   nativePermissions: NativePermissionStore;
   continuityStates: ContinuityStates;
@@ -276,7 +278,7 @@ export class RestoreOrchestrator {
   private readonly startupSleep: ((ms: number) => Promise<void>) | undefined;
   private readonly settings: SettingsReader | undefined;
   private seatStartupSource: SeatStartupSpecReader | null;
-  private appliedLaunchStore: AppliedLaunchObservationStore;
+  private appliedLaunchStore: AppliedLaunchObservationWriter;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -347,7 +349,8 @@ export class RestoreOrchestrator {
     this.notifyHeldSeats = deps.notifyHeldSeats;
     this.startupSleep = deps.startupSleep;
     this.seatStartupSource = deps.seatStartupSource ?? null;
-    this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
+    if (!deps.launchObservations.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
+    this.appliedLaunchStore = deps.launchObservations;
   }
 
   async restore(snapshotId: string, opts?: {
@@ -1853,7 +1856,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ seatInventoryFacts: this.seatInventoryFacts, seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, rigRepo: this.rigRepo, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+            const startupOrch = new StartupOrchestrator({ launchObservations: this.appliedLaunchStore, seatInventoryFacts: this.seatInventoryFacts, seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, rigRepo: this.rigRepo, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               personaLaunchWriter: this.personaLaunchWriter, personaDeliveryEvidence: this.personaDeliveryEvidence,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });

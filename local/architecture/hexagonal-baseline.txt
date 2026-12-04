@@ -5,7 +5,6 @@
 src/domain/active-lens-store.ts node:fs value upstream
 src/domain/agent-images/snapshot-capturer.ts better-sqlite3 type upstream
 src/domain/agent-starter-resolver.ts node:fs value upstream
-src/domain/applied-launch-observation-store.ts better-sqlite3 type upstream
 src/domain/binding-pane.ts better-sqlite3 type fork
 src/domain/bootstrap-orchestrator.ts better-sqlite3 type upstream
 src/domain/bootstrap-orchestrator.ts node:fs value upstream
