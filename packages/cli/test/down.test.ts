@@ -141,6 +141,20 @@ describe("Down CLI", () => {
     return { logicalId, nodeKind: "agent", sessionStatus: "running", canonicalSessionName: `${logicalId}@team`, ...fields };
   }
 
+  it("prints daemon guidance when down is refused", async () => {
+    responseOverride = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => {}));
+    expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(exitCode).toBe(2);
+  });
+
+  it("preserves daemon guidance in down JSON", async () => {
+    responseOverride = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
+    expect(JSON.parse(logs.join("\n"))).toMatchObject(responseOverride.body);
+    expect(exitCode).toBe(2);
+  });
+
   it("names live agent sessions and served activity before teardown without prompting", async () => {
     inventory = { status: 200, data: [
       node("busy", { activityState: { display: "working" } }),

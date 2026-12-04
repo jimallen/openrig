@@ -55,6 +55,65 @@ describe("rig launch --seats", () => {
     process.exitCode = undefined;
   });
 
+  it.each([
+    ["single seat", ["dev.driver"], "dev.driver/launch"],
+    ["seat subset", ["--seats", "dev.driver"], "launch-subset"],
+  ])("%s launch prints daemon refusal guidance", async (_label, args, route) => {
+    const deps = makeDeps({ [route]: { status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } } });
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", ...args]);
+    expect(errors.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("a refused plan version read prints daemon guidance", async () => {
+    const deps = makeDeps({});
+    deps._client.get.mockResolvedValue({ status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } });
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.driver", "--plan"]);
+    expect(errors.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(process.exitCode).toBe(1);
+    expect(deps._client.post).not.toHaveBeenCalled();
+  });
+
+  it("remote launch prints daemon refusal guidance", async () => {
+    const base = makeDeps({ "dev.driver/launch": { status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } } });
+    const deps = { ...base, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.driver", "--host", "h1"]);
+    expect(errors.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("a refused remote plan version read prints daemon guidance", async () => {
+    const base = makeDeps({});
+    base._client.get.mockResolvedValue({ status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } });
+    const deps = { ...base, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.driver", "--plan", "--host", "h1"]);
+    expect(errors.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(process.exitCode).toBe(1);
+    expect(base._client.post).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("a refused plan version read returns guidance in JSON (remote=%s)", async remote => {
+    const base = makeDeps({});
+    base._client.get.mockResolvedValue({ status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } });
+    const deps = { ...base, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.driver", "--plan", "--json", ...(remote ? ["--host", "h1"] : [])]);
+    expect(JSON.parse(logs.join("\n"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+    expect(process.exitCode).toBe(1);
+    expect(base._client.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["single", ["dev.driver"], "dev.driver/launch", false],
+    ["subset", ["--seats", "dev.driver"], "launch-subset", false],
+    ["remote", ["dev.driver", "--host", "h1"], "dev.driver/launch", true],
+  ])("%s launch preserves refusal guidance in JSON", async (_label, args, route, remote) => {
+    const base = makeDeps({ [route]: { status: 403, data: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } } });
+    const deps = { ...base, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", ...args, "--json"]);
+    expect(JSON.parse(logs.join("\n"))).toMatchObject(remote ? { data: { what_to_do: "Connect to the trusted tailnet first" } } : { what_to_do: "Connect to the trusted tailnet first" });
+    expect(process.exitCode).toBe(1);
+  });
+
   it("posts to launch-subset with seats array and holdReason", async () => {
     const deps = makeDeps({
       "launch-subset": {

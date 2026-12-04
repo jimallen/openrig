@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -168,13 +169,19 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         if (opts.plan) {
           const host = opts.host;
           let readError: string | undefined;
+          let refusalBody: unknown;
           const refusal = await planSupportRefusal(async (path) => {
             const read = await runRemoteHttpOp(host, "GET", path, undefined, deps, {});
             if (!read.ok) readError = read.error;
+            if (!read.ok && refusalHintLine(read.data) !== null) refusalBody = read.data;
             return read.ok ? read.data : undefined;
           });
           if (refusal) {
-            console.error(`Host ${host}: ${refusal}${readError ? ` (version read: ${readError})` : ""}`);
+            if (opts.json && refusalBody !== undefined) console.log(JSON.stringify(refusalBody));
+            else {
+              console.error(`Host ${host}: ${refusal}${readError ? ` (version read: ${readError})` : ""}`);
+              printRefusalHint(refusalBody);
+            }
             process.exitCode = 1;
             return;
           }
@@ -209,6 +216,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           console.error(`Error on host ${opts.host}: ${result.error}`);
+          printRefusalHint(result.data);
           if (reread) console.error(`Re-read with ${setOff(reread)} before any retry, and do not redo the work.`);
           process.exitCode = 1;
         }
@@ -232,10 +240,12 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         if (isSingleNodePlan) body.nonTargetMode = "unchanged";
         if (opts.plan) {
           let readError: string | undefined;
+          let refusalBody: unknown;
           const refusal = await planSupportRefusal(async (path) => {
             try {
               const read = await client.get<unknown>(path);
               if (read.status !== 200) readError = `HTTP ${read.status}`;
+              if (read.status !== 200 && refusalHintLine(read.data) !== null) refusalBody = read.data;
               return read.status === 200 ? read.data : undefined;
             } catch (err) {
               readError = (err as Error).message;
@@ -243,7 +253,11 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
             }
           });
           if (refusal) {
-            console.error(`${refusal}${readError ? ` (version read: ${readError})` : ""}`);
+            if (opts.json && refusalBody !== undefined) console.log(JSON.stringify(refusalBody));
+            else {
+              console.error(`${refusal}${readError ? ` (version read: ${readError})` : ""}`);
+              printRefusalHint(refusalBody);
+            }
             process.exitCode = 1;
             return;
           }
@@ -289,6 +303,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         // Hard failure (no per-seat result to render — e.g. rig_not_found): error + exit.
         if (!res.data.launched && !res.data.held && !res.data.alreadyRunning) {
           console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
           process.exitCode = 1;
           return;
         }
@@ -349,6 +364,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
 
       if (res.status >= 400 || !res.data.ok) {
         console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }

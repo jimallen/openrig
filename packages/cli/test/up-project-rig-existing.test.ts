@@ -53,6 +53,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
   let ambiguous = false;
   let awaiting = false;
+  let refuseRetry = false;
   let tmp: string;
   let spec: string;
 
@@ -64,6 +65,11 @@ describe("rig up — project rig with an existing stopped rig", () => {
         if (req.method === "POST" && req.url === "/api/up") {
           const body = JSON.parse(raw || "{}") as Record<string, unknown>;
           bodies.push(body);
+          if (refuseRetry && (body.sourceRef === "eztrack" || body.onExisting === "fresh")) {
+            res.writeHead(403, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
+            return;
+          }
           if (body.cwdOverride === "/p/foreign") {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ runId: "rf", status: "failed", code: "project_rig_foreign", errors: [FOREIGN_MESSAGE], warnings: [],
@@ -113,6 +119,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
     seatPosts = [];
     ambiguous = false;
     awaiting = false;
+    refuseRetry = false;
     tmp = mkTemp(path.join(os.tmpdir(), "up-project-rig-"));
     spec = path.join(tmp, "rig.yaml");
     fs.writeFileSync(spec, "version: \"0.2\"\nname: team\nproject_rig: true\npods: []\nedges: []\n");
@@ -137,6 +144,14 @@ describe("rig up — project rig with an existing stopped rig", () => {
   }
 
   const up = (cmd: Command, ...extra: string[]) => captureLogs(() => cmd.parseAsync(["node", "rig", "up", spec, "--cwd", "/p/eztrack", ...extra]).then(() => undefined));
+
+  it.each(["resume", "fresh"] as const)("prints daemon guidance when the %s retry is refused", async choice => {
+    refuseRetry = true;
+    const { logs, exitCode } = await up(makeCmd(() => Promise.resolve(choice)));
+    expect(bodies).toHaveLength(2);
+    expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(exitCode).toBe(2);
+  });
 
   it("headless: explains both commands, changes nothing, exits 1", async () => {
     const { logs, exitCode } = await up(makeCmd());

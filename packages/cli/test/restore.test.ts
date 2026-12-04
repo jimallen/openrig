@@ -85,6 +85,23 @@ describe("Restore CLI (L3)", () => {
     return prog;
   }
 
+  it.each([
+    ["restore", ["restore", "snap-abc", "--rig", "rig-1"]],
+    ["restore status", ["restore", "status", "42", "--rig", "rig-1"]],
+  ])("%s prints the daemon's refusal guidance", async (_name, args) => {
+    routeResponse = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
+    const { errLogs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", ...args]));
+    expect(errLogs.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(exitCode).toBe(1);
+  });
+
+  it("restore status JSON preserves the daemon's refusal guidance", async () => {
+    routeResponse = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "restore", "status", "42", "--rig", "rig-1", "--json"]));
+    expect(JSON.parse(logs.join("\n"))).toMatchObject(routeResponse.body as object);
+    expect(exitCode).toBe(1);
+  });
+
   // L3 closeout checklist: CLI prints attempt id from the route's 202 response.
   it("prints 'Restore attempt id: <id>' on stdout (L3 success path)", async () => {
     routeResponse = { status: 202, body: { ok: true, attemptId: 42, status: "started", rigId: "rig-1" } };

@@ -4,6 +4,7 @@
 // per-rig restore (slice-02 /api/up) + reconcile (slice-03). Re-codes nothing.
 
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import {
   getDaemonStatus,
@@ -291,6 +292,15 @@ Examples:
       let allSummaries: RigSummary[];
       try {
         const res = await client.get<RigSummary[]>("/api/rigs/summary");
+        if (res.status === 403) {
+          if (opts.json) console.log(JSON.stringify(res.data));
+          else {
+            console.error("Failed to list rigs: daemon refused the request (HTTP 403).");
+            printRefusalHint(res.data);
+          }
+          process.exitCode = 1;
+          return;
+        }
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         allSummaries = res.data ?? [];
       } catch (err) {
@@ -305,7 +315,7 @@ Examples:
       const candidates: StartCandidate[] = [];
       // Guard BLOCKING bfed4ce3: track preview errors so they are not collapsed
       // into a clean empty-candidate result.
-      const previewErrors: Array<{ rigId: string; rigName: string; code: string; message: string }> = [];
+      const previewErrors: Array<{ rigId: string; rigName: string; code: string; message: string; what_to_do?: string }> = [];
       for (const rig of allSummaries) {
         if (rig.name === "kernel") continue;
         const lifecycleState = rig.restoreLifecycleState ?? rig.lifecycleState;
@@ -340,8 +350,12 @@ Examples:
           } else {
             const code = String(planRes.data["code"] ?? `http_${planRes.status}`);
             const errorText = String(planRes.data["error"] ?? "preview failed");
-            previewErrors.push({ rigId: rig.id, rigName: rig.name, code, message: errorText });
-            if (!opts.json) console.error(`  ${rig.name}: candidate preview failed -- ${errorText} (${code})`);
+            const hint = planRes.data["what_to_do"];
+            previewErrors.push({ rigId: rig.id, rigName: rig.name, code, message: errorText, ...(typeof hint === "string" ? { what_to_do: hint } : {}) });
+            if (!opts.json) {
+              console.error(`  ${rig.name}: candidate preview failed -- ${errorText} (${code})`);
+              printRefusalHint(planRes.data);
+            }
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -427,7 +441,8 @@ Examples:
       // ---- PHASE 5: restore each selected rig via id-based route (compose slice-02 path) ----
       if (!opts.json) console.log(`\nRestoring ${selectedCandidates.length} rig(s)...\n`);
 
-      const results: Array<{ rigName: string; status: string; nodes: Array<{ logicalId: string; status: string; error?: string }> }> = [];
+      const results: Array<{ rigName: string; status: string; nodes: Array<{ logicalId: string; status: string; error?: string }>; what_to_do?: string }> = [];
+      let forbiddenRestore = false;
 
       for (const candidate of selectedCandidates) {
         const rigName = candidate.rigName;
@@ -460,6 +475,7 @@ Examples:
           // as a success. The daemon returns non-2xx JSON payloads (rig_not_stopped,
           // pre_restore_validation_failed, ambiguous_name) without throwing.
           if (res.status >= 400) {
+            if (res.status === 403) forbiddenRestore = true;
             const code = res.data["code"] as string | undefined;
             const errorText = String(res.data["error"] ?? "restore failed");
             if (code === "pre_restore_validation_failed") {
@@ -472,7 +488,9 @@ Examples:
             } else {
               console.error(`  ${rigName}: ${errorText} (${code ?? `HTTP ${res.status}`})`);
             }
-            results.push({ rigName, status: code ?? "error", nodes: [] });
+            if (!opts.json) printRefusalHint(res.data);
+            const hint = res.data["what_to_do"];
+            results.push({ rigName, status: code ?? "error", nodes: [], ...(typeof hint === "string" ? { what_to_do: hint } : {}) });
             continue;
           }
 
@@ -560,7 +578,7 @@ Examples:
       // Exit code: 1 if any rig has non-clean outcome. Include HTTP error codes
       // and non-clean rigResult values (partially_restored, failed, not_attempted).
       const NON_CLEAN_STATUSES = new Set(["timeout", "error", "skipped", "partially_restored", "failed", "not_attempted", "rig_not_stopped", "saved_row_damaged", "ambiguous_name", "pre_restore_validation_failed"]);
-      const hasFailure = previewErrors.length > 0 || results.some((r) =>
+      const hasFailure = forbiddenRestore || previewErrors.length > 0 || results.some((r) =>
         NON_CLEAN_STATUSES.has(r.status) ||
         r.nodes.some((n) => !launchStatusIsRunning(n.status)),
       );

@@ -55,6 +55,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   let upBodies: Array<Record<string, unknown>> = [];
   let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
   let seatAnswer: { status: number; data: Record<string, unknown> } = { status: 200, data: { ok: true } };
+  let summaryRefusal: Record<string, unknown> | null = null;
   let routes: Record<string, (req: http.IncomingMessage, body: Record<string, unknown>) => unknown>;
 
   beforeAll(async () => {
@@ -79,6 +80,11 @@ describe("rig start (OPR.0.3.4.1)", () => {
           return;
         }
         if (method === "GET" && (url === "/api/rigs/summary" || url === "/api/rigs/summary?includeArchived=true")) {
+          if (summaryRefusal) {
+            res.writeHead(403, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(summaryRefusal));
+            return;
+          }
           // OF-152: the archive-aware listing (what advice weighs) may add archived rigs; it is the plain one otherwise.
           const handler = (url.endsWith("?includeArchived=true") ? routes["/api/rigs/summary?includeArchived=true"] : undefined) ?? routes["/api/rigs/summary"];
           const data = handler ? handler(req, body) : [];
@@ -132,6 +138,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     upBodies = [];
     seatPosts = [];
     seatAnswer = { status: 200, data: { ok: true } };
+    summaryRefusal = null;
     routes = {};
   });
 
@@ -684,6 +691,33 @@ describe("rig start (OPR.0.3.4.1)", () => {
   });
 
   // ---- PREVIEW ERROR STATE (guard BLOCKING bfed4ce3) ----
+
+  it.each([false, true])("start lists refusal guidance when the summary is refused (json=%s)", async (json) => {
+    summaryRefusal = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+    expect(exitCode).toBe(1);
+  });
+
+  it.each([false, true])("start preserves refusal guidance from preview (json=%s)", async (json) => {
+    setupCandidateRig("test-rig");
+    routes["/api/rigs/:id/up"] = () => ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ previewErrors: [{ what_to_do: "Connect to the trusted tailnet first" }] });
+    expect(exitCode).toBe(1);
+  });
+
+  it.each([false, true])("start preserves refusal guidance from restore (json=%s)", async (json) => {
+    setupCandidateRig("test-rig");
+    const preview = routes["/api/rigs/:id/up"]!;
+    routes["/api/rigs/:id/up"] = (req, body) => body.plan ? preview(req, body) : ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ restoredRigs: [{ what_to_do: "Connect to the trusted tailnet first" }] });
+    expect(exitCode).toBe(1);
+  });
 
   it("preview 500 error under --json -> JSON contains previewErrors + exit 1, not clean empty candidates", async () => {
     routes["/api/rigs/summary"] = () => [

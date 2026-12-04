@@ -60,6 +60,24 @@ describe("bundle link command dispatch", () => {
     expect(f.post).not.toHaveBeenCalled(); expect(process.exitCode).toBe(2);
   });
 
+  it.each(["create", "install"])("up from a GitHub link prints refusal guidance from bundle %s", async stage => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    if (stage === "create") f.imported.mockResolvedValueOnce({ res: { status: 403, data: body } });
+    else f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install" ? { status: 403, data: body } : { status: 200, data: {} }));
+    await new Command().addCommand(upCommand(deps)).parseAsync(["up", link], { from: "user" });
+    expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toContain(body.what_to_do);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it.each(["create", "install"])("up from a GitHub link preserves bundle %s refusal guidance in JSON", async stage => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    if (stage === "create") f.imported.mockResolvedValueOnce({ res: { status: 403, data: body } });
+    else f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install" ? { status: 403, data: body } : { status: 200, data: {} }));
+    await new Command().addCommand(upCommand(deps)).parseAsync(["up", link, "--json"], { from: "user" });
+    expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject(body);
+    expect(process.exitCode).toBe(2);
+  });
+
   it.each(["up", "install"])("%s prints target conflicts as readable lines and keeps JSON structured", async verb => {
     const errors = ["Install target already has different content at README.md.", "Nothing was written. Choose an empty --target directory."];
     f.post.mockImplementation(async (url: string) => url === "/api/bundles/install"

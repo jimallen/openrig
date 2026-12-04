@@ -8,6 +8,7 @@ import { resolveEffectiveHost } from "../host-selection.js";
 import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
@@ -165,7 +166,10 @@ release rather than from the repository.
         try {
           const imported = await importGitHubBundle(source, deps, opts);
           if (imported.res.status >= 400) {
-            if (opts.json) console.log(JSON.stringify(imported.res.data)); else console.error(imported.res.data.error ?? "Create failed");
+            if (opts.json) console.log(JSON.stringify(imported.res.data)); else {
+              console.error(imported.res.data.error ?? "Create failed");
+              printRefusalHint(imported.res.data);
+            }
             process.exitCode = 2; return;
           }
           const behaviour = await showBundleBehaviourBeforeAction(() => imported.client.post<Record<string, unknown>>(
@@ -191,7 +195,10 @@ release rather than from the repository.
             if (installed.data.rigId) console.log(`Rig: ${installed.data.rigId}`);
             for (const line of bundleRoutingSummary(installed.data)) console.log(line);
             for (const warning of (installed.data.warnings as string[] | undefined) ?? []) console.warn(warning);
-            if (installed.status >= 400) console.error(bundleInstallError(installed.data, false));
+            if (installed.status >= 400) {
+              console.error(bundleInstallError(installed.data, false));
+              printRefusalHint(installed.data);
+            }
           }
           if (installed.status >= 400 || ["failed", "partial", "partially_restored", "not_attempted"].includes(String(installed.data.status ?? installed.data.rigResult))) process.exitCode = installed.status === 409 ? 1 : 2;
         } catch (err) { printBundleLinkError(err, opts.json); }
@@ -237,6 +244,7 @@ release rather than from the repository.
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           for (const line of formatRemoteUpFailure(opts.host, result)) console.error(line);
+          printRefusalHint(result.data);
           process.exitCode = 1;
         }
         return;
@@ -296,10 +304,25 @@ release rather than from the repository.
       // Cache rig summaries so we can both detect ambiguity AND derive lifecycleState
       // for "Recovering ..." vs "Turning on ..." wording (post-L2).
       let rigSummariesCache: Array<{ id: string; name: string; lifecycleState?: string }> | null = null;
+      let summaryRefusal: unknown;
+      let summaryWasRefused = false;
+      const reportSummaryRefusal = (body: unknown): void => {
+        if (opts.json) console.log(JSON.stringify(body));
+        else {
+          console.error("Failed to list rigs: daemon refused the request (HTTP 403).");
+          printRefusalHint(body);
+        }
+        process.exitCode = 1;
+      };
       const fetchRigSummaries = async () => {
         if (rigSummariesCache !== null) return rigSummariesCache;
         try {
           const res = await client.get<Array<{ id: string; name: string; lifecycleState?: string }>>("/api/rigs/summary");
+          if (res.status === 403) {
+            summaryWasRefused = true;
+            summaryRefusal = res.data;
+            return [];
+          }
           rigSummariesCache = res.data ?? [];
         } catch {
           rigSummariesCache = [];
@@ -313,12 +336,20 @@ release rather than from the repository.
       // silently fall through. Applies to both default and --existing paths.
       const refuseArchivedName = async (name: string): Promise<boolean> => {
         const activeSummaries = await fetchRigSummaries();
+        if (summaryWasRefused) {
+          reportSummaryRefusal(summaryRefusal);
+          return true;
+        }
         const activeMatch = activeSummaries.some((r) => r.name === name);
         if (!activeMatch) {
           try {
             const archRes = await client.get<Array<{ id: string; name: string }>>(
               "/api/rigs/summary?archived=only",
             );
+            if (archRes.status === 403) {
+              reportSummaryRefusal(archRes.data);
+              return true;
+            }
             const archivedMatches = (archRes.data ?? []).filter((r) => r.name === name);
             if (archivedMatches.length > 0) {
               // `rig unarchive` resolves by rig ID, not name (it posts to
@@ -632,6 +663,7 @@ release rather than from the repository.
             console.error("      Keep the agents/ tree beside the rig YAML, or switch those refs to path:/absolute/path.");
           }
         }
+        printRefusalHint(res.data);
         // File disposition and generation recovery matter on every failure,
         // including validation and preflight refusals after materialization.
         for (const warning of (res.data["warnings"] as string[]) ?? []) console.error(`  warning: ${warning}`);

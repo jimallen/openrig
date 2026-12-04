@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -130,6 +131,7 @@ refuses and lists them; name the rig instead.`);
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           console.error(`Error on host ${opts.host}: ${result.error}`);
+          printRefusalHint(result.data);
           process.exitCode = 1;
         }
         if (result.ok) {
@@ -238,6 +240,7 @@ refuses and lists them; name the rig instead.`);
       if (res.status >= 400) {
         const errMsg = (res.data as { error: string }).error ?? "unknown error";
         console.error(`Down failed: ${errMsg} (HTTP ${res.status}). Check rig ID with ${setOff("rig ps")}.`);
+        printRefusalHint(res.data);
         process.exitCode = 2;
         return;
       }

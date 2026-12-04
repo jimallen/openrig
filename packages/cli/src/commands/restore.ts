@@ -4,6 +4,7 @@ import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} 
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+import { printRefusalHint } from "../daemon-refusal.js";
 
 const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
@@ -88,6 +89,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
       } else if (res.status >= 400) {
         console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${res.status}). Check daemon logs or try a different snapshot.`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
       } else if (res.data.attemptId !== undefined) {
         // L3 success path: route returned 202 immediately after restore.started.
@@ -144,7 +146,12 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         unresolvedIntendedSeats?: Array<{ logicalId: string; status: string }>;
       }>(`/api/rigs/${encodeURIComponent(opts.rig)}/restore/status/${encodeURIComponent(attemptId)}`);
       if (res.status >= 400 || !res.data.ok) {
-        console.error(res.data.error ?? `Restore attempt status failed (HTTP ${res.status})`);
+        if (opts.json && res.status === 403) {
+          console.log(JSON.stringify(res.data, null, 2));
+        } else {
+          console.error(res.data.error ?? `Restore attempt status failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 1;
         return;
       }

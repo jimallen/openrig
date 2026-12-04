@@ -41,6 +41,24 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
   });
 }
 
+async function captureRefusal(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const originalLog = console.log;
+  const originalError = console.error;
+  const originalExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    await fn();
+    return { logs, exitCode: process.exitCode };
+  } finally {
+    console.log = originalLog;
+    console.error = originalError;
+    process.exitCode = originalExitCode;
+  }
+}
+
 function runningDeps(port: number): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps({
@@ -63,13 +81,33 @@ function healthyPreflightExec(cmd: string): Promise<string> {
 describe("Up CLI", () => {
   let server: http.Server;
   let port: number;
+  let refuseUp = false;
+  let refusedSummaryPath: string | null = null;
+  let upRequests = 0;
 
   beforeAll(async () => {
     server = http.createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
 
+      if (req.method === "GET" && req.url === refusedSummaryPath) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
+        return;
+      }
+      if (refusedSummaryPath && req.method === "GET" && req.url === "/api/rigs/summary") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("[]");
+        return;
+      }
+
       if (req.url === "/api/up" && req.method === "POST") {
+        upRequests++;
+        if (refuseUp) {
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
+          return;
+        }
         const parsed = JSON.parse(body);
         if (String(parsed.sourceRef).includes("reinstall-cause")) {
           const code = String(parsed.sourceRef).match(/reinstall-cause-([\w]+)\.rigbundle$/)?.[1];
@@ -101,6 +139,54 @@ describe("Up CLI", () => {
     prog.addCommand(upCommand(runningDeps(port)));
     return prog;
   }
+
+  it.each([false, true])("up prints daemon refusal guidance (remote=%s)", async (remote) => {
+    refuseUp = true;
+    const prog = new Command();
+    prog.exitOverride();
+    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${port}` }] } }) };
+    prog.addCommand(upCommand(deps));
+    try {
+      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+      expect(exitCode).toBe(remote ? 1 : 2);
+    } finally { refuseUp = false; }
+  });
+
+  it.each([false, true])("up preserves daemon guidance in JSON (remote=%s)", async remote => {
+    refuseUp = true;
+    const prog = new Command();
+    prog.exitOverride();
+    const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${port}` }] } }) };
+    prog.addCommand(upCommand(deps));
+    try {
+      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      expect(JSON.parse(logs.join("\n"))).toMatchObject(remote ? { data: { what_to_do: "Connect to the trusted tailnet first" } } : { what_to_do: "Connect to the trusted tailnet first" });
+      expect(exitCode).toBe(remote ? 1 : 2);
+    } finally { refuseUp = false; }
+  });
+
+  it.each(["/api/rigs/summary", "/api/rigs/summary?archived=only"])("up stops and prints guidance when %s is refused", async (path) => {
+    refusedSummaryPath = path;
+    upRequests = 0;
+    try {
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig"]).then(() => {}));
+      expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+      expect(exitCode).toBe(1);
+      expect(upRequests).toBe(0);
+    } finally { refusedSummaryPath = null; }
+  });
+
+  it.each(["/api/rigs/summary", "/api/rigs/summary?archived=only"])("up preserves refused %s guidance in JSON", async path => {
+    refusedSummaryPath = path;
+    upRequests = 0;
+    try {
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig", "--json"]).then(() => {}));
+      expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+      expect(exitCode).toBe(1);
+      expect(upRequests).toBe(0);
+    } finally { refusedSummaryPath = null; }
+  });
 
   it("local bundle reinstall renders errors[] and file disposition instead of unknown error", async () => {
     const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", "reinstall-cause.rigbundle"]).then(() => {}));
@@ -1119,6 +1205,39 @@ describe("Up CLI", () => {
         else expect(posts[0]!.cwdOverride).toBe(process.cwd());
         expect(result.logs.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))).toHaveLength(1);
       }
+    } finally {
+      server.removeAllListeners("request");
+      for (const listener of originalListeners) server.on("request", listener as (req: http.IncomingMessage, res: http.ServerResponse) => void);
+    }
+  });
+
+  it("preserves a refusal while checking the resolved first-project alias", async () => {
+    const originalListeners = server.listeners("request").slice();
+    server.removeAllListeners("request");
+    let archivedReads = 0;
+    let posts = 0;
+    server.on("request", (req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url === "/api/rigs/summary") res.end("[]");
+      else if (req.url === "/api/rigs/summary?archived=only") {
+        archivedReads++;
+        if (archivedReads === 2) {
+          res.writeHead(403);
+          res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
+        } else res.end("[]");
+      } else if (req.url?.startsWith("/api/specs/library")) {
+        res.end(JSON.stringify([{ id: "starter-spec", name: "starter", kind: "rig", sourceType: "builtin", sourcePath: "/builtin/starter/rig.yaml" }]));
+      } else {
+        if (req.url === "/api/up") posts++;
+        res.end("{}");
+      }
+    });
+    try {
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "first-project", "--json"]).then(() => {}));
+      expect(archivedReads).toBe(2);
+      expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+      expect(posts).toBe(0);
+      expect(exitCode).toBe(1);
     } finally {
       server.removeAllListeners("request");
       for (const listener of originalListeners) server.on("request", listener as (req: http.IncomingMessage, res: http.ServerResponse) => void);

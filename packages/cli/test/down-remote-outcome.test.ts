@@ -14,6 +14,7 @@ describe("remote down operation outcomes", () => {
   let url: string;
   let outcome = {};
   let noticeAtTeardown = "";
+  let refuseDown = false;
 
   beforeAll(async () => {
     const app = new Hono();
@@ -29,6 +30,10 @@ describe("remote down operation outcomes", () => {
     app.get("/api/rigs/owned-rig-id/nodes", c => c.json([
       { logicalId: "lead", canonicalSessionName: "lead@owned-rig", nodeKind: "agent", sessionStatus: "running", activityState: { display: "working" } },
     ]));
+    app.use("/api/down", async (c, next) => {
+      if (refuseDown) return c.json({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }, 403);
+      await next();
+    });
     app.route("/api/down", downRoutes);
     server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
     if (!server.listening) await new Promise<void>(resolve => server.once("listening", resolve));
@@ -37,6 +42,54 @@ describe("remote down operation outcomes", () => {
 
   afterAll(async () => {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  });
+
+  it("prints daemon guidance when remote down is refused", async () => {
+    refuseDown = true;
+    const deps: StatusDeps & Pick<RemoteHostDeps, "hostRegistryLoader"> = {
+      lifecycleDeps: asLifecycleDeps({ readFile: () => null }),
+      clientFactory: baseUrl => new DaemonClient(baseUrl),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "owned-host", transport: "http", url }] } }),
+    };
+    const command = new Command();
+    command.exitOverride();
+    command.addCommand(downCommand(deps));
+    const originalExit = process.exitCode;
+    process.exitCode = undefined;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await command.parseAsync(["down", "owned-rig", "--host", "owned-host"], { from: "user" });
+      expect(error.mock.calls.flat().join("\n")).toContain("Connect to the trusted tailnet first");
+      expect(process.exitCode).toBe(1);
+    } finally {
+      refuseDown = false;
+      process.exitCode = originalExit;
+      error.mockRestore();
+    }
+  });
+
+  it("preserves daemon guidance in remote down JSON", async () => {
+    refuseDown = true;
+    const deps: StatusDeps & Pick<RemoteHostDeps, "hostRegistryLoader"> = {
+      lifecycleDeps: asLifecycleDeps({ readFile: () => null }),
+      clientFactory: baseUrl => new DaemonClient(baseUrl),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "owned-host", transport: "http", url }] } }),
+    };
+    const command = new Command();
+    command.exitOverride();
+    command.addCommand(downCommand(deps));
+    const originalExit = process.exitCode;
+    process.exitCode = undefined;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await command.parseAsync(["down", "owned-rig", "--host", "owned-host", "--json"], { from: "user" });
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ data: { what_to_do: "Connect to the trusted tailnet first" } });
+      expect(process.exitCode).toBe(1);
+    } finally {
+      refuseDown = false;
+      process.exitCode = originalExit;
+      log.mockRestore();
+    }
   });
 
   for (const json of [false, true]) {

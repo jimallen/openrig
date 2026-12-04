@@ -242,7 +242,7 @@
       "verdict": "403 branch prints only error and local advice; drops what_to_do",
       "evidence": "packages/cli/src/commands/restore.ts:40 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: human restore prints the daemon guidance."
     },
     {
       "file": "packages/cli/src/commands/restore.ts",
@@ -259,7 +259,7 @@
       "verdict": "failure prints only error even in JSON mode; drops what_to_do",
       "evidence": "packages/cli/src/commands/restore.ts:135 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: status prints guidance in human output and the refusal body in JSON."
     },
     {
       "file": "packages/cli/src/commands/export.ts",
@@ -983,7 +983,7 @@
       "verdict": "JSON prints bundle-create body; human prints only error, omitting what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:166 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: link bundle creation prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -992,7 +992,7 @@
       "verdict": "advisory inspection outputs error only and continues; refusal guidance discarded",
       "evidence": "packages/cli/src/commands/up.ts:171 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: behaviour inspection is diagnostic only and never changes the installation request or exit."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1001,7 +1001,7 @@
       "verdict": "JSON includes response body; human uses bundleInstallError and does not preserve what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:176 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: link bundle installation prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1010,7 +1010,7 @@
       "verdict": "remote advisory inspection forwards data to behaviour formatter which emits error only on failure",
       "evidence": "packages/cli/src/commands/up.ts:228 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: remote behaviour inspection is diagnostic only and never changes the up request or exit."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1019,7 +1019,7 @@
       "verdict": "JSON prints remote result including body; human formatter selects error/message/code and omits what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:231 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: remote up prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1028,7 +1028,7 @@
       "verdict": "summary response data is used as array without checking status or rendering refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:302 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: 403 summary is surfaced and stops up before dispatch."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1037,7 +1037,7 @@
       "verdict": "calls summary helper that does not propagate refusal guidance; archived lookup is separate",
       "evidence": "packages/cli/src/commands/up.ts:315 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: the first summary lookup stops the operation on 403."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1046,7 +1046,7 @@
       "verdict": "archived summary response is treated as array; 403 body not rendered",
       "evidence": "packages/cli/src/commands/up.ts:319 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: 403 archived summary is surfaced and stops up before dispatch."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1055,7 +1055,7 @@
       "verdict": "calls archived-name check, whose summary requests do not propagate refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:359 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: archived-name check surfaces summary refusals before dispatch."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1064,7 +1064,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 363",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared library resolver loses the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1073,7 +1073,7 @@
       "verdict": "calls summary helper that does not propagate refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:302-307,366",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired indirectly: the same cached summary was already checked by the initial archived-name check."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1082,7 +1082,7 @@
       "verdict": "calls archived-name check, whose summary requests do not propagate refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:370 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: archived-name check surfaces summary refusals before dispatch."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1091,7 +1091,7 @@
       "verdict": "calls summary helper that does not propagate refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:405 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired indirectly: the same cached summary was already checked by the initial archived-name check."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1100,7 +1100,7 @@
       "verdict": "calls summary helper that does not propagate refusal guidance",
       "evidence": "packages/cli/src/commands/up.ts:414 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired indirectly: the same cached summary was already checked by the initial archived-name check."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1109,7 +1109,7 @@
       "verdict": "optional info read selects installRoot; non-200 refusal body not surfaced",
       "evidence": "packages/cli/src/commands/up.ts:450 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: optional info lookup only determines a warning about install-root location."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1118,7 +1118,7 @@
       "verdict": "advisory inspection emits error only and continues; refusal guidance discarded",
       "evidence": "packages/cli/src/commands/up.ts:486 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: behaviour inspection is diagnostic only and never changes the up request or exit."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1127,7 +1127,7 @@
       "verdict": "JSON prints body; human error rendering selects fields and does not print what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:496 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: human up prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1136,7 +1136,7 @@
       "verdict": "JSON prints body; human error rendering selects fields and does not print what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:535 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: resume retry uses the same refusal renderer; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1145,7 +1145,7 @@
       "verdict": "JSON prints body; human error rendering selects fields and does not print what_to_do",
       "evidence": "packages/cli/src/commands/up.ts:543 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: fresh retry uses the same refusal renderer; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1154,7 +1154,7 @@
       "verdict": "fresh-seat adapter drops what_to_do; caller prints outcome message",
       "evidence": "packages/cli/src/commands/up.ts:765 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared fresh-seat adapter loses the response."
     },
     {
       "file": "packages/cli/src/rig-handle.ts",
@@ -1215,7 +1215,7 @@
       "verdict": "remote rig resolver reduces refusal to error/status, discarding body",
       "evidence": "packages/cli/src/commands/down.ts:112 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared remote rig resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1224,7 +1224,7 @@
       "verdict": "optional pre-down inventory discards failure response and returns undefined",
       "evidence": "packages/cli/src/commands/down.ts:120-123",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: optional pre-down inventory only informs the notice; teardown continues when unavailable."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1233,7 +1233,7 @@
       "verdict": "JSON emits result including response data; human failure emits error string only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/down.ts:125-135",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: remote down prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1242,7 +1242,7 @@
       "verdict": "folder resolver reduces refusal to status-only unavailable result",
       "evidence": "packages/cli/src/commands/down.ts:149 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared folder resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1251,7 +1251,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/down.ts:174",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared rig-handle resolver discards the response."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1260,7 +1260,7 @@
       "verdict": "optional inventory read maps non-200 to undefined, discarding body",
       "evidence": "packages/cli/src/commands/down.ts:213 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: optional pre-down inventory only informs the notice; teardown continues when unavailable."
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1269,7 +1269,7 @@
       "verdict": "JSON prints response body; human 403 prints error/status only",
       "evidence": "packages/cli/src/commands/down.ts:218 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: local down prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/archive.ts",
@@ -3527,7 +3527,7 @@
       "verdict": "readiness poll consumes success only; caller prints status and local advice, not 403 body",
       "evidence": "packages/cli/src/commands/start.ts:258 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared kernel-readiness poll discards the response."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3536,7 +3536,7 @@
       "verdict": "non-200 summary throws HTTP status only",
       "evidence": "packages/cli/src/commands/start.ts:293 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: refused summary prints guidance or its JSON body."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3545,7 +3545,7 @@
       "verdict": "failed preview records code/error only, discarding what_to_do in both modes",
       "evidence": "packages/cli/src/commands/start.ts:315 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: preview errors retain guidance in human and JSON output."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3554,7 +3554,7 @@
       "verdict": "optional detail read selects sessions only; refusal body discarded",
       "evidence": "packages/cli/src/commands/start.ts:324 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: optional activity read only enriches candidate display; preview proceeds without it."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3563,7 +3563,7 @@
       "verdict": "advisory summary failure becomes null; response body and hint discarded",
       "evidence": "packages/cli/src/rig-handle.ts:44-51 and call packages/cli/src/commands/start.ts:437",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared advice lookup returns no response body."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3572,7 +3572,7 @@
       "verdict": "optional summary read assumes array and catches failures; refusal body not displayed",
       "evidence": "packages/cli/src/commands/start.ts:441 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Passive: optional idempotency recheck falls through to the restore request when unavailable."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3581,7 +3581,7 @@
       "verdict": "restore failure records code/error and blockers, omitting what_to_do",
       "evidence": "packages/cli/src/commands/start.ts:453 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: restore errors retain guidance in human and JSON output and 403 fails the command."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3590,7 +3590,7 @@
       "verdict": "fresh-seat outcome or rig-handle advisory discards refusal body",
       "evidence": "packages/cli/src/commands/start.ts:512 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared fresh-seat and advice helpers lose the response."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3599,7 +3599,7 @@
       "verdict": "fresh-seat outcome or rig-handle advisory discards refusal body",
       "evidence": "packages/cli/src/commands/start.ts:512 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared fresh-seat and advice helpers lose the response."
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3608,7 +3608,7 @@
       "verdict": "rig-handle advisory summary failure becomes null, discarding body",
       "evidence": "packages/cli/src/commands/start.ts:526 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared advice lookup returns no response body."
     },
     {
       "file": "packages/cli/src/commands/capture.ts",
@@ -5580,7 +5580,7 @@
       "verdict": "remote version probe reduces failure to error/status and discards data",
       "evidence": "packages/cli/src/commands/launch.ts:172 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: remote plan version refusal prints the guidance when the plan is not sent."
     },
     {
       "file": "packages/cli/src/commands/launch.ts",
@@ -5589,7 +5589,7 @@
       "verdict": "JSON prints remote result including body; human failure emits error only",
       "evidence": "packages/cli/src/commands/launch.ts:182 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: remote launch prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/launch.ts",
@@ -5598,7 +5598,7 @@
       "verdict": "local version probe reduces non-200 to HTTP status only",
       "evidence": "packages/cli/src/commands/launch.ts:237 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: local plan version refusal prints the guidance when the plan is not sent."
     },
     {
       "file": "packages/cli/src/commands/launch.ts",
@@ -5607,7 +5607,7 @@
       "verdict": "JSON prints response body; human failure selects error/message only",
       "evidence": "packages/cli/src/commands/launch.ts:252 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: subset launch prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/launch.ts",
@@ -5616,7 +5616,7 @@
       "verdict": "JSON prints response body; human failure selects error/message only",
       "evidence": "packages/cli/src/commands/launch.ts:343 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: single-seat launch prints guidance; JSON retains the response."
     },
     {
       "file": "packages/cli/src/commands/remove.ts",
