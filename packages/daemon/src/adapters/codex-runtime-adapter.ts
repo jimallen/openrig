@@ -131,6 +131,9 @@ export type RecordedCodexRelay = { state: "path"; path: string } | { state: "abs
  * Codex runtime adapter. Projects resources to .agents/ targets (preserving
  * existing Codex filesystem contract) and delivers startup files.
  */
+// Refuse a readiness decision below this floor; a wider screen still must pass the probe.
+const MIN_CODEX_READY_COLUMNS = 20;
+
 export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly runtime = "codex";
   /** Config keys this adapter sets for presentation only. An in-place restart does not count a difference in them as settings
@@ -801,6 +804,15 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
       return { ready: false, reason: "tmux session not responsive" };
+    }
+
+    // A viewer can shrink an hc terminal after it starts. At a degenerate width
+    // Codex truncates its readiness markers, so a shell wrapper is not evidence
+    // that the runtime exited. Keep polling so a re-tile can recover the launch.
+    const panes = await this.tmux.listPanes(binding.tmuxSession).catch(() => []);
+    const activePane = panes.find((pane) => pane.active);
+    if (activePane && activePane.width > 0 && activePane.width < MIN_CODEX_READY_COLUMNS) {
+      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${activePane.width} columns): close or resize the viewer and retry` };
     }
 
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);

@@ -195,6 +195,47 @@ describe("Codex runtime adapter", () => {
     expect(adapter.runtime).toBe("codex");
   });
 
+  it("reports the real five-column Codex screen as too narrow during fresh readiness", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/codex-0.172-five-cols-sj73.txt", import.meta.url), "utf8");
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(paneContent)),
+      listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 5, height: 70, active: true }])) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    const result = await adapter.checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow" });
+    expect(result.reason).toContain("5");
+  });
+
+  it("accepts the real ready Codex screen in a usable-width terminal", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/codex-0.172-ready-sj73.txt", import.meta.url), "utf8");
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(paneContent)),
+      listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 200, height: 120, active: true }])) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
+  it.each([{ width: 19, ready: false }, { width: 20, ready: true }])(
+    "uses the readiness width floor at $width columns", async ({ width, ready }) => {
+      const tmux = mockTmux({ listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width, height: 70, active: true }])) });
+      const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+      expect((await adapter.checkReady(makeBinding())).ready).toBe(ready);
+    },
+  );
+
+  it("uses the active pane width rather than a different pane's width", async () => {
+    const tmux = mockTmux({ listPanes: vi.fn(() => Promise.resolve([
+      { id: "%other", index: 0, cwd: "/project", width: 5, height: 70, active: false },
+      { id: "%probe", index: 1, cwd: "/project", width: 80, height: 70, active: true },
+    ])) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
+  it("keeps existing readiness behavior if pane dimensions are unavailable", async () => {
+    const tmux = mockTmux({ listPanes: vi.fn(() => Promise.reject(new Error("unavailable"))) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
   // T7: checkReady returns true for responsive session
   it("checkReady returns true for responsive session", async () => {
     const tmux = mockTmux({ hasSession: vi.fn(async () => true) });
