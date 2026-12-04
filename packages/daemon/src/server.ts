@@ -617,7 +617,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // that answer exactly: with no lane given, the lane is a store over the outbox's own connection. No outbox, no lane: the routes fail closed
   // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports.test census).
   const seatMessages: SeatMessages | undefined = deps.seatMessages
-    ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
+    ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db, deps.outboxHandler.deliveryAttribution) : undefined);
   // The preview continuity reader is built on the rig repository's connection, taken from the event bus that the first check below
   // holds to it (workspaces-yn3o.1: server.ts reads no handle off the repository; a mismatch still refuses before any route is built).
   const rigDb = deps.eventBus.db;
