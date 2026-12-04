@@ -1,3 +1,5 @@
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -136,9 +138,10 @@ describe("PodRigInstantiator", () => {
       ...(continuityPolicyMaterializer ? { continuityPolicyMaterializer } : {}),
       ...(extraDeps ?? {}),
     };
-    const inst = new PodRigInstantiator(instDeps);
+    const seatEffortReads = new SqliteSeatReader(db);
+    const inst = new PodRigInstantiator(withSeatEffortReads(instDeps, seatEffortReads));
 
-    return { db, rigRepo, podRepo, sessionRegistry, eventBus, inst, adapter, codexAdapter, tmux };
+    return { db, rigRepo, podRepo, sessionRegistry, eventBus, inst, adapter, codexAdapter, tmux, seatEffortReads };
   }
 
   it("consults the injected manifest for a divergent projected skill", async () => {
@@ -244,6 +247,21 @@ profiles:
     expect(stubAdapter.project, "instantiate must dispatch project() to the injected stub adapter").toHaveBeenCalled();
     expect(stubAdapter.checkReady, "instantiate must dispatch checkReady() to the injected stub adapter").toHaveBeenCalled();
     if (result.ok) expect(result.result.nodes).toHaveLength(1);
+    db.close();
+  });
+
+  it("passes the saved seat effort into an existing member launch", async () => {
+    const { db, inst, rigRepo, adapter, seatEffortReads } = setup();
+    const launch = vi.spyOn(adapter, "launchHarness");
+    const read = seatEffortReads.savedEffortOf.bind(seatEffortReads);
+    vi.spyOn(seatEffortReads, "savedEffortOf").mockImplementation((id) => {
+      rigRepo.setNodeEffortChoice(id, "high");
+      return read(id);
+    });
+    const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
+    expect(result.ok).toBe(true);
+    expect(launch).toHaveBeenCalled();
+    expect(launch.mock.calls[0]?.[0].effort).toBe("high");
     db.close();
   });
 
@@ -534,11 +552,11 @@ profiles:
       [`${RIG_ROOT}/agents/impl/guidance/role.md`]: "# role",
     });
 
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, codex: mockAdapter(), terminal: mockAdapter() },
       tmuxAdapter: tmux,
-    });
+    }));
 
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     expect(result.ok).toBe(true);
@@ -799,11 +817,11 @@ profiles:
 
     const adapter = mockAdapter();
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch, fsOps,
       adapters: { "claude-code": adapter },
-    });
+    }));
 
     const spec = makeRigSpec({
       pods: [{
@@ -833,12 +851,12 @@ profiles:
     const db = createFullTestDb();
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    expect(() => new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    expect(() => new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new SqlitePodRepository(db2), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db),
       eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), launchGenerations: testLaunchGenerations(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       startupOrchestrator: new StartupOrchestrator({ seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: db2, sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       fsOps: mockFs({}), adapters: {},
-    })).toThrow(/same db handle/);
+    }))).toThrow(/same db handle/);
     db.close();
     db2.close();
   });
@@ -1340,11 +1358,11 @@ profiles:
     };
     const startupOrch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": failAdapter, "codex": failAdapter, "terminal": failAdapter },
       tmuxAdapter: tmux,
-    });
+    }));
 
     const yaml = RigSpecCodec.serialize(makeRigSpec());
     const result = await inst.instantiate(yaml, RIG_ROOT);
@@ -1545,7 +1563,7 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1554,7 +1572,7 @@ state: 2-named
       }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
       tmuxAdapter: tmux,
-    });
+    }));
 
     const spec = makeRigSpec({
       pods: [{
@@ -1612,12 +1630,12 @@ state: 2-named
         forceStartupStatus(ctx.sessionRegistry, input.sessionId, status);
         return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
       };
-      const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+      const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db: ctx.db, inventory: inventoryOver(ctx.db), rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, nodeLauncher,
         startupOrchestrator: startupOrch,
         fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") }),
         adapters: { "claude-code": ctx.adapter, "codex": ctx.codexAdapter, "terminal": mockAdapter("terminal") }, tmuxAdapter: ctx.tmux,
-      });
+      }));
       const yaml = RigSpecCodec.serialize(makeRigSpec({ pods: [{ id: "dev", label: "Dev", members: [
         { id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." },
         { id: "qa", agentRef: "local:agents/qa", profile: "default", runtime: "claude-code", cwd: "." },
@@ -1683,13 +1701,13 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
       tmuxAdapter: tmux,
-    });
+    }));
     const yaml = RigSpecCodec.serialize(makeRigSpec());
     const result = await inst.instantiate(yaml, RIG_ROOT);
 
@@ -1728,7 +1746,7 @@ state: 2-named
       }
       return origStartNode(input);
     };
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1737,7 +1755,7 @@ state: 2-named
       }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
       tmuxAdapter: tmux,
-    });
+    }));
 
     const yaml = RigSpecCodec.serialize(makeRigSpec({
       pods: [{
@@ -1779,13 +1797,13 @@ state: 2-named
         errors: ["terminal failure (NOT trust-gate)"],
       };
     };
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
       tmuxAdapter: tmux,
-    });
+    }));
     const yaml = RigSpecCodec.serialize(makeRigSpec());
     const result = await inst.instantiate(yaml, RIG_ROOT);
 
@@ -1821,7 +1839,7 @@ state: 2-named
         evidence: "trust prompt",
       };
     };
-    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const inst = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1830,7 +1848,7 @@ state: 2-named
       }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
       tmuxAdapter: tmux,
-    });
+    }));
     const yaml = RigSpecCodec.serialize(makeRigSpec({
       pods: [{
         id: "dev", label: "Dev",

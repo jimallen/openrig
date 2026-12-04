@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -164,7 +165,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const instHost = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
-      const inst = new PodRigInstantiator({
+      const inst = new PodRigInstantiator(withSeatEffortReads({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host: instHost, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
@@ -172,7 +173,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         startupOrchestrator: new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: instHost, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
         adapters: {},
-      });
+      }));
       const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd: `$${VAR}/app` };
       const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
       const result = inst.resolveMemberConfig({

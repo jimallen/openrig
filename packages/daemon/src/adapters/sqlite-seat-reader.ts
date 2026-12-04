@@ -152,6 +152,21 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
     return row ? resolveSeatEffort({ effort: row.effort, effortChoice: row.effort_choice }) : null;
   }
 
+  savedEffortOf(node: NodeId): EffortResolution | null {
+    try {
+      const row = this.db.prepare("SELECT effort, effort_choice FROM nodes WHERE id = ?").get(node) as
+        | { effort: string | null; effort_choice: string | null } | undefined;
+      return row ? resolveSeatEffort({ effort: row.effort, effortChoice: row.effort_choice }) : null;
+    } catch {
+      try {
+        const row = this.db.prepare("SELECT effort FROM nodes WHERE id = ?").get(node) as { effort: string | null } | undefined;
+        return row ? resolveSeatEffort({ effort: row.effort }) : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+
   declaredLaunchPosture(id: SeatId): { seat: string | null; rig: string | null } | null {
     const row = this.db.prepare("SELECT n.policy_launch_posture AS node, r.rig_policy_launch_posture AS rig FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.rig_id = ? AND n.logical_id = ?")
       .get(id.rig, id.logicalId) as { node: string | null; rig: string | null } | undefined;

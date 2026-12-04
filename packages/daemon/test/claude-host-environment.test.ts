@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -144,7 +145,7 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const host = fixedHostEnvironment({ homeDir: "/h", environment: { HOME: "/host/home" } });
-      const inst = new PodRigInstantiator({
+      const inst = new PodRigInstantiator(withSeatEffortReads({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
@@ -152,7 +153,7 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
         startupOrchestrator: new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
         adapters: {},
-      });
+      }));
       const rig = rigRepo.createRig("ilu0b-rig");
       const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
       const { node } = db.transaction(() => inst.createMemberNode({

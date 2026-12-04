@@ -1091,7 +1091,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const startupStore = sqliteStartupReadPorts(db);
   const { startupRecords } = startupStore;
   const seatHistory = new SqliteSeatHistoryFacts(db);
-  const restoreOrchestrator = new RestoreOrchestrator({ seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
+  const restoreOrchestrator = new RestoreOrchestrator({ seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1459,7 +1459,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   );
 
-  const podInstantiator = new PodRigInstantiator({ host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
+  const podInstantiator = new PodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
     db, projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).

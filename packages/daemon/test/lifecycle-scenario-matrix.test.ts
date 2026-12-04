@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -318,12 +319,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
       const tmux = mockTmuxForRestore({ hasSession: false }); // session does not exist yet
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResumeReturning(opts.claudeResult),
         codexResume: mockCodexResumeReturning({ ok: true }),
-      });
+      }));
 
       // Seed rig + node + snapshot with a resumable session.
       const rig = rigRepo.createRig("r88");
@@ -429,12 +430,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const capture = new TmuxAdapter(async (cmd: string) => (cmd.includes(" -J ") ? pane.joined : pane.wrapped));
         resumeTmux.capturePaneContent = capture.capturePaneContent.bind(capture);
         const fast = { pollMs: 1, maxWaitMs: 1, settleMs: 0, sleep: async () => {} };
-        const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+        const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
           db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
           checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }), tmuxAdapter: tmux,
           claudeResume: runtime === "claude-code" ? new ClaudeResumeAdapter(resumeTmux, fast) : mockClaudeResumeReturning({ ok: true }),
           codexResume: runtime === "codex" ? new CodexResumeAdapter(resumeTmux, fast) : mockCodexResumeReturning({ ok: true }),
-        });
+        }));
         const rig = rigRepo.createRig("r86");
         const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime, cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -563,12 +564,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           message: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.",
           evidence: refusalEvidence,
         };
-        const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+        const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
           db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
           checkpointStore, nodeLauncher, tmuxAdapter: tmux,
           claudeResume: mockClaudeResumeReturning({ ok: true }),
           codexResume: mockCodexResumeReturning(codexAttentionResult),
-        });
+        }));
 
         const rig = rigRepo.createRig("r97");
         const node = rigRepo.addNode(rig.id, mintLogicalId("codex-worker"), { role: "worker", runtime: "codex", cwd: "/tmp" });
@@ -676,12 +677,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           launchHarness,
         };
 
-        const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+        const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
           db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
           checkpointStore, nodeLauncher, tmuxAdapter: tmux,
           claudeResume: mockClaudeResumeReturning({ ok: true }),
           codexResume: mockCodexResumeReturning({ ok: true }),
-        });
+        }));
 
         const outcome = await orchestrator.restore(snap.id, {
           adapters: { codex: mockCodexAdapter },
@@ -754,7 +755,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         })),
       } as unknown as CodexResumeAdapter;
 
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: claudeStub, codexResume: codexStub,
@@ -762,7 +763,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           { pid: 1234, ppid: 1, command: "zsh" },
           { pid: 5678, ppid: 1234, command: "claude --resume t1" },
         ],
-      });
+      }));
 
       const rig = rigRepo.createRig("r77");
       const claudeOk = rigRepo.addNode(rig.id, mintLogicalId("claude-ok"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
@@ -839,12 +840,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
       const tmux = mockTmuxForRestore({ hasSession: false });
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResumeReturning({ ok: false, code: "resume_failed", message: "boom" }),
         codexResume: mockCodexResumeReturning({ ok: true }),
-      });
+      }));
 
       const rig = rigRepo.createRig("r66");
       const a = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
@@ -907,7 +908,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       tmux.listPanes = vi.fn(async () => [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]);
       tmux.getPanePid = vi.fn(async () => 1234);
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResumeReturning({ ok: true }),
@@ -927,7 +928,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
             command: opts.runtime === "codex" ? "codex resume tok-abc" : "claude --resume tok-abc",
           }]),
         ],
-      });
+      }));
 
       const rig = rigRepo.createRig(`r${Math.floor(Math.random() * 90) + 10}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: opts.runtime });
@@ -1105,12 +1106,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
       const tmux = mockTmuxForRestore();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResumeReturning({ ok: true }),
         codexResume: mockCodexResumeReturning({ ok: true }),
-      });
+      }));
 
       const rig = rigRepo.createRig("r55");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
@@ -1149,12 +1150,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
       const tmux = mockTmuxForRestore();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const orchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+      const orchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResumeReturning({ ok: true }),
         codexResume: mockCodexResumeReturning({ ok: true }),
-      });
+      }));
 
       const rig = rigRepo.createRig("r44");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });

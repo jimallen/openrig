@@ -1,3 +1,4 @@
+import { SqliteSeatReader } from "../../daemon/src/adapters/sqlite-seat-reader.js";
 import { testSeatHistory } from "../../daemon/test/helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../../daemon/src/adapters/sqlite-session-name-lookup.js";
 import { SqliteAgentActivitySessions } from "../../daemon/src/adapters/sqlite-agent-activity-sessions.js";
@@ -87,7 +88,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    const restore = new RestoreOrchestrator({ seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,

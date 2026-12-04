@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./seat-history.js";
@@ -425,13 +426,13 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+  const restoreOrchestrator = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
     ...(opts?.notifyHeldSeats ? { notifyHeldSeats: opts.notifyHeldSeats } : {}),
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
-  });
+  }));
   const podRepo = new SqlitePodRepository(db);
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   const exec: ExecFn = async () => "";
@@ -470,7 +471,7 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
+  const podInstantiator = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
@@ -479,7 +480,7 @@ export function createTestApp(
     fsOps: lexicalAgentFs(opts?.podInstantiatorFsOps ?? { readFile: () => "", exists: () => false }),
     claudeActivityAssets: opts?.claudeActivityAssets,
     adapters,
-  });
+  }));
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };

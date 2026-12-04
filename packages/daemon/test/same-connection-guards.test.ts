@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
@@ -385,11 +386,15 @@ const ROWS: Row[] = [
   { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
+  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
+    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
+  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
+    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: projectionManifest must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) })) },
+    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo })) },
+    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo }))) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
@@ -442,19 +447,19 @@ const ROWS: Row[] = [
   // ---- rig records, teardown, snapshot and restore ----
   ...(["rigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "domain/restore-orchestrator.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
-    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
-      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
+    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
+      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] }))),
   })),
   { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
-      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
+    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
+      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
   { site: "domain/rig-teardown.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
     act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
   { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) }))) },
   ...(["rigRepo", "sessionRegistry", "eventBus", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
@@ -491,8 +496,8 @@ const ROWS: Row[] = [
     act: (db, other) => new RigSpecSourceService({ rigRepo: on(db).rigRepo, rigRecords: on(other).rigRecords, broadcast: broadcastOver(on(db).eventBus),
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
-    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), inventory: on(other).inventory })) },
+    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), inventory: on(other).inventory }))) },
 
   // ---- workflow ----
   { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",

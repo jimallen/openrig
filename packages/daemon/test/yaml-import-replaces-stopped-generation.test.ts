@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -83,7 +84,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
       return { ok: false, startupStatus: "attention_required", errors: ["Harness launch requires attention: trust_gate"], evidence: "waiting for workspace trust" } as never;
     };
   }
-  const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
+  const inst = new PodRigInstantiator(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
     nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
@@ -94,7 +95,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     },
     adapters: { "claude-code": runtimeAdapter(opts.launchOk ?? true) },
     tmuxAdapter: tmux,
-  } as never);
+  } as never));
   /** The first `rig up`, then the seats' server died and reconcile marked the session detached. */
   const priorGeneration = (status: "detached" | "running" = "detached") => {
     const rig = rigRepo.createRig("test-rig");

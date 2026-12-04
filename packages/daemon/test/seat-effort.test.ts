@@ -1,3 +1,4 @@
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -17,7 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import {
-  LATEST_WINS_EFFORT_PRECEDENCE, UNDECIDED_EFFORT_PRECEDENCE, effortPrecedence, emittedEffortFromArgv, readNativeEffort, readSeatEffort, resolveSeatEffort,
+  LATEST_WINS_EFFORT_PRECEDENCE, UNDECIDED_EFFORT_PRECEDENCE, effortPrecedence, emittedEffortFromArgv, readNativeEffort, resolveSeatEffort,
 } from "../src/domain/seat-effort.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -58,10 +59,10 @@ describe("resolveSeatEffort: the one resolver for managed continuations", () => 
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = repo.addNode(repo.createRig("r").id, mintLogicalId("dev.a"), { runtime: "codex", effort: "low" });
     repo.setNodeEffortChoice(node.id, "high");
-    expect(readSeatEffort(db, node.id)).toMatchObject({ effective: "high", source: "seat_choice" });
-    expect(readSeatEffort(db, mintNodeId("missing"))).toBeNull();
+    expect(new SqliteSeatReader(db).savedEffortOf(node.id)).toMatchObject({ effective: "high", source: "seat_choice" });
+    expect(new SqliteSeatReader(db).savedEffortOf(mintNodeId("missing"))).toBeNull();
     db.exec("ALTER TABLE nodes DROP COLUMN effort_choice");
-    expect(readSeatEffort(db, node.id)).toMatchObject({ effective: "low", source: "authored" });
+    expect(new SqliteSeatReader(db).savedEffortOf(node.id)).toMatchObject({ effective: "low", source: "authored" });
     db.close();
   });
 });

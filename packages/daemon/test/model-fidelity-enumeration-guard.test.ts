@@ -151,7 +151,7 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
     expect(facts, "handover facts must SELECT effort").toMatch(
       /SELECT id, runtime, cwd, model, codex_config_profile, effort(?:, remote_control)? FROM nodes/,
     );
-    expect(facts, "facts must use the shared effort resolver").toMatch(/readSeatEffort\(this\.db, nodeId\)/);
+    expect(facts, "facts must use the seat reader").toMatch(/savedEffortOf\(nodeId\)/);
     // OPR.0.7.0.7: the successor carries the shared resolver's effort (saved seat choice, else authored).
     expect(handover, "createSuccessor must forward the resolved effort onto the successor node").toMatch(
       /effort: this\.facts\.effort\(node\.id\)\?\.effective/,

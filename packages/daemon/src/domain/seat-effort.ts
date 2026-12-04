@@ -1,8 +1,6 @@
 import { setOff } from "./active-occupant.js";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import type Database from "better-sqlite3";
 import { lstartToMinTs } from "./codex-thread-id.js";
-import type { NodeId } from "./node-id.js";
 import type { NativeRuntime } from "./runtime.js";
 
 /**
@@ -28,23 +26,6 @@ export function resolveSeatEffort(node: { effort?: string | null; effortChoice?:
   const authored = node.effort?.trim() || null;
   const effective = choice ?? authored;
   return { choice, authored, effective, source: choice ? "seat_choice" : authored ? "authored" : "runtime_default" };
-}
-
-/** The seat's resolution from its node row. null: no such node. A database older than the
- *  effort_choice column resolves from nodes.effort alone, as launches did before it existed. */
-export function readSeatEffort(db: Database.Database, nodeId: NodeId): EffortResolution | null {
-  try {
-    const row = db.prepare("SELECT effort, effort_choice FROM nodes WHERE id = ?").get(nodeId) as
-      | { effort: string | null; effort_choice: string | null } | undefined;
-    return row ? resolveSeatEffort({ effort: row.effort, effortChoice: row.effort_choice }) : null;
-  } catch {
-    try {
-      const row = db.prepare("SELECT effort FROM nodes WHERE id = ?").get(nodeId) as { effort: string | null } | undefined;
-      return row ? resolveSeatEffort({ effort: row.effort }) : null;
-    } catch {
-      return null;
-    }
-  }
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { SeatEffortReads } from "./seat/seat-reader.js";
 import { isRetiredRuntime } from "./runtime.js";
 import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
@@ -8,7 +9,7 @@ import type { ContinuityStates } from "./continuity-states.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
-import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
+import { effortPrecedence } from "./seat-effort.js";
 import { readSeatMcpServers } from "./seat-mcp-servers.js";
 import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { guardedReadOpsFrom } from "./credential-file.js";
@@ -173,6 +174,7 @@ export interface NarrowLaunchResult {
 }
 
 interface RestoreOrchestratorDeps {
+  seatEffortReads: SeatEffortReads;
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   seatHistory: SeatHistory;
@@ -279,8 +281,12 @@ export class RestoreOrchestrator {
   private readonly workspaceRepository: WorkspaceRepository;
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
+  private readonly seatEffortReads: SeatEffortReads;
+
   constructor(deps: RestoreOrchestratorDeps) {
+    if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
     if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+    this.seatEffortReads = deps.seatEffortReads;
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
     this.continuityStates = deps.continuityStates;
@@ -1520,7 +1526,7 @@ export class RestoreOrchestrator {
       if (!restoreEffort) {
         // The live seat (found by its logical id in this rig by the caller): a seat removed and grown back has a new
         // node id, and its latest saved choice still wins over the older snapshot.
-        const decided = effortPrecedence.restoreLaunchEffort({ snapshot: entry.node, live: readSeatEffort(this.db, node.id) });
+        const decided = effortPrecedence.restoreLaunchEffort({ snapshot: entry.node, live: this.seatEffortReads.savedEffortOf(node.id) });
         if (decided.warning) warnings?.push(`Restore: ${node.logicalId}: ${decided.warning}`);
         restoreEffort = decided;
       }

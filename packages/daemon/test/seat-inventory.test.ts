@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { timeTextOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -305,11 +306,11 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const tmux = mockTmuxAdapter();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(a), seatInventoryFacts: testSeatInventoryFacts(a), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(a)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
+    const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator(withSeatEffortReads({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: a, inventory, rigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       fsOps: lexicalAgentFs({ readFile: () => "", exists: () => false }), adapters: {}, tmuxAdapter: tmux,
-    });
+    }));
     expect(() => build(inventoryOver(b))).toThrow(/PodRigInstantiator: inventory must read the same database connection as db/);
     expect(() => build(inventoryOver(a))).not.toThrow();
   });

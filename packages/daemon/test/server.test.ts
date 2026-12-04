@@ -1,3 +1,4 @@
+import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -322,12 +323,12 @@ describe("Hono server (production app)", () => {
     const cap2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux2 = mockTmuxAdapter();
     const nl2 = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, tmuxAdapter: tmux2 });
-    const otherOrch = new RestoreOrchestrator({ seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const otherOrch = new RestoreOrchestrator(withSeatEffortReads({ seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: r2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,
       claudeResume: new ClaudeResumeAdapter(tmux2), codexResume: new CodexResumeAdapter(tmux2),
-    });
+    }));
 
     // Build valid deps on db1, then swap restoreOrchestrator to db2
     expect(() => createTestApp(db1, { appDeps: { restoreOrchestrator: otherOrch } })).toThrow(/restoreOrchestrator.*same db handle/);

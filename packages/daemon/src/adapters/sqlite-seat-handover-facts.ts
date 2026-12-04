@@ -7,7 +7,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { HandoverSeat, SeatHandoverFacts } from "../domain/seat-handover-persistence.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
-import { readSeatEffort } from "../domain/seat-effort.js";
+import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import { AppliedLaunchObservationStore } from "../domain/applied-launch-observation-store.js";
 interface NodeRow {
@@ -60,7 +60,7 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
   }
 
   launchOverride(nodeId: NodeId, runtime: string) { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
-  effort(nodeId: NodeId) { return readSeatEffort(this.db, nodeId); }
+  effort(nodeId: NodeId) { return new SqliteSeatReader(this.db).savedEffortOf(nodeId); }
   discoverResumeToken(source: string) { return discoverResumeToken(this.resumeFacts, source); }
   invalidateLaunchObservation(generation: string): void { new AppliedLaunchObservationStore(this.db).invalidateGeneration(generation); }
 }

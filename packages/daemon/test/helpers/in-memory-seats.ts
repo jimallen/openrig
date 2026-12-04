@@ -81,6 +81,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   // Not modeled by this fake: a domain test that needs one of these drives the SQLite reader instead. Each refuses loudly, never a
   // plausible default.
   effortOf(): never { throw new Error("InMemorySeats does not model effort"); }
+  savedEffortOf(): never { throw new Error("InMemorySeats does not model effort"); }
   declaredLaunchPosture(): never { throw new Error("InMemorySeats does not model launch posture"); }
   claudeHomeSupported(): never { throw new Error("InMemorySeats does not model the Claude-home column"); }
   permissionLaunchOverride(): never { throw new Error("InMemorySeats does not model native permission selections"); }

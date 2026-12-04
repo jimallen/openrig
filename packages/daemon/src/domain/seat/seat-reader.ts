@@ -3,6 +3,7 @@
 // holds the port and never the adapter.
 
 import type { RigId } from "../rig-id.js";
+import type { NodeId } from "../node-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { Seat, SeatId, SeatIdentity, SeatSession } from "./seat.js";
 import type { NameAttachment } from "./name-attachment.js";
@@ -26,6 +27,8 @@ export interface SeatReader extends SeatAttachmentQuery {
   /** The seat's reasoning effort through the shared resolver (a saved choice first, else the authored one); null when the seat is unknown or the
    *  database predates the columns. */
   effortOf(id: SeatId): EffortResolution | null;
+  /** Transitional: resolve the saved effort for the exact stored seat, even on an old schema. */
+  savedEffortOf(node: NodeId): EffortResolution | null;
   /** The launch posture the seat's own policy and its rig's policy declare (either may be absent); null when the seat is unknown. */
   declaredLaunchPosture(id: SeatId): { seat: string | null; rig: string | null } | null;
   /** Whether this daemon's store keeps a per-seat Claude home at all (an older database does not). */
@@ -50,4 +53,9 @@ export interface SeatLaunchDeclaration {
   readonly cwd: string | null;
   readonly agentRef: string | null;
   readonly profile: string | null;
+}
+
+/** Same-connection transitional question for callers still holding the stored seat identifier. */
+export interface SeatEffortReads extends Pick<SeatReader, "savedEffortOf"> {
+  sharesConnectionWith(handle: unknown): boolean;
 }

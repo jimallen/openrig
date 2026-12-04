@@ -1,8 +1,9 @@
+import type { SeatEffortReads } from "./seat/seat-reader.js";
 import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import nodePath from "node:path";
-import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
+import { effortPrecedence } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type Database from "better-sqlite3";
 import {
@@ -374,6 +375,7 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 }
 
 interface PodInstantiatorDeps {
+  seatEffortReads: SeatEffortReads;
   projectionManifest: ProjectionManifest;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
@@ -581,6 +583,7 @@ export class PodRigInstantiator {
   private deps: PodInstantiatorDeps;
 
   constructor(deps: PodInstantiatorDeps) {
+    if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
     if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
@@ -2424,7 +2427,7 @@ export class PodRigInstantiator {
       model: configResult.config.model,
       // The seat's saved effort choice wins over the authored value just written by
       // updateNodeResolvedConfig; a seat without one launches with exactly that authored value.
-      effort: (readSeatEffort(this.deps.db, input.nodeId) ?? { effective: configResult.config.effort ?? null }).effective ?? undefined,
+      effort: (this.deps.seatEffortReads.savedEffortOf(input.nodeId) ?? { effective: configResult.config.effort ?? null }).effective ?? undefined,
       ...(input.member.remoteControl ? { remoteControl: true } : {}),
       ...(input.member.askInModal ? { askInModal: true } : {}),
       ...(input.member.codeMode ? { codeMode: true } : {}),
@@ -2741,7 +2744,7 @@ export class PodRigInstantiator {
       // clears a previously-stored effort so spec changes take effect on next launch.
       // OPR.0.7.0.7: a seat's saved effort choice is a separate value; whether a refresh keeps
       // it is the founder's open precedence decision, asked of the one seam.
-      const before = readSeatEffort(this.deps.db, nodeId);
+      const before = this.deps.seatEffortReads.savedEffortOf(nodeId);
       if (before?.choice && effortPrecedence.specRefreshChoice({
         choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
       }) === "clear") {
