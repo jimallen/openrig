@@ -7,7 +7,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { resolveRigHandle } from "../rig-handle.js";
+import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
@@ -19,6 +19,11 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
   /** The rig's id, or null after printing why not (ambiguous or unknown handles never reach a request). */
   async function resolveRig(client: DaemonClient, handle: string, json?: boolean): Promise<string | null> {
     const resolution = await resolveRigHandle(client, handle);
+    if (resolution.kind === "refused") {
+      reportRigHandleRefusal(resolution, json);
+      process.exitCode = 1;
+      return null;
+    }
     if (resolution.kind === "resolved") return resolution.id;
     if (resolution.kind === "passthrough") return resolution.handle;
     const message = resolution.kind === "ambiguous"

@@ -1172,7 +1172,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/rig-handle.ts:80",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3: preserve the peer-trust refusal and stop the dependent command"
     },
     {
       "file": "packages/cli/src/rig-folder.ts",

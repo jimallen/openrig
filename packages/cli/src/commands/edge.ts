@@ -3,7 +3,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
-import { resolveRigHandle } from "../rig-handle.js";
+import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import type { StatusDeps } from "./status.js";
 
 interface EdgeResponse {
@@ -18,12 +18,16 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("edge").description("Add or list the edges between seats of a running rig");
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
-  async function connect(rigHandle: string): Promise<{ client: DaemonClient; rigId: string } | null> {
+  async function connect(rigHandle: string, json?: boolean): Promise<{ client: DaemonClient; rigId: string } | null> {
     const deps = getDeps();
     const status = await getDaemonStatus(deps.lifecycleDeps);
     if (!daemonStatusGuard(status)) return null;
     const client = deps.clientFactory(getDaemonUrl(status));
     const resolution = await resolveRigHandle(client, rigHandle);
+    if (resolution.kind === "refused") {
+      reportRigHandleRefusal(resolution, json);
+      return null;
+    }
     if (resolution.kind === "ambiguous") {
       console.error(`'${rigHandle}' matches ${resolution.ids.length} rigs (${resolution.ids.join(", ")}). Nothing was changed. Pass the rig id.`);
       return null;
@@ -41,7 +45,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
     .option("--operator <address>", "Operator recorded on the audit event when no session identity is present")
     .option("--json", "JSON output")
     .action(async (rigHandle: string, from: string, to: string, opts: { kind: string; reason?: string; operator?: string; json?: boolean }) => {
-      const target = await connect(rigHandle);
+      const target = await connect(rigHandle, opts.json);
       if (!target) { process.exitCode = 1; return; }
       const res = await target.client.post<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`,
         { from, to, kind: opts.kind, reason: opts.reason, operator: opts.operator });
@@ -62,7 +66,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
     .argument("<rig>", "Rig name or ID")
     .option("--json", "JSON output")
     .action(async (rigHandle: string, opts: { json?: boolean }) => {
-      const target = await connect(rigHandle);
+      const target = await connect(rigHandle, opts.json);
       if (!target) { process.exitCode = 1; return; }
       const res = await target.client.get<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`);
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));

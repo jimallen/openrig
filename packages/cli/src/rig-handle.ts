@@ -1,4 +1,5 @@
 import type { DaemonClient } from "./client.js";
+import { printRefusalHint } from "./daemon-refusal.js";
 
 interface RigSummaryEntry {
   id: string;
@@ -10,7 +11,7 @@ interface RigSummaryEntry {
 /**
  * Outcome of resolving a rig handle (name OR id) to a concrete id, shared by
  * `rig down` and `rig add`. A mutation only ever runs on a `resolved` id or a
- * `passthrough` handle; callers halt on `ambiguous` (and `rig down` also on
+ * `passthrough` handle; callers halt on `refused` or `ambiguous` (and `rig down` also on
  * `not_found`) BEFORE any POST.
  */
 export type HandleResolution =
@@ -18,7 +19,8 @@ export type HandleResolution =
   | { kind: "resolved"; id: string; byName: boolean }
   | { kind: "ambiguous"; name: string; ids: string[] }
   | { kind: "not_found"; handle: string }
-  // Summary unavailable (non-200 / fetch error): fall back to today's id-only
+  | { kind: "refused"; status: number; body: Record<string, unknown> }
+  // Summary unavailable (other non-200 / fetch error): fall back to today's id-only
   // behavior - POST the raw handle as the id and let the daemon resolve it by
   // exact id (404 if absent). Safe: the daemon matches a single exact id, so a
   // name posted this way cannot reach the wrong rig.
@@ -78,6 +80,11 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
     // includeArchived=true so an archived rig's id still id-matches below;
     // names are filtered to active.
     const res = await client.get<RigSummaryEntry[]>("/api/rigs/summary?includeArchived=true");
+    const body: unknown = res.data;
+    if (res.status === 403 && typeof body === "object" && body !== null && !Array.isArray(body) &&
+        (body as Record<string, unknown>)["error"] === "outside_tailnet") {
+      return { kind: "refused", status: res.status, body: body as Record<string, unknown> };
+    }
     if (res.status !== 200 || !Array.isArray(res.data)) {
       return { kind: "passthrough", handle };
     }
@@ -101,4 +108,14 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
     return { kind: "ambiguous", name: handle, ids: activeNameMatches.map((r) => r.id) };
   }
   return { kind: "not_found", handle };
+}
+
+/** Show the original peer-trust refusal in the command's selected output mode. */
+export function reportRigHandleRefusal(refusal: Extract<HandleResolution, { kind: "refused" }>, json = false): void {
+  if (json) console.log(JSON.stringify(refusal.body, null, 2));
+  else {
+    const message = refusal.body["message"] ?? refusal.body["error"];
+    console.error(typeof message === "string" ? message : `Rig lookup refused (HTTP ${refusal.status})`);
+    printRefusalHint(refusal.body);
+  }
 }

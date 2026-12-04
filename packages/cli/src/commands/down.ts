@@ -5,7 +5,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { resolveRigHandle } from "../rig-handle.js";
+import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import { inferRigFromFolder } from "../rig-folder.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { isLiveSessionStatus } from "@openrig/daemon/session-status";
@@ -174,6 +174,11 @@ refuses and lists them; name the rig instead.`);
       // Ambiguous/not-found halt here and never reach `/api/down` - for a
       // destructive op, ambiguity must stop, never guess (AC-3 load-bearing).
       const resolution = await resolveRigHandle(client, rigHandle);
+      if (resolution.kind === "refused") {
+        reportRigHandleRefusal(resolution, opts.json);
+        process.exitCode = 1;
+        return;
+      }
 
       if (resolution.kind === "ambiguous") {
         const fact = `'${resolution.name}' matches ${resolution.ids.length} rigs.`;

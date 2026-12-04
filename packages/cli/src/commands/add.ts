@@ -6,7 +6,7 @@ import { resolve as resolvePath } from "node:path";
 import { DaemonClient } from "../client.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { readSelectedHost } from "../host-selection.js";
-import { resolveRigHandle } from "../rig-handle.js";
+import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -124,6 +124,11 @@ Examples:
       // Resolve before the POST: an ambiguous name must stop here, before any
       // mutation, rather than add the member to whichever rig matched first.
       const resolution = await resolveRigHandle(client, rigHandle);
+      if (resolution.kind === "refused") {
+        reportRigHandleRefusal(resolution, opts.json);
+        process.exitCode = 1;
+        return;
+      }
 
       // rig add has no --host and always targets the local daemon, while a
       // selected remote host makes whoami/ps report THAT host's rigs. A name
