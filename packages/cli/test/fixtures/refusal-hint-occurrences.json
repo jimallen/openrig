@@ -36,7 +36,8 @@
       "verdict": "identity route maps a non-2xx response to HTTP status; drops body; health route outside /api",
       "evidence": "packages/cli/src/front-door.ts:128 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "follow_up_surface": "tui",
+      "note": "The non-2xx probe launches the TUI; preserving the refusal guidance remains an open TUI-surface question."
     },
     {
       "file": "packages/cli/src/node-launchd-daemon.ts",
@@ -1163,7 +1164,8 @@
       "verdict": "advisory summary read returns null on 403 and discards body",
       "evidence": "packages/cli/src/rig-handle.ts:44-51",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "follow_up_surface": "shared-cli",
+      "note": "Deliberately passive advice: an unreadable summary falls back to an exact id; no fix in resolver group 1."
     },
     {
       "file": "packages/cli/src/rig-handle.ts",
