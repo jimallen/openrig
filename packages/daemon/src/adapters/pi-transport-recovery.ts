@@ -12,12 +12,16 @@
 //                            the run ends with the task undone (verify-qa@openrig, 2026-11-16 13:04Z). So: ask the same process to continue.
 //
 // Both send one continue prompt, labelled as OpenRig's, and neither acts again until a run has answered (Jim, 2026-11-16, via the CoS).
-import { isProviderRejection } from "../domain/model-error-loop-rule.js";
+import { isProviderPolicyRefusal, isProviderRejection } from "../domain/model-error-loop-rule.js";
 
 /** The one prompt the runner sends after a recovery, word for word (pinned in test/pi-transport-recovery.test.ts). */
 export const PI_TRANSPORT_CONTINUE_PROMPT = "[OpenRig] Your last turn ended on a model-provider connection error, not on anything you did. "
   + "OpenRig has reconnected you to the provider. Continue the task you were working on from where it stopped; do not repeat steps that "
   + "already completed.";
+
+/** Bounded single-arm continue prompt when a run ended incomplete (max-token length truncation or empty stop). */
+export const PI_INCOMPLETE_CONTINUE_PROMPT = "[OpenRig] Your last turn ended incomplete (truncated or empty response). "
+  + "Continue from where you stopped and finish the task; do not repeat steps that already completed.";
 
 /** Pi's diagnostic type for a failed WebSocket attempt (pi-ai createAssistantMessageDiagnostic("provider_transport_failure", ...)). */
 const TRANSPORT_FAILURE_DIAGNOSTIC = "provider_transport_failure";
@@ -25,7 +29,7 @@ const TRANSPORT_FAILURE_DIAGNOSTIC = "provider_transport_failure";
 /** Pi 1.4.0's text for the provider's per-connection time cap (CodexApiError code websocket_connection_limit_reached). */
 const CONNECTION_CAP_PATTERN = /websocket connection limit reached/i;
 
-export type TransportRecoveryKind = "transport_reset" | "connection_cap_continue";
+export type TransportRecoveryKind = "transport_reset" | "connection_cap_continue" | "incomplete_continue";
 
 /** True when a failed assistant message records that its WebSocket attempt failed (and the process has fallen back to HTTP). */
 export function hasTransportFailureDiagnostic(diagnostics: unknown): boolean {
@@ -34,6 +38,7 @@ export function hasTransportFailureDiagnostic(diagnostics: unknown): boolean {
 
 /** The recovery a run that ended on `errorText` calls for. `transportFailed` says this Pi process has recorded a transport failure. */
 export function transportRecoveryFor(errorText: string, transportFailed: boolean): TransportRecoveryKind | null {
+  if (isProviderPolicyRefusal(errorText)) return null;
   if (transportFailed && isProviderRejection(errorText)) return "transport_reset";
   if (CONNECTION_CAP_PATTERN.test(errorText)) return "connection_cap_continue";
   return null;

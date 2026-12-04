@@ -16,7 +16,7 @@
 import { stripVTControlCharacters } from "node:util";
 import type { RunnerRuntime, PiModelErrorLoop } from "./pi-runner-protocol.js";
 import { PI_MODEL_ERROR_LOOP_THRESHOLD, PI_MODEL_ERROR_LOOP_WINDOW_MS } from "./pi-runner-protocol.js";
-import { MODEL_ERROR_FAILED_TURNS_THRESHOLD, PROVIDER_REJECTED_REASON, isProviderRejection } from "../domain/model-error-loop-rule.js";
+import { MODEL_ERROR_FAILED_TURNS_THRESHOLD, PROVIDER_REJECTED_REASON, classifyPiAssistantMessage, isProviderRejection } from "../domain/model-error-loop-rule.js";
 
 /** OMP marks a non-final agent_end with isTerminal:false; Pi with willRetry:true (its retry's own agent_start/agent_end follow). */
 export function isFinalAgentEnd(event: Record<string, unknown>, runtime: RunnerRuntime): boolean {
@@ -65,18 +65,24 @@ export class ModelErrorLoopTracker {
     }
     if (type === "message_start" && message?.role === "assistant") { this.counted = false; return false; }
     if (message?.role === "assistant" && (type === "message_end" || (type === "turn_end" && this.runtime === "omp"))) {
-      if (message.stopReason !== "error") {
+      const candidateError = message.stopReason === "error" ? errorText([message.errorMessage, message.error, event.error]) : "";
+      const outcome = classifyPiAssistantMessage({
+        stopReason: message.stopReason,
+        content: message.content,
+        errorText: candidateError,
+      });
+      if (outcome !== "error" && outcome !== "refusal") {
         if (type === "message_end") {
           this.lastWasError = false;
           this.counted = false;
           this.openTurn();
-          if (message.stopReason !== "aborted") this.turnAnswers++;
+          if (outcome === "answer") this.turnAnswers++;
         }
         return false;
       }
       if (type === "turn_end" && this.counted) return false;
       this.counted = true;
-      return this.fail(errorText([message.errorMessage, message.error, event.error]));
+      return this.fail(candidateError);
     }
     if (isFinalAgentEnd(event, this.runtime)) return this.endTurn(true);
     if (type === "agent_settled" && this.turnOpen) return this.endTurn(false);

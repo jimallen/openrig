@@ -297,7 +297,7 @@ describe("RunnerCore identity + sidecar", () => {
 describe("a Pi turn that ends on a model error raises attention", () => {
   const assistantStart = { type: "message_start", message: { role: "assistant" } };
   const failed = { type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: '{"detail":"Bad Request"}', content: [] } };
-  const answered = { type: "message_end", message: { role: "assistant", stopReason: "stop", content: [] } };
+  const answered = { type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "done" }] } };
   const feed = (core: RunnerCore, ...events: Record<string, unknown>[]) => { for (const e of events) core.handlePiLine(JSON.stringify(e)); };
 
   it("posts Notification/runtime_error instead of a plain Stop, and the next run clears it", () => {

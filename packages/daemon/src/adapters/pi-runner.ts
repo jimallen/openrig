@@ -43,8 +43,10 @@ import {
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
+import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
+import { resolvePiExtensions, type PiExtensionSpec } from "../domain/pi-extension-policy.js";
 import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js";
-import { PI_TRANSPORT_CONTINUE_PROMPT, hasTransportFailureDiagnostic, transportRecoveryFor, type TransportRecoveryKind } from "./pi-transport-recovery.js";
+import { PI_INCOMPLETE_CONTINUE_PROMPT, PI_TRANSPORT_CONTINUE_PROMPT, hasTransportFailureDiagnostic, transportRecoveryFor, type TransportRecoveryKind } from "./pi-transport-recovery.js";
 
 // ── Submitted input boundaries ─────────────────────────────────────────────
 // The editor and the activity endpoint lookup live in runner-pane-io.ts, shared with other
@@ -424,8 +426,8 @@ export class RunnerCore {
   private readonly modelErrorLoop: ModelErrorLoopTracker;
   /** workspaces-o9o.13 (pi-transport-recovery.ts). This pi PROCESS recorded a provider_transport_failure (it is on HTTP until it ends). */
   private transportFailed = false;
-  /** How the run's latest assistant message ended (null before one, or when it was aborted), and its error text when it failed. */
-  private runOutcome: "error" | "answer" | null = null;
+  /** How the run's latest assistant message ended (null before one, or when it was aborted/non-terminal), and its error text when it failed. */
+  private runOutcome: "error" | "refusal" | "incomplete" | "answer" | null = null;
   private runErrorText = "";
   /** The recovery the run that just ended calls for, carried out at agent_settled (when Pi has finished the whole run). */
   private pendingRecovery: TransportRecoveryKind | null = null;
@@ -620,23 +622,36 @@ export class RunnerCore {
     this.io.sendRpc({ type: "get_state", id: GET_STATE_ID });
   }
 
-  /** o9o.13: follow the run. A failed assistant message records its text, and whether this process is now on its HTTP fallback; the
-   *  run's final agent_end decides the recovery, which runs at agent_settled. A run that ended on an answer arms the next one. */
+  /** o9o.13 + HarnessTax 2D: follow the run via the domain StopReason decider. Only a clean answer re-arms the one
+   *  automatic continue/reset recovery; incomplete turns share the same single arm as connection_cap_continue (Jim, 2026-11-16);
+   *  provider policy refusals are never auto-retried. */
   private judgeRecovery(event: Record<string, unknown>, message: Record<string, unknown> | undefined): void {
     // A new run (an operator's prompt got in first) supersedes a recovery not yet carried out.
     if (event.type === "agent_start") { this.runOutcome = null; this.pendingRecovery = null; return; }
     if (event.type === "message_end" && message?.role === "assistant") {
       if (hasTransportFailureDiagnostic(message.diagnostics)) this.transportFailed = true;
-      if (message.stopReason === "error") {
-        this.runOutcome = "error";
-        this.runErrorText = typeof message.errorMessage === "string" ? message.errorMessage : (typeof message.error === "string" ? message.error : "");
+      const errorText = [message.errorMessage, message.error, event.error].find((c): c is string => typeof c === "string" && c.trim().length > 0) ?? "";
+      const outcome = classifyPiAssistantMessage({
+        stopReason: message.stopReason,
+        content: message.content,
+        errorText,
+      });
+      if (outcome === "error" || outcome === "refusal") {
+        this.runOutcome = outcome;
+        this.runErrorText = errorText;
+      } else if (outcome === "answer" || outcome === "incomplete") {
+        this.runOutcome = outcome;
       } else {
-        this.runOutcome = message.stopReason === "aborted" ? null : "answer";
+        this.runOutcome = null;
       }
       return;
     }
     if (!isFinalAgentEnd(event, this.runtime)) return;
     if (this.runOutcome === "answer") { this.recoveryArmed = true; return; }
+    if (this.runOutcome === "incomplete") {
+      if (this.recoveryArmed) this.pendingRecovery = "incomplete_continue";
+      return;
+    }
     if (this.runOutcome !== "error") return;
     const kind = transportRecoveryFor(this.runErrorText, this.transportFailed);
     if (kind === "transport_reset" && this.transportResetUsed) {
@@ -646,7 +661,7 @@ export class RunnerCore {
     if (kind !== null && this.recoveryArmed) this.pendingRecovery = kind;
   }
 
-  /** o9o.13: carry out the recovery the run that just ended called for (pi-transport-recovery.ts). */
+  /** o9o.13 + HarnessTax 2D: carry out the recovery the run that just ended called for (pi-transport-recovery.ts). */
   private recover(kind: TransportRecoveryKind): void {
     this.recoveryArmed = false;
     const at = this.io.now();
@@ -655,6 +670,13 @@ export class RunnerCore {
       this.io.mirrorLine("[pi-runner] the provider closed the model connection at its 60-minute limit; OpenRig asks pi to continue the task");
       this.writeSidecar({});
       this.sendBlock(PI_TRANSPORT_CONTINUE_PROMPT, undefined);
+      return;
+    }
+    if (kind === "incomplete_continue") {
+      this.transportRecovery = { kind, at, outcome: "resumed" };
+      this.io.mirrorLine("[pi-runner] the last turn ended incomplete (truncated or empty response); OpenRig asks pi once to continue");
+      this.writeSidecar({});
+      this.sendBlock(PI_INCOMPLETE_CONTINUE_PROMPT, undefined);
       return;
     }
     if (!this.sessionFile || !this.io.restartChild) {
@@ -1005,7 +1027,14 @@ export class RunnerCore {
     // has to act, as for OMP. Raised at the final agent_end rather than on each failed message: Pi announces a retry with agent_end{willRetry}
     // and auto_retry_start and clears nothing itself, so attention per message would flash on every retried cut that later succeeds.
     // assistantErrorShown is true here only if the run's latest assistant message failed (it resets at each assistant message_start).
-    if (this.runtime === "pi" && this.assistantErrorShown && isFinalAgentEnd(event, this.runtime)) this.raiseAttention("runtime_error");
+    if (this.runtime === "pi" && isFinalAgentEnd(event, this.runtime)) {
+      if (this.assistantErrorShown) {
+        this.raiseAttention("runtime_error");
+      } else if (this.runOutcome === "incomplete" && this.pendingRecovery === null) {
+        this.io.mirrorLine(`${PI_RUNNER_ERROR_MARKER} assistant turn ended incomplete (truncated or empty response) and automatic continue was already spent`);
+        this.raiseAttention("runtime_error");
+      }
+    }
     // QA A2: `compaction_start` is `active` (working) and `compaction_end` maps to nothing, so a compaction outside a run left hc
     // at `working` until the next run ended. Its end returns the seat to idle, but never inside a run: that run's own Stop ends it.
     if ((event.type === "compaction_end" || event.type === "auto_compaction_end") && !this.streaming) this.io.reportHcStatus?.("idle");
@@ -1464,16 +1493,16 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []; throw error; }
     },
   });
-  // OF-249: every Pi seat loads the rig-body guard, which refuses a bash tool call that would let the shell run a command
-  // substitution inside `rig send` text before rig starts. Without the file the seat does not start (an unguarded seat
-  // that looks guarded is the worse outcome); Pi itself also refuses to start on a missing --extension path.
-  // workspaces-tafm: and the killed-command note, so a seat whose bash command was killed by its timeout or an abort is told the
-  // work may still complete. An install without it is incomplete, refused the same way.
-  const guard = runtime === "pi" ? resolvePiRigBodyGuard((file) => fs.existsSync(file)) : undefined;
-  const killedNote = runtime === "pi" ? resolvePiKilledCommandNote((file) => fs.existsSync(file)) : undefined;
-  const missing = guard !== undefined && !guard.ok ? guard : killedNote !== undefined && !killedNote.ok ? killedNote : undefined;
-  if (missing !== undefined && !missing.ok) {
-    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${missing.error}`));
+  // OF-249 + workspaces-tafm + HarnessTax 2A: resolve every managed Pi extension independently through the domain policy.
+  // Required security/safety extensions fail closed (refuse launch if absent); optional convenience extensions degrade with a
+  // warning and never silently drop a required guard.
+  const extensionSpecs: PiExtensionSpec[] = runtime === "pi" ? [
+    { id: "rig-body-guard", path: piRigBodyGuardExtensionPath(), required: true, missingReason: "the rig-body guard extension is missing" },
+    { id: "killed-command-note", path: piKilledCommandNoteExtensionPath(), required: true, missingReason: "the killed-command note extension is missing" },
+  ] : [];
+  const resolvedExtensions = resolvePiExtensions(extensionSpecs, (file) => fs.existsSync(file));
+  if (!resolvedExtensions.ok) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${resolvedExtensions.error}`));
     const at = new Date().toISOString();
     try {
       const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
@@ -1482,6 +1511,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     } catch { /* the pane ERROR marker still fails readiness */ }
     process.exitCode = 127;
     return;
+  }
+  for (const warning of resolvedExtensions.warnings) {
+    console.error(sanitizeForPane(`[pi-runner] WARN launch: ${warning}`));
   }
   // OF-270: the seat's spec model overrides, merged into its own models.json before pi (and the credential notice) reads it.
   // A refusal (a symlinked or unreadable models.json, a failed write) ends the launch with the reason on the pane: a seat
@@ -1546,7 +1578,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     sessionFile: resume.sessionFile,
     forkRef: resume.forkRef,
     runtime,
-    extensions: guard?.ok && killedNote?.ok ? [guard.path, killedNote.path] : undefined,
+    extensions: resolvedExtensions.paths.length > 0 ? [...resolvedExtensions.paths] : undefined,
   });
   const childArgs = childArgsFor({ sessionFile: args.sessionFile, forkRef: args.forkRef });
 

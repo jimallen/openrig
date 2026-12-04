@@ -29,3 +29,69 @@ export function providerRejectedText(seat: string): string {
 }
 /** The rules in words, for the notice to the Chief of Staff. */
 export const MODEL_ERROR_LOOP_RULE_TEXT = `flagged at ${MODEL_ERROR_LOOP_THRESHOLD} within ${MODEL_ERROR_LOOP_WINDOW_MS / 60_000} minutes, at ${MODEL_ERROR_FAILED_TURNS_THRESHOLD} turns in a row that end on a model error, or at one turn that ends on the provider rejecting the request (a 4xx)`;
+
+// ── Normalized Pi-ai assistant stopReason classification (domain decider) ────
+// Pi-ai (1.4.0 / 1.5.0 types.d.ts) normalizes provider stop reasons to:
+//   "pending" | "stop" | "length" | "toolUse" | "error" | "aborted" | "deferred"
+// Provider policy refusals (Anthropic refusal/sensitive, OpenAI content_filter)
+// arrive as stopReason "error" with descriptive errorMessage text. Max-token
+// truncations arrive as stopReason "length".
+export type PiAssistantTurnOutcome =
+  | "answer"
+  | "incomplete"
+  | "refusal"
+  | "error"
+  | "aborted"
+  | "non_terminal";
+
+const PROVIDER_POLICY_REFUSAL_PATTERN = /\b(?:content_filter|content filter|refusal|refused by (?:safety|policy)|safety filter|sensitive content)\b/i;
+
+/** True when a provider error message indicates a policy/safety refusal (distinct from a 4xx history corruption or transient cut). */
+export function isProviderPolicyRefusal(errorText: string): boolean {
+  return PROVIDER_POLICY_REFUSAL_PATTERN.test(errorText);
+}
+
+function hasExplicitEmptyContent(content: unknown): boolean {
+  if (content === undefined) return false;
+  if (typeof content === "string") return content.trim().length === 0;
+  if (!Array.isArray(content)) return false;
+  if (content.length === 0) return true;
+  for (const part of content) {
+    if (typeof part === "string" && part.trim().length > 0) return false;
+    if (part === null || typeof part !== "object") continue;
+    const rec = part as Record<string, unknown>;
+    if (rec.type === "text" || rec.type === "thinking") {
+      if (typeof rec.text === "string" && rec.text.trim().length > 0) return false;
+      if (typeof rec.thinking === "string" && rec.thinking.trim().length > 0) return false;
+      continue;
+    }
+    // Any toolCall / tool_use / image / structured content block counts as non-empty answer content.
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Authoritative domain classification of a Pi/OMP assistant message outcome.
+ * Both ModelErrorLoopTracker and RunnerCore delegate here so neither adapter
+ * drifts on which stopReasons count as a clean answer vs incomplete vs refusal.
+ */
+export function classifyPiAssistantMessage(input: {
+  stopReason: unknown;
+  content?: unknown;
+  errorText?: string;
+}): PiAssistantTurnOutcome {
+  const { stopReason, content, errorText = "" } = input;
+  if (stopReason === "error") {
+    return isProviderPolicyRefusal(errorText) ? "refusal" : "error";
+  }
+  if (stopReason === "aborted") return "aborted";
+  if (stopReason === "length") return "incomplete";
+  if (stopReason === "pending" || stopReason === "deferred") return "non_terminal";
+  if (stopReason === "toolUse") return "answer";
+  if (stopReason === "stop") {
+    return hasExplicitEmptyContent(content) ? "incomplete" : "answer";
+  }
+  // Unrecognized or missing stopReason never clears an error loop or arms recovery.
+  return "non_terminal";
+}

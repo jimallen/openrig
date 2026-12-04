@@ -82,7 +82,13 @@ function runner(runtime: "pi" | "omp") {
   };
 }
 const err = (text: string) => ({ role: "assistant", stopReason: "error", errorMessage: text, content: [] });
-const ok = (stopReason = "stop") => ({ role: "assistant", stopReason, content: [] });
+const ok = (stopReason = "stop") => ({
+  role: "assistant",
+  stopReason,
+  content: stopReason === "toolUse"
+    ? [{ type: "toolCall", id: "tc-1", name: "bash", arguments: {} }]
+    : [{ type: "text", text: "ok" }],
+});
 
 /** Pi: one cut-off attempt, the way agent-session.js emits it, ending with the retry announced. */
 const piCut = (text = "terminated") => [

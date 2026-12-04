@@ -102,7 +102,7 @@ export interface PiRunnerState {
    *  the launch. `transport_reset` restarted pi on the same session; `connection_cap_continue` asked the same process to continue. `outcome`:
    *  `restarting` until the new process answers get_state, `resumed` once the continue prompt (or a held message) was sent, `session_mismatch`
    *  when the restarted pi opened another session file (nothing was sent). A record only: nothing reads it for gating. */
-  transportRecovery?: { kind: "transport_reset" | "connection_cap_continue"; at: string; outcome: "restarting" | "resumed" | "session_mismatch" };
+  transportRecovery?: { kind: "transport_reset" | "connection_cap_continue" | "incomplete_continue"; at: string; outcome: "restarting" | "resumed" | "session_mismatch" };
 }
 
 /** OF-286: a flagged seat. `count` is the failed requests inside the window at `lastAt`; `total` the failed requests since the flag
