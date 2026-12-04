@@ -49,6 +49,20 @@ describe("native custody groups", () => {
     for (const id of ["a","b"]) expect(outbox.getById(id)).toMatchObject({ deliveryState: "sending", ackEvidence: "native_written" });
   });
 
+  it("a returned pending row with settled former custody gets a new attempt", () => {
+    const { outbox } = fixture();
+    record(outbox, "settled");
+    outbox.markDelivered("settled");
+    const custody = outbox.claimDelivery(["settled"])!;
+    expect(custody.previous.map(row => row.state)).toEqual(["delivered"]);
+    outbox.returnToPending("settled");
+    expect(outbox.getById("settled")?.deliveryState).toBe("pending");
+    const claims = outbox.claimNativeGroup({ ...base, rows: rows("settled"), deliveryCustody: custody });
+    expect(claims).toEqual([{ id: "settled.r1", nonce: "0".repeat(24), created: true }]);
+    expect(outbox.getById("settled")).toMatchObject({ deliveryState: "pending", deliveryPath: null });
+    expect(outbox.getById("settled.r1")).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "native" });
+  });
+
   it("rolls back the first claim when the second committed row cannot be claimed", () => {
     const { outbox } = fixture(); record(outbox,"a"); record(outbox,"b");
     const custody = outbox.claimDelivery(["a","b"], "wake")!;
