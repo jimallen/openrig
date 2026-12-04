@@ -74,6 +74,47 @@ const MIXED_PEERS_WHOAMI_RESPONSE = {
 };
 
 describe("Whoami CLI", () => {
+  it.each(["info", "ps"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps fan-out %s refusal guidance (json=%s)", async (failed, json) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const paths: string[] = [];
+    const client = { get: (path: string) => {
+      paths.push(path);
+      return Promise.resolve(path === `/api/${failed}` ? { status: 403, data: body } : { status: 200, data: {} });
+    } } as unknown as DaemonClient;
+    const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client,
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "h", transport: "http", url: "http://remote" }] } }) });
+    const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--all-hosts", ...(json ? ["--json"] : [])]); });
+    expect(paths).toContain(`/api/${failed}`);
+    expect(result.exitCode).toBe(3);
+    if (json) expect((JSON.parse(result.logs.join("\n")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain(body.what_to_do);
+    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
+  it.each(["info", "ps"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps remote %s refusal guidance (json=%s)", async (failed, json) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const paths: string[] = [];
+    const client = { get: (path: string) => {
+      paths.push(path);
+      return Promise.resolve(path === `/api/${failed}` ? { status: 403, data: body } : { status: 200, data: {} });
+    } } as unknown as DaemonClient;
+    const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client,
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "h", transport: "http", url: "http://remote" }] } }) });
+    const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--host", "h", ...(json ? ["--json"] : [])]); });
+    expect(paths).toContain(`/api/${failed}`);
+    expect(result.exitCode).toBe(1);
+    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ what_to_do: body.what_to_do });
+    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
+  it.each([false, true])("keeps local identity refusal guidance (json=%s)", async (json) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const paths: string[] = [];
+    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client });
+    const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--node-id", "node-1", ...(json ? ["--json"] : [])]); });
+    expect(paths[0]).toContain("/api/whoami?");
+    expect(result.exitCode).toBe(1);
+    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
+    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
   let server: http.Server;
   let port: number;
   let savedEnv: Record<string, string | undefined>;

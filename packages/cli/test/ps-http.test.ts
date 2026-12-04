@@ -51,6 +51,74 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
 afterEach(() => { vi.unstubAllEnvs(); process.exitCode = undefined; });
 
 describe("rig ps --host HTTP", () => {
+  it("keeps successful nodes as a bare JSON array when another rig is refused", async () => {
+    const client = mockClient({ "/api/ps": { status: 200, data: [{ rigId: "good", name: "good" }, { rigId: "denied", name: "denied" }] },
+      "/api/rigs/good/nodes": { status: 200, data: [{ logicalId: "dev.ok" }] },
+      "/api/rigs/denied/nodes": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--all-rigs", "--json"]); });
+    expect(JSON.parse(output.stdout.join(""))).toEqual([expect.objectContaining({ logicalId: "dev.ok" })]);
+    expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
+    expect(process.exitCode).toBeUndefined();
+  });
+  it.each([false, true])("keeps nodes rig-list refusal on stderr (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "r", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/ps");
+    expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
+    expect(process.exitCode).toBe(2);
+  });
+  it.each([false, true])("keeps a partial node-list refusal on stderr (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "r" }] },
+      "/api/rigs/rig-1/nodes": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "r", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/rigs/rig-1/nodes");
+    expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
+    if (json) expect(JSON.parse(output.stdout.join(""))).toEqual([]);
+    expect(process.exitCode).toBeUndefined();
+  });
+  it.each([false, true])("keeps remote resources refusal guidance (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps/resources": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--resources", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/ps/resources");
+    if (json) expect(JSON.parse(output.stdout.join(""))).toMatchObject({ what_to_do: "Connect the violet observatory." });
+    else expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
+  });
+  it.each([false, true])("keeps fan-out node refusal guidance (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "r" }] },
+      "/api/rigs/rig-1/nodes": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/rigs/rig-1/nodes");
+    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain("Connect the violet observatory.");
+    else expect(output.stdout.join("\n")).toContain("Connect the violet observatory.");
+  });
+  it.each([false, true])("keeps fan-out rig-list refusal guidance (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/ps");
+    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain("Connect the violet observatory.");
+    else expect(output.stdout.join("\n")).toContain("Connect the violet observatory.");
+  });
+  it.each([false, true])("keeps remote rig-list refusal guidance (json=%s)", async (json) => {
+    const client = mockClient({ "/api/ps": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
+    const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
+      hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
+    const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", ...(json ? ["--json"] : [])]); });
+    expect(client._calls.map((call) => call.path)).toContain("/api/ps");
+    if (json) expect(JSON.parse(output.stdout.join(""))).toMatchObject({ what_to_do: "Connect the violet observatory." });
+    else expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
+  });
   // workspaces-06u5: no bearer is sent. The rows still put a token in the environment, so each also pins that it is never read.
   it("calls /api/ps with no Authorization header", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-secret-123");

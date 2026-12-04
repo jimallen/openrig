@@ -369,7 +369,7 @@
       "verdict": "failure throws status and local advice, dropping refusal body",
       "evidence": "packages/cli/src/shared-tui.ts:17 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/shared-tui.ts",
@@ -378,7 +378,7 @@
       "verdict": "failure throws status and local advice, dropping refusal body",
       "evidence": "packages/cli/src/shared-tui.ts:23 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/tui.ts",
@@ -387,7 +387,7 @@
       "verdict": "sharedTuiTarget throws status-only error; caller displays message",
       "evidence": "packages/cli/src/shared-tui.ts:17-29; packages/cli/src/commands/tui.ts:90-97",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/package.ts",
@@ -1344,7 +1344,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1013",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1353,7 +1353,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1018",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1362,7 +1362,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1028",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1371,7 +1371,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1032",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1380,7 +1380,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1039",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1389,7 +1389,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1199",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1398,7 +1398,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1219",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1407,7 +1407,7 @@
       "verdict": "advisory summary failure becomes null; response body and hint discarded",
       "evidence": "packages/cli/src/rig-handle.ts:44-51 and call packages/cli/src/commands/ps.ts:1294",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Passive optional advice lookup; a failed lookup falls back to the exact rig ID without changing or blocking the node listing."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1416,7 +1416,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1521",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1425,7 +1425,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1590",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1434,7 +1434,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1594",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1443,7 +1443,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1598",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1452,7 +1452,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1716",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1461,7 +1461,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1730",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1470,7 +1470,7 @@
       "verdict": "ps path reduces 403 to error/status or delegates to a handler that does; refusal body and what_to_do are not emitted",
       "evidence": "packages/cli/src/commands/ps.ts:1039-1046,1199-1205,1219-1223,1598-1603,1716-1719,1730-1733,1823-1831; occurrence 1823",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/host.ts",
@@ -2614,7 +2614,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 39",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2623,7 +2623,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 55",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2632,7 +2632,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 64",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2641,7 +2641,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 68",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2650,7 +2650,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 69",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2659,7 +2659,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 82",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2668,7 +2668,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 83",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2677,7 +2677,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 84",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2686,7 +2686,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 87",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2695,7 +2695,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 88",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2704,7 +2704,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 89",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2713,7 +2713,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 90",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2722,7 +2722,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 92",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project-worker.ts",
@@ -2731,7 +2731,7 @@
       "verdict": "worker response adapter converts a 403 body to error/message and discards what_to_do; this site invokes or wraps that adapter",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31,39,55,64,68-69,82-93; occurrence 93",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project.ts",
@@ -2772,7 +2772,7 @@
       "verdict": "worker call reaches response adapter that discards what_to_do; catch prints its error message",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31; packages/cli/src/commands/project.ts:121-130",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project.ts",
@@ -2789,7 +2789,7 @@
       "verdict": "worker call reaches response adapter that discards what_to_do; catch prints its error message",
       "evidence": "packages/cli/src/commands/project-worker.ts:24-31; packages/cli/src/commands/project.ts:121-130",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/project.ts",
@@ -4117,7 +4117,7 @@
       "verdict": "fan-out remote identity handler reduces refusals to HTTP status, dropping bodies",
       "evidence": "packages/cli/src/commands/whoami.ts:309 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4126,7 +4126,7 @@
       "verdict": "cross-host identity handler reduces remote info/ps refusals to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:314 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4135,7 +4135,7 @@
       "verdict": "JSON prints full body; human 403 prints error/status only",
       "evidence": "packages/cli/src/commands/whoami.ts:349 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4152,7 +4152,7 @@
       "verdict": "HTTP remote identity handler reduces info/ps refusals to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:484 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4161,7 +4161,7 @@
       "verdict": "remote /api/info refusal reduced to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:530 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4170,7 +4170,7 @@
       "verdict": "remote /api/ps refusal reduced to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:538 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4179,7 +4179,7 @@
       "verdict": "fan-out /api/info refusal reduced to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:612 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4188,7 +4188,7 @@
       "verdict": "fan-out /api/ps refusal reduced to HTTP status",
       "evidence": "packages/cli/src/commands/whoami.ts:616 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-observation"
+      "resolution": "Daemon refusal guidance is retained in the command output or its unchanged stderr diagnostic."
     },
     {
       "file": "packages/cli/src/commands/health.ts",

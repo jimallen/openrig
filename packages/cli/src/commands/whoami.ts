@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
@@ -383,6 +384,7 @@ left out. --all-peers lists every one (today's compact output).`)
       if (res.status >= 400) {
         const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
         console.error(error ?? `Whoami failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
@@ -530,7 +532,10 @@ async function runHttpWhoami(
     const infoRes = await client.get<{ installRoot?: string }>("/api/info");
     const infoStep = classifyStatus(infoRes.status);
     if (infoStep !== "none") {
-      emitCrossHostError(host.id, infoStep, `Remote /api/info returned HTTP ${infoRes.status}`, opts.json);
+      const message = `Remote /api/info returned HTTP ${infoRes.status}`;
+      const hint = refusalHintLine(infoRes.data);
+      if (opts.json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep: infoStep, error: message, what_to_do: hint.slice("what to do: ".length) }));
+      else { emitCrossHostError(host.id, infoStep, message, opts.json); if (!opts.json) printRefusalHint(infoRes.data); }
       process.exitCode = 1;
       return;
     }
@@ -538,7 +543,10 @@ async function runHttpWhoami(
     const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
     const psStep = classifyStatus(psRes.status);
     if (psStep !== "none") {
-      emitCrossHostError(host.id, psStep, `Remote /api/ps returned HTTP ${psRes.status}`, opts.json);
+      const message = `Remote /api/ps returned HTTP ${psRes.status}`;
+      const hint = refusalHintLine(psRes.data);
+      if (opts.json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep: psStep, error: message, what_to_do: hint.slice("what to do: ".length) }));
+      else { emitCrossHostError(host.id, psStep, message, opts.json); if (!opts.json) printRefusalHint(psRes.data); }
       process.exitCode = 1;
       return;
     }
@@ -611,11 +619,13 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
         const infoRes = await client.get<{ installRoot?: string }>("/api/info");
         if (classifyStatus(infoRes.status) !== "none") {
-          return { host: id, ok: false, failedStep: classifyStatus(infoRes.status), error: `HTTP ${infoRes.status}` };
+          const hint = refusalHintLine(infoRes.data);
+          return { host: id, ok: false, failedStep: classifyStatus(infoRes.status), error: `HTTP ${infoRes.status}${hint ? `; ${hint}` : ""}` };
         }
         const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
         if (classifyStatus(psRes.status) !== "none") {
-          return { host: id, ok: false, failedStep: classifyStatus(psRes.status), error: `HTTP ${psRes.status}` };
+          const hint = refusalHintLine(psRes.data);
+          return { host: id, ok: false, failedStep: classifyStatus(psRes.status), error: `HTTP ${psRes.status}${hint ? `; ${hint}` : ""}` };
         }
         return {
           host: id,

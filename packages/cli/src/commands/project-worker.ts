@@ -21,10 +21,14 @@ function localText(file: string): string {
   if (Buffer.byteLength(text) > 1024 * 1024) throw Error("worker input exceeds 1 MiB");
   return text;
 }
+export class ProjectWorkerRefusal extends Error {
+  constructor(message: string, readonly whatToDo: string) { super(message); }
+}
 function response<T>(r: {status: number; data: T}): T {
   if (r.status < 400) return r.data;
-  const body = r.data as {error?: string; message?: string};
+  const body = r.data as {error?: string; message?: string; what_to_do?: unknown};
   const code = body?.error ?? "http_error", message = body?.message ?? code;
+  if (r.status === 403 && typeof body?.what_to_do === "string" && body.what_to_do.trim()) throw new ProjectWorkerRefusal(`${code}: ${message}`, body.what_to_do.trim());
   if (code.startsWith("lease_") || ["no_active_lease", "occupant_changed", "occupant_unavailable"].includes(code)) throw new ClassifierLeaseError(code, message);
   if (code.startsWith("attempt_") || code === "already_classified") throw new ClassificationAttemptError(code, message);
   if (code === "idempotency_violation") throw new ProjectClassifierError(code, message);
@@ -65,8 +69,16 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
   const {snapshot, candidates, taxonomy} = prepared;
   const {session, generation} = snapshot.occupant;
   const suffix = (url: string) => `${url}${url.includes("?") ? "&" : "?"}expectedOccupant=${encodeURIComponent(generation)}`;
-  const get = async <T>(url: string): Promise<T> => response(await client.get<T>(suffix(url)));
-  const post = async <T>(url: string, body: unknown): Promise<T> => response(await client.post<T>(suffix(url), body));
+  let refusalHint: string | undefined;
+  function rememberRefusal<T>(result: { status: number; data: T }): T {
+    try { return response(result); }
+    catch (error) {
+      if (error instanceof ProjectWorkerRefusal) refusalHint = error.whatToDo;
+      throw error;
+    }
+  }
+  const get = async <T>(url: string): Promise<T> => rememberRefusal(await client.get<T>(suffix(url)));
+  const post = async <T>(url: string, body: unknown): Promise<T> => rememberRefusal(await client.post<T>(suffix(url), body));
   const packet = opts.decisions ? JSON.parse(read(opts.decisions)) as {
     candidateSetVersion: string; decisions: {streamItemId: string; bodyHash: string; decision: ClassificationDecision}[];
   } : null;
@@ -112,12 +124,12 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
     "--classifier-version", opts.classifierVersion, "--evidence-epoch", opts.evidenceEpoch, "--limit", opts.limit ?? "20", "--json"];
   try {
     if (experiment) return {occupant: snapshot.occupant, candidateSetVersion: candidates.version, evidenceEpoch: opts.evidenceEpoch,
-      result, nextCommand: null, wakeRequest: null, registered: false, sourceSnapshot: snapshot,
+      result, ...(refusalHint ? {what_to_do: refusalHint} : {}), nextCommand: null, wakeRequest: null, registered: false, sourceSnapshot: snapshot,
       continuation: "Foreground experiment only; no automatic retry or wake registration. Inspect this result before another explicit run."};
     const descriptor = worker.wakeRegistration(session, generation);
     descriptor.specYaml = JSON.stringify({target: {session}, message: `Run ${JSON.stringify(nextCommand)} as an argument vector, read the exact eligible stream items with rig stream show, then supply source-bound decisions to rig project wake with these same options plus --decisions. One bounded wake only; honor returned nextWakeAt. Never change evidence epoch without owner authorization.`});
     wakeRequest = descriptor;
   } catch { /* no acquired lease */ }
   return {occupant: snapshot.occupant, candidateSetVersion: candidates.version, evidenceEpoch: opts.evidenceEpoch,
-    result, nextCommand, wakeRequest, registered: false, sourceSnapshot: snapshot};
+    result, ...(refusalHint ? {what_to_do: refusalHint} : {}), nextCommand, wakeRequest, registered: false, sourceSnapshot: snapshot};
 }

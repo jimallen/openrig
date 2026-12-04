@@ -40,12 +40,15 @@ function fixture() {
   const input = new Map<string,string>([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
   const items = [1,2].map(n=>({streamItemId:`item-${n}`,body:`text-${n}`,sortKey:`${n}`,sourceSession:"author@fixture"}));
   let generation = "g1", lease: ClassifierLease | null = null;
+  let oldHeartbeat = false;
   const writes: Record<string,unknown>[] = [], attempts = new Map<string,Record<string,unknown>>(), done = new Set<string>();
-  const requests: {url:string; method:string; sender:string|null}[] = [];
+  const requests: {url:string; method:string; sender:string|null; body:string}[] = [];
   let hook: (url:string)=>void = () => {};
+  let refusalPath: string | null = null;
+  let refusalSkip = 0;
   const leases = {
     evaluateDeadness: () => null,
-    acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:new Date().toISOString(),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString()),reclaimedBySession:null,reclaimReason:null}; return lease; },
+    acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:new Date(Date.now() - (oldHeartbeat ? 100_000 : 0)).toISOString(),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString()),reclaimedBySession:null,reclaimReason:null}; return lease; },
     getActiveLease: () => lease,
     requireActiveHolder(session:string,id?:string) { if (!lease || session !== lease.classifierSession || (id && id !== lease.leaseId)) throw new ClassifierLeaseError("lease_mismatch","changed"); return lease; },
     heartbeat(id:string,session:string) { return leases.requireActiveHolder(session,id); },
@@ -77,7 +80,8 @@ function fixture() {
   app.get("/api/stream/:id",c=>c.json(items.find(x=>x.streamItemId===c.req.param("id"))!));
   const client = new DaemonClient("http://offline.invalid",{fetchImpl:async(url,init)=>{
     const u=String(url), headers=new Headers(init?.headers);
-    requests.push({url:u,method:init?.method??"GET",sender:headers.get("x-openrig-session")}); hook(u);
+    requests.push({url:u,method:init?.method??"GET",sender:headers.get("x-openrig-session"),body:typeof init?.body === "string" ? init.body : ""}); hook(u);
+    if (refusalPath && u.includes(refusalPath) && refusalSkip-- <= 0) return Response.json({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }, { status: 403 });
     return app.request(u,init);
   }});
   const options=["--project","FIX","--taxonomy","taxonomy","--classifier-version","fixture-v1","--evidence-epoch","owner-epoch","--limit","1"];
@@ -93,10 +97,55 @@ function fixture() {
     input.set("decisions",JSON.stringify({candidateSetVersion:prepared.candidates.version,decisions:items.map(x=>({streamItemId:x.streamItemId,bodyHash:sourceHash(x.body),decision:{kind:"classify",labels}}))}));
     return prepared;
   }
-  return {root,mission,input,items,writes,attempts,done,requests,command,decisions,client,app,setHook:(h:typeof hook)=>{hook=h;},replaceOccupant:()=>{generation="g2";},replaceLease:()=>{if(lease)lease.leaseId="lease-2";}};
+  return {root,mission,input,items,writes,attempts,done,requests,command,decisions,client,app,setRefusal:(p:string,skip=0)=>{refusalPath=p;refusalSkip=skip;},expireHeartbeat:()=>{oldHeartbeat=true;},setHook:(h:typeof hook)=>{hook=h;},replaceOccupant:()=>{generation="g2";},replaceLease:()=>{if(lease)lease.leaseId="lease-2";}};
 }
 afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();process.exitCode=0;});
 describe("supported occupant wake entry",()=>{
+  it("keeps the refusal guidance in an experimental wake without sending a provider request", async () => {
+    const f = fixture(), config = path.join(f.root, "experiment-refusal.json");
+    setExperiment(config, true, { maxRequests: 1 });
+    f.setRefusal("/lease/acquire");
+    const provider = vi.fn(() => Promise.reject(new Error("provider must not be called")));
+    const out: unknown = await f.command("wake", ["--experiment", config], { experimentEnv: { OPENROUTER_API_KEY: "synthetic" }, experimentFetch: provider });
+    expect(f.requests.some((request) => request.url.includes("/lease/acquire"))).toBe(true);
+    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+    expect(provider).not.toHaveBeenCalled();
+  });
+  it.each(["heartbeat", "abstain", "fail"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake keeps %s refusal guidance (json=%s)", async (route, json) => {
+    const f = fixture();
+    await f.decisions();
+    if (route === "heartbeat") f.expireHeartbeat();
+    if (route === "abstain") {
+      const packet = JSON.parse(f.input.get("decisions")!) as { decisions: Array<{ decision: unknown }> };
+      for (const entry of packet.decisions) entry.decision = { kind: "abstain", reason: "fixture abstention" };
+      f.input.set("decisions", JSON.stringify(packet));
+    }
+    if (route === "fail") f.setHook((url) => { if (url.includes("/api/stream/")) throw new Error("fixture stream unavailable"); });
+    f.setRefusal(`/${route}`);
+    const out: unknown = await f.command("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
+    expect(f.requests.some((request) => request.url.includes(`/${route}`))).toBe(true);
+    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+  });
+  it.each(["/lease/acquire", "/lease?", "/eligible?", "/attempts/begin", "/api/stream/", "/projects/project"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake keeps %s refusal guidance (json=%s)", async (route, json) => {
+    const f = fixture();
+    await f.decisions();
+    f.setRefusal(route, route === "/eligible?" ? 1 : 0);
+    const out: unknown = await f.command("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
+    expect(f.requests.some((request) => request.url.includes(route))).toBe(true);
+    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+    if (route === "/api/stream/") {
+      const failure = f.requests.find((request) => request.url.includes("/fail"));
+      expect(failure).toBeDefined();
+      expect(failure?.body).not.toContain("Connect the violet observatory.");
+    }
+  });
+  it.each(["candidates", "wake"].flatMap((verb) => ["worker-sources", "eligible"].flatMap((route) => [false, true].map((json) => [verb, route, json] as const))))("%s keeps %s refusal guidance (json=%s)", async (verb, route, json) => {
+    const f = fixture();
+    f.setRefusal(`/api/projects/${route}`);
+    const out: unknown = await f.command(verb, json ? ["--json"] : []);
+    expect(f.requests.some((request) => request.url.includes(`/api/projects/${route}`))).toBe(true);
+    expect((out as { what_to_do?: unknown }).what_to_do).toBe("Connect the violet observatory.");
+  });
   it.each(["true", "false", "__unknown__", ["true"], true, ["__unknown__"]].map(choice=>({choice})))("F1 stream choice $choice preserves typed truth or abstains",async({choice})=>{
     const f=fixture(),config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
     const send=vi.fn(async(_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{

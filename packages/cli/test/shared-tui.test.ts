@@ -18,6 +18,21 @@ const kernel = [{ rigId: "selected-instance-kernel", rigName: "kernel" }];
 const terminal = { podId: "database-pod-id", logicalId: "operator.human", runtime: "terminal", canonicalSessionName: "actual-terminal", tmuxAttachCommand: "hc attach -- actual-terminal" };
 
 describe("shared kernel TUI", () => {
+  it.each(["rigs", "nodes"])("shared TUI keeps the %s refusal guidance", async (failed) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const calls: string[] = [], lines: string[] = [];
+    const c = { get: vi.fn((p: string) => {
+      calls.push(p);
+      return Promise.resolve(failed === "rigs" || p.endsWith("/nodes") ? { status: 403, data: body } : { status: 200, data: kernel });
+    }) };
+    const exit = vi.fn(), attachShared = vi.fn();
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => target(c), attachShared, exit, err: (line) => lines.push(line) }));
+    await cli.parseAsync(["node", "rig", "tui", "--shared"]);
+    expect(calls).toContain(failed === "rigs" ? "/api/ps" : "/api/rigs/selected-instance-kernel/nodes");
+    expect(lines.join("\n")).toContain(body.what_to_do);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(attachShared).not.toHaveBeenCalled();
+  });
   it("permits the actual builtin terminal identity without inventing harness diagnostics", async () => {
     const result = await probeFrontDoor({ env: { OPENRIG_NODE_ID: "terminal-id" }, client: {
       get: async () => ({ status: 200, data: { identity: { runtime: "terminal", agentRef: "builtin:terminal" }, permissionDrift: { enforcement: { state: "unknown" } } } }),

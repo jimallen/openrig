@@ -11,6 +11,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -1039,9 +1040,13 @@ Exit codes:
       const res = await client.get<PsEntry[]>("/api/ps?includeArchived=true");
 
       if (res.status >= 400) {
-        const reason = (res.data as unknown as { error?: unknown } | null)?.error;
-        if (typeof reason === "string" && reason) console.error(reason);
-        console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
+        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
+        else {
+          const reason = (res.data as unknown as { error?: unknown } | null)?.error;
+          if (typeof reason === "string" && reason) console.error(reason);
+          console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 2;
         return;
       }
@@ -1201,6 +1206,7 @@ async function handleNodes(
     const reason = (rigRes.data as unknown as { error?: unknown } | null)?.error;
     if (typeof reason === "string" && reason) console.error(reason);
     console.error(`Failed to fetch rig list from daemon (HTTP ${rigRes.status}). Check daemon status with: rig status`);
+    printRefusalHint(rigRes.data);
     process.exitCode = 2;
     return;
   }
@@ -1219,6 +1225,7 @@ async function handleNodes(
     const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
     if (nodesRes.status >= 400) {
       console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${nodesRes.status}). List rigs with: rig ps`);
+      printRefusalHint(nodesRes.data);
       continue;
     }
     const parentRigName = rig.rigName ?? rig.name;
@@ -1598,7 +1605,13 @@ async function runHttpPs(
     const res = await client.get<PsEntry[]>(psApiPath(opts));
     const failedStep = classifyHttpFailedStep(res.status);
     if (failedStep !== "none") {
-      emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
+      const hint = refusalHintLine(res.data);
+      if (opts.json && hint) {
+        console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep, error: `HTTP ${res.status}`, what_to_do: hint.slice("what to do: ".length) }));
+      } else {
+        emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
+        if (!opts.json) printRefusalHint(res.data);
+      }
       process.exitCode = 1;
       return;
     }
@@ -1716,7 +1729,8 @@ async function runFanOutPs(
         const res = await client.get<unknown>(`/api/ps${psQuery}`);
         const failedStep = classifyHttpFailedStep(res.status);
         if (failedStep !== "none") {
-          return { host: id, ok: false, failedStep, error: `HTTP ${res.status}` };
+          const hint = refusalHintLine(res.data);
+          return { host: id, ok: false, failedStep, error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}` };
         }
         if (!opts.nodes) {
           return { host: id, ok: true, failedStep: "none", data: res.data };
@@ -1729,7 +1743,8 @@ async function runFanOutPs(
         for (const rig of rigs) {
           const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
           if (nodesRes.status >= 400) {
-            return { host: id, ok: false, failedStep: classifyHttpFailedStep(nodesRes.status), error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}` };
+            const hint = refusalHintLine(nodesRes.data);
+            return { host: id, ok: false, failedStep: classifyHttpFailedStep(nodesRes.status), error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}${hint ? `; ${hint}` : ""}` };
           }
           const parentRigName = rig.rigName ?? rig.name;
           nodes.push(...nodesRes.data.map((n) => ({
@@ -1823,10 +1838,17 @@ async function handleResources(client: DaemonClient, json?: boolean, headers?: R
   const response = await client.get<HostResources>("/api/ps/resources", headers ? { headers } : undefined);
   if (response.status >= 400) {
     if (hostId && response.status !== 404) {
-      emitCrossHostError(hostId, classifyHttpFailedStep(response.status), `HTTP ${response.status}`, json);
+      const failedStep = classifyHttpFailedStep(response.status);
+      const hint = refusalHintLine(response.data);
+      if (json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: hostId }, failedStep, error: `HTTP ${response.status}`, what_to_do: hint.slice("what to do: ".length) }));
+      else { emitCrossHostError(hostId, failedStep, `HTTP ${response.status}`, json); if (!json) printRefusalHint(response.data); }
       return;
     }
-    console.error(`Host resource measurements unavailable (HTTP ${response.status}); this host may need a newer daemon.`);
+    if (json && refusalHintLine(response.data)) console.log(JSON.stringify(response.data));
+    else {
+      console.error(`Host resource measurements unavailable (HTTP ${response.status}); this host may need a newer daemon.`);
+      printRefusalHint(response.data);
+    }
     process.exitCode = 2;
     return;
   }

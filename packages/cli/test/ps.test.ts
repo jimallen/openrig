@@ -60,6 +60,28 @@ function runningDeps(port: number): StatusDeps {
 }
 
 describe("Ps CLI", () => {
+  it.each([false, true])("keeps local resources refusal guidance (json=%s)", async (json) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const paths: string[] = [];
+    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const deps = { ...runningDeps(port), clientFactory: () => client };
+    const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", "--resources", ...(json ? ["--json"] : [])]); });
+    expect(paths).toContain("/api/ps/resources");
+    expect(result.exitCode).toBe(2);
+    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
+    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
+  it.each([false, true])("keeps local rig-list refusal guidance (json=%s)", async (json) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const paths: string[] = [];
+    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const deps = { ...runningDeps(port), clientFactory: () => client };
+    const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", ...(json ? ["--json"] : [])]); });
+    expect(paths).toContain("/api/ps?includeArchived=true");
+    expect(result.exitCode).toBe(2);
+    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
+    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
   let server: http.Server;
   let port: number;
   let psData: unknown[];

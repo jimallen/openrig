@@ -1,4 +1,4 @@
-import { prepareWorker, runProjectWake, type WakeOptions } from "./project-worker.js";
+import { prepareWorker, ProjectWorkerRefusal, runProjectWake, type WakeOptions } from "./project-worker.js";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -127,7 +127,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             console.log(JSON.stringify(run ? {...result, experiment: run.status()} : result));
             if ("result" in result && ["unavailable", "lease_lost"].includes(result.result.state)) process.exitCode = 1;
             if (run?.status().reason) process.exitCode = 1;
-          } catch (error) { printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409); }
+          } catch (error) { printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409); }
         });
         } catch (error) { printResult(true, {error: "experiment_unavailable", message: error instanceof Error ? error.message : "unavailable"}, 409); }
         finally { if (run) { process.removeListener("SIGINT", run.stop); process.removeListener("SIGTERM", run.stop); } }
