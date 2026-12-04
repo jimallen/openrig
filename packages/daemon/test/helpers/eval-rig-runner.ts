@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./context-usage-store.js";
 /**
  * Test-A preflight blocker 3, round 6/7 — the LIVE runner wiring behind
  * `run-evals.mjs --provider rig`. review-r2 round-6 HIGH-1: the current-generation record reader must
@@ -14,7 +15,6 @@
 
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
-import { ContextUsageStore } from "../../src/domain/context-usage-store.js";
 import { createRigCliSession, type RigExec } from "./eval-rig-session.js";
 import type { RigSeatSession } from "./eval-rig-provider.js";
 import { fixedHostEnvironment } from "./host-environment.js";
@@ -46,7 +46,7 @@ export function defaultRunnerGenerationReader(deps: RunnerReaderDeps = {}): Gene
     };
   }
   const readFile = deps.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
-  const store = new ContextUsageStore(new Database(":memory:"), { host: fixedHostEnvironment(), stateDir });
+  const store = testContextUsageStore(new Database(":memory:"), { host: fixedHostEnvironment(), stateDir });
   return async (seat: string): Promise<GenerationRecord> => {
     const usage = store.readAndNormalize(seat);
     if (!usage.sessionId || !usage.transcriptPath) {

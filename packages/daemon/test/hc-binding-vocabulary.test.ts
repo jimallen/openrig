@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { storedTimeOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // hc cutover, W11: the daemon's vocabulary for a seat bound to an hc terminal. Until cutover both attachment types
@@ -18,7 +19,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BINDING_TERMINAL_ADDRESS_MIGRATION_NAME } from "../src/db/migrations/121_binding_terminal_address.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { applicableVerdict } from "../src/domain/node-inventory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { writeSeatBinding } from "../src/adapters/sqlite-seat-binding.js";
@@ -252,7 +253,7 @@ describe("ContextMonitor polls hc seats", () => {
     dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
-    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
+    store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
     monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
   });

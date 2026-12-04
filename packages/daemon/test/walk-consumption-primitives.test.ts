@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -28,7 +29,6 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
@@ -417,7 +417,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     db = createFullTestDb();
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     inventory = inventoryOver(db);
-    const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
+    const store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });
     const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
@@ -797,7 +797,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const stateDir2 = mkdtempSync(join(tmpdir(), "walk-genrec-auth-"));
     try {
       const db2 = createFullTestDb();
-      const store2 = new ContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
+      const store2 = testContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
       const authed = new Hono<GenerationEnv>();
       authed.use("*", async (c, next) => {
         c.set("contextUsageStore" as never, store2 as never);

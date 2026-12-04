@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OPR.0.7.0.2 (cost reporting, first atom): Claude's statusline cost estimate reaches the usage series bound to
@@ -15,7 +16,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeCostView, CODEX_NO_COST_NOTE, queryUsageSeries } from "../src/domain/usage-series.js";
@@ -57,7 +57,7 @@ describe("Claude statusline collector", () => {
 
 describe("ContextUsageStore reads the estimate", () => {
   it("normalizes the sidecar's cost, and null when absent", () => {
-    const store = new ContextUsageStore(createDb(), { host: fixedHostEnvironment(), stateDir: scratch() });
+    const store = testContextUsageStore(createDb(), { host: fixedHostEnvironment(), stateDir: scratch() });
     const raw = { session_id: "s", sampled_at: new Date().toISOString(), context_window: { used_percentage: 3 } };
     expect(store.normalizeSample({ ...raw, cost: { total_cost_usd: 0.5 } }).clientCostEstimateUsd).toBe(0.5);
     expect(store.normalizeSample(raw).clientCostEstimateUsd).toBeNull();
@@ -173,7 +173,7 @@ describe("the poll tick carries the estimate into the series", () => {
       context_window: { context_window_size: 200000, used_percentage: 10, remaining_percentage: 90, total_input_tokens: 1000, total_output_tokens: 100 },
       cost: { total_cost_usd: 0.77 },
     }));
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    const monitor = new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined, undefined, new SqliteUsageSamples(db), () => []);
     await monitor.pollOnce();

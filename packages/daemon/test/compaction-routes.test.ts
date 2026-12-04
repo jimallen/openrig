@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
@@ -20,7 +21,7 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { ContextUsage } from "../src/domain/types.js";
@@ -109,7 +110,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     stateDir = mkdtempSync(join(tmpdir(), "compaction-route-"));
-    usageStore = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir });
+    usageStore = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir });
   });
 
   afterEach(() => {

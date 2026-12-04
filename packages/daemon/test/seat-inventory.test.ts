@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -46,7 +47,6 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -343,7 +343,7 @@ describe("SeatInventory: detail, ofRigWithContext and detailWithContext are each
 
   it("ofRigWithContext and detailWithContext read their extra facts inside one snapshot too (mutations M2b, M2c)", () => {
     const { facts, rig, service } = watched();
-    const store = new ContextUsageStore(opened[opened.length - 1]!, { host: fixedHostEnvironment(), stateDir: os.tmpdir() });
+    const store = testContextUsageStore(opened[opened.length - 1]!, { host: fixedHostEnvironment(), stateDir: os.tmpdir() });
     facts.readDepths = [];
     service.ofRigWithContext(rig.id, store);
     const withContext = facts.readDepths.length;

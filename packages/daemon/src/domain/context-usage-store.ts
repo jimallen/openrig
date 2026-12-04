@@ -1,16 +1,9 @@
+import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "./context-usage-sources.js";
 import type { ContextUsageSamples } from "./context-usage-samples.js";
-import Database from "better-sqlite3";
-import { join } from "node:path";
+import type Database from "better-sqlite3";
 import type { HostEnvironment } from "./host-environment.js";
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync } from "node:fs";
-import { resolveCodexDbPaths } from "./codex-thread-id.js";
 import type { ContextUsage, ContextUnknownReason } from "./types.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
-import {
-  contextUsageDirectory,
-  legacyContextUsageDirectory,
-  telemetrySidecarPath,
-} from "./telemetry-state-paths.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
@@ -31,26 +24,6 @@ export interface ContextUsageStoreOpts {
   resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
 }
 
-interface SidecarRaw {
-  context_window?: {
-    context_window_size?: number;
-    used_percentage?: number;
-    remaining_percentage?: number;
-    total_input_tokens?: number;
-    total_output_tokens?: number;
-    current_usage?: unknown;
-  };
-  session_id?: string;
-  session_name?: string;
-  /** Managed seat generation inherited by the status-line collector. Lets consumers distinguish
-   *  a canonical occupant from a retained predecessor whose launch-time --name aliases the seat. */
-  occupant_generation?: string;
-  transcript_path?: string;
-  /** Claude's statusline `cost.total_cost_usd`: a cumulative client-side estimate for the native session. */
-  cost?: { total_cost_usd?: number | null } | null;
-  sampled_at?: string;
-}
-
 interface ContextUsageRow {
   node_id: NodeId;
   session_id: string | null;
@@ -69,43 +42,16 @@ interface ContextUsageRow {
   updated_at: string;
 }
 
-interface CodexThreadRow {
-  id: string;
-  rollout_path: string;
-}
-
-interface CodexTokenUsageRaw {
-  input_tokens?: number;
-  output_tokens?: number;
-  total_tokens?: number;
-}
-
-interface CodexTokenCountEvent {
-  timestamp?: string;
-  payload?: {
-    type?: string;
-    rate_limits?: unknown;
-    info?: {
-      last_token_usage?: CodexTokenUsageRaw;
-      model_context_window?: number;
-    };
-  };
-}
-
 export class ContextUsageStore {
   readonly db: Database.Database;
   readonly healthSamples: ContextUsageSamples | undefined;
-  private stateDir: string;
-  private codexHomeDir: string | null;
-  private codexHome?: string;
+  private readonly sources: ContextUsageSources;
 
   private readonly resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
-  constructor(db: Database.Database, opts: ContextUsageStoreOpts) {
+  constructor(db: Database.Database, opts: ContextUsageStoreOpts, sources: ContextUsageSources) {
     this.db = db;
     this.healthSamples = opts.healthSamples;
-    this.stateDir = opts.stateDir;
-    this.codexHomeDir = opts.codexHomeDir ?? safeHomeDir(opts.host);
-    this.codexHome = opts.codexHome;
+    this.sources = sources;
     this.resolveOccupantBootAt = opts.resolveOccupantBootAt;
   }
 
@@ -129,46 +75,14 @@ export class ContextUsageStore {
   }
 
   /** Get the sidecar file path for a session. */
-  getSidecarPath(sessionName: string): string {
-    return telemetrySidecarPath(contextUsageDirectory(this.stateDir), sessionName);
-  }
+  getSidecarPath(sessionName: string): string { return this.sources.getSidecarPath(sessionName); }
 
-  /**
-   * GHOST-STAGE (e) Class-A 2a: remove a retiring occupant's name-keyed context sidecar so a
-   * same-name successor does not read the predecessor's frozen telemetry sample (the "gen-1 88%
-   * resurfaced as a live threshold flag" specimen). Safe by TIMING — the cutover seam
-   * (OccupantInvalidator) calls this inside SeatHandoverService.commit(), BEFORE the successor
-   * writes its own sidecar. Missing file = no-op; best-effort (a leftover is caught downstream by
-   * the freshness gate). NOTE: this is the DISK sidecar (name-keyed); the context_usage DB table is
-   * node_id-keyed + already session_mismatch-gated, so it needs no invalidation here.
-   */
-  invalidateOccupantSidecar(sessionName: SessionName): void {
-    const filePath = this.getSidecarPath(sessionName);
-    try {
-      if (existsSync(filePath)) unlinkSync(filePath);
-    } catch {
-      /* best-effort — a stale leftover is still gated by isFresh downstream */
-    }
-  }
+  /** Best-effort invalidation before a successor writes its own sidecar. */
+  invalidateOccupantSidecar(sessionName: SessionName): void { this.sources.invalidateOccupantSidecar(sessionName); }
 
   /** Read and parse a sidecar JSON file. Returns discriminated result. */
   readSidecar(sessionName: string): { ok: true; data: SidecarRaw } | { ok: false; reason: "missing_sidecar" | "parse_error" } {
-    const canonical = this.readSidecarAt(this.getSidecarPath(sessionName));
-    if (canonical.ok || canonical.reason !== "missing_sidecar") return canonical;
-    return this.readSidecarAt(
-      telemetrySidecarPath(legacyContextUsageDirectory(this.stateDir), sessionName),
-    );
-  }
-
-  private readSidecarAt(filePath: string): { ok: true; data: SidecarRaw } | { ok: false; reason: "missing_sidecar" | "parse_error" } {
-    try {
-      if (!existsSync(filePath)) return { ok: false, reason: "missing_sidecar" };
-      const content = readFileSync(filePath, "utf-8");
-      const parsed = JSON.parse(content) as SidecarRaw;
-      return { ok: true, data: parsed };
-    } catch {
-      return { ok: false, reason: "parse_error" };
-    }
+    return this.sources.readSidecar(sessionName);
   }
 
   /** Read sidecar and normalize into ContextUsage in one step. */
@@ -183,23 +97,23 @@ export class ContextUsageStore {
     const threadId = input.threadId?.trim();
     if (!threadId) return this.unknownUsage("no_data");
 
-    const thread = this.readCodexThread(threadId);
-    if (!thread?.rollout_path) return this.unknownUsage("no_data");
+    const thread = this.sources.readCodexThread(threadId);
+    if (!thread?.rolloutPath) return this.unknownUsage("no_data");
 
-    const tokenEvent = this.readLatestCodexTokenCount(thread.rollout_path);
+    const tokenEvent = this.sources.readLatestCodexTokenCount(thread.rolloutPath);
     if (!tokenEvent) return this.unknownUsage("no_data");
 
     return this.normalizeCodexTokenCount({
       event: tokenEvent,
       sessionName: input.sessionName,
       threadId,
-      transcriptPath: thread.rollout_path,
+      transcriptPath: thread.rolloutPath,
     });
   }
 
   /** Resolve an explicitly selected native thread, even before its first token count. */
   readCodexTranscriptPath(threadId: string, codexHome?: string): string | null {
-    return this.readCodexThread(threadId, codexHome)?.rollout_path ?? null;
+    return this.sources.readCodexThread(threadId, codexHome)?.rolloutPath ?? null;
   }
 
   /** Normalize raw sidecar data into a ContextUsage record. */
@@ -448,81 +362,10 @@ export class ContextUsageStore {
     }
   }
 
-  private readCodexThread(threadId: string, codexHome?: string): CodexThreadRow | null {
-    const paths = codexHome ? resolveCodexDbPaths("", "state", undefined, codexHome) : this.resolveCodexStateDbPaths();
-    for (const dbPath of paths) {
-      try {
-        const codexDb = new Database(dbPath, { readonly: true });
-        try {
-          const row = codexDb.prepare(
-            "SELECT id, rollout_path FROM threads WHERE id = ? LIMIT 1",
-          ).get(threadId) as CodexThreadRow | undefined;
-          if (row?.rollout_path) return row;
-        } finally {
-          codexDb.close();
-        }
-      } catch {
-        continue;
-      }
-    }
-    return null;
-  }
 
-  private resolveCodexStateDbPaths(): string[] {
-    return this.codexHome || this.codexHomeDir ? resolveCodexDbPaths(this.codexHomeDir ?? "", "state", undefined, this.codexHome) : [];
-  }
-
-  private readLatestCodexTokenCount(rolloutPath: string): CodexTokenCountEvent | null {
-    let content: string;
-    try {
-      content = this.readTail(rolloutPath, 4_000_000);
-    } catch {
-      return null;
-    }
-
-    const lines = content.trimEnd().split("\n").reverse();
-    for (const line of lines) {
-      if (!line.includes("\"token_count\"")) continue;
-      try {
-        const parsed = JSON.parse(line) as CodexTokenCountEvent;
-        if (parsed.payload?.type === "token_count") {
-          // Native Codex also writes quota-only updates under token_count.
-          // They carry no context measurement and must not replace its timestamp.
-          if (parsed.payload.info == null && parsed.payload.rate_limits != null) continue;
-          return parsed;
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    return null;
-  }
-
-  private readTail(filePath: string, maxBytes: number): string {
-    const stat = statSync(filePath);
-    const start = Math.max(0, stat.size - maxBytes);
-    const length = stat.size - start;
-    const fd = openSync(filePath, "r");
-    try {
-      const buffer = Buffer.alloc(length);
-      readSync(fd, buffer, 0, length, start);
-      return buffer.toString("utf-8");
-    } finally {
-      closeSync(fd);
-    }
-  }
 }
 
 function clampPercentage(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, value));
-}
-
-function safeHomeDir(host: Pick<HostEnvironment, "homeDir">): string | null {
-  try {
-    return host.homeDir();
-  } catch {
-    return null;
-  }
 }

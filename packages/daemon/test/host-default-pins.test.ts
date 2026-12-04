@@ -1,7 +1,6 @@
-import Database from "better-sqlite3";
+import { NodeContextUsageSources } from "../src/adapters/node-context-usage-sources.js";
 import { describe, expect, it } from "vitest";
 import { AgentStarterResolver } from "../src/domain/agent-starter-resolver.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { defaultCodexHome } from "../src/domain/kernel-boot.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -29,12 +28,10 @@ describe("a default folder comes from the host's home", () => {
   });
 
   it("context usage: the legacy Codex home is the host's home when none is given, and null when the host cannot say", () => {
-    const db = new Database(":memory:");
-    const named = new ContextUsageStore(db, { host: HOST, stateDir: "/pin/state" });
+    const named = new NodeContextUsageSources({ host: HOST, stateDir: "/pin/state" });
     expect(named["codexHomeDir"]).toBe("/pin/home");
-    const silent = new ContextUsageStore(db, { host: { homeDir: () => { throw new Error("no home"); } }, stateDir: "/pin/state" });
+    const silent = new NodeContextUsageSources({ host: { homeDir: () => { throw new Error("no home"); } }, stateDir: "/pin/state" });
     expect(silent["codexHomeDir"]).toBeNull();
-    db.close();
   });
 
   it("kernel boot: the Codex home the readiness probe reads is CODEX_HOME, else <home>/.codex", () => {

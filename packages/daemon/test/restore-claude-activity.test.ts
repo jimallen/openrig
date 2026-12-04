@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -30,7 +31,6 @@ import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ProjectionEntry, ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -176,7 +176,7 @@ describe("contained Claude restore activity resources", () => {
     expect(fs.existsSync(path.join(cwd, "CLAUDE.md"))).toBe(false);
     if (pod) expect(adapter.launchHarness).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resumeToken: token }));
     const beforePoll = owned(); const writeCount = writes.filter(w => w.file === settingsPath).length;
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), adapter);
+    const monitor = new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), adapter);
     await monitor.pollOnce(); monitor.stop();
     expect(writes.filter(w => w.file === settingsPath).length).toBeGreaterThan(writeCount);
     expect(owned()).toEqual(beforePoll);

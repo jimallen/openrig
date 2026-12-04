@@ -1,9 +1,9 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { describe, it, expect } from "vitest";
 import BetterSqlite3 from "better-sqlite3";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -20,7 +20,7 @@ function read(events: unknown[]) {
     native.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
     native.prepare("INSERT INTO threads VALUES (?, ?)").run("thread", rollout);
     writeFileSync(rollout, events.map(event => JSON.stringify(event)).join("\n") + "\n");
-    const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: root, codexHomeDir: root });
+    const store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: root, codexHomeDir: root });
     return store.readCodexAndNormalize({ threadId: "thread", sessionName: mintSessionName("seat@rig") });
   } finally { native.close(); db.close(); rmSync(root, { recursive: true, force: true }); }
 }

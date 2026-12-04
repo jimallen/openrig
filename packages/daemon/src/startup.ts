@@ -1,3 +1,4 @@
+import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.js";
 import { SqliteRuntimeVerifications } from "./adapters/sqlite-runtime-verifications.js";
 import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
 import { SqliteAgentActivitySessions } from "./adapters/sqlite-agent-activity-sessions.js";
@@ -1580,15 +1581,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // adoption-boundary capture (SessionReconciler) and FR-4 snapshot null-fill (refresher).
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
-  const contextUsageStore = new ContextUsageStore(db, {
+  const contextUsageOpts = {
     healthSamples: new SqliteContextUsageSamples(db),
     host: hostEnvironment,
     stateDir: OPENRIG_HOME,
     codexHome: configuredCodexHome,
     // GHOST-STAGE (c-id): reject context readings from before the live occupant booted (prior
     // generation) so a frozen pre-handover sample can't drive the threshold. null = UNKNOWN (inert).
-    resolveOccupantBootAt: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt.text ?? null,
-  });
+    resolveOccupantBootAt: (nodeId: NodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt.text ?? null,
+  };
+  const contextUsageStore = new ContextUsageStore(db, contextUsageOpts, new NodeContextUsageSources(contextUsageOpts));
   // workspaces-pocg.9 U6a: the usage series port, one adapter for the detectors, the provider windows, the context monitor and (in server.ts) the telemetry reads.
   const usageSamples = new SqliteUsageSamples(db);
   const { HealthProjectionService, LiveContextHealthSource } = await import("./domain/health/health-detectors.js");

@@ -1,3 +1,5 @@
+import { NodeContextUsageSources } from "../src/adapters/node-context-usage-sources.js";
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Run in CI's clean HOME, without provider credentials. Every executable below is a fixture.
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,7 +13,6 @@ import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js"
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -105,7 +106,7 @@ it("adapter capture and context usage read the selected root", async () => {
   const a = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, codexHome: f.selected, resolveHomeDirByPid: () => f.home });
   expect(await a["readThreadIdFromLogs"](42)).toBe('second');
   const db = new Database(':memory:');
-  try { const s = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: f.root, codexHomeDir: f.home, codexHome: f.selected }); expect(s["resolveCodexStateDbPaths"]()).toEqual([path.join(f.selected, 'state_5.sqlite')]); }
+  try { const opts = { host: fixedHostEnvironment(), stateDir: f.root, codexHomeDir: f.home, codexHome: f.selected }; const s = testContextUsageStore(db, opts); expect(new NodeContextUsageSources(opts).resolveCodexStateDbPaths()).toEqual([path.join(f.selected, 'state_5.sqlite')]); expect(s.readCodexTranscriptPath('second')).toBe(path.join(f.selected, 'rollout.jsonl')); expect(s.readCodexTranscriptPath('first')).toBeNull(); }
   finally { db.close(); }
 });
 it("seatless startup, disable and projection preserve the other home's bytes; startup readers share the selection", async () => {
@@ -133,8 +134,10 @@ it("seatless startup, disable and projection preserve the other home's bytes; st
     if (!("current" in protection)) throw new Error("expected a live protected-path source");
     expect(protection.current().files).toContain(path.join(f.selected, "auth.json"));
     expect(first.deps.pluginDiscoveryService!["opts"].codexCacheDir).toBe(path.join(f.selected, 'plugins/cache'));
-    seed(f.selected, 'second');
-    expect(first.deps.contextUsageStore!["resolveCodexStateDbPaths"]()).toEqual([path.join(f.selected, 'state_5.sqlite')]);
+    seed(f.selected, 'second'); seed(path.join(f.home, '.codex'), 'first');
+    expect(first.deps.contextUsageStore!.readCodexTranscriptPath('second')).toBe(path.join(f.selected, 'rollout.jsonl'));
+    expect(first.deps.contextUsageStore!.readCodexTranscriptPath('first')).toBeNull();
+    fs.unlinkSync(path.join(f.home, '.codex', 'logs_2.sqlite')); fs.unlinkSync(path.join(f.home, '.codex', 'state_5.sqlite'));
     expect(await first.deps.resumeMetadataRefresher!["readCodexThreadIdByPid"](42, 'Sat Oct  3 00:00:00 2026')).toBe('second');
     expect(fs.readFileSync(f.firstConfig)).toEqual(before);
   } finally { first.db.close(); }

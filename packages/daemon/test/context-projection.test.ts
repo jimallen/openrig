@@ -1,7 +1,8 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -16,7 +17,7 @@ describe("Context Usage Projection", () => {
   beforeEach(() => {
     db = createFullTestDb();
     setup = createTestApp(db);
-    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
+    store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
   });
 
   afterEach(() => { db.close(); });

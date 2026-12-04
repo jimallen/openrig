@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./context-usage-store.js";
 import { withSeatEffortReads } from "./seat-effort-reads.js";
 import { SqliteRuntimeVerifications } from "../../src/adapters/sqlite-runtime-verifications.js";
 import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
@@ -139,7 +140,6 @@ import { UpCommandRouter } from "../../src/domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { SessionReconciler } from "../../src/domain/session-reconciler.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
-import { ContextUsageStore } from "../../src/domain/context-usage-store.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
@@ -507,7 +507,7 @@ export function createTestApp(
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
-  const contextUsageStore = new ContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
+  const contextUsageStore = testContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),
     rigRepo,

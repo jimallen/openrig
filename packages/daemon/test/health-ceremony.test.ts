@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -16,7 +17,6 @@ import { HealthProjectionService, LiveContextHealthSource } from "../src/domain/
 
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health/health-context.js";
@@ -148,7 +148,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: timeTextOf(at), totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
     }
   })();
-  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: new SqliteSessionRecords(sessions.db), contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
+  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: new SqliteSessionRecords(sessions.db), contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
   const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);
   write(95, 10000); const ids = projection.list({ limit: 200 }).records.map((r) => r.id);

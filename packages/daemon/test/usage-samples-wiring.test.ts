@@ -1,3 +1,4 @@
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // 51-08 A1 — the WIRING pin: the series accrues from the REAL 30s tick
 // (ContextMonitor.pollOnce), not from a store call a test makes directly.
@@ -13,7 +14,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { providerWindowSamplesFromSignals, type ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
@@ -43,7 +44,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
-    store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
+    store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
     samples = new SqliteUsageSamples(db);
     providerRows = [];
 

@@ -1,4 +1,5 @@
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -16,7 +17,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
-import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 
 import { compactNodeProjection } from "../../cli/src/commands/ps.js";
 import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
@@ -63,7 +63,7 @@ describe("ContextMonitor readiness ownership", () => {
     return { rig, node, session };
   }
   function makeMonitor(runtime: string, checkReady: (binding: NodeBinding) => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    return new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       undefined, undefined, { [runtime]: { checkReady } });
   }
   function state(id: string) {
