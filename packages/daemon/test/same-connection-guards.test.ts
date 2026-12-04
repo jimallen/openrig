@@ -1,3 +1,4 @@
+import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -209,6 +210,8 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "domain/package-install-service.ts", text: "PackageInstallService: installRepo must share the same db handle",
+    act: (db, other) => new PackageInstallService({ ...createTestApp(db), packageRepo: createTestApp(other).packageRepo }) },
   { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
     act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ db, identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",

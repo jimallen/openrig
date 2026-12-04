@@ -11,7 +11,7 @@ import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.j
 import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
 import { packagesSchema } from "../src/db/migrations/008_packages.js";
 import { installJournalSchema } from "../src/db/migrations/009_install_journal.js";
-import { PackageRepository } from "../src/domain/package-repository.js";
+import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -136,5 +136,25 @@ describe("PackageRepository", () => {
 
     const notFound = repo.getPackage("nonexistent-id");
     expect(notFound).toBeNull();
+  });
+});
+
+describe("package catalog port", () => {
+  it("keeps damaged timestamps and counts installs with the latest row breaking timestamp ties", () => {
+    const db = setupDb();
+    try {
+      const repo = new PackageRepository(db);
+      const first = repo.createPackage({ name: "catalog-one", version: "1", sourceKind: "local", sourceRef: "/one", manifestHash: "h1" });
+      const empty = repo.createPackage({ name: "catalog-empty", version: "1", sourceKind: "local", sourceRef: "/empty", manifestHash: "h2" });
+      db.prepare("UPDATE packages SET created_at = ? WHERE id = ?").run("damaged time", first.id);
+      const insert = db.prepare("INSERT INTO package_installs (id, package_id, target_root, scope, status, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+      insert.run("i1", first.id, "/one", "project_shared", "planned", "2026-01-01 00:00:00");
+      insert.run("i2", first.id, "/one", "project_shared", "applied", "2026-01-01 00:00:00");
+      expect(repo.getPackage(first.id)?.createdAt).toBe("damaged time");
+      expect(repo.listPackages().map((x) => x.id)).toEqual([first.id, empty.id]);
+      const summaries = repo.listPackageSummaries();
+      expect(summaries.find((x) => x.id === first.id)).toMatchObject({ createdAt: "damaged time", installCount: 2, latestInstallStatus: "applied" });
+      expect(summaries.find((x) => x.id === empty.id)).toMatchObject({ installCount: 0, latestInstallStatus: null });
+    } finally { db.close(); }
   });
 });

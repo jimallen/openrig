@@ -19,7 +19,7 @@ import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
-import { PackageRepository } from "../src/domain/package-repository.js";
+import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 import { InstallRepository } from "../src/domain/install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
@@ -1564,7 +1564,7 @@ exports:
     const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(exec, { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, db });
-    const packageRepo = new (await import("../src/domain/package-repository.js")).PackageRepository(db);
+    const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
     const installRepo = new (await import("../src/domain/install-repository.js")).InstallRepository(db);
     const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
     const installVerifier = new (await import("../src/domain/install-verifier.js")).InstallVerifier(installRepo, packageRepo, { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) });

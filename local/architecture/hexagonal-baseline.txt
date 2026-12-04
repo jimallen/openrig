@@ -40,7 +40,6 @@ src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
 src/domain/node-launcher.ts better-sqlite3 type upstream
 src/domain/package-install-service.ts better-sqlite3 type upstream
-src/domain/package-repository.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts node:fs value upstream
 src/domain/plugin-discovery-service.ts node:fs value upstream
 src/domain/policies/idle-gate-qitem.ts better-sqlite3 type upstream

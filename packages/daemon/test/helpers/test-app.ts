@@ -165,7 +165,7 @@ import { CodexResumeAdapter } from "../../src/adapters/codex-resume.js";
 import type { TmuxAdapter } from "../../src/adapters/tmux.js";
 import type { ExecFn } from "../../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./probe-from-has-session.js";
-import { PackageRepository } from "../../src/domain/package-repository.js";
+import { SqlitePackageRepository as PackageRepository } from "../../src/adapters/sqlite-package-repository.js";
 import { InstallRepository } from "../../src/domain/install-repository.js";
 import { InstallEngine } from "../../src/domain/install-engine.js";
 import { InstallVerifier } from "../../src/domain/install-verifier.js";

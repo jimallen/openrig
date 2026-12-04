@@ -170,7 +170,7 @@ import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import { RigInstantiator } from "./domain/rigspec-instantiator.js";
 import { Reconciler } from "./domain/reconciler.js";
 import { RigEdgeService } from "./domain/rig-edge-service.js";
-import { PackageRepository } from "./domain/package-repository.js";
+import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
 import { InstallRepository } from "./domain/install-repository.js";
 import { InstallEngine } from "./domain/install-engine.js";
 import { InstallVerifier } from "./domain/install-verifier.js";
@@ -1182,7 +1182,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   logStartupPhase("transcript resume complete");
   // Phase 4: Package install services
-  const packageRepo = new PackageRepository(db);
+  const packageRepo = new SqlitePackageRepository(db);
   const installRepo = new InstallRepository(db);
   const engineFsOps = {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),

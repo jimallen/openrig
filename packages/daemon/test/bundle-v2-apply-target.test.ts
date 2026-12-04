@@ -21,7 +21,7 @@ import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
-import { PackageRepository } from "../src/domain/package-repository.js";
+import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 import { InstallRepository } from "../src/domain/install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";

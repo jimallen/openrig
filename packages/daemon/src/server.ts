@@ -682,7 +682,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.rigRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
     throw new Error("createApp: rigInstantiator must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.packageRepo.db)) {
+  if (!deps.packageRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
     throw new Error("createApp: packageRepo must share the same db handle");
   }
   if (!deps.rigRepo.sharesConnectionWith(deps.installRepo.db)) {

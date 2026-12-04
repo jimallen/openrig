@@ -44,8 +44,8 @@ export class PackageInstallService {
   private installVerifier: InstallVerifier;
 
   constructor(deps: PackageInstallServiceDeps) {
-    this.db = deps.packageRepo.db;
-    if (deps.installRepo.db !== this.db) throw new Error("PackageInstallService: installRepo must share the same db handle");
+    this.db = deps.installRepo.db;
+    if (!deps.packageRepo.sharesConnectionWith(this.db)) throw new Error("PackageInstallService: installRepo must share the same db handle");
     this.packageRepo = deps.packageRepo;
     this.installEngine = deps.installEngine;
     this.installVerifier = deps.installVerifier;
