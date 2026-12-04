@@ -18,25 +18,24 @@ interface RigSpecExporterDeps {
 }
 
 export class RigSpecExporter {
-  readonly db: import("better-sqlite3").Database;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private podRepo: PodRepository | null;
 
   constructor(deps: RigSpecExporterDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.sessionRegistry.db)) {
+    if (!deps.rigRepo.isConnectionSharedBy(deps.sessionRegistry)) {
       throw new Error("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
     }
     if (deps.podRepo && !deps.rigRepo.isConnectionSharedBy(deps.podRepo)) {
       throw new Error("RigSpecExporter: podRepo must share the same db handle");
     }
-    this.db = deps.sessionRegistry.db;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.podRepo = deps.podRepo ?? null;
   }
+
+  /** Transitional connection identity for createApp's same-connection guard. */
+  sharesConnectionWith(handle: unknown): boolean { return this.rigRepo.sharesConnectionWith(handle); }
 
   exportRig(rigId: RigId): LegacyRigSpec | RigSpec {
     const rig = this.rigRepo.getRig(rigId);

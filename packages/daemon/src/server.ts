@@ -673,7 +673,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.rigRepo.sharesConnectionWith(deps.restoreOrchestrator.db)) {
     throw new Error("createApp: restoreOrchestrator must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.rigSpecExporter.db)) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecExporter)) {
     throw new Error("createApp: rigSpecExporter must share the same db handle");
   }
   if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecPreflight)) {

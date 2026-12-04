@@ -165,6 +165,9 @@ export class SessionRegistry {
     this.db = db;
   }
 
+  /** Transitional connection identity for collaborators that share this registry's database. */
+  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+
   registerSession(
     nodeId: NodeId,
     sessionName: SessionName,
