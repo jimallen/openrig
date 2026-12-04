@@ -236,6 +236,15 @@ describe("Codex runtime adapter", () => {
     expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
   });
 
+  it("keeps the captured Codex loading screen unready through the adapter", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/codex-0.172-loading-sj73.txt", import.meta.url), "utf8");
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(paneContent)) });
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
+    const readiness = await adapter.checkReady(makeBinding());
+    expect(readiness.ready).toBe(false);
+    expect(readiness.code).toBe("awaiting_runtime");
+  });
+
   // T7: checkReady returns true for responsive session
   it("checkReady returns true for responsive session", async () => {
     const tmux = mockTmux({ hasSession: vi.fn(async () => true) });

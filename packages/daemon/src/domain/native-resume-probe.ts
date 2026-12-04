@@ -229,6 +229,13 @@ export function assessNativeResumeProbe(
         detail: "Codex is waiting for hook trust approval before the session can become interactive.",
       };
     }
+    if (looksLikeCodexLoading(paneContent)) {
+      return {
+        status: "inconclusive",
+        code: "awaiting_runtime",
+        detail: "Codex is still loading and has not reached an interactive conversation.",
+      };
+    }
     if (looksLikeCodexTui(paneContent)) {
       return {
         status: "resumed",
@@ -371,6 +378,14 @@ function hasCodexComposer(paneContent: string): boolean {
     const hasPrompt = text.startsWith("›") || text.startsWith("»");
     return hasPrompt && !/^\d+\.\s/.test(text.slice(1).trimStart());
   });
+}
+
+/** Codex 0.172 renders a composer during startup; its header's next line is still `loading`. */
+function looksLikeCodexLoading(paneContent: string): boolean {
+  const headers = [...paneContent.matchAll(/^[ \t]*>_[ \t]+OpenAI Codex \(v[^)\r\n]+\)[ \t]*\r?$/gm)];
+  const header = headers.at(-1);
+  if (!header || header.index === undefined) return false;
+  return /^\r?\n[ \t]*loading[ \t]*(?:\r?\n|$)/i.test(paneContent.slice(header.index + header[0].length));
 }
 
 function looksLikeCodexTui(paneContent: string): boolean {
