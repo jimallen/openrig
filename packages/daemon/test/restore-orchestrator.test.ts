@@ -874,7 +874,7 @@ describe("RestoreOrchestrator", () => {
     const off = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "codex", cwd: WORK_DIR });
     const damaged = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "codex", cwd: WORK_DIR });
     const declaration = { command: "/opt/mcpls", args: ["--x"], enabled_tools: ["get_hover"] };
-    db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?")
+    db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?")
       .run(JSON.stringify({ lsp: { declaration, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: "t", commandPath: "/opt/mcpls", commandSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", argFiles: [] } }), on.id);
     db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?").run("{bad", damaged.id);
 

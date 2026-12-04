@@ -42,9 +42,9 @@ describe("mcp_servers: the declaration a codex member may carry", () => {
     expect(member.mcpServers).toEqual({ lsp: { command: "/opt/mcpls/bin/mcpls", args: ["--workspace-trust", "untrusted"], enabledTools: TOOLS, startupTimeoutSec: 30, toolTimeoutSec: 60 } });
   });
 
-  it("is refused on a non-codex member", () => {
-    expect(errorsOf({ ...spec({ mcp_servers: { lsp: server() } }), pods: [{ id: "verify", label: "V", members: [{ id: "ops", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: ".", mcp_servers: { lsp: server() } }], edges: [] }] }))
-      .toContain('pods[0].members[0].mcp_servers: only valid when runtime is "codex"');
+  it("is refused on an unsupported runtime (terminal)", () => {
+    expect(errorsOf({ ...spec({ mcp_servers: { lsp: server() } }), pods: [{ id: "verify", label: "V", members: [{ id: "ops", agent_ref: "local:agents/impl", profile: "default", runtime: "terminal", cwd: ".", mcp_servers: { lsp: server() } }], edges: [] }] }))
+      .toContain("pods[0].members[0].mcp_servers: only valid when runtime is one of: codex, claude-code, pi");
   });
 
   it("requires enabled_tools", () => {

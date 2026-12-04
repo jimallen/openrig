@@ -8,7 +8,10 @@
 // orchestrator maps to the awaiting-decision stop-and-ask — never a silent
 // fresh start.
 
+import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -58,6 +61,10 @@ interface PiResumeOptions {
   launchMode?: PiLaunchMode;
   /** Test seam for interactive TUI extension discovery. */
   tuiAssetsDir?: string;
+  /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`) by session name. */
+  readSeatMcpServersFor?: (sessionName: SessionName) => SeatMcpSelection;
+  /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
+  mcpTrustIo?: PathJudgeIo;
 }
 
 export class PiResumeAdapter implements PiSeatResume {
@@ -98,6 +105,14 @@ export class PiResumeAdapter implements PiSeatResume {
     const seat = piSeatPaths(this.paths.stateRoot, tmuxSessionName);
     this.fs.mkdirp(seat.agentDir);
     this.fs.mkdirp(seat.sessionsDir);
+
+    if (this.runtime === "pi" && this.options.readSeatMcpServersFor) {
+      const rendered = renderPiSeatMcpConfig(this.options.readSeatMcpServersFor(tmuxSessionName), cwd, this.options.mcpTrustIo);
+      if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
+      if (rendered.active) {
+        this.fs.writeFile(nodePath.join(seat.agentDir, "mcp.json"), rendered.mcpJson);
+      }
+    }
 
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a
     // prior runner instance BEFORE typing the command; verifyResume trusts

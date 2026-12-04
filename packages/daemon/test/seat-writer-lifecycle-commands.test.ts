@@ -86,7 +86,7 @@ describe("each command writes and appends its event in one transaction", () => {
 
   it("changeMcpServer on a database without the MCP column writes nothing and appends nothing (not-written)", () => {
     const w = world();
-    w.raw.exec("ALTER TABLE nodes DROP COLUMN codex_mcp_servers");
+    w.raw.exec("ALTER TABLE nodes DROP COLUMN seat_mcp_servers");
     expect(w.writer.changeMcpServer(w.id, "srv", null, ev(w, "mcp"))).toEqual({ kind: "not-written" });
     expect(events(w.raw)).toEqual([]);
   });
@@ -159,7 +159,7 @@ describe("MCP and fresh launch audit failures roll back their seat writes", () =
     const entry = { declaration: { command: "server" }, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: parseInstant("2001-01-01T00:00:00.000Z"),
       commandPath: "/bin/server", commandSha256: "hash", argFiles: [], specSource: "recorded" as const, specSha256: "spec-hash" };
     expect(() => w.writer.changeMcpServer(w.id, "srv", entry, ev(w, "mcp"))).toThrow("injected audit failure");
-    expect(nodeRow(w.raw, w.node.id).codex_mcp_servers).toBeNull();
+    expect(nodeRow(w.raw, w.node.id).seat_mcp_servers).toBeNull();
     expect(events(w.raw)).toEqual([]);
   });
 

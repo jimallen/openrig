@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import nodePath from "node:path";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
+import { renderClaudeSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -45,6 +49,12 @@ interface ClaudeResumeOptions {
    *  adapter's ensureCodeModeAccepted). Best effort: a failure is logged and the restore goes ahead. */
   /** workspaces-o9o.123: records Code Mode's one-time answer in the seat's own Claude home; returns what it did not do, as warnings. */
   prepareCodeMode?: (binding: { nodeId?: NodeId; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
+  /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
+  readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+  /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
+  mcpTrustIo?: PathJudgeIo;
+  /** HarnessTax 3C: directory where per-seat Claude `--mcp-config` files are written. */
+  mcpConfigRoot?: string;
 }
 
 export class ClaudeResumeAdapter implements ClaudeSeatResume {
@@ -122,8 +132,26 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     const posture = claudePostureFlag(process.env, resolvedPosture, selectedPermissionMode);
     const appliedLaunch = observeClaudePermission(posture);
     const permissionMode = posture + operationalLaunchArg("claude-code", choice);
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
-      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)} --resume ${shellQuote(resumeToken!)}`;
+    let mcpArgv: string[] = [];
+    let mcpArg = "";
+    if (nodeId && this.options.readSeatMcpServers) {
+      const rendered = renderClaudeSeatMcpConfig(this.options.readSeatMcpServers(nodeId), cwd, this.options.mcpTrustIo);
+      if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
+      if (rendered.active) {
+        if (!this.options.mcpConfigRoot) {
+          return { ok: false, code: "resume_failed", message: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files" };
+        }
+        const safeName = tmuxSessionName.replace(/[^A-Za-z0-9._@-]/g, "_");
+        const configPath = nodePath.join(this.options.mcpConfigRoot, `${safeName}.mcp.json`);
+        fs.mkdirSync(this.options.mcpConfigRoot, { recursive: true });
+        fs.writeFileSync(configPath, rendered.configJson, { encoding: "utf-8", mode: 0o600 });
+        const allowed = rendered.allowedTools.join(",");
+        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];
+        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
+      }
+    }
+    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
+      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg} --resume ${shellQuote(resumeToken!)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and
     // sendShellCommand owns the Enter and its C-c cleanup.

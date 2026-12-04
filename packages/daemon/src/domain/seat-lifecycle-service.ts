@@ -7,7 +7,7 @@ import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoMode
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
 import { validatePiRetainedMemberFields } from "./rigspec-schema.js";
 import { diffRetainedClaudeFields, diffRetainedPiFields, diffSeatIdentity, envNameChanges, specClaudeFields, specRetainedFields, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
-import { MCP_SERVER_NAME, isPrototypeName, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
+import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -635,7 +635,7 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
     const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
-    if (node.runtime !== "codex") return { ok: false, code: "mcp_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; MCP servers from the rig spec apply to codex seats only.` };
+    if (!isMcpSupportedRuntime(node.runtime)) return { ok: false, code: "mcp_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; MCP servers from the rig spec apply to ${MCP_SUPPORTED_RUNTIMES.join(", ")} seats only.` };
     const before = this.seats.mcpServersOn(seatId(seat.rigId, seat.logicalId));
     if (before === null) return { ok: false, code: "mcp_unavailable", message: "This seat's stored MCP selection cannot be read; nothing was changed." };
     const from: "on" | "off" = before.includes(input.server) ? "on" : "off";
@@ -660,7 +660,7 @@ export class SeatLifecycleService {
     // Jim's rule (2026-10-20): a seat that is not full_bypass may switch a server on, with a warning, because
     // Codex does not sandbox MCP servers. Posture is resolved as an in-place restart resolves it.
     let warning: string | null = null;
-    if (input.state === "on") {
+    if (input.state === "on" && node.runtime === "codex") {
       let posture: string;
       try {
         posture = this.seats.permissionLaunchOverride(seatId(seat.rigId, seat.logicalId), "codex").launchPosture
@@ -684,7 +684,7 @@ export class SeatLifecycleService {
       });
       if (outcome.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
       if (outcome.kind === "written") this.eventBus.notifySubscribers(outcome.event);
-      if (outcome.kind !== "written") return { ok: false, code: "mcp_unavailable", message: `The MCP selection for seat "${input.seatRef}" was not saved (this daemon's database has no nodes.codex_mcp_servers column, or no row matched); nothing changed.` };
+      if (outcome.kind !== "written") return { ok: false, code: "mcp_unavailable", message: `The MCP selection for seat "${input.seatRef}" was not saved (this daemon's database has no nodes.seat_mcp_servers column, or no row matched); nothing changed.` };
     }
     return {
       ok: true, seat, server: input.server, from, to: input.state, changed, declaredIn: entry?.declaredIn ?? null,

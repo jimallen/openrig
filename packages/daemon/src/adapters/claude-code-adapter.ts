@@ -1,6 +1,8 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
+import { renderClaudeSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { claudeForkHomeRefusal } from "../domain/provider/claude/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
@@ -129,6 +131,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private recordProjection: (targetPath: string, content: string) => void;
   private projectionLedger?: ProjectionLedger;
   private pluginCopyClaims?: PluginCopyClaims;
+  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+  private mcpTrustIo?: PathJudgeIo;
+  private mcpConfigRoot: string | null;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -162,6 +167,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     projectionLedger?: ProjectionLedger;
     /** workspaces-o9o.25 (verify-sec review): which seats still project each plugin file. Absent: nothing is removed. */
     pluginCopyClaims?: PluginCopyClaims;
+    /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
+    readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+    /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
+    mcpTrustIo?: PathJudgeIo;
+    /** HarnessTax 3C: directory where per-seat Claude `--mcp-config` files are written (defaults to `<stateDir>/state/claude-mcp`). */
+    mcpConfigRoot?: string;
   }) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
@@ -170,6 +181,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.sessionIdFactory = deps.sessionIdFactory ?? randomUUID;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.stateDir = deps.stateDir ?? null;
+    this.readSeatMcpServers = deps.readSeatMcpServers;
+    this.mcpTrustIo = deps.mcpTrustIo;
+    this.mcpConfigRoot = deps.mcpConfigRoot ?? (deps.stateDir ? nodePath.join(deps.stateDir, "state", "claude-mcp") : null);
     this.collectorAssetPath = deps.collectorAssetPath ?? null;
     this.autoDriveProviderPrompts = deps.autoDriveProviderPrompts ?? false;
     this.nativeInboxEnabled = deps.nativeInboxEnabled ?? (() => false);
@@ -396,6 +410,29 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const remoteControlArgv = claudeRemoteControlArgs(binding.remoteControl, opts.name);
     const remoteControlArg = claudeRemoteControlArg(binding.remoteControl, opts.name);
 
+    // HarnessTax 3C: per-seat activated MCP servers rendered into an isolated file under
+    // `<mcpConfigRoot>/<session>.mcp.json` with `--strict-mcp-config` + `--allowedTools`.
+    // Zero activated servers → empty args (100% byte-identical launch command).
+    let mcpArgv: string[] = [];
+    let mcpArg = "";
+    if (this.readSeatMcpServers) {
+      const rendered = renderClaudeSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo);
+      if (!rendered.ok) return { ok: false, error: rendered.error };
+      if (rendered.active) {
+        if (!this.mcpConfigRoot) {
+          return { ok: false, error: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files" };
+        }
+        const safeName = binding.tmuxSession.replace(/[^A-Za-z0-9._@-]/g, "_");
+        const configPath = nodePath.join(this.mcpConfigRoot, `${safeName}.mcp.json`);
+        this.fs.mkdirp(this.mcpConfigRoot);
+        this.fs.writeFile(configPath, rendered.configJson);
+        if (this.fs.chmod) try { this.fs.chmod(configPath, 0o600); } catch { /* best-effort */ }
+        const allowed = rendered.allowedTools.join(",");
+        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];
+        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
+      }
+    }
+
     // Fork branch: `claude --resume <parent> --fork-session --session-id <fork> --name <seat>`
     // (Claude Code 2.0.73 or later). The fork's own id is chosen here, like a fresh launch's,
     // so the parent token is NEVER persisted onto the new seat record (identity-honesty
@@ -415,12 +452,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const forkHomeRefusal = this.forkHomeRefusal(binding.nodeId, parentId);
       if (forkHomeRefusal) return { ok: false, error: forkHomeRefusal };
       const forkSessionId = this.sessionIdFactory();
-      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv,
+      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv,
         "--resume", parentId, "--fork-session", "--session-id", forkSessionId, `--name=${opts.name}`], managedEnv(undefined))
         // The non-managed command text is parsed by the pane shell, so the
         // parent id needs the same quoting as --model/--effort above (and as
         // the codex fork path) — a hostile id must not leave --resume.
-        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
+        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
       // Every branch stages the command: only the source line is typed into the pane shell.
       const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
         : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -435,11 +472,11 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
 
     const generatedSessionId = opts.resumeToken ? null : this.sessionIdFactory();
-    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv,
+    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv,
       ...(opts.resumeToken ? ["--resume", opts.resumeToken] : ["--session-id", generatedSessionId!]), `--name=${opts.name}`],
       managedEnv(opts.resumeToken ? claudeResumeLaunchEnv(opts.resumeToken) : undefined)) : opts.resumeToken
-      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
-      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
+      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
+      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
 
     const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
       : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment

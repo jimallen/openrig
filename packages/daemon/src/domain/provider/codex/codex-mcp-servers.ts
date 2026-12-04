@@ -67,12 +67,19 @@ export function isPrototypeName(name: string): boolean {
   return name === "__proto__" || Object.prototype.hasOwnProperty.call(Object.prototype, name);
 }
 
+export const MCP_SUPPORTED_RUNTIMES = ["codex", "claude-code", "pi"] as const;
+export type McpSupportedRuntime = (typeof MCP_SUPPORTED_RUNTIMES)[number];
+
+export function isMcpSupportedRuntime(runtime: unknown): runtime is McpSupportedRuntime {
+  return typeof runtime === "string" && (MCP_SUPPORTED_RUNTIMES as readonly string[]).includes(runtime);
+}
+
 /** Shape errors for one member's `mcp_servers` block (empty = valid). Reads nothing from disk. */
 export function validateMcpServersBlock(raw: unknown, runtime: unknown, prefix: string): string[] {
   const at = `${prefix}.mcp_servers`;
   if (!isMapping(raw)) return [`${at}: must be a mapping of server name to server`];
   const errors: string[] = [];
-  if (runtime !== "codex") errors.push(`${at}: only valid when runtime is "codex"`);
+  if (!isMcpSupportedRuntime(runtime)) errors.push(`${at}: only valid when runtime is one of: ${MCP_SUPPORTED_RUNTIMES.join(", ")}`);
   const names = Object.keys(raw);
   if (names.length === 0) errors.push(`${at}: must declare at least one server (omit the key instead)`);
   for (const name of names) {

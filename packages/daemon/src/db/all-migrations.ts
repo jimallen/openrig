@@ -144,6 +144,7 @@ import { personaLaunchProvenanceSchema } from "./migrations/141_persona_launch_p
 import { outboxReplaceKeySchema } from "./migrations/142_outbox_replace_key.js";
 import { pendingRenewalSchema } from "./migrations/143_pending_renewal.js";
 import { rigManagedBlockDestinationsSchema } from "./migrations/144_rig_managed_block_destinations.js";
+import { nodeSeatMcpServersSchema } from "./migrations/145_node_seat_mcp_servers.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
 import { seatMessageSchema } from "./migrations/122_seat_message.js";
 
@@ -303,5 +304,6 @@ export const ALL_MIGRATIONS: Migration[] = [
   outboxReplaceKeySchema,
   pendingRenewalSchema,
   rigManagedBlockDestinationsSchema,
+  nodeSeatMcpServersSchema,
   watchdogDeliveryRetrySchema,
 ];

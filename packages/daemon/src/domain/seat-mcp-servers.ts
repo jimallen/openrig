@@ -18,7 +18,8 @@ import type { NodeId } from "./node-id.js";
 import type { Instant } from "./time-values.js";
 
 /**
- * One seat instance's switched-on Codex MCP servers (`nodes.codex_mcp_servers`, JSON).
+ * One seat instance's switched-on MCP servers (`nodes.seat_mcp_servers`, JSON; migrated from
+ * `codex_mcp_servers` in migration 145). Supports codex, claude-code, and pi seats.
  *
  * A rig spec member DECLARES a server; every seat instance of that member starts with it OFF. `rig seat
  * set-mcp <seat> <name> on` reads the declaration from the rig's RECORDED spec source as that file is now
@@ -49,8 +50,8 @@ type Stored = Record<string, StoredSeatMcpServer>;
 
 function readColumn(db: Database.Database, nodeId: NodeId): { present: boolean; value: string | null } {
   try {
-    const row = db.prepare("SELECT codex_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { codex_mcp_servers: string | null } | undefined;
-    return { present: true, value: row?.codex_mcp_servers ?? null };
+    const row = db.prepare("SELECT seat_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { seat_mcp_servers: string | null } | undefined;
+    return { present: true, value: row?.seat_mcp_servers ?? null };
   } catch {
     return { present: false, value: null }; // an older database without the column: nothing is switched on
   }
@@ -104,7 +105,7 @@ export function writeSeatMcpServer(db: Database.Database, nodeId: NodeId, name: 
   const stored = new Map<string, StoredSeatMcpServer>(parsed.ok ? Object.entries(parsed.stored) : []);
   if (entry) stored.set(name, entry); else stored.delete(name);
   const value = stored.size ? JSON.stringify(Object.fromEntries(stored)) : null;
-  return db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?").run(value, nodeId).changes > 0;
+  return db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run(value, nodeId).changes > 0;
 }
 
 export const declarationSha256 = (declaration: Record<string, unknown>) =>

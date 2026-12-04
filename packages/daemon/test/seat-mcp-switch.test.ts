@@ -63,7 +63,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
-  const column = (nodeId: string) => (db.prepare("SELECT codex_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { codex_mcp_servers: string | null }).codex_mcp_servers;
+  const column = (nodeId: string) => (db.prepare("SELECT seat_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { seat_mcp_servers: string | null }).seat_mcp_servers;
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
   beforeEach(() => {
@@ -180,10 +180,10 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     ["a spec whose seat now names another agent", "mcp_spec_source_changed"],
     ["a command inside the seat's working directory", "mcp_server_unusable"],
     ["a command that does not exist", "mcp_server_unusable"],
-    ["a non-codex seat", "mcp_unsupported_runtime"],
+    ["an unsupported runtime seat", "mcp_unsupported_runtime"],
     ["no actor", "missing_actor"],
   ])("refuses %s, and stores and audits nothing", async (label, code) => {
-    const s = seat("eztrack", { spec: label !== "no recorded spec source", runtime: label === "a non-codex seat" ? "claude-code" : "codex" });
+    const s = seat("eztrack", { spec: label !== "no recorded spec source", runtime: label === "an unsupported runtime seat" ? "terminal" : "codex" });
     let server = "lsp";
     let actor = "a@r";
     if (label === "a server the spec does not declare") server = "other";
@@ -634,7 +634,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       await on(s);
       const stored = JSON.parse(column(s.node.id)!);
       delete stored["lsp"].argFiles;
-      db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?").run(JSON.stringify(stored), s.node.id);
+      db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run(JSON.stringify(stored), s.node.id);
       const r = await launchFresh(s);
       expect(r.ok).toBe(false);
       expect(r.error).toContain('stored server "lsp" has no pinned config files (it was switched on before they were pinned); switch it on again');

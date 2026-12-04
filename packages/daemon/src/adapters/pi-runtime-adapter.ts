@@ -37,6 +37,9 @@ import {
 } from "./pi-runner-protocol.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { buildPiTuiCommand, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
+import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
+import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -92,6 +95,10 @@ export interface PiRuntimeAdapterDeps {
   launchMode?: PiLaunchMode;
   /** Test seam for interactive TUI extension discovery. */
   tuiAssetsDir?: string;
+  /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
+  readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+  /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
+  mcpTrustIo?: PathJudgeIo;
 }
 
 export class PiRuntimeAdapter implements RuntimeAdapter {
@@ -113,6 +120,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private now: () => Date;
   private launchMode: PiLaunchMode;
   private tuiAssetsDir?: string;
+  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+  private mcpTrustIo?: PathJudgeIo;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -135,6 +144,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     this.newLaunchId = deps.newLaunchId ?? (() => randomUUID());
     this.launchMode = deps.launchMode ?? "rpc";
     this.tuiAssetsDir = deps.tuiAssetsDir;
+    this.readSeatMcpServers = deps.readSeatMcpServers;
+    this.mcpTrustIo = deps.mcpTrustIo;
   }
 
   /** The pi-runner sidecar reader shape resume-token-capture consumes
@@ -299,6 +310,18 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const paths = piSeatPaths(this.stateRoot, sessionName);
     this.fs.mkdirp(paths.agentDir);
     this.fs.mkdirp(paths.sessionsDir);
+
+    // HarnessTax 3C: render activated Pi MCP servers into the seat's isolated
+    // PI_CODING_AGENT_DIR/mcp.json with non-allowlisted tools hidden + project collision check.
+    if (this.runtime === "pi" && this.readSeatMcpServers) {
+      const rendered = renderPiSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo);
+      if (!rendered.ok) return { ok: false, error: rendered.error };
+      if (rendered.active) {
+        const mcpJsonPath = nodePath.join(paths.agentDir, "mcp.json");
+        this.fs.writeFile(mcpJsonPath, rendered.mcpJson);
+        if (this.fs.chmod) try { this.fs.chmod(mcpJsonPath, 0o600); } catch { /* best-effort */ }
+      }
+    }
 
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a
     // prior runner instance with a pending record BEFORE the command is typed,
