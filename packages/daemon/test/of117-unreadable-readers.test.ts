@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -61,7 +62,7 @@ beforeEach(() => {
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
   repo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-  inboxHandler = new InboxHandler(db, setup.eventBus, repo);
+  inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo));
   outboxHandler = new OutboxHandler(db);
   repo.attachOutbox(outboxHandler, testOutboxPorts(repo.db).seatDirectory);
   // The queue routes with the app's own error handler, as server.ts mounts them (UnreadableRowError.getResponse -> 422).

@@ -1,47 +1,10 @@
-import type Database from "better-sqlite3";
-import type { EventBus } from "./event-bus.js";
-import { QueueRepository } from "./queue-repository.js";
-import { RowColumnReader } from "./unreadable-row.js";
+import type { InboxEntries } from "./inbox-entries.js";
+import { instantOf } from "./time-values.js";
 import type { QitemId } from "./qitem-id.js";
-import type { PersistedEvent } from "./types.js";
 
-export const INBOX_STATES = ["pending", "absorbed", "denied"] as const;
-export type InboxState = (typeof INBOX_STATES)[number];
-
-export interface InboxEntry {
-  inboxId: string;
-  destinationSession: string;
-  senderSession: string;
-  body: string;
-  tags: string[] | null;
-  /** OF-117: set on an entry served by a listing when its saved `tags` are not readable (read as null BECAUSE of that).
-   *  Absorbing it, which copies the tags into a queue item, refuses instead (UnreadableRowError). */
-  unreadable?: string[];
-  urgency: string;
-  tsDropped: string;
-  state: InboxState;
-  absorbedAt: string | null;
-  absorbedQitemId: QitemId | null;
-  deniedAt: string | null;
-  deniedReason: string | null;
-  auditPointer: string | null;
-}
-
-interface InboxEntryRow {
-  inbox_id: string;
-  destination_session: string;
-  sender_session: string;
-  body: string;
-  tags: string | null;
-  urgency: string;
-  ts_dropped: string;
-  state: string;
-  absorbed_at: string | null;
-  absorbed_qitem_id: QitemId | null;
-  denied_at: string | null;
-  denied_reason: string | null;
-  audit_pointer: string | null;
-}
+export { INBOX_STATES } from "./inbox-entries.js";
+export type { InboxEntry, InboxState } from "./inbox-entries.js";
+import type { InboxEntry } from "./inbox-entries.js";
 
 export interface InboxDropInput {
   inboxId?: string;
@@ -82,25 +45,7 @@ function newInboxId(): string {
  * chokepoint, not behind a re-introducible body-claim fallback here.
  */
 export class InboxHandler {
-  readonly db: Database.Database;
-  private readonly eventBus: EventBus;
-  private readonly queueRepo: QueueRepository;
-  /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
-   *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private readonly hasIdentityProvenanceColumn: boolean;
-
-  constructor(
-    db: Database.Database,
-    eventBus: EventBus,
-    queueRepo: QueueRepository,
-  ) {
-    this.db = db;
-    this.eventBus = eventBus;
-    this.queueRepo = queueRepo;
-    this.hasIdentityProvenanceColumn = (
-      this.db.prepare("PRAGMA table_info(inbox_entries)").all() as Array<{ name: string }>
-    ).some((col) => col.name === "identity_provenance");
-  }
+  constructor(private readonly entries: InboxEntries) {}
 
   drop(input: InboxDropInput): InboxEntry {
     return this.dropWithOutcome(input).entry;
@@ -114,78 +59,11 @@ export class InboxHandler {
   dropWithOutcome(input: InboxDropInput): { entry: InboxEntry; created: boolean } {
 
     const id = input.inboxId ?? newInboxId();
-
-    const ts = new Date().toISOString();
-    const tags = input.tags ? JSON.stringify(input.tags) : null;
-    const urgency = input.urgency ?? "routine";
-
-    // Insert-if-absent is ONE statement (ON CONFLICT DO NOTHING on the primary key), not a read followed by an insert: a drop of an id that exists,
-    // whatever state it is in, never writes and answers with the stored entry.
-    let inserted: { changes: number };
-    if (this.hasIdentityProvenanceColumn) {
-      inserted = this.db
-        .prepare(
-          `INSERT INTO inbox_entries (
-            inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped, audit_pointer, identity_provenance
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(inbox_id) DO NOTHING`
-        )
-        .run(
-          id,
-          input.destinationSession,
-          input.senderSession,
-          input.body,
-          tags,
-          urgency,
-          ts,
-          input.auditPointer ?? null,
-          input.identityProvenance ?? null
-        );
-    } else {
-      inserted = this.db
-        .prepare(
-          `INSERT INTO inbox_entries (
-            inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped, audit_pointer
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(inbox_id) DO NOTHING`
-        )
-        .run(
-          id,
-          input.destinationSession,
-          input.senderSession,
-          input.body,
-          tags,
-          urgency,
-          ts,
-          input.auditPointer ?? null
-        );
-    }
-
-    if (inserted.changes === 0) {
-      const existing = this.getByIdRaw(id);
-      if (existing) return { entry: this.rowToEntry(existing), created: false };
-    }
-    return { entry: this.getByIdOrThrow(id), created: true };
-  }
-
-  /**
-   * Run one claim transaction. Under two connections to one file a writer whose read snapshot went stale before its write loses with SQLITE_BUSY
-   * (SQLITE_BUSY_SNAPSHOT): that is contention, not a fault. The transaction rolled back, so it is run again on a fresh snapshot, which now sees the
-   * winner's row and decides by the normal rules (an absorbed entry answers idempotently, a deny of it is inbox_not_pending). A claim that is still
-   * busy after the retries is the named lost refusal, never a database error.
-   */
-  private claim<T>(lostCode: "inbox_absorb_lost" | "inbox_deny_lost", inboxId: string, txn: () => T): T {
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        return txn();
-      } catch (err) {
-        const code = (err as { code?: unknown }).code;
-        if (typeof code !== "string" || !code.startsWith("SQLITE_BUSY")) throw err;
-        if (attempt >= 2) {
-          throw new InboxHandlerError(lostCode, `inbox ${inboxId} was claimed by another writer while this call held a stale read (the database stayed busy); nothing was written`);
-        }
-      }
-    }
+    const inserted = this.entries.insertIfAbsent({ inboxId: id, destinationSession: input.destinationSession,
+      senderSession: input.senderSession, body: input.body, tags: input.tags ?? null, urgency: input.urgency ?? "routine",
+      tsDropped: instantOf(new Date()), auditPointer: input.auditPointer ?? null, identityProvenance: input.identityProvenance ?? null });
+    const entry = this.getByIdOrThrow(id);
+    return { entry, created: inserted };
   }
 
   /**
@@ -208,57 +86,16 @@ export class InboxHandler {
   }
 
   private absorbNow(inboxId: string, receiverSession: string, identityProvenance?: string | null): { entry: InboxEntry; qitemId: QitemId } {
-    const txn = this.db.transaction((): { entry: InboxEntry; qitemId: QitemId; events: PersistedEvent[] } => {
-      const entry = this.getById(inboxId);
-      if (!entry) {
-        throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-      }
-      if (entry.destinationSession !== receiverSession) {
-        throw new InboxHandlerError(
-          "absorb_destination_mismatch",
-          `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
-        );
-      }
-      if (entry.state === "absorbed") {
-        return { entry, qitemId: entry.absorbedQitemId!, events: [] };
-      }
-      if (entry.state === "denied") {
-        throw new InboxHandlerError(
-          "inbox_already_denied",
-          `inbox ${inboxId} was denied; cannot absorb`
-        );
-      }
-      const ts = new Date().toISOString();
-      // The claim: only a still-pending row is taken, and exactly one row must change.
-      const claimed = this.db
-        .prepare(`UPDATE inbox_entries SET state = 'absorbed', absorbed_at = ? WHERE inbox_id = ? AND state = 'pending'`)
-        .run(ts, inboxId);
-      if (claimed.changes !== 1) {
-        throw new InboxHandlerError("inbox_absorb_lost", `inbox ${inboxId} was no longer pending when absorb claimed it; nothing was created`);
-      }
-      const created = this.queueRepo.createWithinTransaction({
-        sourceSession: entry.senderSession,
-        destinationSession: entry.destinationSession,
-        body: entry.body,
-        tags: entry.tags ?? undefined,
-        priority: entry.urgency === "critical" ? "critical" : entry.urgency === "urgent" ? "urgent" : "routine",
-        nudge: false,
-        identityProvenance: identityProvenance ?? null, // P21 §4 era-stamp: transport-derived receiver action
-      });
-      this.db.prepare(`UPDATE inbox_entries SET absorbed_qitem_id = ? WHERE inbox_id = ?`).run(created.qitemId, inboxId);
-      const absorbedEvent = this.eventBus.persistWithinTransaction({
-        type: "inbox.absorbed",
-        inboxId,
-        destinationSession: entry.destinationSession,
-        senderSession: entry.senderSession,
-        promotedQitemId: created.qitemId,
-      });
-      return { entry, qitemId: created.qitemId, events: [created.persistedEvent, absorbedEvent] };
+    const result = this.entries.claim(inboxId, "inbox_absorb_lost", (claim) => {
+      const entry = claim.getById(inboxId);
+      if (!entry) throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
+      if (entry.destinationSession !== receiverSession) throw new InboxHandlerError("absorb_destination_mismatch", `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`);
+      if (entry.state === "absorbed") return { entry, qitemId: entry.absorbedQitemId!, changed: false };
+      if (entry.state === "denied") throw new InboxHandlerError("inbox_already_denied", `inbox ${inboxId} was denied; cannot absorb`);
+      if (!claim.claimAbsorbed(inboxId, instantOf(new Date()))) throw new InboxHandlerError("inbox_absorb_lost", `inbox ${inboxId} was no longer pending when absorb claimed it; nothing was created`);
+      return { entry, qitemId: claim.promote(entry, identityProvenance ?? null), changed: true };
     });
-
-    const { entry, qitemId, events } = this.claim("inbox_absorb_lost", inboxId, txn);
-    for (const event of events) this.eventBus.notifySubscribers(event);
-    return { entry: events.length === 0 ? entry : this.getByIdOrThrow(inboxId), qitemId };
+    return { entry: result.changed ? this.getByIdOrThrow(inboxId) : result.entry, qitemId: result.qitemId };
   }
 
   /**
@@ -268,103 +105,23 @@ export class InboxHandler {
    * overwrite an absorb.
    */
   deny(inboxId: string, receiverSession: string, reason: string): InboxEntry {
-    const txn = this.db.transaction((): PersistedEvent => {
-      const entry = this.getById(inboxId);
-      if (!entry) {
-        throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-      }
-      if (entry.destinationSession !== receiverSession) {
-        throw new InboxHandlerError(
-          "deny_destination_mismatch",
-          `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
-        );
-      }
-      if (entry.state !== "pending") {
-        throw new InboxHandlerError(
-          "inbox_not_pending",
-          `inbox ${inboxId} is in state ${entry.state}; only pending entries can be denied`
-        );
-      }
-      const ts = new Date().toISOString();
-      const claimed = this.db
-        .prepare(`UPDATE inbox_entries SET state = 'denied', denied_at = ?, denied_reason = ? WHERE inbox_id = ? AND state = 'pending'`)
-        .run(ts, reason, inboxId);
-      if (claimed.changes !== 1) {
-        throw new InboxHandlerError("inbox_deny_lost", `inbox ${inboxId} was no longer pending when deny claimed it; nothing was written`);
-      }
-      return this.eventBus.persistWithinTransaction({
-        type: "inbox.denied",
-        inboxId,
-        destinationSession: entry.destinationSession,
-        senderSession: entry.senderSession,
-        reason,
-      });
+    this.entries.claim(inboxId, "inbox_deny_lost", (claim) => {
+      const entry = claim.getById(inboxId);
+      if (!entry) throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
+      if (entry.destinationSession !== receiverSession) throw new InboxHandlerError("deny_destination_mismatch", `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`);
+      if (entry.state !== "pending") throw new InboxHandlerError("inbox_not_pending", `inbox ${inboxId} is in state ${entry.state}; only pending entries can be denied`);
+      if (!claim.claimDenied(inboxId, instantOf(new Date()), reason)) throw new InboxHandlerError("inbox_deny_lost", `inbox ${inboxId} was no longer pending when deny claimed it; nothing was written`);
+      claim.recordDenied(entry, reason);
     });
-
-    const persistedEvent = this.claim("inbox_deny_lost", inboxId, txn);
-    this.eventBus.notifySubscribers(persistedEvent);
-
     return this.getByIdOrThrow(inboxId);
   }
 
-  getById(inboxId: string): InboxEntry | null {
-    const row = this.getByIdRaw(inboxId);
-    return row ? this.rowToEntry(row) : null;
-  }
-
-  listPending(destinationSession: string): InboxEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM inbox_entries
-          WHERE destination_session = ? AND state = 'pending'
-          ORDER BY ts_dropped ASC`
-      )
-      .all(destinationSession) as InboxEntryRow[];
-    return rows.map((r) => this.rowToEntry(r, "mark"));
-  }
-
-  listForDestination(destinationSession: string, limit = 100): InboxEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM inbox_entries WHERE destination_session = ? ORDER BY ts_dropped DESC, rowid DESC LIMIT ?`
-      )
-      .all(destinationSession, limit) as InboxEntryRow[];
-    return rows.map((r) => this.rowToEntry(r, "mark"));
-  }
-
-  private getByIdRaw(inboxId: string): InboxEntryRow | undefined {
-    return this.db
-      .prepare("SELECT * FROM inbox_entries WHERE inbox_id = ?")
-      .get(inboxId) as InboxEntryRow | undefined;
-  }
-
+  getById(inboxId: string): InboxEntry | null { return this.entries.getById(inboxId); }
+  listPending(destinationSession: string): InboxEntry[] { return this.entries.listPending(destinationSession); }
+  listForDestination(destinationSession: string, limit = 100): InboxEntry[] { return this.entries.listForDestination(destinationSession, limit); }
   private getByIdOrThrow(inboxId: string): InboxEntry {
     const entry = this.getById(inboxId);
     if (!entry) throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found after write`);
     return entry;
-  }
-
-  /** OF-117: "refuse" (default; absorb and every by-id read) throws UnreadableRowError for damaged tags; "mark" (the two
-   *  listings) serves the entry with tags null and `unreadable: ["tags"]`. */
-  private rowToEntry(row: InboxEntryRow, damage: "refuse" | "mark" = "refuse"): InboxEntry {
-    const columns = new RowColumnReader("inbox_entries", row.inbox_id);
-    const tags = columns.strings("tags", row.tags);
-    if (damage === "refuse") columns.refuseIfDamaged();
-    return {
-      inboxId: row.inbox_id,
-      destinationSession: row.destination_session,
-      senderSession: row.sender_session,
-      body: row.body,
-      tags,
-      ...(columns.unreadable.length > 0 ? { unreadable: columns.unreadable } : {}),
-      urgency: row.urgency,
-      tsDropped: row.ts_dropped,
-      state: row.state as InboxState,
-      absorbedAt: row.absorbed_at,
-      absorbedQitemId: row.absorbed_qitem_id,
-      deniedAt: row.denied_at,
-      deniedReason: row.denied_reason,
-      auditPointer: row.audit_pointer,
-    };
   }
 }

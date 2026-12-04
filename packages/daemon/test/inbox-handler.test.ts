@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -32,7 +33,7 @@ describe("InboxHandler", () => {
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    inbox = new InboxHandler(db, bus, queueRepo);
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -120,6 +121,13 @@ describe("InboxHandler", () => {
       body: "x",
     });
     await expect(inbox.absorb(entry.inboxId, "carol@rig")).rejects.toThrow(/destined for/);
+  });
+
+  it("deny refuses a different receiver and leaves the entry pending", () => {
+    const entry = inbox.drop({ destinationSession: "bob@rig", senderSession: "alice@rig", body: "x" });
+    expect(() => inbox.deny(entry.inboxId, "carol@rig", "no")).toThrowError(expect.objectContaining({ code: "deny_destination_mismatch" }));
+    expect(inbox.getById(entry.inboxId)?.state).toBe("pending");
+    expect(inbox.deny(entry.inboxId, "bob@rig", "no").state).toBe("denied");
   });
 
   it("deny records reason + emits inbox.denied; cannot subsequently absorb", async () => {

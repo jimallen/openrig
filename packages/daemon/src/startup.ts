@@ -1,5 +1,6 @@
 import { SqliteContextUsageRecords } from "./adapters/sqlite-context-usage-records.js";
 import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.js";
+import { SqliteInboxEntries } from "./adapters/sqlite-inbox-entries.js";
 import { SqliteRuntimeVerifications } from "./adapters/sqlite-runtime-verifications.js";
 import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
 import { SqliteAgentActivitySessions } from "./adapters/sqlite-agent-activity-sessions.js";
@@ -2227,7 +2228,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     streamStore,
     slowOpRecorder,
     queueRepo: queueRepoInstance,
-    inboxHandler: new InboxHandler(db, eventBus, queueRepoInstance),
+    inboxHandler: new InboxHandler(new SqliteInboxEntries(db, eventBus, queueRepoInstance)),
     outboxHandler: outboxHandlerInstance,
     seatMessages,
     queuedMessages: new SqliteQueuedMessages(db),

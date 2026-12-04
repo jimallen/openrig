@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -72,7 +73,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    inbox = new InboxHandler(db, bus, queueRepo);
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });

@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -102,7 +103,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
   const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const inboxHandler = new InboxHandler(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
+  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
   const directory = new DbSeatDirectory(db, records);
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);

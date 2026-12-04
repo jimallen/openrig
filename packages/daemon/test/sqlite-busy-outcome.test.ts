@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 // workspaces-lchi: a write that meets another connection's write lock past busy_timeout answers a named, retryable 503, decided once at
 // the HTTP edge. RED schedule: verify-qa2's held lock from the zppa round-2 review (connection A in BEGIN IMMEDIATE, connection B posts),
 // through two route files whose own catch-alls answer 500 (queue.ts and watchdog.ts), plus the rows that bound the rule.
@@ -68,7 +69,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     writer.pragma("busy_timeout = 100");
     const bus = new EventBus(writer, new SqliteRigEventLog(writer));
     const repo = new QueueRepository(writer, bus, sqliteQueuePorts(writer));
-    const inbox = new InboxHandler(writer, bus, repo);
+    const inbox = new InboxHandler(new SqliteInboxEntries(writer, bus, repo));
     app = new Hono<{ Variables: RouteDeps }>();
     app.onError(jsonBodyErrorHandler);
     app.use("*", upgradeBusyToRetryable);

@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { createHash } from "node:crypto";
@@ -85,7 +86,7 @@ describe("public human registry -> queue admission journey", () => {
       return parsed.kind === "canonical" && parsed.rig === "known-rig";
     };
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
-    const inbox = new InboxHandler(db, bus, queueRepo);
+    const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     const outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, testOutboxPorts(queueRepo.db).seatDirectory);
     app = new Hono();

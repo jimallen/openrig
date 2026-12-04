@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 // workspaces-zppa: two absorbs of one inbox id must create ONE queue item.
 // Before: absorb() read the entry as pending, awaited queueRepo.create() (which commits the queue item before it first yields), and only then
 // marked the entry absorbed in a second commit with no `WHERE state = 'pending'`. A second absorb started in that window read the entry as still
@@ -31,7 +32,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
 
   const build = (validateRig?: (ref: string) => boolean) => {
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), validateRig ? { validateRig } : undefined);
-    return new InboxHandler(db, bus, queueRepo);
+    return new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
   };
   const drop = (inbox: InboxHandler, body = "async work") =>
     inbox.drop({ destinationSession: "bob@rig", senderSession: "alice@rig", body }).inboxId;
@@ -103,13 +104,13 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const id = drop(inbox);
     const first = await inbox.absorb(id, "bob@rig");
     // a handler whose read still says pending, as a reader that lost the race would see it
-    class StaleReader extends InboxHandler {
+    class StaleReader extends SqliteInboxEntries {
       override getById(inboxId: string) {
         const entry = super.getById(inboxId);
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
+    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
     captured.length = 0;
     await expect(stale.absorb(id, "bob@rig")).rejects.toMatchObject({ code: "inbox_absorb_lost" });
     expect(queueItemCount(), "still the first item only").toBe(1);
@@ -149,13 +150,13 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const inbox = build();
     const id = drop(inbox);
     const first = await inbox.absorb(id, "bob@rig");
-    class StaleReader extends InboxHandler {
+    class StaleReader extends SqliteInboxEntries {
       override getById(inboxId: string) {
         const entry = super.getById(inboxId);
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
+    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
     captured.length = 0;
     expect(() => stale.deny(id, "bob@rig", "stale")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
     expect(inbox.getById(id)).toMatchObject({ state: "absorbed", absorbedQitemId: first.qitemId });
@@ -191,7 +192,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const full = createDb();
     migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, i3IdentityProvenanceSchema]);
     const fullBus = new EventBus(full, new SqliteRigEventLog(full));
-    const inbox = new InboxHandler(full, fullBus, new QueueRepository(full, fullBus, sqliteQueuePorts(full)));
+    const inbox = new InboxHandler(new SqliteInboxEntries(full, fullBus, new QueueRepository(full, fullBus, sqliteQueuePorts(full))));
     const db = full;
     const a = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first", identityProvenance: "transport:v1" });
     const b = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second, ignored", identityProvenance: "claimed:v1" });

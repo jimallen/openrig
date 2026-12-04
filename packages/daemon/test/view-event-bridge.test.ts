@@ -1,3 +1,4 @@
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -56,7 +57,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    inbox = new InboxHandler(db, bus, queueRepo);
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);

@@ -29,7 +29,6 @@ src/domain/gateway/channel-operations.ts node:fs value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream
-src/domain/inbox-handler.ts better-sqlite3 type upstream
 src/domain/kernel-boot.ts node:fs value upstream
 src/domain/lifecycle-manifest.ts node:fs value upstream
 src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite3 type upstream
