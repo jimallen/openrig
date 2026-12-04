@@ -461,6 +461,48 @@ describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
 
 
 describe("workspaces-2kk9: gc rechecks owner presence", () => {
+  it.each(["colliding aliases", "bound node"] as const)("keeps a private tree for %s until every matching owner is gone", async (scenario) => {
+    const f = makeFixture();
+    const home = path.join(f.root, "openrig-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
+    const daemon = await createDaemon({ dbPath: ":memory:", terminalBearerToken: "fixture-token" });
+    let server!: ServerType;
+    try {
+      const rig = daemon.deps.rigRepo.createRig("khm-nits");
+      const first = daemon.deps.rigRepo.addNode(rig.id, logicalId("k.l-m.n"), { cwd: f.repo });
+      const second = scenario === "colliding aliases"
+        ? daemon.deps.rigRepo.addNode(rig.id, logicalId("k-l.m.n"), { cwd: f.repo }) : null;
+      for (const node of [first, ...(second ? [second] : [])]) {
+        const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName(`live-${node.id}@khm-nits`));
+        forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
+      }
+      if (!second) daemon.deps.sessionRegistry.updateBinding(first.id, { tmuxSession: "bound@khm-nits" });
+      const tree = f.add("alias-nit", { detach: true });
+      const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+      fs.writeFileSync(path.join(dir, "openrig-owner"), "session=k-l-m.n@khm-nits\n");
+      f.age(tree);
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
+      const check = async () => verdictOf((await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null)).report, tree);
+      expect(codes(await check())).toContain("owner-present");
+      if (second) {
+        daemon.deps.rigRepo.deleteNode(first.id);
+        expect(codes(await check())).toContain("owner-present");
+      }
+      daemon.deps.rigRepo.deleteNode((second ?? first).id);
+      expect((await check())?.outcome).toBe("would-remove");
+      expect(fs.existsSync(tree)).toBe(true);
+    } finally {
+      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
   it("keeps a private tree owned by a live unbound multi-dot seat's first-dot name", async () => {
     const f = makeFixture();
     const home = path.join(f.root, "openrig-home");
