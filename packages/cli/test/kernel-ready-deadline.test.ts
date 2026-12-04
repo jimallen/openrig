@@ -34,6 +34,24 @@ describe("waitForKernelReady deadline bounds", () => {
     }
   });
 
+  it.each(["ready", "booting"])("does not report an earlier refusal after a later %s response", async (state) => {
+    let requests = 0;
+    const server = http.createServer((_req, res) => {
+      requests += 1;
+      if (requests === 1) res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify({ what_to_do: "Old refusal guidance." }));
+      else res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ kernel_state: state }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 300, 10);
+      expect(requests).toBeGreaterThan(1);
+      expect(result.kernelState).toBe(state);
+      expect(result.ok).toBe(state === "ready");
+      expect(result.refusalBody).toBeUndefined();
+    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+  });
+
   it("bounds slow headers to the wait deadline", async () => {
     const server = http.createServer((_req, res) => {
       // Delay sending headers beyond the client wait deadline

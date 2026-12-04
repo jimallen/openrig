@@ -57,6 +57,23 @@ describe("launchAcceptedFreshSeats", () => {
     expect(printed).toEqual([`  a.one: warning: ${replay}`, `  b.two: ${guidance}`]);
   });
 
+  it("retains both forms of guidance for a refusal and still attempts the next seat", async () => {
+    const client = { post: (path: string) => Promise.resolve(path.includes("a.one")
+      ? { status: 403, data: { error: "outside_tailnet", guidance: "Legacy guidance.", what_to_do: "Peer trust guidance." } }
+      : { status: 200, data: { ok: true } }) };
+    const outcomes = await launchAcceptedFreshSeats(client as never, ["a.one", "b.two"], "r", "why", 1000);
+    expect(outcomes.map((o) => o.ok)).toEqual([false, true]);
+    expect(outcomes[0]?.guidance).toBe("Legacy guidance.");
+    expect(outcomes[0]?.refusalBody).toMatchObject({ what_to_do: "Peer trust guidance." });
+    expect(outcomes[1]?.refusalBody).toBeUndefined();
+    const printed: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => { printed.push(args.join(" ")); };
+    try { printFreshSeatNotes(outcomes[0]!, "  "); } finally { console.error = original; }
+    expect(printed.join("\n")).toContain("Legacy guidance.");
+    expect(printed.join("\n")).toContain("Peer trust guidance.");
+  });
+
   it("o9o.35: a failed fresh launch's pane tail is kept and printed, as rig up prints it", async () => {
     const tail = "$ claude --settings x | zsh: command not found: claude";
     const client = { post: async () => ({ status: 500, data: { ok: false, code: "startup_failed", message: "Fresh startup failed", paneTail: tail } }) };

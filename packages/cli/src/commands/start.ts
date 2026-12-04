@@ -16,7 +16,8 @@ import {
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { freshSeatLaunchCommand } from "../fresh-seat-advice.js";
-import { launchAcceptedFreshSeats, printFreshSeatNotes } from "../fresh-seat-accept.js";
+import { launchAcceptedFreshSeats, printFreshSeatNotes, type FreshSeatOutcome } from "../fresh-seat-accept.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { describeRestoreStartupSource, type RestoreStartupSourceReport } from "../restore-startup-source.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -265,10 +266,16 @@ Examples:
             ? "Kernel auto-boot skipped (kernel rig already managed). If its seats are not running, for example after a reboot, bring it back with: rig up kernel --existing"
             : "Kernel auto-boot skipped (--no-kernel or test mode), including the operator that helps you start a team. To start it later, run rig, set up or select kernel, then start its operator seat.");
         } else {
+          if (opts.json && kernelResult.refusalBody !== undefined) {
+            console.log(JSON.stringify(kernelResult.refusalBody));
+            process.exitCode = 1;
+            return;
+          }
           const terminalFailure = ["auth_blocked", "spec_missing", "bootstrap_failed", "degraded"].includes(kernelResult.kernelState ?? "");
           console.error(`${terminalFailure ? "Kernel failed to start" : "Kernel did not report ready before the deadline"}: state=${kernelResult.kernelState ?? "unknown"}, detail=${kernelResult.detail ?? "none"}`);
           console.error("Cannot proceed to rig restore without a working kernel.");
           console.error("Fix: resolve the kernel issue, then rerun: rig start");
+          printRefusalHint(kernelResult.refusalBody);
           process.exitCode = 1;
           return;
         }
@@ -441,7 +448,7 @@ Examples:
       // ---- PHASE 5: restore each selected rig via id-based route (compose slice-02 path) ----
       if (!opts.json) console.log(`\nRestoring ${selectedCandidates.length} rig(s)...\n`);
 
-      const results: Array<{ rigName: string; status: string; nodes: Array<{ logicalId: string; status: string; error?: string }>; what_to_do?: string }> = [];
+      const results: Array<{ rigName: string; status: string; nodes: Array<{ logicalId: string; status: string; error?: string }>; what_to_do?: string; freshSeatOutcomes?: FreshSeatOutcome[] }> = [];
       let forbiddenRestore = false;
 
       for (const candidate of selectedCandidates) {
@@ -514,6 +521,7 @@ Examples:
           }
 
           // Handle the awaiting-decision ASK (compose the slice-02 TTY flow).
+          let freshSeatOutcomes: FreshSeatOutcome[] | undefined;
           const awaiting = nodes.filter((n) => n.status === "awaiting-decision");
           if (awaiting.length > 0) {
             const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) || Boolean(depsOverride?.promptYesNo);
@@ -528,6 +536,7 @@ Examples:
               if (accepted.length > 0) {
                 // OF-135 (review-x2 F1): the same rig handle the printed advice uses (its id when the name is shared).
                 const outcomes = await launchAcceptedFreshSeats(client, accepted, await rigHandle(), "operator accepted fresh start at rig start", LONG_RUNNING_UP_TIMEOUT_MS);
+                if (outcomes.some((o) => o.refusalBody !== undefined)) freshSeatOutcomes = outcomes;
                 for (const o of outcomes) {
                   if (o.ok) {
                     if (!opts.json) console.log(`    ${o.logicalId}: fresh-primed`);
@@ -548,7 +557,7 @@ Examples:
             }
           }
 
-          results.push({ rigName, status: rigResult ?? resStatus, nodes });
+          results.push({ rigName, status: rigResult ?? resStatus, nodes, ...(freshSeatOutcomes ? { freshSeatOutcomes } : {}) });
         } catch (err) {
           if (err instanceof DaemonTimeoutError) {
             console.error(`  ${rigName}: timed out; the daemon may still be processing. Verify with: rig ps`);

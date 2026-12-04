@@ -1,4 +1,5 @@
 import { DaemonConnectionError, DaemonResponseError } from "./client.js";
+import { printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
 
 /** What an operator's "y" to "start a fresh session instead?" does: one per-seat fresh launch for each accepted seat.
  *  It is NOT a second whole-rig `/api/up` with `freshLogicalIds`: that restore is refused (`rig_not_stopped`, HTTP 409)
@@ -18,12 +19,15 @@ export interface FreshSeatOutcome {
   guidance: string | null;
   /** workspaces-o9o.35: a failed startup's launch pane tail (redacted by the daemon, never stored), when it gave one. */
   paneTail?: string | null;
+  /** Full daemon refusal, when it carries recovery guidance. */
+  refusalBody?: unknown;
 }
 
 /** Print what the daemon said beyond ok/failed, so the operator sees it on the accept path too (OF-32). */
 export function printFreshSeatNotes(outcome: FreshSeatOutcome, indent: string): void {
   for (const warning of outcome.warnings) console.error(`${indent}${outcome.logicalId}: warning: ${warning}`);
   if (outcome.guidance) console.error(`${indent}${outcome.logicalId}: ${outcome.guidance}`);
+  printRefusalHint(outcome.refusalBody);
   if (outcome.paneTail) console.error(`${indent}${outcome.logicalId} pane: ${outcome.paneTail}`);
 }
 
@@ -51,7 +55,8 @@ export async function launchAcceptedFreshSeats(
       const warnings = Array.isArray(data["warnings"]) ? (data["warnings"] as unknown[]).filter((w): w is string => typeof w === "string") : [];
       const guidance = !ok && typeof data["guidance"] === "string" ? data["guidance"] : null;
       const paneTail = !ok && typeof data["paneTail"] === "string" && data["paneTail"] ? data["paneTail"] : null;
-      outcomes.push({ logicalId, ok, httpStatus: res.status, message: ok ? null : `${code}${text}`, warnings, guidance, paneTail });
+      outcomes.push({ logicalId, ok, httpStatus: res.status, message: ok ? null : `${code}${text}`, warnings, guidance, paneTail,
+        ...(!ok && refusalHintLine(data) !== null ? { refusalBody: data } : {}) });
     } catch (err) {
       // Each seat is independent: whatever happened to this one, the next is still tried and every result is returned.
       if (err instanceof DaemonResponseError) {

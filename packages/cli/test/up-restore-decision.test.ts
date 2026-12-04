@@ -358,6 +358,15 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     expect(exitCode).toBe(1); // the restore itself still left a seat awaiting a decision
   });
 
+  it("preserves accepted fresh-seat refusal guidance in rig up", async () => {
+    respond = () => ({ status: "restored", rigId: "rig-1", rigName: "myrig", rigResult: "partially_restored", nodes: [{ logicalId: "dev.impl", status: "awaiting-decision", error: "no token" }], warnings: [] });
+    const hint = "Resolve fresh-seat peer trust.";
+    seatAnswer = () => ({ status: 403, data: { error: "outside_tailnet", message: "Denied", what_to_do: hint } });
+    const { logs } = await captureLogs(async () => { await makeCmd(() => Promise.resolve(true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]); });
+    expect(seatPosts).toHaveLength(1);
+    expect(logs.join("\n")).toContain(hint);
+  });
+
   it("TTY ASK accepted but the daemon refuses the fresh launch: the refusal is reported, never dropped", async () => {
     respond = () => ({
       status: "restored", rigId: "rig-1", rigName: "myrig", rigResult: "partially_restored",

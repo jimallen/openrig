@@ -18,7 +18,7 @@
       "verdict": "polls kernel status, consumes success only; 403 body discarded",
       "evidence": "packages/cli/src/daemon-lifecycle.ts:1441-1450",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/fresh-seat-accept.ts",
@@ -27,7 +27,7 @@
       "verdict": "copies code, message/error and guidance but not what_to_do into outcomes",
       "evidence": "packages/cli/src/fresh-seat-accept.ts:42 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/front-door.ts",
@@ -110,7 +110,7 @@
       "verdict": "kernel readiness poll consumes success only; caller prints timeout advice instead of 403 body",
       "evidence": "packages/cli/src/daemon-lifecycle.ts:1441-1450; packages/cli/src/commands/daemon.ts:347-358",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared kernel-readiness poll discards the response."
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/commands/daemon.ts",
@@ -1155,7 +1155,7 @@
       "verdict": "fresh-seat adapter drops what_to_do; caller prints outcome message",
       "evidence": "packages/cli/src/commands/up.ts:765 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared fresh-seat adapter loses the response."
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/rig-handle.ts",
@@ -3529,7 +3529,7 @@
       "verdict": "readiness poll consumes success only; caller prints status and local advice, not 403 body",
       "evidence": "packages/cli/src/commands/start.ts:258 and relevant response handler",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared kernel-readiness poll discards the response."
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/commands/start.ts",
@@ -3592,7 +3592,7 @@
       "verdict": "fresh-seat outcome or rig-handle advisory discards refusal body",
       "evidence": "packages/cli/src/commands/start.ts:512 and relevant response handler",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared fresh-seat and advice helpers lose the response."
+      "resolution": "workspaces-yrq3 group 4: retain and report readiness or fresh-seat refusal guidance"
     },
     {
       "file": "packages/cli/src/commands/start.ts",

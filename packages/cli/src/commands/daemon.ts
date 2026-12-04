@@ -13,6 +13,7 @@ import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -356,6 +357,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
                 "\n" +
                 "Fix: inspect `rig ps --rig kernel` for stalled agents, or run `claude auth status` / `codex login status` to confirm runtime auth.",
             );
+            printRefusalHint(result.refusalBody);
             process.exitCode = 1;
           }
         }

@@ -14,6 +14,7 @@ import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership"
 import { ConfigStore } from "./config-store.js";
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
+import { refusalHintLine } from "./daemon-refusal.js";
 import { daemonStartRefusal, seatDaemonControlRefusal } from "./seat-daemon-guard.js";
 import { OPENRIG_HOME, LEGACY_RIGGED_HOME, getCompatibleOpenRigPath, readOpenRigEnv } from "./openrig-compat.js";
 import { TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
@@ -1428,6 +1429,7 @@ export interface KernelReadyResult {
   kernelState: string | null;
   variant: string | null;
   detail: string | null;
+  refusalBody?: unknown;
 }
 
 export async function waitForKernelReady(
@@ -1437,6 +1439,7 @@ export async function waitForKernelReady(
 ): Promise<KernelReadyResult> {
   const deadline = Date.now() + timeoutMs;
   let last: KernelReadyResult = { ok: false, kernelState: null, variant: null, detail: null };
+  let refusalBody: unknown;
   while (Date.now() < deadline) {
     const remainingMs = Math.max(1, deadline - Date.now());
     try {
@@ -1445,6 +1448,7 @@ export async function waitForKernelReady(
         signal: AbortSignal.timeout(remainingMs),
       });
       if (res.ok) {
+        refusalBody = undefined;
         const body = (await res.json()) as {
           kernel_state?: string;
           variant?: string | null;
@@ -1467,6 +1471,10 @@ export async function waitForKernelReady(
         ) {
           return last;
         }
+      } else {
+        refusalBody = undefined;
+        const body: unknown = await res.json();
+        if (refusalHintLine(body) !== null) refusalBody = body;
       }
     } catch {
       // Transient fetch failure; keep polling until the deadline.
@@ -1475,5 +1483,5 @@ export async function waitForKernelReady(
     if (sleepMs <= 0) break;
     await new Promise((r) => setTimeout(r, sleepMs));
   }
-  return last;
+  return refusalBody === undefined ? last : { ...last, refusalBody };
 }

@@ -56,6 +56,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
   let seatAnswer: { status: number; data: Record<string, unknown> } = { status: 200, data: { ok: true } };
   let summaryRefusal: Record<string, unknown> | null = null;
+  let seatAnswerForPath: ((path: string) => { status: number; data: Record<string, unknown> }) | undefined;
   let routes: Record<string, (req: http.IncomingMessage, body: Record<string, unknown>) => unknown>;
 
   beforeAll(async () => {
@@ -109,8 +110,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
         }
         if (method === "POST" && url.startsWith("/api/seat/launch/")) {
           seatPosts.push({ path: url, body });
-          res.writeHead(seatAnswer.status, { "Content-Type": "application/json" });
-          res.end(JSON.stringify(seatAnswer.data));
+          const answer = seatAnswerForPath?.(url) ?? seatAnswer;
+          res.writeHead(answer.status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(answer.data));
           return;
         }
         // Id-based plan preview: POST /api/rigs/:id/up (used by rig start candidate discovery)
@@ -139,6 +141,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     seatPosts = [];
     seatAnswer = { status: 200, data: { ok: true } };
     summaryRefusal = null;
+    seatAnswerForPath = undefined;
     routes = {};
   });
 
@@ -388,6 +391,45 @@ describe("rig start (OPR.0.3.4.1)", () => {
       body: { fresh: true, reason: "operator accepted fresh start at rig start" },
     }]);
     expect(logs.join("\n")).toContain("dev.impl: fresh-primed");
+  });
+
+  it.each([false, true])("preserves accepted fresh-seat refusal guidance when json=%s", async (json) => {
+    setupCandidateRig("tokenless-rig", { hasToken: false });
+    const refusal = { error: "outside_tailnet", message: "Denied", what_to_do: "Resolve fresh-seat peer trust." };
+    seatAnswer = { status: 403, data: refusal };
+    const { logs } = await captureLogs(async () => {
+      await makeCmd(() => Promise.resolve(true)).parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]);
+    });
+    expect(seatPosts).toHaveLength(1);
+    if (json) {
+      const output = logs.find((line) => line.startsWith("{"));
+      expect(output).toBeDefined();
+      const parsed = JSON.parse(output!) as { restoredRigs: Array<{ freshSeatOutcomes: Array<{ refusalBody: unknown }> }> };
+      expect(parsed.restoredRigs[0]?.freshSeatOutcomes[0]?.refusalBody).toMatchObject(refusal);
+    } else expect(logs.join("\n")).toContain(refusal.what_to_do);
+  });
+
+  it("keeps all accepted-seat outcomes in JSON when only one carries a refusal", async () => {
+    setupCandidateRig("tokenless-rig", { hasToken: false });
+    const restore = routes["/api/rigs/:id/up"]!;
+    routes["/api/rigs/:id/up"] = (req, body) => {
+      const answer = restore(req, body) as Record<string, unknown>;
+      if (body.plan !== true) answer["nodes"] = [
+        { logicalId: "dev.impl", status: "awaiting-decision", error: "no token" },
+        { logicalId: "dev.qa", status: "awaiting-decision", error: "no token" },
+      ];
+      return answer;
+    };
+    seatAnswerForPath = (path) => path.includes("dev.impl")
+      ? { status: 403, data: { error: "outside_tailnet", what_to_do: "Resolve fresh-seat peer trust." } }
+      : { status: 200, data: { ok: true } };
+    const { logs } = await captureLogs(async () => { await makeCmd(() => Promise.resolve(true)).parseAsync(["node", "rig", "start", "--last", "--json"]); });
+    expect(seatPosts).toHaveLength(2);
+    const output = logs.find((line) => line.startsWith("{"));
+    expect(output).toBeDefined();
+    const parsed = JSON.parse(output!) as { restoredRigs: Array<{ freshSeatOutcomes: Array<{ logicalId: string; ok: boolean }> }> };
+    expect(parsed.restoredRigs[0]?.freshSeatOutcomes.map((o) => [o.logicalId, o.ok]))
+      .toEqual([["dev.impl", false], ["dev.qa", true]]);
   });
 
   // OF-32 (N4): the accept path shows the daemon's warning and a refusal's stored-escape guidance.
