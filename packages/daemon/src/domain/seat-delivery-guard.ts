@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SeatNameResolution } from "./seat-name-resolution.js";
 
 /** A binding is captured before waiting. Never rebind an old operation to a new occupant. */
 export interface GuardTarget {
@@ -369,10 +370,10 @@ function hasTerminalAddressColumn(db: Database.Database): boolean {
  * unarchived rows, when a SESSION NAME or pane matches bound rows across
  * DIFFERENT rigs (history stacking), resolve to the binding whose session is
  * running — never to the dead row. */
-export function resolveGuardTarget(db: Database.Database, name: string): GuardTarget | null {
+export function resolveGuardTarget(db: Database.Database, name: string, resolved?: SeatNameResolution): GuardTarget | null {
   // An hc seat has no pane (migration 121 clears `tmux_pane`): its terminal address stands in as the pane, so the lease
   // still names exactly one terminal and a seat relaunched under a new address is a changed target, as a recycled pane is.
-  const rows = db.prepare(`SELECT n.id AS nodeId, n.rig_id AS rigId,
+  const rows = db.prepare(`SELECT n.id AS nodeId, n.rig_id AS rigId, n.logical_id AS logicalId,
       coalesce(b.tmux_session, replace(n.logical_id,'.','-') || '@' || r.name) AS session,
       ${registeredPaneSql(db)} AS pane,
       s.id AS liveSessionId,
@@ -381,16 +382,25 @@ export function resolveGuardTarget(db: Database.Database, name: string): GuardTa
     FROM nodes n JOIN rigs r ON r.id=n.rig_id LEFT JOIN bindings b ON b.node_id=n.id
     LEFT JOIN sessions s ON s.node_id=n.id AND s.status='running'
     WHERE n.id=? OR b.tmux_session=? OR ${registeredPaneSql(db)}=? OR n.logical_id=?
-      OR (b.tmux_session IS NULL AND replace(n.logical_id,'.','-') || '@' || r.name=?)
+      OR (b.tmux_session IS NULL AND replace(n.logical_id,'.','-') || '@' || r.name=?) OR n.id=?
     ORDER BY (CASE WHEN b.tmux_session = ? AND s.id IS NOT NULL THEN 0 ELSE 1 END),
              (b.tmux_session IS NOT NULL) DESC, r.created_at DESC`)
-    .all(name, name, name, name, name, name) as Array<GuardTarget & { rigId: RigId; liveSessionId: string | null; archivedAt: string | null }>;
+    .all(name, name, name, name, name, resolved?.kind === "unique" ? resolved.nodeId : null, name) as Array<GuardTarget & { rigId: RigId; logicalId: string; liveSessionId: string | null; archivedAt: string | null }>;
   const strip = (row: (typeof rows)[number]): GuardTarget => {
-    const { archivedAt: _archivedAt, liveSessionId: _liveSessionId, rigId: _rigId, ...target } = row;
-    return target;
+    return { nodeId: row.nodeId, session: row.session, occupant: row.occupant, pane: row.pane };
   };
-  const unarchived = rows.filter((row) => row.archivedAt === null);
-  if (unarchived.length === 0) return rows.length === 1 ? strip(rows[0]!) : null;
+  // Node, pane and logical-id lookups retain their existing direct-key rules.
+  const direct = rows.some((row) => row.nodeId === name || row.pane === name || row.logicalId === name);
+  if (!direct && resolved?.kind === "ambiguous") {
+    throw new DeliveryGuardError("seat_identity_ambiguous", `The destination ${name} is ambiguous; no input written.`);
+  }
+  if (!direct && resolved?.kind === "unique") {
+    const row = rows.find((candidate) => candidate.nodeId === resolved.nodeId);
+    return row ? { ...strip(row), session: name } : null;
+  }
+  const originalRows = direct ? rows.filter((row) => row.nodeId === name || row.pane === name || row.logicalId === name || row.session === name) : rows;
+  const unarchived = originalRows.filter((row) => row.archivedAt === null);
+  if (unarchived.length === 0) return originalRows.length === 1 ? strip(originalRows[0]!) : null;
   if (unarchived.length === 1) return strip(unarchived[0]!);
   const boundBySession = unarchived.filter((r) => r.session === name);
   const boundByPane = unarchived.filter((r) => r.pane === name);

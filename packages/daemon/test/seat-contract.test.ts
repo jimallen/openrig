@@ -10,7 +10,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { composeSeatName, sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
-import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
+import { bindingCarriesPane, currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
@@ -149,20 +149,19 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
 
-    it("an empty non-null tmux session remains a pane", () => {
+    it("a seat bound to an empty name does not answer its recorded alias", () => {
       const binding = { attachmentKind: "tmux" as const, tmuxSession: "", tmuxWindow: null, tmuxPane: null };
       h.seed(seatOf(DEV, [session(1, "running")], binding));
-      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+      expect(bindingCarriesPane(h.reader.seat(DEV)?.binding ?? null)).toBe(true);
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "unanswered" });
     });
 
-    // workspaces-egy6.14 F001 (verify-qa): SEAT-INV-NAME runs against the fake and the SQLite adapter alike. A name is answered by the newest
-    // session row of that name (live rig first) and by every seat whose canonical <member>@<rig> composes to it; live rigs decide, archived
-    // ones only when no live seat answers.
+    // SEAT-INV-NAME runs against fake and SQLite: live first, then exact names and unique aliases; a binding answers only its own name.
     const PANE = { tmuxSession: "s", tmuxWindow: "0", tmuxPane: "%1" };
     const ARCHIVED = rigId("RIG-ARCH");
     it("SEAT-INV-NAME: a live paneless seat is not pane-bound because an archived predecessor of the same session name had a pane", () => {
       h.rig(ARCHIVED, { name: "r1", archived: true });
-      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], { ...PANE, tmuxSession: NAME }));
       h.seed(seatOf(DEV, [session(2, "running")]));
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
@@ -174,24 +173,24 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     });
     it("SEAT-INV-NAME: an archived seat answers by composition when no live one does (its rig is named r1, so dev-impl@r1 composes to it)", () => {
       h.rig(ARCHIVED, { name: "r1", archived: true });
-      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")]));
       h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
-      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
     // egy6.14 r2 N1 (verify-screen X9): the session-row fallback alone. The archived rig is named "old", so dev-impl@r1 composes to no seat and
     // only the archived seat's session row can answer.
     it("SEAT-INV-NAME: with no live session row of the name, an archived seat's session row answers (the name composes to no seat)", () => {
       h.rig(ARCHIVED, { name: "old", archived: true });
-      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")]));
       h.seed(seatOf(QA, [session(11, "running", { sessionName: sessionName("dev-qa@r1") })]));
-      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
     // egy6.14 r2 N1 (verify-screen X11, its D3): composition adds to a session match rather than standing in for one. The session row is an
     // archived pane seat's; the live paneless seat holds no row of the name and answers only by composition, and the live seat decides.
     it("SEAT-INV-NAME: a live seat that answers only by composition decides over an archived seat's session row of the name", () => {
       const LIVE_R1 = rigId("RIG-R1");
       h.rig(ARCHIVED, { name: "old", archived: true }); h.rig(LIVE_R1, { name: "r1", archived: false });
-      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], PANE));
+      h.seed(seatOf(seatId(ARCHIVED, DEV.logicalId), [session(1, "exited")], { ...PANE, tmuxSession: NAME }));
       h.seed(seatOf(seatId(LIVE_R1, DEV.logicalId), [session(2, "running", { sessionName: sessionName("other-2@x") })]));
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
     });
@@ -204,8 +203,8 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       const LIVE_TEAM = rigId("RIG-TEAM"); const OLD_TEAM = rigId("RIG-TEAM-OLD");
       h.rig(LIVE_TEAM, { name: "team", archived: false }); h.rig(OLD_TEAM, { name: "team", archived: true });
       const other = (n: number) => session(n, "running", { sessionName: sessionName(`other-${n}@x`) });
-      h.seed(seatOf(seatId(OLD_TEAM, logicalId("dev.qa")), [other(1)], PANE));
-      expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: true });
+      h.seed(seatOf(seatId(OLD_TEAM, logicalId("dev.qa")), [other(1)]));
+      expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: false });
       h.seed(seatOf(seatId(LIVE_TEAM, logicalId("dev.qa")), [other(2)]));
       expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: false });
       expect(h.reader.attachmentAnswering("dev-qa@nobody")).toEqual({ kind: "unanswered" });
@@ -214,11 +213,11 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     it("the composed multi-dot name agrees across the fake and SQLite matching", () => {
       const rig = rigId("RIG-MULTI");
       h.rig(rig, { name: "team", archived: false });
-      h.seed(seatOf(seatId(rig, logicalId("crew.lead.child")), [], PANE));
+      h.seed(seatOf(seatId(rig, logicalId("crew.lead.child")), []));
       const composed = composeSeatName("crew.lead.child", "team");
       expect(composed).toBe("crew-lead-child@team");
-      expect(h.reader.attachmentAnswering(composed)).toEqual({ kind: "answered", paneBound: true });
-      expect(h.reader.attachmentAnswering("crew-lead.child@team")).toEqual({ kind: "unanswered" });
+      expect(h.reader.attachmentAnswering(composed)).toEqual({ kind: "answered", paneBound: false });
+      expect(h.reader.attachmentAnswering("crew-lead.child@team")).toEqual({ kind: "answered", paneBound: false });
     });
 
     it("SEAT-INV-1: the current occupant is the one live row; with none live, the most recent; a seat that never ran has none", () => {

@@ -179,7 +179,7 @@ describe("seat composition census", () => {
     expect(handBuilt('const file = logicalId.replaceAll(".", "-");', "control.ts")).toEqual([]);
   });
   it("detects a drifting hand-built logical seat SQL composition", () => {
-    const file = "packages/daemon/src/adapters/runtime-seat-ports.ts";
+    const file = "packages/daemon/src/adapters/sqlite-guard-node-targets.ts";
     const source = readFileSync(path.join(repo, file), "utf8");
     const expression = '${composeSeatNameSql("n.logical_id", "r.name")}';
     const mutant = source.replace(expression, "replace(n.logical_id, '.', '_') || '@' || r.name");
@@ -225,7 +225,6 @@ describe("seat composition census", () => {
     console.log("seat composition census: canonical rules", "domain/session-name.ts#composeSeatName", "adapters/sqlite-seat-name-sql.ts#composeSeatNameSql");
     expect(sqlByFile).toEqual({
       "packages/daemon/src/domain/seat-delivery-guard.ts": 2,
-      "packages/daemon/src/domain/seat-messaging/seat-occupant.ts": 1,
     });
     expect(files.length).toBeGreaterThan(500);
     expect(found).toEqual([
@@ -258,7 +257,7 @@ describe("seat composition census", () => {
       // Human-readable logical seat references in conversation-size health notices.
       'packages/daemon/src/domain/seat-conversation-health.ts:36ef204b3064542a#1',
       'packages/daemon/src/domain/seat-conversation-health.ts:b308cde873b9ca6c#1',
-      'packages/daemon/src/domain/seat-destination.ts:193b188fe3f807e4#1',
+      'packages/daemon/src/domain/seat-destination.ts:b0a519f9bd32a736#1',
       'packages/daemon/src/domain/seat-handover-service.ts:94ee63fb8c4bc019#1',
       'packages/daemon/src/domain/seat-handover-service.ts:3118052ef629913f#1',
       'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#1',

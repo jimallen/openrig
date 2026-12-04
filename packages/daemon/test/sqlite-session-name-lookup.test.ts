@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { renderSessionNameAmbiguity, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate } from "../src/domain/session-name-lookup.js";
-import { findBindingNodeLiveFirst, findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig, isSessionNameRunning, resolveRunningSeat } from "./helpers/legacy-latest-session-name-match.js";
+import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isNodeInArchivedRig, isSessionNameRunning, resolveRunningSeat } from "./helpers/legacy-latest-session-name-match.js";
 import { describeAmbiguousSessionName, findSessionNameMatches, type SessionNameMatch } from "./helpers/legacy-session-name-matches.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
@@ -90,7 +90,10 @@ describe("session-name lookup port parity", () => {
       expect(lookup.running(name)).toBe(isSessionNameRunning(db, name));
       expect(lookup.runningSeat(name)).toBe(resolveRunningSeat(db, name));
     }
-    expect(lookup.composedSeats("same", "dev-impl")).toEqual(findComposedSeatNodes(db, "same", "dev-impl").map((x) => ({ nodeId: x.node_id, archived: x.archived })));
+    expect(lookup.composedSeats("same", "dev-impl")).toEqual([]);
+    expect(lookup.composedSeats("same", "dev")).toEqual([
+      { nodeId: nodeId("n1"), archived: false }, { nodeId: nodeId("n2"), archived: false },
+    ]);
     for (const id of ["n1", "n3", "missing"]) expect(lookup.isNodeArchived(nodeId(id))).toBe(isNodeInArchivedRig(db, nodeId(id)));
     db.prepare("UPDATE rigs SET archived_at = '2026-02-01' WHERE id IN ('r1','r2')").run();
     expect(lookup.bindingNode("dev@same")).toBe(findBindingNodeLiveFirst(db, "dev@same"));
@@ -105,8 +108,10 @@ describe("session-name lookup port parity", () => {
     }
     const unknownRig = findSessionNameMatches(db, "dev@same").map((row) => ({ ...row, rig_id: "missing-rig" }));
     const unknownMatches = unknownRig.map(asDomain);
-    expect(renderSessionNameAmbiguity("dev@same", unknownMatches, lookup.rigFacts(unknownMatches)))
-      .toBe(describeAmbiguousSessionName(db, "dev@same", unknownRig));
+    const unknownMessage = renderSessionNameAmbiguity("dev@same", unknownMatches, lookup.rigFacts(unknownMatches));
+    expect(unknownMessage).toContain("Multiple seats in the same rig");
+    expect(unknownMessage).toContain("n1");
+    expect(unknownMessage).toContain("n2");
     db.prepare("UPDATE rigs SET archived_at = '2026-01-01' WHERE id IN ('r1','r2')").run();
     const legacy = findSessionNameMatches(db, "dev@same"), matches = lookup.matches("dev@same");
     expect(renderSessionNameAmbiguity("dev@same", matches, lookup.rigFacts(matches))).toBe(describeAmbiguousSessionName(db, "dev@same", legacy));

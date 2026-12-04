@@ -616,13 +616,11 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     expect((await res.json()).content).toBe("archived words\n");
   });
 
-  // Within one rig two nodes can carry the name (a replaced seat): the newest session row decides,
-  // observed as the runtime of the node the route resolved. Ids are written explicitly: ulid() is
-  // not ordered within a millisecond.
+  // Two nodes sharing a recorded name in one rig are ambiguous regardless of row ordering.
   it.each([
     ["the later-created node holds the newest session row", true],
     ["the earlier-created node holds the newest session row", false],
-  ] as const)("resolves the node of the newest session row when %s", async (_label, laterIsNewest) => {
+  ] as const)("refuses the ambiguous name when %s", async (_label, laterIsNewest) => {
     const rig = rigRepo.createRig("eztrack");
     const first = rigRepo.addNode(rig.id, mintLogicalId("exec-cos-a"), { role: "orchestrator", runtime: "claude-code" });
     const second = rigRepo.addNode(rig.id, mintLogicalId("exec-cos-b"), { role: "orchestrator", runtime: "codex" });
@@ -635,7 +633,9 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
 
     const res = await app().request(`/api/transcripts/${NAME}/tail?lines=10`);
 
-    expect(res.status).toBe(200);
-    expect((await res.json()).ingestHealth.runtime).toBe(newer.id === first.id ? "claude-code" : "codex");
+    expect(res.status).toBe(409);
+    const body: unknown = await res.json();
+    if (!body || typeof body !== "object" || !("error" in body) || typeof body.error !== "string") throw new Error("expected an ambiguity error");
+    expect(body.error).toMatch(/ambiguous/i);
   });
 });

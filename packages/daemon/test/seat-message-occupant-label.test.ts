@@ -122,6 +122,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "a1").occupant_generation).toBeNull();
     });
     it("not when two live nodes answer to the seat's name: which agent it is for cannot be told (review F2)", () => {
+      registry.updateBinding(mintNodeId(nodeId), { tmuxSession: SEAT });
       const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
       registry.updateBinding(other.id, { tmuxSession: SEAT });

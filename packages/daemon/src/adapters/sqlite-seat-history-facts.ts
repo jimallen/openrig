@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
-import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
+import { canonicalSeatNameSql, composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 
 /** Facts about a seat's prior presence in a particular rig. */
 export class SqliteSeatHistoryFacts implements SeatHistory {
@@ -17,8 +17,9 @@ export class SqliteSeatHistoryFacts implements SeatHistory {
               WHERE named.rig_id = removed.rig_id AND named.node_id = removed.node_id
                 AND named.type IN ('node.added', 'node.launched', 'session.detached')
                 AND (json_extract(named.payload, '$.sessionName') = ?
-                     OR ${composeSeatNameSql("json_extract(named.payload, '$.logicalId')", "(SELECT name FROM rigs WHERE id = removed.rig_id)")} = ?))
-         LIMIT 1`).get(rigId, seat, seat) !== undefined;
+                     OR ${composeSeatNameSql("json_extract(named.payload, '$.logicalId')", "(SELECT name FROM rigs WHERE id = removed.rig_id)")} = ?
+                     OR ${canonicalSeatNameSql("json_extract(named.payload, '$.logicalId')", "(SELECT name FROM rigs WHERE id = removed.rig_id)")} = ?))
+         LIMIT 1`).get(rigId, seat, seat, seat) !== undefined;
     } catch (error) {
       if ((error as Error).message.includes("no such table")) return false;
       throw error;

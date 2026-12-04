@@ -59,6 +59,7 @@ import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "./domain/seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "./adapters/sqlite-guard-node-targets.js";
+import { resolveStoredSeatName } from "./adapters/sqlite-seat-name-resolver.js";
 import { queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "./domain/queue-wake-ladder.js";
 import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
@@ -763,7 +764,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
   const guardNodeTargets = new SqliteGuardNodeTargets(db, sessionRecords);
-  const deliveryGuard = new SeatDeliveryGuard(db, target => resolveGuardTarget(db, target), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
+  const deliveryGuard = new SeatDeliveryGuard(db, target => db.transaction(() => resolveGuardTarget(db, target, resolveStoredSeatName(db, target)))(), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;
 

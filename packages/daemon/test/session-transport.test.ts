@@ -2454,9 +2454,8 @@ describe("SessionTransport", () => {
       expect(result).toEqual({ ok: true, sessions: [{ sessionName: NAME, rigName: "eztrack", nodeLogicalId: "exec.cos" }] });
     });
 
-    // OF-8: two nodes of ONE rig holding one session name. Rows come newest first; the target must
-    // be labelled with the newest node (the one whoami answers with), not the older one.
-    it("labels the target with the newest node when two nodes of one rig share the session name", async () => {
+    // Two nodes of one rig are ambiguous regardless of their session-row order.
+    it("refuses two nodes of one rig sharing the session name", async () => {
       const rig = rigRepo.createRig("eztrack");
       const older = rigRepo.addNode(rig.id, mintLogicalId("exec.older"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(older.id, mintSessionName(NAME));
@@ -2465,7 +2464,7 @@ describe("SessionTransport", () => {
 
       const result = await createTransport().resolveSessions({ session: NAME });
 
-      expect(result).toEqual({ ok: true, sessions: [{ sessionName: NAME, rigName: "eztrack", nodeLogicalId: "exec.newer" }] });
+      expect(result).toMatchObject({ ok: false, code: "ambiguous" });
     });
   });
 

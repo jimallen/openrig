@@ -5,7 +5,7 @@ import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
-import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupant.js";
+import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";

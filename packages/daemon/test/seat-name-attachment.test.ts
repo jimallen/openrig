@@ -90,10 +90,14 @@ describe("SqliteSeatReader.attachmentAnswering", () => {
       { kind: "answered", paneBound: false }, { kind: "answered", paneBound: false },
     ]);
   });
-  it("the composed name answers by rig name and dash-form logical id; another rig's name is unanswered", () => {
+  it("a bound seat does not answer its different composed name", () => {
     seat(LIVE, "dev.impl", { attachment: "tmux", tmuxSession: "x" });
-    expect(reader.attachmentAnswering("dev-impl@team")).toEqual({ kind: "answered", paneBound: true });
+    expect(reader.attachmentAnswering("dev-impl@team")).toEqual({ kind: "unanswered" });
     expect(reader.attachmentAnswering("dev-impl@other")).toEqual({ kind: "unanswered" });
+  });
+  it("an unbound seat answers its composed name without claiming a pane", () => {
+    seat(LIVE, "dev.impl");
+    expect(reader.attachmentAnswering("dev-impl@team")).toEqual({ kind: "answered", paneBound: false });
   });
   it("a live paneless seat is not pane-bound because a same-named archived predecessor had a pane", () => {
     seat(OLD, "dev.impl", { session: "dev-impl@team", attachment: "tmux", tmuxSession: "dev-impl@team" });

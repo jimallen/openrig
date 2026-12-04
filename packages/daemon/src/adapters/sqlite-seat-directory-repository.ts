@@ -5,7 +5,7 @@
 import type Database from "better-sqlite3";
 import { storedInstantOf } from "../domain/time-values.js";
 import { absentTargetWasReplaced, legacyOriginalNode, legacyTargetFate, recordedTargetWasRemoved } from "../domain/seat-messaging/target-node.js";
-import { seatRows } from "../domain/seat-messaging/seat-occupant.js";
+import { seatRows } from "./sqlite-seat-occupants.js";
 import { SqliteSeatHistoryFacts } from "./sqlite-seat-history-facts.js";
 import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/seat-messaging/pump-ports.js";
 

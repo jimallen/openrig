@@ -33,6 +33,14 @@ export function seatMemberOf(logicalId: string): string | null {
   return dot > 0 && dot < logicalId.length - 1 ? `${logicalId.slice(0, dot)}-${logicalId.slice(dot + 1)}` : null;
 }
 
+/** First-dot canonical address for an existing logical id. */
+export function canonicalSeatNameOf(logicalId: string, rigName: string): string | null {
+  const dot = logicalId.indexOf(".");
+  if (dot < 0) return `${logicalId}@${rigName}`;
+  return dot > 0 && dot < logicalId.length - 1
+    ? deriveCanonicalSessionName(logicalId.slice(0, dot), logicalId.slice(dot + 1), rigName) : null;
+}
+
 /** An address that matches no session and no seat of the locally known rig it names. Facts only. */
 export interface UnmatchedDestinationSeat {
   readonly kind: "unmatched-seat";
@@ -58,13 +66,7 @@ export function findUnmatchedDestination(sessionRef: string, directory: LocalSea
     if (directory.logicalIds(rig.id).some((logicalId) => seatMemberOf(logicalId) === parsed.member)) return null;
   }
   const known = rigs.flatMap((rig) => directory.seatNames(rig.id));
-  const canonicalName = (logicalId: string): string | null => {
-    const dot = logicalId.indexOf(".");
-    if (dot < 0) return `${logicalId}@${parsed.rig}`;
-    return dot > 0 && dot < logicalId.length - 1
-      ? deriveCanonicalSessionName(logicalId.slice(0, dot), logicalId.slice(dot + 1), parsed.rig) : null;
-  };
-  const availableDestinations = [...new Set(known.flatMap((seat) => [seat.latestSessionName, canonicalName(seat.logicalId)])
+  const availableDestinations = [...new Set(known.flatMap((seat) => [seat.latestSessionName, canonicalSeatNameOf(seat.logicalId, parsed.rig)])
     .filter((destination): destination is string => !!destination && parseSessionName(destination).kind === "canonical"))].sort();
   return { kind: "unmatched-seat", destinationSession: sessionRef, rig: parsed.rig, availableDestinations };
 }

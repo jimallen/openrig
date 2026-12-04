@@ -26,6 +26,7 @@ import { SqliteNativePermissionRecords } from "./sqlite-native-permission-record
 import { switchedOnNames } from "../domain/seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
+import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 import { registerStoredInstantMs } from "../domain/sqlite-time.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 
@@ -255,16 +256,10 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
       return this.db.transaction((): NameAttachment => {
         const anySeat = this.db.prepare("SELECT 1 FROM sessions LIMIT 1").get() ?? this.db.prepare("SELECT 1 FROM nodes LIMIT 1").get();
         if (!anySeat) return { kind: "no-seats" };
-        const nodes: Array<{ nodeId: NodeId; archived: boolean }> = [];
         const lookup = new SqliteSessionNameLookup(this.db);
-        const bySession = lookup.latest(name);
-        if (bySession) nodes.push({ nodeId: bySession.nodeId, archived: lookup.isNodeArchived(bySession.nodeId) });
-        const at = name.lastIndexOf("@");
-        if (at > 0) {
-          for (const composed of lookup.composedSeats(name.slice(at + 1), name.slice(0, at))) {
-            nodes.push({ nodeId: composed.nodeId, archived: composed.archived });
-          }
-        }
+        const resolved = resolveStoredSeatName(this.db, name);
+        const selected = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;
+        const nodes = selected.map((nodeId) => ({ nodeId, archived: lookup.isNodeArchived(nodeId) }));
         const bindingsOfNode = this.db.prepare("SELECT tmux_session, attachment_type FROM bindings WHERE node_id = ?");
         const candidates: AttachmentCandidate[] = nodes.map((n) => ({
           archived: n.archived,

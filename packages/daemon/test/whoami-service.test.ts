@@ -528,12 +528,12 @@ describe("WhoamiService", () => {
       expect(result!.identity.nodeId).toBe(archived.node.id);
     });
 
-    // Within one rig two nodes can carry the name (a replaced seat): the newest session row decides.
+    // Two nodes in one rig are ambiguous regardless of their session-row order.
     // Ids are written explicitly: ulid() is not ordered within a millisecond.
     it.each([
       ["the later-created node holds the newest session row", true],
       ["the earlier-created node holds the newest session row", false],
-    ] as const)("resolves the node of the newest session row when %s", (_label, laterIsNewest) => {
+    ] as const)("refuses the ambiguous nodes when %s", (_label, laterIsNewest) => {
       const rig = rigRepo.createRig("eztrack");
       const first = rigRepo.addNode(rig.id, mintLogicalId("exec.cos-a"), { role: "orchestrator", runtime: "claude-code" });
       const second = rigRepo.addNode(rig.id, mintLogicalId("exec.cos-b"), { role: "orchestrator", runtime: "claude-code" });
@@ -542,9 +542,7 @@ describe("WhoamiService", () => {
       insert.run("00000000000000000000000001", older.id, NAME);
       insert.run("00000000000000000000000002", newer.id, NAME);
 
-      const result = svc.resolve({ sessionName: NAME });
-
-      expect(result!.identity.nodeId).toBe(newer.id);
+      expect(() => svc.resolve({ sessionName: NAME })).toThrow(/ambiguous.*2 seats/);
     });
   });
 

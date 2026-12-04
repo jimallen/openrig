@@ -6,6 +6,7 @@ import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, se
 import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 
 interface SessionDeliveryRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface MatchRow { id: string; node_id: NodeId; session_name: SessionName; rig_id: string }
@@ -137,13 +138,11 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
   runningSeat(name: string): string | null { return runningSeatIfLive(name, this.running(name)); }
 
   composedSeats(rigName: string, seat: string): Array<{ nodeId: NodeId; archived: boolean }> {
-    const hasArchive = this.hasArchive();
-    const rows = this.db.prepare(`
-      SELECT n.id AS node_id, ${hasArchive ? "(r.archived_at IS NOT NULL)" : "0"} AS archived
-      FROM nodes n JOIN rigs r ON r.id = n.rig_id
-      WHERE r.name = ? AND REPLACE(n.logical_id, '.', '-') = ?
-    `).all(rigName, seat) as Array<{ node_id: NodeId; archived: number }>;
-    return rows.map((row) => ({ nodeId: row.node_id, archived: row.archived === 1 }));
+    return this.db.transaction(() => {
+      const resolved = resolveStoredSeatName(this.db, `${seat}@${rigName}`);
+      const nodes = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;
+      return nodes.map((nodeId) => ({ nodeId, archived: this.isNodeArchived(nodeId) }));
+    })();
   }
 
   isNodeArchived(node: NodeId): boolean {

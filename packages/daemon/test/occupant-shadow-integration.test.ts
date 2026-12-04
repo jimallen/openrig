@@ -26,7 +26,19 @@ const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords
 function terminal(capture?:ShadowCapture) {
   let pane="%7", occupant="old", probes=0, captures=0, pastes=0, enters=0, verify=0;
   let hook:()=>void=()=>{};
-  const db={prepare:()=>({get:()=>({runtime:"codex",attachment_type:"tmux",node_id:"node",binding_session:"seat@rig",pane,occupant}),all:()=>[{pane,occupant}]})} as unknown as Database.Database;
+  const db={
+    transaction:(fn:()=>unknown)=>fn,
+    prepare:(sql:string)=>({
+      get:()=>({runtime:"codex",attachment_type:"tmux",node_id:"node",binding_session:"seat@rig",pane,occupant}),
+      all:()=>{
+        if(sql.includes("sqlite_master"))return [{name:"bindings"},{name:"sessions"}];
+        if(sql.includes("table_info"))return [{name:"archived_at"},{name:"conversation_uuid"}];
+        if(sql.includes("n.logical_id AS logicalId"))return [{nodeId:"node",logicalId:"seat",rigName:"rig",archivedAt:null,bound:"seat@rig",exact:1}];
+        if(sql.includes("r.name AS rig"))return [{nodeId:"node",rig:"rig",archivedAt:null,occupant,conversation:occupant}];
+        return [{pane,occupant}];
+      },
+    }),
+  } as Database.Database;
   const tmux={hasSession:async()=>true,probeSession:async()=>{probes++;return {state:"present"};},
     capturePaneContent:async(_session:string,lines:number)=>{captures++;hook();return lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ";},
     get sendMessage() { return senderAlias(this, "sendText"); }, sendText:async()=>{pastes++;return {ok:true};},get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys:async()=>{enters++;return {ok:true};},getPaneCommand:async()=>null} as unknown as TmuxAdapter;

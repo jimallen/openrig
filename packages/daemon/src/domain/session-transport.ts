@@ -32,7 +32,7 @@ import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-m
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type { RigRepository } from "./rig-repository.js";
-import { renderSessionNameAmbiguity, sessionNameRigIds, type SessionNameLookup, type SessionAbsenceTarget } from "./session-name-lookup.js";
+import { renderSessionNameAmbiguity, sessionNameNodeIds, type SessionNameLookup, type SessionAbsenceTarget } from "./session-name-lookup.js";
 import type { SessionRecords } from "./session-records.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -1534,8 +1534,8 @@ export class SessionTransport {
       }
     }
 
-    // Ambiguity is counted over distinct rig IDS: two live rigs may share a rig NAME.
-    if (sessionNameRigIds(sessionRows).length > 1) {
+    // Distinct nodes are ambiguous even when they belong to the same rig.
+    if (sessionNameNodeIds(sessionRows).length > 1) {
       return {
         ok: false,
         code: "ambiguous",

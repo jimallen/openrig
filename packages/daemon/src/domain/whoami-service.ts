@@ -4,7 +4,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { TranscriptStore } from "./transcript-store.js";
-import { sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
+import { sessionNameNodeIds, sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
 import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatIdentity } from "./seat/seat.js";
 import { logicalId } from "./logical-id.js";
@@ -209,12 +209,15 @@ export class WhoamiService {
 
       if (sessionRows.length === 0) return null;
 
-      // Check distinct rigs
+      // Multiple nodes are ambiguous even if they belong to the same rig.
       const rigIds = sessionNameRigIds(sessionRows);
+      const nodeIds = sessionNameNodeIds(sessionRows);
 
-      if (rigIds.length > 1) {
+      if (nodeIds.length > 1) {
         throw new WhoamiAmbiguousError(
-          `Session '${query.sessionName}' is ambiguous — found in ${rigIds.length} rigs. Use --node-id instead.`
+          rigIds.length > 1
+            ? `Session '${query.sessionName}' is ambiguous — found in ${rigIds.length} rigs. Use --node-id instead.`
+            : `Session '${query.sessionName}' is ambiguous — found in ${nodeIds.length} seats in one rig. Use --node-id instead.`
         );
       }
 

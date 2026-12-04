@@ -155,6 +155,30 @@ describe("the seats the pump serves", () => {
     expect(ports.gateFor("build-impl-alpha@fallback")).toBeNull();
   });
 
+  it("uses the exact binding before a different unbound seat's derived alias", () => {
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const rig = rigs.createRig("sosy");
+    const bound = rigs.addNode(rig.id, mintLogicalId("a.b.c"), { role: "worker", runtime: "codex" });
+    const unbound = rigs.addNode(rig.id, mintLogicalId("a-b.c"), { role: "worker", runtime: "pi" });
+    const name = "a-b-c@sosy";
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(bound.id, { attachmentType: "hc", tmuxSession: name });
+    declareHook(name);
+    expect(ports.hopFor(name)).toBeInstanceOf(CodexSeatHop);
+    expect(ports.gateFor(name, targetNode.node(unbound.id))).toBeNull();
+  });
+
+  it("refuses an ambiguous unbound name while a recorded node keeps its gate", () => {
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const rig = rigs.createRig("sosy");
+    const first = rigs.addNode(rig.id, mintLogicalId("a.b.c"), { role: "worker", runtime: "codex" });
+    const second = rigs.addNode(rig.id, mintLogicalId("a-b.c"), { role: "worker", runtime: "codex" });
+    const name = "a-b-c@sosy";
+    declareHook(name);
+    expect(ports.gateFor(name)).toBeNull();
+    expect(ports.gateFor(name, targetNode.node(first.id))?.version).toBe(3);
+    expect(ports.gateFor(name, targetNode.node(second.id))?.version).toBe(3);
+  });
+
   it("a seat nobody knows is not gated; an archived rig's seat keeps its gate, because a record beats the seat's end", () => {
     expect(ports.gateFor("ghost@none")).toBeNull();
     const { name, rigId } = seat("claude-code");

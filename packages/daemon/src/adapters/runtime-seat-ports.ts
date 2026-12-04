@@ -6,7 +6,7 @@ import fs from "node:fs";
 import type Database from "better-sqlite3";
 import { codexRolloutMarkers, codexSeatGate } from "./codex-seat-gate.js";
 import { seatMarkerKey } from "./seat-gate-marker.js";
-import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
+import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import type { HookSeenStore } from "./hook-seen-store.js";
 import { piSeatGate } from "./seat-gate-readers.js";
@@ -80,18 +80,16 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
   }
 
   private runtimeOf(seat: string, target?: TargetNode): string | null {
-    if (target?.kind === "node") {
-      const row = this.deps.db.prepare(`SELECT n.runtime AS runtime FROM nodes n JOIN rigs r ON r.id=n.rig_id LEFT JOIN bindings b ON b.node_id=n.id
-        WHERE n.id=? AND (b.tmux_session=? OR (b.tmux_session IS NULL AND ${composeSeatNameSql("n.logical_id", "r.name")}=?))`)
-        .get(target.nodeId, seat, seat) as { runtime: string | null } | undefined;
+    return this.deps.db.transaction(() => {
+      const resolved = resolveStoredSeatName(this.deps.db, seat);
+      const nodes = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;
+      const node = target?.kind === "node"
+        ? nodes.find((id) => id === target.nodeId)
+        : nodes.length === 1 ? nodes[0] : undefined;
+      if (!node) return null;
+      const row = this.deps.db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(node) as { runtime: string | null } | undefined;
       return row?.runtime ?? null;
-    }
-    const rows = this.deps.db.prepare(`SELECT n.runtime AS runtime, r.archived_at AS archivedAt FROM nodes n JOIN rigs r ON r.id = n.rig_id LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE b.tmux_session = ? OR (b.tmux_session IS NULL AND ${composeSeatNameSql("n.logical_id", "r.name")} = ?) ORDER BY r.created_at DESC`).all(seat, seat) as Array<{ runtime: string | null; archivedAt: string | null }>;
-    const live = rows.filter((row) => row.archivedAt === null);
-    if (live.length > 0) return live.length === 1 ? live[0]!.runtime : null;
-    // An archived rig's seat keeps its gate: a record beats the seat's end, and its messages go back to their senders through the pump.
-    return rows[0]?.runtime ?? null;
+    })();
   }
 
   private stateRoot(runtime: string | null): string | null {

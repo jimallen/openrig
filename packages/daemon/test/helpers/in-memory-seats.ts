@@ -2,8 +2,10 @@
 // (domain/seat/seat.ts) as the SQLite adapters. Domain tests drive the core through it; the contract table (seat-contract.ts) runs the same
 // rows against it and against the real SQLite adapters, so the fake cannot drift from them unseen.
 import type { RigId } from "../../src/domain/rig-id.js";
+import { nodeId } from "../../src/domain/node-id.js";
+import { resolveSeatName } from "../../src/domain/seat-name-resolution.js";
 import type { SessionName } from "../../src/domain/session-name.js";
-import { composeSeatName, validateSessionName } from "../../src/domain/session-name.js";
+import { validateSessionName } from "../../src/domain/session-name.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
 import type { SessionStatus } from "../../src/domain/session-status.js";
 import {
@@ -108,22 +110,18 @@ export class InMemorySeats implements SeatReader, SeatWriter {
       .sort((a, b) => (a.id.logicalId < b.id.logicalId ? -1 : a.id.logicalId > b.id.logicalId ? 1 : 0));
   }
 
-  /** SEAT-INV-NAME (seat-reader.ts), the steps the SQLite adapter takes, decided by the same pure rule (answeringAttachment): the seat of the
-   *  newest session row of that name, live rigs first (findSessionNameMatches); every seat whose canonical <member>@<rig> composes to the name
-   *  (rig name, dash-form logical id: findComposedSeatNodes); live rigs decide, archived ones only when no live seat answers. The binding pane rule lives in the seat domain. */
+  /** Apply the same name admission and pane rules as the SQLite reader. */
   attachmentAnswering(name: string): NameAttachment {
     if (this.seats.size === 0) return { kind: "no-seats" };
     const held = [...this.seats.values()];
     const archived = (h: { seat: Seat }) => this.rigs.get(h.seat.id.rig)?.archived === true;
-    const rows = held.flatMap((h) => h.sessions.filter((s) => s.sessionName === name).map((s) => ({ h, sessionId: s.sessionId })));
-    const liveRows = rows.filter((r) => !archived(r.h));
-    const newest = (liveRows.length > 0 ? liveRows : rows).reduce<(typeof rows)[number] | null>((best, r) => (best && best.sessionId > r.sessionId ? best : r), null);
-    const answering = newest ? [newest.h] : [];
-    const at = name.lastIndexOf("@");
-    if (at > 0) {
-      const rigName = name.slice(at + 1);
-      answering.push(...held.filter((h) => this.rigs.get(h.seat.id.rig)?.name === rigName && composeSeatName(h.seat.id.logicalId, rigName) === name));
-    }
+    const resolved = resolveSeatName(name, held.map((h) => ({
+      nodeId: nodeId(seatKey(h.seat.id)), rigName: this.rigs.get(h.seat.id.rig)?.name ?? "",
+      logicalId: h.seat.id.logicalId, archived: archived(h), bound: h.binding?.tmuxSession ?? null,
+      recordedNames: h.sessions.map((session) => session.sessionName),
+    })));
+    const selected = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;
+    const answering = held.filter((h) => selected.includes(nodeId(seatKey(h.seat.id))));
     return answeringAttachment(answering.map((h) => ({ archived: archived(h), paneBound: bindingCarriesPane(h.binding) })));
   }
 

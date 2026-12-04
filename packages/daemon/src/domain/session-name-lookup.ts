@@ -90,6 +90,11 @@ export function sessionNameRigIds(matches: readonly SessionNameCandidate[]): Arr
   return Array.from(new Set(matches.map((match) => match.rigId)));
 }
 
+/** A node is counted once even when several of its session rows answer. */
+export function sessionNameNodeIds(matches: readonly SessionNameCandidate[]): NodeId[] {
+  return Array.from(new Set(matches.map((match) => match.nodeId)));
+}
+
 /** The newest live binding answers; archived bindings are considered only if no live one exists. */
 export function selectSessionBinding(candidates: readonly SessionBindingCandidate[]): NodeId | null {
   return (candidates.find((candidate) => !candidate.archived) ?? candidates[0])?.nodeId ?? null;
@@ -109,7 +114,10 @@ export function renderSessionNameAmbiguity(name: string, matches: readonly Sessi
     const nodeIds = Array.from(new Set(matches.filter((match) => match.rigId === rigId).map((match) => match.nodeId)));
     return `${rig?.name ?? "?"} (rig ${rigId}, node ${nodeIds.join(", ")}${archived ? ", archived" : ""})`;
   });
-  const advice = archivedCount === candidates.length
+  const sameRig = rigIds.length === 1 && rigIds[0] !== "" && sessionNameNodeIds(matches).length > 1;
+  const advice = sameRig
+    ? "Multiple seats in the same rig answer this name; identify the intended seat by its node id."
+    : archivedCount === candidates.length
     ? "Rig names may be identical, so tell them apart by rig id. Every candidate is already archived; "
       + `unarchive the one that should answer with ${setOff("rig unarchive <rigId>")} (a live rig answers before archived ones).`
     : "Rig names may be identical, so tell them apart by rig id. To resolve it, stop the rig that should not answer with "
