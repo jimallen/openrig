@@ -12,29 +12,46 @@ const execFileAsync = promisify(execFile);
 
 /** Runs `ps` with `args` and returns all it prints, read as a stream with no buffer smaller than `maxBytes`
  *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
- *  with the spawn error (ENOENT ...) when `ps` cannot start, and when `ps` exits non-zero or is killed by `timeoutMs`
- *  (default PROCESS_TABLE_TIMEOUT_MS; SIGKILL, so a `ps` that ignores SIGTERM cannot hold the read open).
+ *  with the spawn error (ENOENT ...) when `ps` cannot start, and when `ps` exits non-zero or is killed because it printed
+ *  nothing for `timeoutMs` (default PROCESS_TABLE_TIMEOUT_MS; SIGKILL, so a `ps` that ignores SIGTERM cannot hold the read open).
+ *  The bound counts only time in which `ps` printed nothing (workspaces-0z7p): a listing larger than the pipe blocks `ps`
+ *  until the daemon reads it, so time the daemon's event loop spent stalled is not time `ps` hung. When the bound runs out,
+ *  the kill waits one setImmediate, which runs after the loop has polled the pipe: output already waiting there counts as
+ *  progress and starts the bound again. A `ps` that prints nothing, or stops printing, is still killed.
  *  The one way every full process-table listing reads `ps` (artery: native process observation). */
 export function readProcessTable(
   args: readonly string[],
   opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number } = {},
 ): Promise<string> {
   const maxBytes = opts.maxBytes ?? PROCESS_TABLE_MAX_BYTES;
+  const quietMs = opts.timeoutMs ?? PROCESS_TABLE_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
-    const child = spawn("ps", [...args], { env: opts.env ?? process.env, stdio: ["ignore", "pipe", "pipe"],
-      timeout: opts.timeoutMs ?? PROCESS_TABLE_TIMEOUT_MS, killSignal: "SIGKILL", windowsHide: true });
+    const child = spawn("ps", [...args], { env: opts.env ?? process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const chunks: Buffer[] = [];
     let bytes = 0;
     let stderr = "";
     let settled = false;
+    let printed = false;
+    let quiet: NodeJS.Timeout | undefined;
+    const armQuiet = (): void => {
+      printed = false;
+      quiet = setTimeout(() => setImmediate(() => {
+        if (settled) return;
+        if (printed) armQuiet();
+        else child.kill("SIGKILL");
+      }), quietMs);
+    };
+    armQuiet();
     const fail = (err: Error): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(quiet);
       child.kill("SIGKILL");
       reject(err);
     };
     child.stdout.on("data", (chunk: Buffer) => {
       if (settled) return;
+      printed = true;
       bytes += chunk.length;
       if (bytes > maxBytes) fail(new ProcessTableTooLargeError(args, maxBytes));
       else chunks.push(chunk);
@@ -44,6 +61,7 @@ export function readProcessTable(
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
+      clearTimeout(quiet);
       if (code === 0) resolve(Buffer.concat(chunks).toString("utf8"));
       else reject(new Error(`ps ${args.join(" ")} ${code === null ? `was killed (${signal})` : `exited ${code}`}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
     });

@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A stalled daemon no longer kills its own process-table read (workspaces-0z7p)
+
+- **Behaviour change.** The process-table read (`ps`) used by the liveness, identity and native-delivery checks is now stopped only after `ps` has printed nothing for 10 s. Before, it was stopped 10 s after it started. A listing larger than the pipe (measured on a Mac with booted iOS Simulators: about 744 KB) holds `ps` until the daemon reads it, so a daemon whose event loop stalled for a few seconds killed a `ps` that was still printing, and every check that read the table saw it as unavailable. Seen as `ps -A -ww ... was killed (SIGKILL)` in the daemon log.
+- A `ps` that prints nothing, or stops printing, is still killed with SIGKILL after 10 s, and the read still fails naming it.
+
 ### `rig worktree gc`: opt-in removal of merged seat worktrees (workspaces-hcp4)
 
 - **New command.** `rig worktree gc --merged --older-than <age> [--into <branch>] [--dry-run] [--repo <path>] [--json]` removes the repo's linked worktrees under `<main checkout>/.rig-worktrees` that pass the same placement rule as `rig worktree sweep` (clean, unlocked, not in use, older than the age). Both `--merged` and `--older-than` are required (exit 2 otherwise), and it removes unless `--dry-run`.
