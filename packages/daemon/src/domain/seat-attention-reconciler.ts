@@ -21,6 +21,7 @@ import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./pi-seat-identity.js";
 import { instantOf } from "./time-values.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
@@ -61,6 +62,8 @@ export async function rebindAndVerifyPaneIdentity(input: {
    *  the same per-process check (`findExactNativeResumeProcess`). */
   resumeRotation?: ClaudeResumeRotation | null;
   listProcesses?: NativeProcessLister;
+  /** Roadmap #41: live Pi runner sidecar reader port for exact Pi resume identity proof. */
+  piIdentityReader?: PiSeatIdentityReader;
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
   if (input.personaLaunch && !input.personaLaunch.writer.sharesConnectionWith(input.db)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
@@ -152,9 +155,17 @@ export async function rebindAndVerifyPaneIdentity(input: {
       // Missing process evidence is ambiguity, never positive identity.
     }
   }
-  const runtimeAmbiguous = input.runtime === "codex" || claudeProcessProof ? lineageMatch === null : runtimeMatch === "match" && (strictNativeLineage
+  const piStrictProof = input.runtime === "pi" && input.requireExactResumeLineage === true;
+  const piVerified = piStrictProof
+    && runtimeMatch === "match"
+    && piLiveIdentityMatchesResume(input.piIdentityReader?.(input.sessionName) ?? null, expectedResumeToken);
+  const runtimeAmbiguous = input.runtime === "codex" || claudeProcessProof
     ? lineageMatch === null
-    : input.runtime === "claude-code" && !normalizedCommand.includes(programOfNative("claude-code")));
+    : piStrictProof
+      ? !piVerified
+      : runtimeMatch === "match" && (strictNativeLineage
+        ? lineageMatch === null
+        : input.runtime === "claude-code" && !normalizedCommand.includes(programOfNative("claude-code")));
   const unavailable = processTableUnavailable && pid !== null && runtimeMatch !== "mismatch" && runtimeAmbiguous;
   const verdict: SeatIdentityVerdict = unavailable ? {
     nodeId: input.nodeId, verdict: "process_table_unavailable", evidenceSource: "pane_process", reason: "process_table_unavailable",

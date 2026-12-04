@@ -87,15 +87,17 @@ export function classifyPaneRuntimeMatch(
 ): "match" | "mismatch" {
   if (!command) return "match"; // no signal — never false-mismatch a present pane
   const cmd = command.trim().toLowerCase();
-  const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex";
+  const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex" || expectedRuntime === "pi";
 
   // Positive same-runtime signal.
   if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("claude-code"))) return "match";
   if (expectedRuntime === "codex" && cmd.includes(programOfNative("codex"))) return "match";
+  if (expectedRuntime === "pi" && cmd.includes("pi")) return "match";
 
   // Cross-runtime contradiction (a DIFFERENT agent occupies the pane).
   if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("codex"))) return "mismatch";
   if (expectedRuntime === "codex" && cmd.includes(programOfNative("claude-code"))) return "mismatch";
+  if (expectedRuntime === "pi" && (cmd.includes(programOfNative("claude-code")) || cmd.includes(programOfNative("codex")))) return "mismatch";
 
   // A bare shell where an agent runtime was expected — the agent process is
   // gone or an orphan/squat shell occupies the pane.

@@ -51,6 +51,7 @@ import { launchPrecedence } from "./rig-edge-service.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { classifySessionLiveness, isEmptyAgentShell, probePresence, type SessionPresence } from "./session-liveness.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./pi-seat-identity.js";
 
 // L3: result shape for runtime-truth reconciliation. A reconciliation that
 // does NOT meet all four evidence preconditions is a no-op with a missing
@@ -206,6 +207,8 @@ export interface RestoreOrchestratorDeps {
    *  resume without the adapter falls through to the honest no-adapter error. */
   piResume?: PiSeatResume;
   ompResume?: PiSeatResume;
+  /** Roadmap #41: live Pi runner sidecar reader port for full-restore reconciliation. */
+  piIdentityReader?: PiSeatIdentityReader;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
@@ -256,6 +259,7 @@ export class RestoreOrchestrator {
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
   private ompResume: PiSeatResume | null;
+  private readonly piIdentityReader: PiSeatIdentityReader | undefined;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
@@ -295,6 +299,7 @@ export class RestoreOrchestrator {
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
     this.ompResume = deps.ompResume ?? null;
+    this.piIdentityReader = deps.piIdentityReader;
     this.seatLeases = deps.seatLeases ?? null;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
@@ -2365,6 +2370,7 @@ export class RestoreOrchestrator {
       requireExactResumeLineage: true,
       resumeRotation: rotation,
       ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}),
+      ...(this.piIdentityReader ? { piIdentityReader: this.piIdentityReader } : {}),
     });
     if (!identity.ok) {
       return { ok: false, code: identity.processTableUnavailable ? "process_table_unavailable" : "process_lineage_mismatch", detail: identity.detail };
@@ -2380,6 +2386,8 @@ export class RestoreOrchestrator {
       requireResume: true,
       listProcesses: table.list,
     });
+    const piResumeIdentityVerified = runtime === "pi"
+      && piLiveIdentityMatchesResume(this.piIdentityReader?.(sessionName) ?? null, expectedResumeToken);
     const probe = assessNativeResumeProbe({
       runtime,
       paneCommand,
@@ -2387,10 +2395,15 @@ export class RestoreOrchestrator {
       // Headerless readiness requires the same stable foreground/argv proof
       // as the resume adapter; a token-bearing descendant alone is insufficient.
       ...(runtime === "claude-code" ? { claudeResumeIdentityVerified } : {}),
+      ...(runtime === "pi" ? { piResumeIdentityVerified } : {}),
     });
-    const fgProcess = isNativeRuntime(runtime) ? vendorOf(runtime) : null;
+    const fgProcess = isNativeRuntime(runtime)
+      ? vendorOf(runtime)
+      : runtime === "pi"
+        ? "pi"
+        : null;
     if (!fgProcess) {
-      return { ok: false, code: "fg_process_not_runtime", detail: `Node runtime is ${runtime ?? "unknown"}, not claude/codex.` };
+      return { ok: false, code: "fg_process_not_runtime", detail: `Node runtime is ${runtime ?? "unknown"}, not claude/codex/pi.` };
     }
 
     // Precondition #4: pane is at a usable/idle state — explicitly NOT a

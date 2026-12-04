@@ -21,6 +21,7 @@ import type {
   HarnessLaunchResult, ForkSource, RunnerReadinessTarget,
 } from "../domain/runtime-adapter.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
+import type { PiSeatLiveIdentity } from "../domain/pi-seat-identity.js";
 import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
@@ -451,6 +452,24 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     if (state.pasteLeftover === true) return { ...base, state: "needs_input", reason: RUNNER_PASTE_LEFTOVER_REASON };
     if (state.busy) return { ...base, state: "running", reason: "run_active" };
     return { ...base, state: "idle", reason: "runner_idle" };
+  }
+
+  /** Roadmap #41: implements the domain PiSeatIdentityReader port by reading the seat's runner sidecar
+   *  and checking liveness + on-disk session file existence. Returns null when no readable sidecar exists. */
+  readLiveIdentity(sessionName: string): PiSeatLiveIdentity | null {
+    let state: PiRunnerState | null;
+    try { state = this.readRunnerState(sessionName); } catch { return null; }
+    if (!state) return null;
+    const sessionFile = typeof state.sessionFile === "string" && state.sessionFile.length > 0 ? state.sessionFile : null;
+    const sessionFileExists = sessionFile !== null && this.fs.exists(sessionFile);
+    return {
+      ready: state.ready === true,
+      alive: piSidecarAlive(state, this.now().getTime()),
+      exited: state.exited !== undefined,
+      sessionFile,
+      sessionFileExists,
+      launchId: typeof state.launchId === "string" ? state.launchId : null,
+    };
   }
 
   /** OF-286: what the runner publishes of this seat's model errors. `observed` is false when the sidecar is no answer (missing, not ready,

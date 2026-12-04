@@ -17,6 +17,8 @@ export interface NativeResumeProbeInput {
   claudeAutoIdentityVerified?: boolean;
   /** Only an exact --resume process-lineage proof may use the visible composer as readiness. */
   claudeResumeIdentityVerified?: boolean;
+  /** Only a live Pi runner sidecar matching the recorded session file proves Pi resume identity (#41). */
+  piResumeIdentityVerified?: boolean;
 }
 
 export interface NativeResumeProbeResult {
@@ -268,6 +270,42 @@ export function assessNativeResumeProbe(
       status: "inconclusive",
       code: "awaiting_runtime",
       detail: "Codex did not report an explicit failure, but an interactive conversation has not been observed.",
+    };
+  }
+
+  if (runtime === "pi") {
+    if (paneContent.includes("[pi-runner] EXITED")) {
+      return {
+        status: "failed",
+        code: "runner_exited",
+        detail: "Pi runner reported that its child process exited.",
+      };
+    }
+    if (paneContent.includes("[pi-runner] ERROR")) {
+      return {
+        status: "failed",
+        code: "runner_error",
+        detail: "Pi runner reported a launch or runtime error in the pane.",
+      };
+    }
+    if (SHELL_COMMANDS.has(paneCommand)) {
+      return {
+        status: "failed",
+        code: "returned_to_shell",
+        detail: "The probe pane returned to a shell instead of staying inside the Pi runner.",
+      };
+    }
+    if (input.piResumeIdentityVerified === true) {
+      return {
+        status: "resumed",
+        code: "verified_pi_runner_identity",
+        detail: "Pi runner sidecar is alive and serving the exact recorded session file.",
+      };
+    }
+    return {
+      status: "inconclusive",
+      code: "pi_runner_identity_required",
+      detail: "Pi full-restore reconciliation requires live runner sidecar proof matching the recorded session file.",
     };
   }
 

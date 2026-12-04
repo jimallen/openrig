@@ -1092,6 +1092,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume,
+    piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
     // OF-32: a seat restored fresh re-reads its rig's spec through the same reader `rig seat launch --fresh` uses.
