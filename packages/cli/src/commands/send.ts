@@ -16,7 +16,7 @@ import { readOpenRigEnv } from "../openrig-compat.js";
 import { resolveOperatorLabel, resolveRelayedShellOrigin, resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import { COMPOSER_PROMPT_CLASS } from "@openrig/daemon/composer-prompts";
 import { transportFanoutBudgetMs, transportSendBudgetMs } from "@openrig/daemon/transport-budget";
-import { resolveContextRef, walkSizedWarning } from "../context-resolve.js";
+import { reportContextResolutionError, resolveContextRef, walkSizedWarning } from "../context-resolve.js";
 import { replaceKeyLines } from "../lib/replace-key-report.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
@@ -603,7 +603,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         try {
           resolved = await resolveContextRef(client, opts.context);
         } catch (err) {
-          console.error((err as Error).message);
+          reportContextResolutionError(err, Boolean(opts.json));
           process.exitCode = 1;
           return;
         }

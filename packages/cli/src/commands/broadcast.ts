@@ -8,7 +8,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget } from "../host-registry.js";
 import { emitCrossHostError, emitRemoteHttpFailure } from "../cross-host-cli-helpers.js";
 import { runRemoteHttpOp } from "../remote-host-ops.js";
-import { resolveContextRef, walkSizedWarning } from "../context-resolve.js";
+import { reportContextResolutionError, resolveContextRef, walkSizedWarning } from "../context-resolve.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import { transportFanoutBudgetMs } from "@openrig/daemon/transport-budget";
 import { captureRechecks, refuseEmptyMessage, transportBroadcastOptions } from "./send.js";
@@ -105,7 +105,7 @@ selection, not the agent@rig@host sugar.`)
         try {
           resolved = await resolveContextRef(client, opts.context);
         } catch (err) {
-          console.error((err as Error).message);
+          reportContextResolutionError(err, Boolean(opts.json));
           process.exitCode = 1;
           return;
         }

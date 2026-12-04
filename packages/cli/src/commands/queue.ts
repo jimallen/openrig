@@ -9,7 +9,7 @@ import { sessionRigOf, isHumanSeatSessionRef } from "../session-name.js";
 import { realDeps } from "./daemon.js";
 import { enumArg, positiveIntArg } from "../cli-error.js";
 import type { StatusDeps } from "./status.js";
-import { resolveContextRef } from "../context-resolve.js";
+import { reportContextResolutionError, resolveContextRef } from "../context-resolve.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { omittedReadField, readView } from "../read-view.js";
 import { buildWriteReceipt, compactOutputEnabled, type ReceiptContext } from "../queue-receipt.js";
@@ -872,7 +872,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           try {
             resolvedBody = (await resolveContextRef(client, opts.bodyContext)).text;
           } catch (err) {
-            console.error((err as Error).message);
+            reportContextResolutionError(err, Boolean(opts.json));
             process.exitCode = 1;
             return;
           }

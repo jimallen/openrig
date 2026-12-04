@@ -9,7 +9,7 @@
       "verdict": "throws HTTP status for 403 and discards body and what_to_do",
       "evidence": "packages/cli/src/context-resolve.ts:32 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 3: retain context lookup refusal guidance through the delivery command"
     },
     {
       "file": "packages/cli/src/daemon-lifecycle.ts",
@@ -1901,7 +1901,7 @@
       "verdict": "propagates resolver error message, which reduces 403 to HTTP status and drops what_to_do",
       "evidence": "packages/cli/src/context-resolve.ts:31-44 and call at packages/cli/src/commands/send.ts:604",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "workspaces-yrq3 group 3: retain context lookup refusal guidance through the delivery command"
     },
     {
       "file": "packages/cli/src/commands/send.ts",
@@ -2149,7 +2149,7 @@
       "verdict": "propagates resolver error message, which reduces 403 to HTTP status and drops what_to_do",
       "evidence": "packages/cli/src/context-resolve.ts:31-44 and call at packages/cli/src/commands/queue.ts:873",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "workspaces-yrq3 group 3: retain context lookup refusal guidance through the delivery command"
     },
     {
       "file": "packages/cli/src/commands/queue.ts",
@@ -3691,7 +3691,7 @@
       "verdict": "propagates resolver error message, which reduces 403 to HTTP status and drops what_to_do",
       "evidence": "packages/cli/src/context-resolve.ts:31-44 and call at packages/cli/src/commands/broadcast.ts:106",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "workspaces-yrq3 group 3: retain context lookup refusal guidance through the delivery command"
     },
     {
       "file": "packages/cli/src/commands/broadcast.ts",

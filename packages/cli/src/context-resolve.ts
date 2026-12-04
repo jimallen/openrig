@@ -8,6 +8,7 @@
 
 import type { DaemonClient } from "./client.js";
 import { setOff, shellPath, shellWord } from "@openrig/daemon/command-text";
+import { printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
 
 interface RefPiecesWire {
   ref: string;
@@ -28,10 +29,31 @@ export interface ResolvedContext {
  *  — better paced with `rig walk` than blasted into a pane as one paste (§4). */
 export const WALK_SIZED_THRESHOLD_BYTES = 8_192;
 
+/** A refused context lookup, retaining the daemon's recovery guidance. */
+export class ContextRefusal extends Error {
+  constructor(message: string, readonly body: unknown) {
+    super(message);
+  }
+}
+
+/** Report a context lookup failure before any delivery is attempted. */
+export function reportContextResolutionError(error: unknown, json: boolean): void {
+  if (error instanceof ContextRefusal) {
+    if (json) console.log(JSON.stringify(error.body));
+    else {
+      console.error(error.message);
+      printRefusalHint(error.body);
+    }
+  } else console.error((error as Error).message);
+}
+
 export async function resolveContextRef(client: DaemonClient, ref: string): Promise<ResolvedContext> {
   const res = await client.get<RefPiecesWire>(
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
+  if (res.status !== 200 && refusalHintLine(res.data) !== null) {
+    throw new ContextRefusal(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`, res.data);
+  }
   if (res.status === 404) {
     throw new Error(`Context pack '${ref}' not found in library. Run 'rig context list' to see the available refs.`);
   }
