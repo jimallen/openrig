@@ -144,11 +144,13 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           const data = res.data as { ok?: false; code?: string; errors?: string[]; message?: string; error?: string };
           if (data.code === "rig_name_running") {
             console.error(data.error ?? data.message ?? "A rig with this name is already running.");
+            if (res.status === 409) printRefusalHint(data);
             process.exitCode = 1;
             return;
           }
           const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${res.status}`;
           console.error(`Materialize failed:\n  ${detail}\nFix: update your spec or target rig and retry.`);
+          if (res.status === 409) printRefusalHint(data);
           process.exitCode = 1;
           return;
         }
@@ -178,11 +180,13 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           const data = res.data as { ok: false; code: string; errors?: string[]; message?: string; error?: string };
           if (data.code === "rig_name_running") {
             console.error(data.error ?? data.message ?? "A rig with this name is already running.");
+            if (res.status === 409) printRefusalHint(data);
             process.exitCode = 1;
             return;
           }
           const detail = data.errors?.join("\n  ") ?? data.message ?? `status ${res.status}`;
           console.error(`Import failed:\n  ${detail}\nFix: check your rig spec and retry. Validate first with: rig spec validate <path>`);
+          if (res.status === 409) printRefusalHint(data);
           process.exitCode = 1;
         } else if (res.status >= 400) {
           console.error(`Import failed (HTTP ${res.status}). Check spec and daemon logs.`);

@@ -256,6 +256,22 @@ describe("rig export + import", () => {
     }
   });
 
+  it.each(["--materialize-only", "--instantiate"].flatMap(mode => ["rig_name_running", "other_conflict"].map(code => ({ mode, code }))))("import $mode preserves 409 guidance for $code", async ({ mode, code }) => {
+    const body = { error: "conflict", code, what_to_do: "Resolve this specific conflict first." };
+    const path = mode === "--instantiate" ? "/api/rigs/import" : "/api/rigs/import/materialize";
+    const postText = vi.fn((actualPath: string) => { expect(actualPath).toBe(path); return Promise.resolve({ status: 409, data: body }); });
+    const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
+    const originalExit = process.exitCode;
+    process.exitCode = undefined;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", mode]);
+      expect(postText.mock.calls[0]?.[0]).toBe(path);
+      expect(error.mock.calls.flat().join("\n")).toContain(body.what_to_do);
+      expect(process.exitCode).toBe(1);
+    } finally { process.exitCode = originalExit; error.mockRestore(); }
+  });
+
   // Test 1: export writes YAML to -o path
   it("export: writes YAML to specified path", async () => {
     const writeFile = vi.fn();
