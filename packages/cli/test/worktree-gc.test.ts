@@ -10,6 +10,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { serve, type ServerType } from "@hono/node-server";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
+import { sessionName } from "../../daemon/src/domain/session-name.js";
+import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -18,6 +20,8 @@ import type { Command } from "commander";
 import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
 import type { WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
+
+vi.mock("../../daemon/src/adapters/host-process-cwds.js", () => ({ hostProcessCwds: () => () => Promise.resolve({ ok: true, cwds: [] }) }));
 
 const savedEnv: Record<string, string | undefined> = {};
 beforeAll(() => {
@@ -457,6 +461,53 @@ describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
 
 
 describe("workspaces-2kk9: gc rechecks owner presence", () => {
+  it("keeps a private tree owned by a live unbound multi-dot seat's first-dot name", async () => {
+    const f = makeFixture();
+    const home = path.join(f.root, "openrig-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
+    const daemon = await createDaemon({ dbPath: ":memory:", terminalBearerToken: "fixture-token" });
+    let server!: ServerType;
+    try {
+      const rig = daemon.deps.rigRepo.createRig("khm-private");
+      const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("a.b.c"), { cwd: f.repo });
+      daemon.deps.rigRepo.addNode(rig.id, logicalId("a-b.c"), { cwd: f.repo });
+      const archivedRig = daemon.deps.rigRepo.createRig("khm-archived");
+      daemon.deps.rigRepo.addNode(archivedRig.id, logicalId("s.t.u"), { cwd: f.repo });
+      expect(daemon.deps.rigRepo.archiveRig(archivedRig.id)).toBe(true);
+      const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("a-b-c@khm-private"));
+      forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
+      const tree = f.add("alias-owner", { detach: true });
+      const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+      fs.writeFileSync(path.join(dir, "openrig-owner"), "session=a-b.c@khm-private\n");
+      f.age(tree);
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
+      const sweep = await daemon.deps.worktreeSweep!.report({ rigId: rig.id, rigName: "khm-private", seatCwds: [f.repo] });
+      const sweepRow = sweep.repos.flatMap((repo) => repo.rows).find((row) => row.path === tree);
+      const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
+      const row = verdictOf(result.report, tree);
+      const seats = daemon.deps.worktreeSweep!.existingSeatInventory();
+      fs.writeFileSync(path.join(dir, "openrig-owner"), "session=a-b.c@another-rig\n");
+      const otherRig = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
+      console.log("khm1 private result", JSON.stringify({ sweep: sweepRow, gc: row, otherRig: verdictOf(otherRig.report, tree) }));
+      expect(sweepRow?.cls).toBe("LIVE");
+      expect(codes(row)).toContain("owner-present");
+      expect(row?.outcome).toBe("kept");
+      expect(seats.sessions).toEqual(expect.arrayContaining(["a-b.c@khm-private", "a-b-c@khm-private", "s-t.u@khm-archived"]));
+      expect(seats.sessions).not.toContain("a-b.c@another-rig");
+      expect(verdictOf(otherRig.report, tree)?.outcome).toBe("would-remove");
+      expect(fs.existsSync(tree)).toBe(true);
+    } finally {
+      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
   it("uses the recorded private daemon to keep active and archived owners, then permits removal after both are gone", async () => {
     const f = makeFixture();
     const home = path.join(f.root, "openrig-home");

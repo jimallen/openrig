@@ -223,7 +223,7 @@ import { CodexThreadIdResolver, homeResolverOf } from "./domain/codex-thread-id.
 import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
-import { findUnmatchedDestination } from "./domain/seat-destination.js";
+import { canonicalSeatNameOf, findUnmatchedDestination } from "./domain/seat-destination.js";
 import { SqliteLocalSeatDirectory } from "./adapters/sqlite-local-seat-directory.js";
 import { SessionTransport } from "./domain/session-transport.js";
 import { AgentActivityStore } from "./domain/agent-activity-store.js";
@@ -1877,8 +1877,22 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     rigs: () => rigRepo.listRigs().flatMap((r) => sweepRigOf(r.id) ?? []),
     rig: sweepRigOf,
     liveSeats: () => {
-      const live = rigRepo.listRigs().flatMap((r) => sessionRecords.latestLiveSessionsOfRig(r.id));
-      return { sessions: new Set(live.map((s) => String(s.sessionName))), nodeIds: new Set(live.map((s) => String(s.nodeId))) };
+      const rigs = rigRepo.listRigs();
+      const live = rigs.flatMap((r) => sessionRecords.latestLiveSessionsOfRig(r.id));
+      const sessions = new Set(live.map((s) => String(s.sessionName)));
+      const nodeIds = new Set(live.map((s) => String(s.nodeId)));
+      // These names protect worktrees, so a possible alias is kept even when
+      // another node also matches it; ambiguity must never imply absence.
+      for (const rig of rigs) {
+        const detail = rigRepo.getRig(rig.id);
+        if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
+        for (const node of detail.nodes) {
+          if (!nodeIds.has(String(node.id))) continue;
+          const firstDotName = canonicalSeatNameOf(node.logicalId, rig.name);
+          if (firstDotName !== null) sessions.add(firstDotName);
+        }
+      }
+      return { sessions, nodeIds };
     },
     existingSeats: () => {
       const sessions = new Set<string>();
@@ -1889,6 +1903,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         for (const node of detail.nodes) {
           nodeIds.add(String(node.id));
           sessions.add(String(composeSeatName(node.logicalId, rig.name)));
+          const firstDotName = canonicalSeatNameOf(node.logicalId, rig.name);
+          if (firstDotName !== null) sessions.add(firstDotName);
           sessions.add(String(deriveSessionName(rig.name, node.logicalId)));
           if (node.binding?.tmuxSession) sessions.add(String(node.binding.tmuxSession));
           for (const session of sessionRecords.sessionsOfSeat(node.id, "creation")) sessions.add(String(session.session_name));
