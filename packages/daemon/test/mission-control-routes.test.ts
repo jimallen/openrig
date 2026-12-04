@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -68,7 +69,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
-    const streamStore = new StreamStore(db, bus);
+    const streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));

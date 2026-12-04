@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -589,7 +590,7 @@ describe("SQL filters over saved JSON columns skip a damaged row instead of endi
   });
 
   it("the stream's hint-tag filter (json_each of hint_tags) skips a damaged row; the readable match is served", () => {
-    const stream = new StreamStore(db, setup.eventBus);
+    const stream = new StreamStore(new SqliteStreamItems(db, setup.eventBus), setup.eventBus);
     const good = stream.emit({ sourceSession: "a@r", body: "x", hintTags: ["t"] });
     const bad = stream.emit({ sourceSession: "a@r", body: "y", hintTags: ["t"] });
     db.prepare("UPDATE stream_items SET hint_tags = ? WHERE stream_item_id = ?").run(NOT_JSON, bad.streamItemId);

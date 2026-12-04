@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 // workspaces-pocg.9 U5: the SQLite adapters of the classification ports, over real SQLite. Pinned here: what the decider methods read inside their transaction (the
 // facts), that a refusal writes nothing, that a decision is applied all or nothing (and a throwing decide rolls back), the SQL guards of each write
 // (only an active lease expires or is reclaimed; the exhausted COALESCE; the unique active lease), eligible's anti-join and paging, and the occupant reads.
@@ -45,7 +46,7 @@ describe("classification adapters (real SQLite)", () => {
     leases = new SqliteClassifierLeases(db, bus);
     attempts = new SqliteClassificationAttempts(db, leases);
     classifications = new SqliteProjectClassifications(db, bus, leases, attempts);
-    stream = new StreamStore(db, bus);
+    stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
   });
   afterEach(() => db.close());
 

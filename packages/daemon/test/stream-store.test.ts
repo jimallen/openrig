@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -20,7 +21,7 @@ describe("StreamStore", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    store = new StreamStore(db, bus);
+    store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });

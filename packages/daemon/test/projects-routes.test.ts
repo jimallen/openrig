@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
@@ -70,7 +71,7 @@ describe("projects routes (PL-004 Phase B)", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
-    streamStore = new StreamStore(db, bus);
+    streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     app = buildApp({ eventBus: bus, classifier, leaseMgr });
   });
 

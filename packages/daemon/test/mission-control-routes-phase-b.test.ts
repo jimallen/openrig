@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -56,7 +57,7 @@ function buildApp(opts: {
 }): { app: Hono; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
   const db = (opts.bus as unknown as { db: Database.Database }).db;
   const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, opts.bus);
-  const streamStore = new StreamStore(db, opts.bus);
+  const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus), opts.bus);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));

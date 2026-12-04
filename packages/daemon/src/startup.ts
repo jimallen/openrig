@@ -227,6 +227,7 @@ import type { WakeSessionRow } from "./domain/wake-resolver.js";
 import { chatSearch, type ChatMessages } from "./domain/chat-repository.js";
 import { SqliteChatMessages } from "./adapters/sqlite-chat-messages.js";
 import { StreamStore } from "./domain/stream-store.js";
+import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
@@ -590,7 +591,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, rigRepo);
-  const streamStore = new StreamStore(db, eventBus);
+  const streamStore = new StreamStore(new SqliteStreamItems(db, eventBus), eventBus);
   // Explicit source opt-in only. No sink I/O until a separate drain request.
   const shadow = configureShadowCapture(process.env.OPENRIG_SHADOW_CAPTURE);
   const slowOpLogPath = opts?.slowOpLogPath ?? nodePath.join(OPENRIG_HOME, "logs", "slow-operations.jsonl");

@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // workspaces-pocg.4 (build-arch D3): the queue's terminal state set is owned ONCE, by queue-repository
 // (TERMINAL_QUEUE_STATES / isTerminalState). The two mission-control sites that need "is this terminal" (the write
@@ -67,7 +68,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     readLayer = new MissionControlReadLayer({
       queueRepo,
       viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
-      streamStore: new StreamStore(db, bus),
+      streamStore: new StreamStore(new SqliteStreamItems(db, bus), bus),
       fleetCliCapability: new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
       defaultOperatorSession: "human-operator@kernel",
     });

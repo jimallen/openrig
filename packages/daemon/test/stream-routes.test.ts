@@ -1,3 +1,4 @@
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -49,7 +50,7 @@ describe("stream routes", () => {
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on stream_items (+ the other spine stores)
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    store = new StreamStore(db, bus);
+    store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     app = buildApp({ eventBus: bus, streamStore: store });
   });
 

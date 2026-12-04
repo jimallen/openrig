@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -75,7 +76,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
       outboxEntriesSchema, outboxTargetNodeSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    store = new StreamStore(db, bus);
+    store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, repo);
     outbox = new OutboxHandler(db, new DeliveryAttributionLedger());

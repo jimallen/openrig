@@ -1,4 +1,5 @@
 import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -253,7 +254,8 @@ describe("stream list hintTag", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    stream = new StreamStore(db, new EventBus(db, new SqliteRigEventLog(db)));
+    const streamBus = new EventBus(db, new SqliteRigEventLog(db));
+    stream = new StreamStore(new SqliteStreamItems(db, streamBus), streamBus);
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
