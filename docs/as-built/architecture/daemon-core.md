@@ -186,9 +186,10 @@ also enabled (`server.ts:789`), with `@hono/node-server` 2's own `upgradeWebSock
 `listenerOptions`, which `index.ts` spreads into each listener's `serve()`: a fresh
 `{ server: WebSocketServer }` and a `createServer` whose server sends an upgrade the
 adapter cannot carry (a Host it cannot turn into a URL) through the app first, so the
-browser boundary decides it (`adapters/node-websocket.ts`). Otherwise only the
-terminal route's bearer-auth handler is registered (`registerTerminalAuthOnly`, `:795`)
-and no listener answers an upgrade.
+browser boundary decides it (`adapters/node-websocket.ts`). Otherwise no terminal
+route is registered (`server.ts:1033`) and no listener answers an upgrade. Since
+workspaces-06u5 there is no terminal bearer: every route, the terminal WebSocket
+included, is reached only by a trusted peer (`peerTrustGateMiddleware`, `server.ts:935`).
 
 ## 4. Startup sequence (`createDaemon`)
 
@@ -228,8 +229,9 @@ Node inventory is a set of functions (`getNodeInventory` and friends in
 `domain/node-inventory.ts`), imported where needed rather than constructed at
 startup.
 
-The daemon entrypoint `packages/daemon/src/index.ts:306` calls
-`createDaemon({ dbPath, bearerToken, terminalBearerToken, … })`.
+The daemon entrypoint `packages/daemon/src/index.ts:363` calls
+`createDaemon({ dbPath, bindPlan, bindStatus, listenPort })`; since workspaces-06u5 it
+passes no token.
 
 ## 5. Test files
 

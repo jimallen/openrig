@@ -19,7 +19,9 @@ vi.mock("node:os", async (importActual) => {
   return { ...actual, networkInterfaces, default: { ...actual, networkInterfaces } };
 });
 
+import { Command } from "commander";
 import { DaemonClient, DaemonConnectionError } from "../src/client.js";
+import { daemonCommand } from "../src/commands/daemon.js";
 import { getDaemonStatus, statusGuardMessage } from "../src/daemon-lifecycle.js";
 import { resolveHomeDaemon } from "../src/home-daemon-address.js";
 import { resolveStartupProofEndpoint } from "../src/commands/startup-proof.js";
@@ -79,6 +81,18 @@ describe("06u5 F2: the resolver", () => {
     expect(home.reason).not.toMatch(/Daemon not running/);
   });
 
+  it("every 127.0.0.0/8 address is loopback: the home's port means this home's daemon, another port gets the named refusal", () => {
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.2:${PORT}`);
+    expect(resolveHomeDaemon({ recordedUrl: undefined })).toEqual({ kind: "explicit", url: OWN });
+    vi.stubEnv("OPENRIG_URL", "http://127.255.3.4:28999");
+    const home = resolveHomeDaemon({ recordedUrl: undefined });
+    expect(home.kind).toBe("none");
+    if (home.kind === "none") expect(home.reason).toMatch(TAILNET_ONLY);
+    // A control: an address that only starts with 127 is not loopback.
+    vi.stubEnv("OPENRIG_URL", "http://127.example.com:28999");
+    expect(resolveHomeDaemon({ recordedUrl: undefined })).toEqual({ kind: "explicit", url: "http://127.example.com:28999" });
+  });
+
   it("with no tailnet address on this host, a loopback address is refused with that reason (D6)", () => {
     hostInterfaces.list = [{ address: "127.0.0.1", internal: true, family: "IPv4" }];
     vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${PORT}`);
@@ -123,6 +137,7 @@ describe("06u5 F2: rig commands", () => {
     expect((error as DaemonConnectionError).message).toMatch(TAILNET_ONLY);
     expect((error as DaemonConnectionError).message).not.toMatch(/Daemon not running|names no daemon/);
     expect((error as DaemonConnectionError).provablyNotSent).toBe(true);
+    expect((error as DaemonConnectionError).message.match(/Nothing was sent/g)).toHaveLength(1);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -146,6 +161,22 @@ describe("06u5 F2: rig commands", () => {
     const message = statusGuardMessage(status);
     expect(message.fact).toMatch(TAILNET_ONLY);
     expect(`${message.fact} ${message.consequence} ${message.action}`).not.toMatch(/Daemon not running|rig up|this home names none/);
+    expect(`${message.fact} ${message.consequence}`.match(/Nothing was sent/g)).toHaveLength(1);
+  });
+
+  it("rig daemon status prints the cause for another loopback address, never 'Daemon stopped'", async () => {
+    vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:28999");
+    const fetch = vi.fn();
+    const program = new Command();
+    program.addCommand(daemonCommand(asLifecycleDeps({ fetch, readFile: () => null, exists: () => false, isProcessAlive: () => false })));
+    const out: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { out.push(args.join(" ")); });
+    await program.parseAsync(["node", "rig", "daemon", "status"]);
+    expect(fetch).not.toHaveBeenCalled();
+    const printed = out.join("\n");
+    expect(printed).not.toContain("Daemon stopped");
+    expect(printed).toMatch(/^Daemon not reached: OPENRIG_URL http:\/\/127\.0\.0\.1:28999 is a loopback address, but the daemon listens only on the tailnet/);
+    expect(printed).toContain("Unset OPENRIG_URL");
   });
 });
 

@@ -40,7 +40,7 @@ Links are treated differently by file, on purpose:
 - `config.json` may be a symbolic link (a dotfiles layout): its writer follows the link, and the rule judges, and narrows, the file
   the link points at.
 - `daemon.json` and `hosts.yaml` may not: `daemon.json`'s writer replaces the name, and a link there would choose the address the
-  terminal token is sent to. Replace such a link with the file itself.
+  CLI dials for this home's daemon. Replace such a link with the file itself.
 
 The initializer creates only missing managed entries. It never overwrites an
 existing file, and it checks every managed path before the first write. A path

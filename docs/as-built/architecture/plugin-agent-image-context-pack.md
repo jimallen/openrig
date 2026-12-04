@@ -343,8 +343,8 @@ PreCompact hook writes. A per-seat `compaction/post-compact-extra/<session>.md` 
 over the global extra file, and an extra file that declares a different seat is refused.
 
 `rig compact <session>` (`packages/cli/src/commands/compact.ts`) runs the same sequence
-manually through `/api/compaction/trigger`, `cancel` and `state`, which use the terminal
-bearer-token middleware; it passes every request through when no token is configured.
+manually through `/api/compaction/trigger`, `cancel` and `state`, which, like every route,
+only a trusted peer reaches (the `/api` peer-trust gate); since workspaces-06u5 there is no bearer.
 `--skip-map` skips the map requirement once, `--cancel` ends the preparation, and `--state`
 shows the attempt, its expected map and its deadline. A manual attempt has 120 seconds for
 preparation and the idle wait.

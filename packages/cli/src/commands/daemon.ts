@@ -460,7 +460,14 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           }
           break;
         case "stopped":
-          console.log("Daemon stopped");
+          // workspaces-06u5 (verify-sec re-review nit): an OPENRIG_URL this home refuses was not probed, so "stopped" would be a claim
+          // about a daemon nobody asked; name the cause and what to do instead.
+          if (status.noHomeDaemon && status.noHomeDaemonAction) {
+            console.log(`Daemon not reached: ${status.noHomeDaemon}`);
+            console.log(`  ${status.noHomeDaemonAction}`);
+          } else {
+            console.log("Daemon stopped");
+          }
           break;
         case "stale":
           console.log("Daemon PID is absent (stale state)");

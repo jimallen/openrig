@@ -552,7 +552,7 @@ Before you start, two honest constraints:
 | recovery | `doctor` | Healthy and damaged scratch installs. Exact diagnosis, no automatic repair. |
 | recovery | `destroy` | In a disposable scenario HOME only. Removes the intended state and keeps explicitly retained markers. |
 | registry | `gateway` | Add, show, update and remove a synthetic human. Reads match exact fields, and removal sticks. |
-| registry | `host` | add/list/select/rename isolated entries that resolve to fixture endpoints. Pairing needs two container daemons. |
+| registry | `host` | add/list/select/rename isolated entries that resolve to fixture endpoints. There is no pairing: a host is added by its URL alone (workspaces-06u5). |
 | coordination | `parked` | An owed item with a stopped worker is reported. A held worker with a live wake is distinguished. |
 | coordination | `stream` | emit/list/show/archive an exact item. A restart and a bounded watch keep the order with no duplicates. |
 | coordination | `queue` | (partial) Next: handoff, block, resolve and unclaim, each with exact items and destinations. |

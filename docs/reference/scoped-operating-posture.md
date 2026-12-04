@@ -26,7 +26,8 @@ product default. A new, resolved rig with no binding reports `human-led`,
 linkage or malformed authored context reports `unknown` with a reason. If the mode
 store itself is unavailable, the route answers HTTP 503 `rig_policy_store_unavailable`
 instead. Calling `effective` without a scope does not select a rig implicitly.
-The existing operator bearer requirement still applies. `set` requires `--confirm`;
+Only a trusted peer reaches these routes (the `/api` peer-trust gate); since workspaces-06u5
+there is no operator bearer. `set` requires `--confirm`;
 `unset` is an explicit deletion command and applies immediately.
 
 ## One scope and phase contract

@@ -23,9 +23,17 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
   loopback default. A tool that dials `http://127.0.0.1:7433` gets a refused connection; take the address from `rig daemon status --json`.
 - **Upgrade: relaunch seats at their next rotation.** A seat launched before this release carries `OPENRIG_URL=http://127.0.0.1:<port>`
   in its environment. So that such a seat can still run `rig` until it is relaunched, the CLI and the TUI read a loopback `OPENRIG_URL`
-  (`127.0.0.1`, `::1`, `localhost`) on this home's daemon port as this home's own daemon, and dial its tailnet address. Any other
-  loopback `OPENRIG_URL` is refused before anything is sent, naming the cause ("the daemon listens only on the tailnet"). A seat
-  relaunched after the upgrade gets the daemon's current address. The TUI's `--url` and non-loopback addresses are taken as given.
+  (any `127.0.0.0/8` address, `::1`, `localhost`) on this home's daemon port as this home's own daemon, and dial its tailnet address. Any
+  other loopback `OPENRIG_URL` is refused before anything is sent, naming the cause ("the daemon listens only on the tailnet"), and
+  `rig daemon status` prints that cause instead of "Daemon stopped". A seat relaunched after the upgrade gets the daemon's current
+  address. The TUI's `--url` and non-loopback addresses are taken as given.
+- **Claude seats' hooks need no relaunch.** The hook relay is read fresh on every hook. A loopback `OPENRIG_URL` on the port of the
+  address the daemon recorded in `<OPENRIG_HOME>/activity-endpoint.json` is sent to that address, so a pre-upgrade Claude seat's
+  activity and native-delivery acks reach the daemon at once. A Pi or stub runner still reads `OPENRIG_URL` as given: relaunch those
+  seats for their activity reports.
+- **An SSH tunnel on loopback is refused.** On a home whose daemon listens on the tailnet (the default home), a loopback `OPENRIG_URL`
+  on another port, such as a local port forwarded over SSH to a remote host's daemon, is now refused, with no override. Dial the remote
+  daemon's tailnet address instead, or use a separate `OPENRIG_HOME` that names no daemon of its own, where `OPENRIG_URL` is taken as given.
 - **Trust by socket address.** A request is trusted by its connection's addresses alone: an in-process call, this host, or another
   tailnet host (100.64.0.0/10, fd7a:115c:a1e0::/48). Anything else, an unreadable address, and any request carrying a proxy mark
   (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-Funnel-Request` and the rest) is refused 403 on every route, `/healthz`

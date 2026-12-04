@@ -77,14 +77,17 @@ export function resolveHomeDaemon(input: HomeDaemonInput = {}): HomeDaemon {
   return endpoint.kind === "none" ? { kind: "none", reason: endpoint.reason, noListener: true } : { kind: "configured", host: endpoint.host, port: daemon.port };
 }
 
-/** The loopback names a pre-upgrade OPENRIG_URL may carry (URL hostnames: an IPv6 literal keeps its brackets). */
-const LOOPBACK_URL_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+/** The loopback names a pre-upgrade OPENRIG_URL may carry (URL hostnames: an IPv6 literal keeps its brackets), and every
+ *  127.0.0.0/8 address (verify-sec re-review nit: 127.0.0.2 is loopback too). The URL parser normalises an IPv4 host to dotted quad. */
+const LOOPBACK_URL_HOSTS = new Set(["[::1]", "localhost"]);
+const LOOPBACK_IPV4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 
 function isLoopbackUrl(url: URL): boolean {
-  return LOOPBACK_URL_HOSTS.has(url.hostname.toLowerCase());
+  const host = url.hostname.toLowerCase();
+  return LOOPBACK_URL_HOSTS.has(host) || LOOPBACK_IPV4.test(host);
 }
 
-/** Whether an address names this host's loopback (127.0.0.1, ::1, localhost); an unparseable one does not. */
+/** Whether an address names this host's loopback (127.0.0.0/8, ::1, localhost); an unparseable one does not. */
 export function isLoopbackDaemonUrl(raw: string): boolean {
   try { return isLoopbackUrl(new URL(raw)); } catch { return false; }
 }
@@ -97,7 +100,7 @@ export const LOOPBACK_URL_ACTION =
  * workspaces-06u5 F2 (verify-sec review 1; CoS ruling 2026-12-04): an address given through OPENRIG_URL (or a caller), as this home
  * means it. A seat launched before the daemon became tailnet-only keeps OPENRIG_URL=http://127.0.0.1:<port> in its environment, and
  * it needs rig to work to be relaunched. So, when this home's own daemon listens on a tailnet address (not a test home's loopback
- * listener), a loopback address (127.0.0.1, ::1, localhost) on that daemon's port means that daemon: its endpoint is returned. Any
+ * listener), a loopback address (127.0.0.0/8, ::1, localhost) on that daemon's port means that daemon: its endpoint is returned. Any
  * other loopback address answers nothing here and is refused with the cause, never "Daemon not running". Every other address, and
  * every address on a home whose daemon listens on loopback or that names no daemon (a private target), is returned as given.
  */
@@ -118,7 +121,7 @@ function explicitHomeDaemon(explicit: string, input: HomeDaemonInput): HomeDaemo
   }
   return {
     kind: "none",
-    reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: this home's daemon is at ${ownUrl.origin}, and nothing answers on loopback. Nothing was sent.`,
+    reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: this home's daemon is at ${ownUrl.origin}, and nothing answers on loopback.`,
     action: LOOPBACK_URL_ACTION,
   };
 }

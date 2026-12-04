@@ -204,8 +204,49 @@ function readSecretFileSafely(fs, file) {
   }
 }
 
+// workspaces-06u5 (CoS ruling on verify-sec re-review R2): a loopback name, as the CLI reads one (127.0.0.0/8, ::1, localhost).
+function isLoopbackHost(hostname) {
+  const host = String(hostname).toLowerCase();
+  return host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
+function urlPort(url) {
+  return url.port || (url.protocol === "https:" ? "443" : "80");
+}
+
+function readRecordedBaseUrl(env) {
+  try {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const os = require("node:os");
+    const home = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
+    const raw = readSecretFileSafely(fs, path.join(home, "activity-endpoint.json"));
+    const parsed = raw === null ? {} : JSON.parse(raw);
+    return typeof parsed.baseUrl === "string" && parsed.baseUrl.length > 0 ? parsed.baseUrl : undefined;
+  } catch {
+    return undefined; // absent/malformed
+  }
+}
+
+// workspaces-06u5: a seat launched before the daemon became tailnet-only keeps OPENRIG_URL=http://127.0.0.1:<port>, and this script is
+// read fresh on every hook. A loopback OPENRIG_URL on the port of the address this home's daemon recorded (activity-endpoint.json),
+// when that address is not loopback itself (a test home's loopback listener), means that daemon: the recorded address is used, with
+// the given path. Every other address is used as given.
+function resolvePreUpgradeLoopback(baseUrl, env) {
+  let given;
+  try { given = new URL(baseUrl); } catch { return baseUrl; }
+  if (!isLoopbackHost(given.hostname)) return baseUrl;
+  const recorded = readRecordedBaseUrl(env);
+  if (!recorded) return baseUrl;
+  let own;
+  try { own = new URL(recorded); } catch { return baseUrl; }
+  if (isLoopbackHost(own.hostname) || urlPort(own) !== urlPort(given)) return baseUrl;
+  return `${own.origin}${given.pathname === "/" ? "" : given.pathname}`;
+}
+
 function resolveEndpoint(env = process.env) {
   let baseUrl = firstString(env.OPENRIG_URL, env.RIGGED_URL);
+  if (baseUrl) baseUrl = resolvePreUpgradeLoopback(baseUrl, env);
 
   // workspaces-06u5: a host and a port only together; the daemon has no loopback listener, so no 127.0.0.1 default.
   if (!baseUrl) {
@@ -214,19 +255,8 @@ function resolveEndpoint(env = process.env) {
     if (port && host) baseUrl = `http://${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
   }
 
-  if (!baseUrl) {
-    try {
-      const fs = require("node:fs");
-      const path = require("node:path");
-      const os = require("node:os");
-      const home = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
-      const raw = readSecretFileSafely(fs, path.join(home, "activity-endpoint.json"));
-      const parsed = raw === null ? {} : JSON.parse(raw);
-      if (!baseUrl && typeof parsed.baseUrl === "string" && parsed.baseUrl.length > 0) baseUrl = parsed.baseUrl;
-    } catch {
-      // absent/malformed — the caller no-ops safely below.
-    }
-  }
+  // absent/malformed: the caller no-ops safely below.
+  if (!baseUrl) baseUrl = readRecordedBaseUrl(env);
 
   return { baseUrl };
 }
