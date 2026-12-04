@@ -1,7 +1,8 @@
+import { timeTextOf } from "../domain/time-values.js";
 import { registeredPaneSql } from "../domain/binding-pane.js";
 import { claudeResumeRotation } from "../domain/session-registry.js";
 import type Database from "better-sqlite3";
-import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type SessionAbsenceTarget, type SessionDeliveryMeta, type RunningSessionSeat } from "../domain/session-name-lookup.js";
+import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type SessionAbsenceTarget, type SessionDeliveryMeta, type RunningSessionSeat, type WakeSessionFact } from "../domain/session-name-lookup.js";
 import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -37,6 +38,19 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
     if (!hasArchive) return read(null);
     const live = read("r.archived_at IS NULL");
     return selectLiveSessionMatches(live) ?? read("r.archived_at IS NOT NULL");
+  }
+
+  wakeSessionsBySeat(seat: string): WakeSessionFact[] {
+    const pick = this.db.prepare(
+      `SELECT s.id AS id, s.session_name AS sessionName, s.resume_token AS resumeToken,
+              n.runtime AS runtime, s.created_at AS createdAt
+         FROM sessions s JOIN nodes n ON s.node_id = n.id
+        WHERE s.id = ?`,
+    );
+    return this.matches(seat)
+      .map((match) => pick.get(match.id) as (Omit<WakeSessionFact, "createdAt"> & { createdAt: string }) | undefined)
+      .filter((row): row is Omit<WakeSessionFact, "createdAt"> & { createdAt: string } => row !== undefined)
+      .map((row) => ({ ...row, createdAt: timeTextOf(row.createdAt) }));
   }
 
   latest(name: string): SessionNameCandidate | null {

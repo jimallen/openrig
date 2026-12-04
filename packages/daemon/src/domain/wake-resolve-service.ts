@@ -32,13 +32,5 @@ export class WakeResolveService {
  */
 export function listWakeSessionsBySeat(db: Database.Database, sessionNames: SessionNameLookup, seat: string): WakeSessionRow[] {
   if (!sessionNames.sharesConnectionWith(db)) throw new Error("Wake session names must share the database connection");
-  const pick = db.prepare(
-    `SELECT s.id AS id, s.session_name AS sessionName, s.resume_token AS resumeToken,
-            n.runtime AS runtime, s.created_at AS createdAt
-       FROM sessions s JOIN nodes n ON s.node_id = n.id
-      WHERE s.id = ?`,
-  );
-  return sessionNames.matches(seat)
-    .map((match) => pick.get(match.id) as WakeSessionRow | undefined)
-    .filter((row): row is WakeSessionRow => row !== undefined);
+  return sessionNames.wakeSessionsBySeat(seat);
 }

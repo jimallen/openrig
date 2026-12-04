@@ -45,11 +45,21 @@ export interface SessionDeliveryMeta {
   rotation: import("./native-process-lineage.js").ClaudeResumeRotation | null;
 }
 
+/** Session facts used to resolve a wake target, in lookup ordering. */
+export interface WakeSessionFact {
+  id: number;
+  sessionName: SessionName;
+  resumeToken: string | null;
+  runtime: string | null;
+  createdAt: import("./time-values.js").TimeText;
+}
+
 /** Questions anchored on a session name, its binding and the topology needed to interpret it. */
 export interface SessionNameLookup {
   /** Transitional guard for readers that share a caller-owned SQLite transaction. */
   sharesConnectionWith(handle: unknown): boolean;
   matches(name: string): SessionNameCandidate[];
+  wakeSessionsBySeat(seat: string): WakeSessionFact[];
   latest(name: string): SessionNameCandidate | null;
   /** Native inbox selection: running rows only, creation time then id descending, regardless of archive state. */
   newestRunningSeat(name: string): RunningSessionSeat | null;

@@ -311,6 +311,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   sessionNameLookup: {
     sharesConnectionWith: () => true,
     matches: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.matches"); },
+    wakeSessionsBySeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.wakeSessionsBySeat"); },
     latest: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.latest"); },
     newestRunningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.newestRunningSeat"); },
     absenceTarget: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.absenceTarget"); },

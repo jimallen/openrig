@@ -206,6 +206,28 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const rows = listWakeSessionsBySeat(db, new SqliteSessionNameLookup(db), NAME);
     expect(rows.map((r) => r.id)).toEqual([live.sessionId]);
     expect(rows[0]!.resumeToken).toBe("LIVE-TOKEN");
+    expect(rows[0]!.runtime).toBe("codex");
+  });
+
+  it("wake facts preserve duplicate live order and malformed stored time text", () => {
+    const newest = "zzzz-wake-live-session";
+    db.prepare("UPDATE sessions SET created_at = ? WHERE id = ?").run("damaged time", live.sessionId);
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, resume_token, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(newest, live.nodeId, NAME, "running", "NEW-TOKEN", "2020-01-01 00:00:00");
+    const rows = listWakeSessionsBySeat(db, new SqliteSessionNameLookup(db), NAME);
+    expect(rows.map((r) => r.id)).toEqual([newest, live.sessionId]);
+    expect(rows.map((r) => r.resumeToken)).toEqual(["NEW-TOKEN", "LIVE-TOKEN"]);
+    expect(rows[1]?.createdAt).toBe("damaged time");
+    expect(listWakeSessionsBySeat(db, new SqliteSessionNameLookup(db), "missing@alpha")).toEqual([]);
+  });
+
+  it("wake listing delegates to the injected session-name question", () => {
+    const names = new SqliteSessionNameLookup(db);
+    const spy = vi.spyOn(names, "wakeSessionsBySeat");
+    try {
+      expect(listWakeSessionsBySeat(db, names, NAME).map((row) => row.id)).toEqual([live.sessionId]);
+      expect(spy).toHaveBeenCalledExactlyOnceWith(NAME);
+    } finally { spy.mockRestore(); }
   });
 
   it("wake listing reads uncommitted changes on its own connection and sees rollback", () => {
