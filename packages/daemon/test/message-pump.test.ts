@@ -88,6 +88,16 @@ class World {
 
 const row = (db: Database.Database, id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>;
 
+/** Recreate a pre-custody direct claim against a pump-owned row to test settlement of historical overlap. */
+function seedLegacyNativeWrite(db: Database.Database, outbox: OutboxHandler, id: string): void {
+  const before = db.prepare("SELECT attempts, message_pump_owned FROM outbox_entries WHERE outbox_id = ?").get(id) as { attempts: number; message_pump_owned: number };
+  db.prepare("UPDATE outbox_entries SET message_pump_owned = 0 WHERE outbox_id = ?").run(id);
+  const custody = outbox.claimDelivery([id]);
+  expect(custody).not.toBeNull();
+  db.prepare("UPDATE outbox_entries SET attempts = ?, message_pump_owned = ? WHERE outbox_id = ?").run(before.attempts, before.message_pump_owned, id);
+  expect(outbox.claimNative(id, "nonce", new Date(T0).toISOString(), null, custody!)).toBe(true);
+}
+
 describe("the message pump", () => {
   let db: Database.Database;
   let store: MessageStore;
@@ -112,7 +122,7 @@ describe("the message pump", () => {
       accept("direct-first-native");
       const first = new OutboxHandler(db, store.deliveryAttribution);
       first.beginAttempt("direct-first-native");
-      expect(first.claimNative("direct-first-native", "nonce", new Date(T0).toISOString())).toBe(true);
+      seedLegacyNativeWrite(db, first, "direct-first-native");
       expect(first.completeNativeWrite("direct-first-native")).toBe(true);
       const sweep = new OutboxHandler(db, store.deliveryAttribution);
       expect(sweep.settleNative("direct-first-native", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
@@ -122,7 +132,7 @@ describe("the message pump", () => {
       accept("direct-first-fallback");
       const outbox = new OutboxHandler(db, store.deliveryAttribution);
       outbox.beginAttempt("direct-first-fallback");
-      expect(outbox.claimNative("direct-first-fallback", "nonce", new Date(T0).toISOString())).toBe(true);
+      seedLegacyNativeWrite(db, outbox, "direct-first-fallback");
       expect(outbox.completeNativeWrite("direct-first-fallback")).toBe(true);
       expect(outbox.settleNative("direct-first-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
       expect(outbox.settleFallback("direct-first-fallback", "delivered", { path: "tmux", evidence: "render_verified" })).toBe(true);
@@ -138,7 +148,7 @@ describe("the message pump", () => {
         messages.accept({ id: messageId("restart-direct"), seat: SEAT, sender: "lead@r", body: "body" }, targetNode.noLocalNode());
         const first = new OutboxHandler(disk, messages.deliveryAttribution);
         first.beginAttempt("restart-direct");
-        expect(first.claimNative("restart-direct", "nonce", new Date(T0).toISOString())).toBe(true);
+        seedLegacyNativeWrite(disk, first, "restart-direct");
         expect(first.completeNativeWrite("restart-direct")).toBe(true);
         disk.close();
         disk = createDb(path);
@@ -158,7 +168,7 @@ describe("the message pump", () => {
         outbox.markIndeterminate("returned-claim", { path: "hc", evidence: "outcome_unknown" });
         expect(outbox.settleHcUnsettled("returned-claim", "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(true);
       } else {
-        expect(outbox.claimNative("returned-claim", "nonce", new Date(T0).toISOString())).toBe(true);
+        seedLegacyNativeWrite(db, outbox, "returned-claim");
         expect(outbox.completeNativeWrite("returned-claim")).toBe(true);
         if (path === "fallback") {
           expect(outbox.settleNative("returned-claim", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
@@ -220,7 +230,7 @@ describe("the message pump", () => {
       expect(store.claimAttempt(head, T0 + MIN)).toBe(true);
       const outbox = new OutboxHandler(db, store.deliveryAttribution);
       outbox.beginAttempt("overlap-native");
-      expect(outbox.claimNative("overlap-native", "direct-nonce", new Date(T0).toISOString())).toBe(true);
+      seedLegacyNativeWrite(db, outbox, "overlap-native");
       expect(outbox.completeNativeWrite("overlap-native")).toBe(true);
       expect(outbox.isNativePending("overlap-native")).toBe(true);
       expect(outbox.listNativePending().map((entry) => entry.outboxId)).toContain("overlap-native");
@@ -263,7 +273,7 @@ describe("the message pump", () => {
       expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
       const outbox = new OutboxHandler(db, store.deliveryAttribution);
       outbox.beginAttempt("overlap-fallback");
-      expect(outbox.claimNative("overlap-fallback", "direct-nonce", new Date(T0).toISOString())).toBe(true);
+      seedLegacyNativeWrite(db, outbox, "overlap-fallback");
       expect(outbox.completeNativeWrite("overlap-fallback")).toBe(true);
       expect(outbox.settleNative("overlap-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
       expect(outbox.getById("overlap-fallback")).toMatchObject({ deliveryState: "failed", deliveryPath: "native" });
