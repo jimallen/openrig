@@ -1415,7 +1415,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     return;
   }
   for (const warning of resolvedExtensions.warnings) {
-    console.error(sanitizeForPane(`[pi-runner] WARN launch: ${warning}`));
+    process.stdout.write(`[pi-runner] WARN launch: ${sanitizeForPane(warning)}\n`);
   }
   // OF-270: the seat's spec model overrides, merged into its own models.json before pi (and the credential notice) reads it.
   // A refusal (a symlinked or unreadable models.json, a failed write) ends the launch with the reason on the pane: a seat

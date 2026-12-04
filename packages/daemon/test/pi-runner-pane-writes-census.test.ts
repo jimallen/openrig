@@ -85,8 +85,8 @@ describe("every pane write in the Pi runner is sanitized", () => {
 
   it("finds the writes it should: console.error sites and stdout writes, in the population the rule is applied to", () => {
     expect(writes.length, "all pane writes found in pi-runner.ts").toBeGreaterThanOrEqual(11);
-    expect(writes.filter((w) => w.callee === "console.error").length, "the six Pi error lines (all sanitized)").toBe(6);
-    expect(writes.filter((w) => w.callee === "process.stdout.write").length, "the stdout writes").toBeGreaterThanOrEqual(5);
+    expect(writes.filter((w) => w.callee === "console.error").length, "the five Pi error lines (all sanitized)").toBe(5);
+    expect(writes.filter((w) => w.callee === "process.stdout.write").length, "the stdout writes").toBeGreaterThanOrEqual(6);
   });
 
   it("no console or stream write prints text that did not pass sanitizeForPane (the banner is sanitized where it is made)", () => {
@@ -94,8 +94,8 @@ describe("every pane write in the Pi runner is sanitized", () => {
     expect(/const banner = sanitizeForPane\(/.test(source), "the banner variable is made by sanitizeForPane").toBe(true);
   });
 
-  it("each of the six Pi error lines is sanitized", () => {
+  it("each of the five Pi error lines is sanitized", () => {
     const errors = writes.filter((w) => w.callee === "console.error");
-    expect(errors.map((w) => w.kind)).toEqual(["sanitized", "sanitized", "sanitized", "sanitized", "sanitized", "sanitized"]);
+    expect(errors.map((w) => w.kind)).toEqual(["sanitized", "sanitized", "sanitized", "sanitized", "sanitized"]);
   });
 });
