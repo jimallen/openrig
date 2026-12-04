@@ -333,6 +333,7 @@ function handOverLines(handOver: LaunchHandOverReport | undefined): string[] {
 
 function printSeatError(error: SeatStatusError, fallback: string): void {
   console.error(error.message ?? error.error ?? fallback);
+  printRefusalHint(error);
   // workspaces-o9o.35: what the launch pane showed, as rig up prints it.
   if (typeof error.paneTail === "string" && error.paneTail) console.error(`pane: ${error.paneTail}`);
   if (error.guidance) {

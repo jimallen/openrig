@@ -2,6 +2,7 @@ import nodePath from "node:path";
 import { Command } from "commander";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -22,6 +23,20 @@ function guardedCultureRead(path: string): string {
   const checked = checkCultureFile(path, path);
   if (!checked.ok) throw new Error(checked.message);
   return checked.content;
+}
+
+function reportSpecFailure(rigId: string, status: number, body: unknown): void {
+  if (status === 404) {
+    console.error(`Rig ${rigId} was not found.`);
+    return;
+  }
+  let parsed = body;
+  if (typeof body === "string") {
+    try { parsed = JSON.parse(body) as unknown; } catch { /* The daemon may return non-JSON text. */ }
+  }
+  const detail = typeof parsed === "object" && parsed !== null && "error" in parsed ? String(parsed.error) : String(body);
+  console.error(`Failed to show rig ${rigId} (HTTP ${status}): ${detail}`);
+  printRefusalHint(parsed);
 }
 
 export function rigCommand(depsOverride?: RigDeps): Command {
@@ -47,7 +62,8 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       if (opts.json && !opts.asTemplate) {
         const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/spec.json`);
         if (res.status >= 400) {
-          console.error(`Rig ${rigId} was not found.`);
+          if (res.status === 404) reportSpecFailure(rigId, res.status, res.data);
+          else console.log(JSON.stringify(res.data));
           process.exitCode = 1;
           return;
         }
@@ -57,7 +73,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
 
       const res = await client.getText(`/api/rigs/${encodeURIComponent(rigId)}/spec`);
       if (res.status >= 400) {
-        console.error(`Rig ${rigId} was not found.`);
+        reportSpecFailure(rigId, res.status, res.data);
         process.exitCode = 1;
         return;
       }

@@ -68,6 +68,12 @@ function createMockDaemon() {
       return;
     }
 
+    if (url.pathname === "/api/rigs/refused/spec" || url.pathname === "/api/rigs/refused/spec.json") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the same tailnet." }));
+      return;
+    }
+
     // POST /api/rigs/import/preflight
     if (req.method === "POST" && url.pathname === "/api/rigs/import/preflight") {
       capturedHeaders = {
@@ -90,8 +96,8 @@ function createMockDaemon() {
       return;
     }
 
-    res.writeHead(404);
-    res.end();
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "not_found" }));
   });
 
   return {
@@ -124,6 +130,23 @@ describe("rig spec", () => {
       readCultureFile: vi.fn(() => fileContent),
     };
   }
+
+  it.each([false, true])("rig spec show reports a refusal with its hint, json=%s", async (json) => {
+    const program = new Command().addCommand(rigCommand(rigDeps("")));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "show", "refused", ...(json ? ["--json"] : [])]));
+    expect(exitCode).toBe(1);
+    expect(logs.join("\n")).toContain("outside_tailnet");
+    expect(logs.join("\n")).toContain("Connect to the same tailnet.");
+    expect(logs.join("\n")).not.toContain("was not found");
+    if (json) expect(JSON.parse(logs.join("\n"))).toEqual({ error: "outside_tailnet", what_to_do: "Connect to the same tailnet." });
+  });
+
+  it.each([false, true])("rig spec show reports a missing rig as not found, json=%s", async (json) => {
+    const program = new Command().addCommand(rigCommand(rigDeps("")));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "show", "missing", ...(json ? ["--json"] : [])]));
+    expect(exitCode).toBe(1);
+    expect(logs.join("\n")).toContain("was not found");
+  });
 
   // T3: rig spec validate invalid rig -> exit 1, output contains errors
   it("rig spec validate invalid: prints errors, exitCode 1", async () => {

@@ -208,6 +208,34 @@ const FRESH_LAUNCH_RESULT = {
   supersededSessionIds: ["sess-old"],
 };
 
+describe("peer-trust refusal guidance on seat errors", () => {
+  it.each([
+    ["status", ["seat", "status", "dev-impl@seat-rig"]],
+    ["switch-client", ["seat", "switch-client", "dev-impl@seat-rig"]],
+    ["effort", ["seat", "effort", "dev-impl@seat-rig"]],
+    ["set-model", ["seat", "set-model", "dev-impl@seat-rig", "--model", "m", "--reason", "r"]],
+    ["seat handover", ["seat", "handover", "dev-impl@seat-rig", "--reason", "r", "--dry-run"]],
+    ["handover", ["handover", "dev-impl@seat-rig", "--reason", "r", "--dry-run"]],
+  ])("%s reports the daemon next step", async (_name, argv) => {
+    const deps = makeDeps({ status: 403, data: { error: "outside_tailnet", what_to_do: "Connect to the same tailnet." } }, []);
+    const output = await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", ...argv]); });
+    expect(output.exitCode).toBe(1);
+    expect(output.errors.join("\n")).toContain("Connect to the same tailnet.");
+  });
+  it("does not invent a hint when the refusal has none", async () => {
+    const deps = makeDeps({ status: 403, data: { error: "outside_tailnet" } }, []);
+    const output = await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", "seat", "status", "dev-impl@seat-rig"]); });
+    expect(output.errors).toEqual(["outside_tailnet"]);
+  });
+  it("keeps JSON refusal output as the daemon body", async () => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect to the same tailnet." };
+    const deps = makeDeps({ status: 403, data: body }, []);
+    const output = await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", "seat", "status", "dev-impl@seat-rig", "--json"]); });
+    expect(JSON.parse(output.logs.join("\n"))).toEqual(body);
+    expect(output.errors).toEqual([]);
+  });
+});
+
 describe("rig seat status", () => {
   it("sends credential revocation to the seat route", async () => {
     const paths: string[] = [];

@@ -109,8 +109,11 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
           const method = "name" in declaration ? declaration.name?.getText() : undefined;
           const alias = ts.isIdentifier(node.expression) ? checker.getSymbolAtLocation(node.expression) : undefined;
           let structuralClient = false;
-          if (ts.isPropertyAccessExpression(node.expression) && /^(get|getText|post|postText|postExpectText|put|delete|homeFetch)$/.test(node.expression.name.text)) {
-            const receiver = checker.getTypeAtLocation(node.expression.expression);
+          let invoked: ts.Expression = node.expression;
+          while (ts.isParenthesizedExpression(invoked) || ts.isAsExpression(invoked) || ts.isTypeAssertionExpression(invoked) ||
+            ts.isNonNullExpression(invoked) || ts.isSatisfiesExpression(invoked)) invoked = invoked.expression;
+          if (ts.isPropertyAccessExpression(invoked) && /^(get|getText|post|postText|postExpectText|put|delete|homeFetch)$/.test(invoked.name.text)) {
+            const receiver = checker.getTypeAtLocation(invoked.expression);
             structuralClient = !(receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && checker.isTypeAssignableTo(daemonType, receiver);
           }
           const direct = (alias !== undefined && homeFetchAliases.has(alias)) ||
@@ -122,7 +125,11 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
           else addEdge(containing, declaration);
         }
       }
-      const calledDirectly = ts.isCallExpression(node.parent) && node.parent.expression === node;
+      let expression = node;
+      while ((ts.isParenthesizedExpression(expression.parent) || ts.isAsExpression(expression.parent) ||
+        ts.isTypeAssertionExpression(expression.parent) || ts.isNonNullExpression(expression.parent) || ts.isSatisfiesExpression(expression.parent)) &&
+        expression.parent.expression === expression) expression = expression.parent;
+      const calledDirectly = ts.isCallExpression(expression.parent) && expression.parent.expression === expression;
       if (!calledDirectly && (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))) {
         const method = ts.isPropertyAccessExpression(node) ? node.name.text :
           ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : undefined;
@@ -187,7 +194,11 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
   }
   for (const { node, declaration, direct, source } of calls) {
     if (!direct && !reached.has(declaration)) continue;
-    const method = "name" in declaration ? declaration.name?.getText() ?? node.expression.getText() : node.expression.getText();
+    let invoked: ts.Expression = node.expression;
+    while (ts.isParenthesizedExpression(invoked) || ts.isAsExpression(invoked) || ts.isTypeAssertionExpression(invoked) ||
+      ts.isNonNullExpression(invoked) || ts.isSatisfiesExpression(invoked)) invoked = invoked.expression;
+    const method = "name" in declaration ? declaration.name?.getText() ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText()) :
+      ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
     recordSite(node, source, method);
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
@@ -385,6 +396,13 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(sites.get(`${fixture}:observeNamespace:runRemoteHttpOp#reference`)).toBe(1);
     expect(sites.get(`${fixture}:observeAlias:runRemoteHttpOp#reference`)).toBe(1);
     expect(sites.get(`${fixture}:observeDynamic:runRemoteHttpOp#reference`)).toBe(1);
+  });
+  it.each(["get", "post", "getText"])("counts the wrapped %s call once without inventing a reference", (method) => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-reference.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    expect(sites.get(`${fixture}:wrappedCalls:${method}`)).toBe(1);
+    expect(sites.has(`${fixture}:wrappedCalls:${method}#reference`)).toBe(false);
   });
   // Retain the historical route and wrapper census alongside the typed daemon-call census.
   const SENDS_TOKEN = /\b(homeFetch|transportBroadcastOptions)\b/;

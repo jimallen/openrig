@@ -18,3 +18,7 @@ export async function observeDynamic(): Promise<unknown> {
   const { runRemoteHttpOp: dynamicallyImported } = await import("../../src/remote-host-ops.js");
   return dynamicallyImported;
 }
+
+export function wrappedCalls(client: DaemonClient): unknown[] {
+  return [(client.get)<unknown>("/parenthesized"), (client.post as (path: string) => unknown)("/cast"), (client.getText as typeof client.getText | undefined)!("/nonnull")];
+}
