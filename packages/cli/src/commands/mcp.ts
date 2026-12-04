@@ -13,12 +13,12 @@ import type { StatusDeps } from "./status.js";
  * @returns Commander command
  */
 export function mcpCommand(depsOverride?: StatusDeps): Command {
-  const cmd = new Command("mcp").description("MCP server for agent integration");
+  const cmd = new Command("mcp").description("MCP server for external or shell-less clients (managed seats should use `rig` via shell)");
   const getDepsF = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
   cmd
     .command("serve")
-    .description("Start MCP server (stdio transport)")
+    .description("Start MCP server (stdio transport; for external MCP clients — managed seats have shell access and should call `rig` directly)")
     .option("--port <port>", "Daemon port override")
     .action(async (opts: { port?: string }) => {
       const deps = getDepsF();

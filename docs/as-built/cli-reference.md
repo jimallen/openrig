@@ -326,6 +326,8 @@ For a guided health response, JSON evidence includes `probeResult: "guided"` and
 
 ### mcp
 
+For external or shell-less MCP clients; managed seats already have shell access and should call `rig` directly instead of attaching `rig mcp serve`.
+
 | Invocation | Aliases | Declared options |
 |---|---|---|
 | `rig mcp` | — | — |

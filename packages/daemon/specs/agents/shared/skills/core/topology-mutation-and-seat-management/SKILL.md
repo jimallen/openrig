@@ -68,8 +68,10 @@ existing pod (`<rig>` is the rig id or its exact unique name).
 A seat added with `rig add` does not inherit the rig's own culture file (the rig
 does not store it). Pass `--culture <path>` (a relative path is taken from your
 current directory) to give the new seat the rig's `CULTURE.md`; the path must
-exist or nothing is added. The `rig_add` MCP tool takes the same thing as
-`cultureFile`, which must be an absolute path.
+exist or nothing is added. For external or shell-less MCP clients, the `rig_add`
+MCP tool takes the same thing as `cultureFile` (must be an absolute path);
+managed seats with shell access should run `rig add` directly rather than
+attaching `rig mcp serve`.
 
 ## Don't use this when
 

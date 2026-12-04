@@ -192,6 +192,12 @@ summary, and continue. Claude Code auto-compacts near the window limit (LangChai
 ~95%); the model distills decisions, code patterns, and open threads while discarding redundant
 tool outputs (Anthropic, *Effective context engineering*; LangChain, ibid.).
 
+**Avoid premature compaction:** Empirical ablations (HarnessTax, arXiv:2612.05657, §8.4) show
+that lowering a coding harness's compaction threshold aggressively (e.g., 167K → 100.8K / 64.8K)
+made runs **1.6× slower**, **1.47–1.70× more expensive**, and **lowered task success 13–24%**.
+Prefer full working windows, bounded tool outputs, and natural task-boundary handovers over
+early mid-task LLM summarization.
+
 **How to tune it:** "Start by maximizing recall to ensure your compaction prompt captures every
 relevant piece of information from the trace, then iterate to improve precision by eliminating
 superfluous content" (Anthropic, ibid.). Good summarization prompts enforce temporal ordering,
@@ -219,11 +225,18 @@ combined with the memory tool 39%; on a 100-turn web-search eval it let agents c
 workflows that would otherwise die of context exhaustion while cutting token consumption 84%
 (Anthropic/Claude, *Context management*).
 
+**Observation masking and hard tool-output capping:** Before reaching for LLM summarization,
+bound or mask raw tool outputs directly. HarnessTax (§8.3, §10) measured that hard-capping tool
+outputs around ~2,000 tokens (with a spill-to-file pointer when full output is needed) cut
+coding-agent cost **14%–26%** with no detectable drop in success, whereas wide 50 KiB previews
+and command-specific filters rarely triggered. Masking older tool outputs while keeping recent
+decisions and errors intact captures much of the savings without summarization drift.
+
 **Tension to know:** this conflicts with P4 (append-only for cache) and P6 (keep errors). The
-reconciliation: clear *bulky, stale, already-acted-upon* tool outputs (a 30K-token file read
-from 40 turns ago), keep *decisions and failures*. Manus's version keeps information
-*restorable* — drop a webpage's content but keep its URL, drop a document's body but keep its
-path (Manus, ibid.).
+reconciliation: cap bulky outputs at ingestion with a restorable file pointer, or clear *bulky,
+stale, already-acted-upon* tool outputs (a 30K-token file read from 40 turns ago) while keeping
+*decisions and failures*. Manus's version keeps information *restorable* — drop a webpage's
+content but keep its URL, drop a document's body but keep its path (Manus, ibid.).
 
 ### 3.5 Structured note-taking (agentic memory)
 
@@ -265,13 +278,18 @@ disposable context, not your main one; and use a fresh-context subagent for adve
 because "a fresh context improves code review since Claude won't be biased toward code it just
 wrote" (Claude Code best practices).
 
-**When it loses:** write-heavy, coherence-critical work. Cognition's argument (P7): parallel
-workers make conflicting implicit decisions and current models can't negotiate them away;
-"running multiple agents in collaboration only results in fragile systems" for building
-software. Their prescription is a single agent with full traces plus a compressor (Cognition,
-ibid.). OpenAI's builder guidance points the same direction: maximize a single agent's
-capability first and reach for multi-agent orchestration only when single-agent complexity
-demonstrably fails (OpenAI, *A practical guide to building agents*). See §6 for the
+**When it loses:** write-heavy, coherence-critical, and routine single-repo coding work.
+Cognition's argument (P7): parallel workers make conflicting implicit decisions and current models
+can't negotiate them away; "running multiple agents in collaboration only results in fragile
+systems" for building software. HarnessTax (arXiv:2612.05657, RQ4–RQ5) reinforces this empirically
+on coding benchmarks: enabling subagents multiplied cost **3.0×–14.2×** (up to **24×** at high
+effort) and increased wall time without a statistically detectable gain in coding success, and
+parent agents omitted task constraints in **76%** of subagent prompts, causing unbriefed workers
+to violate rules. Prefer single-agent execution when warm cached context already exists, route
+deep domain work to persistent context-holding seats, and carry an explicit invariant checklist
+whenever a subagent *is* spawned. OpenAI's builder guidance points the same direction: maximize a
+single agent's capability first and reach for multi-agent orchestration only when single-agent
+complexity demonstrably fails (OpenAI, *A practical guide to building agents*). See §6 for the
 reconciliation.
 
 ### 3.7 Structured handoffs and delegation contracts
@@ -295,6 +313,14 @@ end-to-end verification step), then start a clean session to execute it (Claude 
 practices).
 
 ### 3.8 Tool loadout and tool design
+
+**Prefix and unused-tool overhead:** On harnesses that eagerly inject every tool schema into the
+prompt prefix, unused tool definitions are re-billed on every turn. HarnessTax (arXiv:2612.05657,
+RQ3 & RQ5) found that unused tools accounted for up to ~31% of short-task cost in an eager-loading
+harness, and that replacing broad toolsets with four direct core tools (`read`, `write`, `edit`,
+`bash`) cut cost 21%–22% in 10/12 comparisons with no detectable success loss. Keep non-essential
+MCP servers opt-in (or deferred behind tool search where the harness supports it), and prefer
+shell CLI tools over permanently attached MCP tool suites for shell-capable seats.
 
 **Selection:** "Every model performs worse when provided with more than one tool" is the
 provocative headline from Berkeley's function-calling data; a quantized Llama 3.1 8B failed
@@ -423,12 +449,12 @@ multi-agent for parallel-explorable research (Anthropic, *Effective context engi
 | Rules needed every session | Tiny curated always-loaded file; prune ruthlessly | Claude Code docs |
 | Large explorable environment (repo, filesystem) | Just-in-time retrieval via tools; hybrid if latency-bound | Anthropic CE |
 | Large unstructured corpus | Indexed retrieval (RAG) | Breunig |
-| Long task nearing window limit | Compaction (recall-first, then precision); or clear stale tool results | Anthropic CE / context mgmt |
+| Long task nearing window limit | Avoid premature compaction (hurts latency, cost, and success); cap/mask bulky tool outputs first, then handover at natural task boundaries or compact near limit | HarnessTax §8.3–8.4, Anthropic CE |
 | Long task with milestones | Structured notes + todo recitation | Anthropic CE, Manus |
 | Cross-session persistence | File-based memory outside the window | Anthropic context mgmt, Manus |
-| Breadth-first research / investigation / review | Parallel subagents, condensed returns, explicit delegation contract + effort scaling | Anthropic multi-agent |
-| Coherent build/edit on one artifact | Single agent, full traces, compressor for length — not parallel workers | Cognition |
-| Many tools available | Loadout selection; consolidate; namespace; no overlap | Breunig, Anthropic tools |
+| Breadth-first research / independent adversarial review | Parallel subagents only when payoff beats 3×–24× cost; condensed returns + mandatory invariant checklist | Anthropic multi-agent, HarnessTax |
+| Coherent build/edit or local search with warm cache | Single agent (or persistent context-holding seat), not blanket subagent fan-out | Cognition, HarnessTax |
+| Many tools available | Keep core toolset small; opt-in / deferred MCP; prefer CLI via shell over attached MCP suites | Breunig, Anthropic tools, HarnessTax |
 | Cost/latency pressure | Stable prefix + append-only + cache breakpoints; mask don't remove | Manus, Anthropic caching |
 | Agent repeating itself / drifting | Suspect distraction: check fill level, compact or clear, recite goals | Breunig, Manus |
 | Agent confidently wrong about earlier "facts" | Suspect poisoning: audit summaries and notes, restart from clean spec | Breunig, OpenAI Cookbook |
@@ -477,3 +503,4 @@ multi-agent for parallel-explorable research (Anthropic, *Effective context engi
 16. Liu et al. — Lost in the Middle: How Language Models Use Long Contexts — https://arxiv.org/abs/2307.03172
 17. OpenAI — A practical guide to building agents — https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/
 18. OpenAI Cookbook — Context engineering: short-term memory management with Sessions — https://developers.openai.com/cookbook/examples/agents_sdk/session_memory
+19. Pan, Yang, Arabzadeh, Chiang, Stoica & Zaharia (UC Berkeley & Arena) — HarnessTax: How Much Does the Harness Matter for Coding Agents? — https://arxiv.org/abs/2612.05657

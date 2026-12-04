@@ -18,8 +18,17 @@ Getting work done well is a context problem. The agent best suited to a task is 
 - **A little — a prompt plus light grounding is enough → spawn a subagent.**
 - **Genuinely unsure → err toward a real agent, or do it yourself.**
 
-## Subagents are underused — reach for them far more
-For self-contained work that is fully specifiable in the prompt, spawn a subagent instead of spending your own context: tracing, research, grounding passes, summarizing, scanning log files, searching, fetching, web search, mechanical extraction with citations. This is the common shape and it is under-used.
+## Default to single-agent execution when you already hold the context
+Do not spawn a subagent out of habit for local searches, tracing, log scans, file reads, or bounded lookups when you already hold warm cached context. Each subagent starts cold (re-paying prefix and exploration costs) and adds wall-clock overhead; empirical harness evaluations (HarnessTax, arXiv:2612.05657) show subagent fan-out can multiply run cost 3×–24× and increase wall time without improving coding success, while unbriefed subagents routinely violate parent task constraints.
+
+Reach for a subagent only when the payoff is concrete: genuine parallel breadth across independent targets that would blow up your own window, or strict fresh-context isolation (such as independent adversarial review).
+
+## The invariant-propagation checklist (mandatory whenever you spawn a subagent)
+Blank-slate subagents do not inherit your unstated rules — in empirical runs, parent agents omitted task constraints in three quarters of subagent prompts. Every subagent prompt MUST explicitly carry forward:
+- **Negative constraints & forbidden actions:** what the subagent must NOT touch, edit, commit, push, restart, or call.
+- **Scope boundaries:** exact files, commits/SHAs, directories, or systems in scope and out of scope.
+- **Environment & access rules:** read-only vs. write expectations, offline/no-network bounds, and credential/sandbox constraints.
+- **Verification & return contract:** what evidence to cite (`file:line`, command output, exact counts) and what format to return.
 
 ## The failure mode — the part that matters most
 **Subagents start as blank slates, and you cannot anticipate everything they need to know.** Give one a task where there is a lot to understand and it will have blind spots it does not know it has — it will complete the task and **return a false conclusion**, not from weakness but because it lacked the context to know what "correct" even looked like.

@@ -1265,11 +1265,13 @@ rig specs rename <name-or-id> <new-name> [--json]
 
 ## MCP
 
+`rig mcp serve` is for external or shell-less MCP clients that cannot run `rig` commands directly. Managed OpenRig seats already have shell access and should invoke `rig` via `bash` rather than attaching `rig mcp serve` (which adds 16 extra tool schemas to the seat).
+
 ```bash
 rig mcp serve [--port <port>]
 ```
 
-Current shipped MCP tools:
+Current shipped MCP tools (16):
 - `rig_up`
 - `rig_down`
 - `rig_ps`
@@ -1285,6 +1287,7 @@ Current shipped MCP tools:
 - `rig_capture`
 - `rig_chatroom_send`
 - `rig_chatroom_watch`
+- `rig_add`
 
 ## Troubleshooting and Weird States
 
