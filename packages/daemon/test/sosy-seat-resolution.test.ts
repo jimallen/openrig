@@ -51,7 +51,7 @@ describe("multi-dot seat names in a private database", () => {
 
   it("leaves a derived collision explicit", () => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n2', 'r', 'a-b.c', 'codex')").run();
-    expect(directory().fate("a-b-c@sosy")).toEqual({ kind: "unknown" });
+    expect(directory().fate("a-b-c@sosy")).toEqual({ kind: "ambiguous" });
   });
 
   it("a bound seat answers its binding and not a different derived or old session name", () => {
