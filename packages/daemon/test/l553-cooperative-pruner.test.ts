@@ -122,13 +122,14 @@ it("a private daemon sweeps only its private account lock root", async () => {
   for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${i}.owner`), "");
   // Only the child sees this override. Advance its clock so the private files are older than the production grace.
   writeFileSync(shim, `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module';
-const userInfo = os.userInfo; os.userInfo = (...args) => ({ ...userInfo(...args), homedir: ${JSON.stringify(account)} });
+os.userInfo = () => ({ username: 'l553-private', uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1, shell: null, homedir: ${JSON.stringify(account)} });
 syncBuiltinESMExports(); const now = Date.now; Date.now = () => now() + 70000;\n`);
   let daemon: Awaited<ReturnType<typeof spawnDaemonEntrypoint>> | undefined;
   try {
-    const proof = spawnSync(process.execPath, ["--import", shim, "-e", "process.stdout.write(require('node:os').userInfo().homedir)"], { encoding: "utf8" });
+    const adapter = new URL("../dist/adapters/sqlite-database-ownership.js", import.meta.url).href;
+    const proof = spawnSync(process.execPath, ["--import", shim, "--input-type=module", "-e", `import { databaseOwnershipRoot } from ${JSON.stringify(adapter)}; process.stdout.write(databaseOwnershipRoot());`], { encoding: "utf8" });
     expect(proof.status).toBe(0);
-    expect(proof.stdout).toBe(account);
+    expect(proof.stdout).toBe(root);
     daemon = await spawnDaemonEntrypoint({ home, nodeArgs: ["--import", shim], readyTimeoutMs: 80_000 });
     await waitUntil(() => Promise.resolve(daemon!.stdout()), (text) => text.includes("[db-owner] lock sweep:"), "private lock sweep", 15_000);
     expect(daemon.stdout()).toMatch(/\[db-owner\] lock sweep: removed 40, held by another process 0/);
