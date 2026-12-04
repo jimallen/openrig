@@ -39,7 +39,7 @@ describe("node worktree inventory: a real repo", () => {
       // clean, detached at main's tip, with an owner marker
       git(main, "worktree", "add", "-q", "--detach", wt("safe"));
       const safeGitDir = git(wt("safe"), "rev-parse", "--path-format=absolute", "--git-dir").trim();
-      writeFileSync(path.join(safeGitDir, "openrig-owner"), "session=build-impl@openrig\nnode=n-1\ncreated=2026-11-25T10:00:00Z\n");
+      writeFileSync(path.join(safeGitDir, "openrig-owner"), "session=build-impl@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\ncreated=2026-11-25T10:00:00Z\n");
       // dirty: an untracked file and a changed tracked one
       git(main, "worktree", "add", "-q", "--detach", wt("dirty"));
       writeFileSync(path.join(wt("dirty"), "new.txt"), "x");

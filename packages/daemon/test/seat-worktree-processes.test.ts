@@ -8,14 +8,14 @@ describe("removed seat worktree process reporting", () => {
     const facts = (path: string, ownerMarker: string): WorktreeFacts => ({ path, ownerMarker, prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null });
     const inventory: WorktreeInventory = {
       repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" }),
-      list: () => Promise.resolve({ trees: [facts("/r/.rig-worktrees/a", "node=one\nsession=s@r"), facts("/r/.rig-worktrees/b", "node=other\nsession=s@r")], rigWorktreeEntries: [] }),
+      list: () => Promise.resolve({ trees: [facts("/r/.rig-worktrees/a", "node=01M8NX6AYH5V8XB1ZQJ356XVAN\nsession=s@r"), facts("/r/.rig-worktrees/b", "node=01M8NX6AYH5V8XB1ZQJ356XVAQ\nsession=s@r")], rigWorktreeEntries: [] }),
     };
     const processes = [
       { pid: 12, ppid: 2, startedAt: "Mon Nov 30 12:00:00 2026", cwd: "/r/.rig-worktrees/a/sub", command: "sleep 60" },
       { pid: 13, ppid: 2, startedAt: "time", cwd: "/r/.rig-worktrees/b", command: "other" },
       { pid: 14, ppid: 2, startedAt: "time", cwd: "/r/.rig-worktrees/ab", command: "sibling" },
     ];
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r", "/r"], nodeId: "one", sessionNames: ["s@r"], inventory, processCwds: () => Promise.resolve({ ok: true, cwds: processes.map((p) => p.cwd), processes }) });
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r", "/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: ["s@r"], inventory, processCwds: () => Promise.resolve({ ok: true, cwds: processes.map((p) => p.cwd), processes }) });
     const pids = warnings.filter((w) => w.startsWith("pid "));
     expect(pids).toHaveLength(1);
     expect(pids[0]).toContain("pid 12 parent 2 started Mon Nov 30 12:00:00 2026 cwd /r/.rig-worktrees/a/sub command sleep 60");
@@ -24,14 +24,14 @@ describe("removed seat worktree process reporting", () => {
   });
 
   it("reports an inspection failure instead of saying no processes exist", async () => {
-    const warnings = await seatWorktreeWarnings({ cwds: [], nodeId: "one", sessionNames: [], inventory: { repoOf: () => Promise.resolve(null), list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }) }, processCwds: () => Promise.resolve({ ok: false, reason: "unavailable" }) });
+    const warnings = await seatWorktreeWarnings({ cwds: [], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: { repoOf: () => Promise.resolve(null), list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }) }, processCwds: () => Promise.resolve({ ok: false, reason: "unavailable" }) });
     expect(warnings).toEqual(["Could not inspect all seat worktree processes: unavailable"]);
   });
   it("reports a readable held process as well as an incomplete survey", async () => {
-    const tree: WorktreeFacts = { path: "/r/.rig-worktrees/a", ownerMarker: "node=one", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null };
+    const tree: WorktreeFacts = { path: "/r/.rig-worktrees/a", ownerMarker: "node=01M8NX6AYH5V8XB1ZQJ356XVAN", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null };
     const p = { pid: 12, ppid: 1, startedAt: "time", cwd: tree.path, command: "sleep" };
     const inventory: WorktreeInventory = { repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" }), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) };
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory, processCwds: () => Promise.resolve({ ok: false, reason: "EACCES", cwds: [p.cwd], processes: [p] }) });
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory, processCwds: () => Promise.resolve({ ok: false, reason: "EACCES", cwds: [p.cwd], processes: [p] }) });
     expect(warnings.join("\n")).toContain("EACCES");
     expect(warnings.join("\n")).toContain("pid 12 parent");
   });
@@ -49,13 +49,13 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
 
   it("names each tree the seat owns (by node id, by session, or holding its cwd when unmarked) and no other, with branch, class and next command", async () => {
     const trees = [
-      tree("/r/.rig-worktrees/by-node", "node=one\nsession=other@r"),
+      tree("/r/.rig-worktrees/by-node", "node=01M8NX6AYH5V8XB1ZQJ356XVAN\nsession=other@r"),
       tree("/r/.rig-worktrees/by-session", "session=s@r"),
       tree("/r/.rig-worktrees/seat/inside", null, { branch: null }),
-      tree("/r/.rig-worktrees/theirs", "node=two\nsession=s@r"),
+      tree("/r/.rig-worktrees/theirs", "node=01M8NX6AYH5V8XB1ZQJ356XVAP\nsession=s@r"),
       tree("/r/.rig-worktrees/unmarked-elsewhere", null),
     ];
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], seatCwd: "/r/.rig-worktrees/seat/inside/pkg", nodeId: "one", sessionNames: ["s@r"], inventory: inventoryOf(trees), processCwds: noProcesses });
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], seatCwd: "/r/.rig-worktrees/seat/inside/pkg", nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: ["s@r"], inventory: inventoryOf(trees), processCwds: noProcesses });
     expect(left(warnings)).toEqual([
       "Worktree /r/.rig-worktrees/by-node (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run",
       "Worktree /r/.rig-worktrees/by-session (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run",
@@ -65,11 +65,11 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
 
   it("gives a dirty, a locked and an unreadable tree their own class, and escapes a path's control characters", async () => {
     const trees = [
-      tree("/r/.rig-worktrees/dirty", "node=one", { dirtyEntries: 3 }),
-      tree("/r/.rig-worktrees/locked", "node=one", { locked: true }),
-      tree("/r/.rig-worktrees/odd\u001b[2Jname", "node=one", { dirtyEntries: null, factError: "status failed" }),
+      tree("/r/.rig-worktrees/dirty", "node=01M8NX6AYH5V8XB1ZQJ356XVAN", { dirtyEntries: 3 }),
+      tree("/r/.rig-worktrees/locked", "node=01M8NX6AYH5V8XB1ZQJ356XVAN", { locked: true }),
+      tree("/r/.rig-worktrees/odd\u001b[2Jname", "node=01M8NX6AYH5V8XB1ZQJ356XVAN", { dirtyEntries: null, factError: "status failed" }),
     ];
-    const lines = left(await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses }));
+    const lines = left(await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses }));
     expect(lines[0]).toContain("is left behind: DIRTY, 3 changed or untracked path(s)");
     expect(lines[1]).toContain("is left behind: LOCKED, locked with git worktree lock");
     expect(lines[2]).toContain("/r/.rig-worktrees/odd\\x1b[2Jname");
@@ -78,7 +78,7 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
   });
 
   it("still lists the trees when the process table cannot be read at all, and never calls one idle", async () => {
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory: inventoryOf([tree("/r/.rig-worktrees/a", "node=one")]),
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: inventoryOf([tree("/r/.rig-worktrees/a", "node=01M8NX6AYH5V8XB1ZQJ356XVAN")]),
       processCwds: () => Promise.resolve({ ok: false as const, reason: "EACCES" }) });
     expect(warnings).toContain("Could not inspect all seat worktree processes: EACCES");
     expect(left(warnings)).toEqual([expect.stringContaining("Worktree /r/.rig-worktrees/a (branch b) is left behind: UNREADABLE, the process table could not be read (EACCES)")]);
@@ -86,14 +86,14 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
 
   it("says the inventory failed instead of listing nothing", async () => {
     const inventory: WorktreeInventory = { repoOf: () => Promise.resolve(repo), list: () => Promise.reject(new Error("git worktree list failed")) };
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory, processCwds: noProcesses });
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory, processCwds: noProcesses });
     expect(warnings).toEqual(["Could not inspect worktrees for /r: git worktree list failed"]);
   });
 
   // verify-qa F2: no cap. Every owned tree is named with its path, branch, class and next command, however long the reply.
   it("names every tree the seat owns, with no cap and no count line", async () => {
-    const trees = Array.from({ length: 23 }, (_, i) => tree(`/r/.rig-worktrees/t${i}`, "node=one"));
-    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses });
+    const trees = Array.from({ length: 23 }, (_, i) => tree(`/r/.rig-worktrees/t${i}`, "node=01M8NX6AYH5V8XB1ZQJ356XVAN"));
+    const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses });
     expect(warnings).toEqual(trees.map((t) =>
       `Worktree ${t.path} (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run`));
   });

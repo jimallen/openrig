@@ -60,6 +60,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
       { method: "GET", path: "/api/compaction/state?session=dev%40r", from: TAILNET_PEER },
       { method: "POST", path: "/api/transport/capture", from: TAILNET_PEER, body: JSON.stringify({ session: "dev@r" }) }, // guarded write
       { method: "GET", path: "/api/rigs", from: TAILNET_PEER }, // unguarded read
+      { method: "GET", path: "/api/worktree/seat-inventory", from: TAILNET_PEER }, // terminal-guarded inventory
       { method: "GET", path: "/api/seat/held-messages/dev%40r", from: TAILNET_PEER },
       { method: "POST", path: "/api/queue/create", from: TAILNET_PEER, body: "{not json" }, // malformed write
       { method: "GET", path: "/api/no-such-route", from: TAILNET_PEER }, // unknown route
@@ -108,7 +109,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
 /** Where a daemon src line reads the Authorization header, and what it does with the value. Keyed by file, with the exact count of
  *  reading lines: a new reader, or one more in a classified file, fails the census until it is classified here. */
 const READERS: Record<string, { lines: number; does: string }> = {
-  "packages/daemon/src/server.ts": { lines: 1, does: "compares a health request bearer with held tokens before returning detailed health; never echoes it" },
+  "packages/daemon/src/server.ts": { lines: 2, does: "compares health and worktree seat-inventory request bearers with held tokens; never echoes them" },
   "packages/daemon/src/middleware/auth-bearer-token.ts": { lines: 2, does: "compares the bearer with the held tokens; the refusal body names only what failed" },
   "packages/daemon/src/middleware/browser-boundary.ts": { lines: 1, does: "compares the bearer with the held tokens (bearerFrom), for the browser boundary's verdict" },
   "packages/daemon/src/routes/activity.ts": { lines: 4, does: "compares the bearer with the activity hook token" },
