@@ -5,7 +5,7 @@
 // write) are gone with the token; the "refuses the write if the protected transport is unavailable" row now asserts the write goes out
 // with no Authorization, since there is no credential for a protector to guard.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { homeTokenDaemonClient, type HomeTokenTransport } from "../src/daemon-client.js";
+import { cliHomeTokenTransport, defaultDaemonUrl, homeTokenDaemonClient, NO_TAILNET_DAEMON_URL, type HomeTokenTransport } from "../src/daemon-client.js";
 import { DaemonClient as CliDaemonClient } from "../../cli/src/client.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -86,4 +86,43 @@ it("workspaces-8m9u: without the CLI's chokepoint the TUI's client sends no toke
   const client = homeTokenDaemonClient("http://127.0.0.1:7433", null, r.fetchImpl);
   expect((await client.openTerminal("rig:acme")).ok).toBe(true);
   expect(r.seen.map((row) => row.auth)).toEqual([null]);
+});
+
+// workspaces-06u5: the daemon listens only on this host's tailnet address, so a TUI given no address never falls back to loopback. It asks
+// the CLI's home resolver (the one every rig command uses); without a CLI it takes this host's tailnet endpoint, and with no tailnet
+// address an address that names that, never one a loopback refusal would answer.
+describe("workspaces-06u5: the TUI's address when none is given", () => {
+  const TAILNET_IF = [{ address: "127.0.0.1", internal: true }, { address: "192.168.1.4", internal: false }, { address: "100.64.7.8", internal: false }];
+
+  it("without a CLI: this host's tailnet address on the default port", () => {
+    expect(defaultDaemonUrl(TAILNET_IF)).toBe("http://100.64.7.8:7433");
+  });
+
+  it("without a CLI and with no tailnet address: the no-tailnet address, never loopback", () => {
+    expect(defaultDaemonUrl([{ address: "127.0.0.1", internal: true }, { address: "192.168.1.4", internal: false }])).toBe(NO_TAILNET_DAEMON_URL);
+  });
+
+  it("with the CLI: the CLI resolver's address, when neither --url nor OPENRIG_URL names one", () => {
+    vi.stubEnv("OPENRIG_URL", undefined);
+    const resolved: string[] = [];
+    const home: HomeTokenTransport = { fetchFor: (base) => { resolved.push(base); return recording().fetchImpl; }, homeUrl: () => "http://100.64.5.5:7444" };
+    const client = homeTokenDaemonClient(undefined, home);
+    expect(client.baseUrl).toBe("http://100.64.5.5:7444");
+    expect(resolved).toEqual(["http://100.64.5.5:7444"]);
+  });
+
+  it.each([
+    ["--url", "http://100.64.9.9:7433", undefined],
+    ["OPENRIG_URL", undefined, "http://100.64.9.8:7433"],
+  ])("%s still wins over the CLI resolver", (_case, url, envUrl) => {
+    vi.stubEnv("OPENRIG_URL", envUrl);
+    const home: HomeTokenTransport = { fetchFor: () => recording().fetchImpl, homeUrl: () => "http://100.64.5.5:7444" };
+    expect(homeTokenDaemonClient(url, home).baseUrl).toBe(url ?? envUrl);
+  });
+
+  it("the CLI's chokepoint reports the CLI client's own home address", async () => {
+    class ResolvingClient { readonly baseUrl: string; constructor(base?: string) { this.baseUrl = base ?? "http://100.64.5.6:7433"; } homeFetch(): typeof fetch { return recording().fetchImpl; } }
+    const home = await cliHomeTokenTransport("/opt/cli/dist/bin-wrapper.js", () => Promise.resolve({ DaemonClient: ResolvingClient }));
+    expect(home.homeUrl?.()).toBe("http://100.64.5.6:7433");
+  });
 });

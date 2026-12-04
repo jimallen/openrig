@@ -32,9 +32,9 @@ export function seatDaemonUrlOfBindPlan(plan: BindPlan, port: number): string | 
  *  daemon is actually listening on. When OPENRIG_HOST is an explicit host
  *  (loopback, localhost, a tailnet IP, a hostname) the daemon binds ONLY that
  *  host, so the URL MUST use it — a hardcoded 127.0.0.1 would be unreachable.
- *  Wildcard/bind-all hosts (0.0.0.0 / ::) are not connectable addresses and the
- *  daemon also binds loopback there, so they map to 127.0.0.1. An absent host
- *  (the default loopback+tailscale multi-bind) also uses loopback. */
+ *  workspaces-06u5: a daemon started with a bind plan takes its seat URL from the plan (seatDaemonUrlOfBindPlan), so this
+ *  serves only a daemon created with none, which a test runs on the loopback test listener: a wildcard or absent host there
+ *  maps to 127.0.0.1. */
 export function deriveActivityUrl(host: string | undefined, port: string | undefined): string {
   const p = port && port.trim().length > 0 ? port.trim() : DEFAULT_DAEMON_PORT;
   const h = host?.trim();

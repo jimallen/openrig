@@ -88,7 +88,7 @@ export interface GetDaemonStatusOptions {
   cleanupStaleState?: boolean;
 }
 
-/** Build the daemon HTTP URL from status. Uses persisted host or defaults to 127.0.0.1. */
+/** Build the daemon HTTP URL from status: its persisted host (see DEFAULT_HOST for a state file that names none). */
 export function getDaemonUrl(status: DaemonStatus): string {
   return `http://${formatDaemonHostForUrl(status.host ?? DEFAULT_HOST)}:${status.port}`;
 }
@@ -283,6 +283,9 @@ export const LOG_FILE = path.join(OPENRIG_DIR, "daemon.log");
 export const LEGACY_STATE_FILE = path.join(LEGACY_RIGGED_HOME, "daemon.json");
 export const LEGACY_LOG_FILE = path.join(LEGACY_RIGGED_HOME, "daemon.log");
 
+// The host of a daemon.json that names none. Every start has recorded its host since 2026-05-11 (f84161289), so only a state file
+// written before then lacks one, and the daemon that wrote it listened on loopback. workspaces-06u5: a daemon started since never
+// listens there (its state names its tailnet address), so this is the old daemon's address, never a default for a new one.
 export const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 7433;
 const DEFAULT_DB = "openrig.sqlite";
@@ -868,6 +871,9 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     lock.recordChild(pid!);
     let healthy = false;
     let lastProbe = "health endpoint not responding";
+    // A reported listener that refuses (or answers unhealthy) while this child lives is a listener still binding, not a bad bind:
+    // keep polling, and fail the adoption gate only at the ceiling (workspaces-06u5). A different PID on any listener still fails now.
+    let lastMissing: string | null = null;
     while (now() < deadline) {
       try {
         const body = await readOwnedHealth(healthzUrl);
@@ -898,8 +904,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
               return code === "ECONNREFUSED" ? "unhealthy" : "indeterminate";
             }
           } });
-          if (gate.ok === false) throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate: ${gate.reason}`);
           if (gate.ok === true) { healthy = now() < deadline; break; }
+          if (gate.ok === false) lastMissing = gate.reason;
           lastProbe = gate.reason;
         }
       } catch (error) {
@@ -910,6 +916,9 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       // The child exit interrupts the sleep; neither a slow probe nor the final sleep resets the ceiling.
       const remaining = deadline - now();
       if (remaining > 0) await Promise.race([(deps.sleep ?? defaultSleep)(Math.min(HEALTHZ_DELAY_MS, remaining)), failed]);
+    }
+    if (!healthy && lastMissing !== null) {
+      throw new StartupIdentityError(`Daemon child ${pid} FAILED the listener adoption gate within ${STARTUP_CEILING_MS / 1000} s: ${lastMissing}`);
     }
     if (!healthy) {
       throw new Error(`${summarizeDaemonStartFailure(healthzUrl, deps.readFile(resolveLifecycleFile(deps, "daemon.log")))}. Last probe: ${lastProbe}`);

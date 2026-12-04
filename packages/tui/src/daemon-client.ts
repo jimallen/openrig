@@ -1,5 +1,7 @@
+import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { daemonEndpoint } from "@openrig/daemon/daemon-endpoint";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
@@ -70,6 +72,19 @@ export function launchNodeNotice(agent: string, result: LaunchNodeResult): strin
   return [notice, ...(result.warnings ?? [])].join("\n");
 }
 
+/** The address no daemon answers at, for a host with no tailnet address: it never resolves, and its name says why. */
+export const NO_TAILNET_DAEMON_URL = "http://no-tailnet-address-on-this-host.invalid";
+
+/**
+ * workspaces-06u5: the daemon a TUI with no --url, no OPENRIG_URL and no CLI resolver reaches: this host's daemon, which listens
+ * only on its tailnet address, at the default port. With no tailnet address there is no daemon listening, and the address is one
+ * that names that instead of a loopback one that would be refused. The TUI's own start asks the CLI's resolver first (main.ts).
+ */
+export function defaultDaemonUrl(interfaces: readonly { address: string; internal: boolean }[] = Object.values(networkInterfaces()).flatMap((a) => a ?? [])): string {
+  const endpoint = daemonEndpoint({ interfaces, port: 7433 });
+  return endpoint.kind === "none" ? NO_TAILNET_DAEMON_URL : endpoint.url;
+}
+
 export class DaemonClient {
   readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -77,7 +92,7 @@ export class DaemonClient {
   private readonly headerSource: Record<string, string> | ((method?: string) => Record<string, string>);
 
   constructor(options: DaemonClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? process.env["OPENRIG_URL"] ?? "http://127.0.0.1:7433").replace(/\/$/, "");
+    this.baseUrl = (options.baseUrl ?? process.env["OPENRIG_URL"] ?? defaultDaemonUrl()).replace(/\/$/, "");
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.optionalFetchImpl = this.fetchImpl;
     this.headerSource = options.headers ?? {};
@@ -473,6 +488,9 @@ export class DaemonClient {
  *  TUI client resolved. workspaces-06u5: it carries no token. */
 export interface HomeTokenTransport {
   fetchFor(resolvedBaseUrl: string): typeof fetch;
+  /** The address the CLI's DaemonClient means when given none: this home's daemon (OPENRIG_URL, its recorded endpoint, its
+   *  configured target, or the daemon's own endpoint), the one resolver every rig command uses. */
+  homeUrl?(): string;
 }
 
 /**
@@ -488,22 +506,24 @@ export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: 
   } catch (err) {
     throw new Error(`rig tui: cannot load the CLI client beside ${cliEntry} (${err instanceof Error ? err.message : String(err)}). The TUI asks its daemon only through that CLI's DaemonClient.homeFetch, so it will not start without it.`, { cause: err });
   }
-  const CliClient = cli.DaemonClient as (new (baseUrl: string) => { homeFetch(): typeof fetch }) | undefined;
+  const CliClient = cli.DaemonClient as (new (baseUrl?: string) => { readonly baseUrl: string; homeFetch(): typeof fetch }) | undefined;
   if (typeof CliClient !== "function" || typeof (CliClient.prototype as { homeFetch?: unknown } | undefined)?.homeFetch !== "function") {
     throw new Error(`rig tui: the CLI at ${cliEntry} lacks DaemonClient.homeFetch (an older CLI?). The TUI asks its daemon only through that CLI's chokepoint, so it will not start against it. Point OPENRIG_TUI_CLI_ENTRY at a CLI of the same version, or unset it.`);
   }
-  return { fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch() };
+  return { fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch(), homeUrl: () => new CliClient().baseUrl };
 }
 
 /**
  * workspaces-glpc, workspaces-8m9u: the TUI's client. Every request goes through the CLI's DaemonClient (`home`, for the address this
- * client resolved: --url, then OPENRIG_URL, then the default), which owns the origin check and the verified transport; the TUI adds no
- * Authorization of its own. Without the CLI's chokepoint (`home` null) the client uses the plain transport. workspaces-06u5: no token.
+ * client resolved: --url, then OPENRIG_URL, then the CLI's own home resolver), which owns the origin check and the verified transport;
+ * the TUI adds no Authorization of its own. Without the CLI's chokepoint (`home` null) the client uses the plain transport and the
+ * default address (defaultDaemonUrl). workspaces-06u5: no token, and no loopback default.
  */
 export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTokenTransport | null, fetchImpl?: typeof fetch): DaemonClient {
   let send: typeof fetch = fetchImpl ?? fetch;
   const transport: typeof fetch = (input, init) => send(input, init);
-  const client = new DaemonClient({ baseUrl, fetchImpl: transport });
+  const resolved = baseUrl ?? process.env["OPENRIG_URL"] ?? home?.homeUrl?.();
+  const client = new DaemonClient({ baseUrl: resolved, fetchImpl: transport });
   if (home) send = home.fetchFor(client.baseUrl);
   return client;
 }

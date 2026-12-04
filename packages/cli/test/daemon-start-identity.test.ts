@@ -119,7 +119,11 @@ describe("child-bound startup", () => {
     f.body.bind.tailscaleDetected = true;
     Object.assign(f.deps, { fetchListenerHealth: () => outcome === "connection refused"
       ? Promise.reject(Object.assign(new Error("not bound"), { code: "ECONNREFUSED" })) : Promise.resolve({ ok: false }) });
+    // workspaces-06u5: a listener that stays so is refused at the startup ceiling, not on its first answer (the clock is injected).
+    let now = 0;
+    Object.assign(f.deps, { startupNow: () => now, sleep: (ms: number) => { now += ms; return Promise.resolve(); } });
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/listener adoption gate/);
+    expect(now).toBe(180_000);
     expect(f.files.has(STATE_FILE)).toBe(false);
   });
   it("keeps child identity checks for an explicit non-loopback-only bind", async () => {
