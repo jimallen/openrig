@@ -222,7 +222,7 @@ describe("EventBus", () => {
     expect(types).toContain("continuity.degraded");
   });
 
-  it("notifySubscribers fans out to subscribers without DB insert", () => {
+  it("notifySubscribers never delivers a non-row or inserts it", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
@@ -240,9 +240,9 @@ describe("EventBus", () => {
 
     bus.notifySubscribers(fakeEvent);
 
-    // Subscriber received it
-    expect(received).toHaveLength(1);
-    expect(received[0]!.seq).toBe(9999);
+    // A notification is a drain request; a made-up token is not a log row.
+    expect(received).toEqual([]);
+    expect(bus.getNotifyDrainStatus().watermark).not.toBe(9999);
 
     // No new DB row
     const eventCountAfter = (

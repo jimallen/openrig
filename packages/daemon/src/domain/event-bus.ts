@@ -28,16 +28,16 @@ export class NotifyEnvelopeError extends Error {
 interface ActiveEnvelope {
   persisted: Set<PersistedEvent>;
   registered: Set<PersistedEvent>;
-  deferredNotifications: PersistedEvent[];
 }
 
-/** Committed-before-heard: envelope events reach subscribers once, in sequence,
- * only after commit; rolled-back events never reach them or advance the watermark. */
+/** Committed-before-heard and delivered-through: subscribers hear committed rows once,
+ * in sequence, and the watermark covers every row delivered or poisoned through it. */
 export class EventBus {
   private subscribers = new Set<Subscriber>();
   private activeEnvelope: ActiveEnvelope | null = null;
   private drainingNotifyRows = false;
   private notifyingSubscribers = false;
+  private drainScheduled = false;
   private notifyEnvelopeRuns = 0;
   private notifyDrainStatus: NotifyDrainStatus;
   readonly db: Database.Database;
@@ -79,9 +79,25 @@ export class EventBus {
       this.activeEnvelope.registered.add(persisted);
       return persisted;
     }
+    if (this.db.inTransaction) {
+      const persisted = this.log.appendInCallerTransaction(event);
+      this.scheduleDrainAfterTransaction();
+      return persisted;
+    }
     const persisted = this.log.append(event);
-    this.notifySubscribers(persisted);
+    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
     return persisted;
+  }
+
+  private scheduleDrainAfterTransaction(): void {
+    if (this.drainScheduled) return;
+    this.drainScheduled = true;
+    queueMicrotask(() => {
+      this.drainScheduled = false;
+      if (!this.db.inTransaction && !this.activeEnvelope) {
+        this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
+      }
+    });
   }
 
   /**
@@ -128,7 +144,7 @@ export class EventBus {
       );
     }
 
-    const envelope: ActiveEnvelope = { persisted: new Set(), registered: new Set(), deferredNotifications: [] };
+    const envelope: ActiveEnvelope = { persisted: new Set(), registered: new Set() };
     const register: NotifyRegister = (token) => {
       envelope.registered.add(token);
     };
@@ -154,19 +170,11 @@ export class EventBus {
     try {
       result = txn();
     } catch (error) {
-      if (envelope.deferredNotifications.length > 0) this.deliverEnvelopeNotifications(envelope);
+      this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
       throw error;
     }
-    this.deliverEnvelopeNotifications(envelope);
+    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
     return result;
-  }
-
-  private deliverEnvelopeNotifications(envelope: ActiveEnvelope): void {
-    const delivered = new Set<number>();
-    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark, delivered);
-    for (const event of envelope.deferredNotifications) {
-      if (event.seq <= this.notifyDrainStatus.watermark && !delivered.has(event.seq)) this.notifySubscribers(event);
-    }
   }
 
   getNotifyDrainStatus(): NotifyDrainStatus {
@@ -184,19 +192,18 @@ export class EventBus {
     }
   }
 
-  /**
-   * Fan out a persisted event to in-memory subscribers.
-   * Does NOT insert into DB. Subscriber errors are isolated.
-   */
-  notifySubscribers(event: PersistedEvent): void {
-    if (this.activeEnvelope) {
-      if (!this.activeEnvelope.persisted.has(event)) this.activeEnvelope.deferredNotifications.push(event);
+  /** Request delivery of committed log rows after the delivered-through watermark. */
+  notifySubscribers(_event: PersistedEvent): void {
+    void _event; // A notification requests a drain; the supplied token is not delivered directly.
+    if (this.activeEnvelope) return;
+    if (this.db.inTransaction) {
+      this.scheduleDrainAfterTransaction();
       return;
     }
-    // A subscriber may persist another event. Finish this event's fanout
-    // before draining those rows, so all observers see each seq once in order.
-    if (this.notifyingSubscribers) return;
-    const nestedRowsStartAfter = this.maxSeq();
+    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
+  }
+
+  private fanOut(event: PersistedEvent): void {
     this.notifyingSubscribers = true;
     try {
       for (const subscriber of this.subscribers) {
@@ -209,10 +216,7 @@ export class EventBus {
     } finally {
       this.notifyingSubscribers = false;
     }
-    this.notifyDrainStatus.watermark = Math.max(this.notifyDrainStatus.watermark, event.seq);
-    if (!this.drainingNotifyRows) {
-      this.drainNotifyRowsToQuiescence(nestedRowsStartAfter);
-    }
+    this.notifyDrainStatus.watermark = event.seq;
   }
 
   subscribe(cb: Subscriber): () => void {
@@ -243,7 +247,7 @@ export class EventBus {
     });
   }
 
-  private drainNotifyRowsToQuiescence(startAfter: number, delivered?: Set<number>): void {
+  private drainNotifyRowsToQuiescence(startAfter: number): void {
     if (this.drainingNotifyRows || this.notifyingSubscribers) return;
     this.drainingNotifyRows = true;
     let cursor = startAfter;
@@ -274,8 +278,7 @@ export class EventBus {
             cursor = row.seq;
             continue;
           }
-          this.notifySubscribers(event);
-          delivered?.add(event.seq);
+          this.fanOut(event);
           cursor = row.seq;
         }
       }

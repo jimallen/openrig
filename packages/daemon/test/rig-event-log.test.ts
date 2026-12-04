@@ -113,8 +113,8 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     log.rows.push({ seq: 4, rigId: RIG, nodeId: null, type: "x", payload: JSON.stringify({ no: "type" }), createdAt: "t" });
     b.emit(archived(RIG));
     expect(b.replaySince(0, RIG).map((event) => event.seq)).toEqual([1, 5]);
-    expect(b.replayAll(0).map((event) => event.seq)).toEqual([1, 2, 5]);
-    expect(b.replayAll(1).map((event) => event.seq)).toEqual([2, 5]);
+    expect(b.replayAll(0).map((event) => event.seq)).toEqual([1, 2, 5, 6, 7]);
+    expect(b.replayAll(1).map((event) => event.seq)).toEqual([2, 5, 6, 7]);
   });
   it("latestSeq is the log's newest seq (0 when empty)", () => {
     const log = new FakeLog();

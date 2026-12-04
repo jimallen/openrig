@@ -38,12 +38,12 @@ describe("committed-before-heard", () => {
     expect(seen.map(x => [x.event.type === "view.changed" && x.event.viewName, x.inTransaction])).toEqual([["one", false], ["two", false], ["three", false]]);
     expect(seen.map(x => x.event.seq)).toEqual([1, 2, 3]);
   });
-  it("P3 rollback never calls subscribers or advances the watermark", () => {
+  it("P3 rollback delivers prior committed rows but never the rolled-back row", () => {
     new SqliteRigEventLog(db).append(event("previously committed, not notified"));
-    const before = bus.getNotifyDrainStatus().watermark;
     expect(() => bus.withNotifyEnvelope(register => { register(bus.emit(event("rolled back"))); throw new Error("rollback"); })).toThrow("rollback");
-    expect(seen).toEqual([]);
-    expect(bus.getNotifyDrainStatus().watermark).toBe(before);
+    expect(seen.map(x => [x.event.seq, x.inTransaction, x.rows])).toEqual([[1, false, 1]]);
+    expect(bus.getNotifyDrainStatus().watermark).toBe(1);
+    expect(bus.latestSeq()).toBe(1);
   });
   it("P4 delivers the committed event that reuses a rolled-back sequence", () => {
     expect(() => bus.withNotifyEnvelope(register => { register(bus.emit(event("rolled back"))); throw new Error("rollback"); })).toThrow("rollback");
@@ -65,9 +65,6 @@ describe("committed-before-heard", () => {
     const log = new SqliteRigEventLog(db);
     const first = log.append(event("first"));
     const second = log.append(event("second"));
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    seen = [];
-    bus.subscribe(e => seen.push({ event: e, inTransaction: db.inTransaction, rows: 1 }));
     const run = () => bus.withNotifyEnvelope(register => {
       bus.notifySubscribers(second);
       bus.notifySubscribers(first);
@@ -76,7 +73,7 @@ describe("committed-before-heard", () => {
     });
     if (rollback) expect(run).toThrow("rollback"); else run();
     expect(seen.map(x => [x.event.seq, x.inTransaction])).toEqual([
-      ...(rollback ? [] : [[second.seq + 1, false]]), [second.seq, false], [first.seq, false],
+      [first.seq, false], [second.seq, false], ...(rollback ? [] : [[second.seq + 1, false]]),
     ]);
   });
   it("P7 queue foreign wake return commits when activity arbitration emits during the read", async () => {

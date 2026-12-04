@@ -307,10 +307,8 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
   });
 
   it("W2b keeps drain-time delivery failures outside the bridge best-effort persist catch", () => {
-    const originalNotify = bus.notifySubscribers.bind(bus);
-    vi.spyOn(bus, "notifySubscribers").mockImplementation((event) => {
-      if (event.type === "view.changed") throw new Error("drain delivery failed");
-      originalNotify(event);
+    vi.spyOn(bus.eventLog, "eventsAfter").mockImplementation(() => {
+      throw new Error("drain delivery failed");
     });
 
     expect(() =>
