@@ -1997,6 +1997,7 @@ export class RestoreOrchestrator {
       expectedResumeToken: resumeToken,
       requireExactResumeLineage: true,
       ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}),
+      ...(this.piIdentityReader ? { piIdentityReader: this.piIdentityReader } : {}),
     });
     const markManagedResumeAttention = () => {
       if (!managedClaudeResume || !sessionId) return;

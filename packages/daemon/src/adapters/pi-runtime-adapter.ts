@@ -516,7 +516,6 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       exited: state.exited !== undefined,
       sessionFile,
       sessionFileExists,
-      launchId: typeof state.launchId === "string" ? state.launchId : null,
     };
   }
 

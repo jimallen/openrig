@@ -11,7 +11,6 @@ export interface PiSeatLiveIdentity {
   readonly exited: boolean;
   readonly sessionFile: string | null;
   readonly sessionFileExists: boolean;
-  readonly launchId: string | null;
 }
 
 export type PiSeatIdentityReader = (sessionName: string) => PiSeatLiveIdentity | null;

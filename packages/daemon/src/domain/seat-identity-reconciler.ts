@@ -81,18 +81,25 @@ const SHELL_COMMANDS = new Set([
  * the down-rank decision here (the reconcile only needs to distinguish
  * "process contradicts the seat" from "no contradiction").
  */
+function commandBasename(cmd: string): string {
+  const token = cmd.split(/\s+/)[0] ?? "";
+  const slash = Math.max(token.lastIndexOf("/"), token.lastIndexOf("\\"));
+  return slash >= 0 ? token.slice(slash + 1) : token;
+}
+
 export function classifyPaneRuntimeMatch(
   command: string | null,
   expectedRuntime: string | null,
 ): "match" | "mismatch" {
   if (!command) return "match"; // no signal — never false-mismatch a present pane
   const cmd = command.trim().toLowerCase();
+  const base = commandBasename(cmd);
   const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex" || expectedRuntime === "pi";
 
   // Positive same-runtime signal.
   if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("claude-code"))) return "match";
   if (expectedRuntime === "codex" && cmd.includes(programOfNative("codex"))) return "match";
-  if (expectedRuntime === "pi" && cmd.includes("pi")) return "match";
+  if (expectedRuntime === "pi" && base === "pi") return "match";
 
   // Cross-runtime contradiction (a DIFFERENT agent occupies the pane).
   if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("codex"))) return "mismatch";
