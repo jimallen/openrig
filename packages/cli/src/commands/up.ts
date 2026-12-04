@@ -8,7 +8,7 @@ import { resolveEffectiveHost } from "../host-selection.js";
 import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
@@ -468,17 +468,22 @@ release rather than from the repository.
       // daemon's install root (fetched via /api/info). When all hold,
       // default cwdOverride to process.cwd() so the operator's project
       // dir is used as launch cwd, and print a one-line notice. If
-      // /api/info is unavailable, fall through silently — the daemon
-      // preflight will still surface the install-cwd error.
+      // /api/info is unavailable, fall through to daemon preflight; a
+      // structured refusal's guidance is shown without stopping that request.
       //
       // Structural redesign of how builtin starter specs declare cwd is
       // out of scope (deferred to 0.3.3 per the slice triage).
+      let infoRefusal: unknown;
       if (!opts.cwd && !isRigName && !isRigBundle && defaultLibraryCwdOverride === undefined) {
         try {
           // Short timeout: a healthy daemon answers /api/info in <100ms; if
           // it doesn't, fall through to the daemon's own preflight error
           // rather than adding a multi-second stall to every rig up.
           const infoRes = await client.get<{ installRoot?: string }>("/api/info", { timeoutMs: 2000 });
+          if (infoRes.status >= 400 && refusalHintLine(infoRes.data)) {
+            infoRefusal = infoRes.data;
+            printRefusalHint(infoRes.data);
+          }
           const installRoot = infoRes.data?.installRoot;
           if (installRoot && isPathInsideRoot(sourceRef, installRoot)) {
             defaultLibraryCwdOverride = process.cwd();
@@ -594,7 +599,7 @@ release rather than from the repository.
       if (behaviour) res.data = { ...res.data, behaviour };
 
       if (opts.json) {
-        console.log(JSON.stringify(res.data));
+        console.log(JSON.stringify(infoRefusal ? { ...res.data, infoRefusal } : res.data));
         if (res.status >= 400) process.exitCode = res.status === 409 ? 1 : 2;
         const rigResult = res.data["rigResult"] as string | undefined;
         if (rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted") process.exitCode = 1;

@@ -140,6 +140,43 @@ describe("Up CLI", () => {
     return prog;
   }
 
+  it.each([false, true].flatMap(json => [200, 409].map(status => ({ json, status }))))("up preserves info refusal guidance and continues preflight (json=$json status=$status)", async ({ json, status }) => {
+    const hint = "Connect before checking the install root.";
+    const requests: Record<string, unknown>[] = [];
+    const listeners = server.listeners("request");
+    server.removeAllListeners("request");
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => { body += chunk.toString(); });
+      req.on("end", () => {
+        res.setHeader("Content-Type", "application/json");
+        if (req.url === "/api/info") { res.writeHead(403); res.end(JSON.stringify({ error: "denied", what_to_do: hint })); return; }
+        if (req.url === "/api/up") {
+          requests.push(JSON.parse(body) as Record<string, unknown>);
+          res.writeHead(status); res.end(JSON.stringify(status === 200 ? { status: "completed", stages: [] } : { error: "preflight conflict", code: "fixture_conflict" })); return;
+        }
+        res.writeHead(404); res.end("{}");
+      });
+    });
+    const logs: string[] = [], errors: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { logs.push(args.map(String).join(" ")); });
+    const error = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.map(String).join(" ")); });
+    const originalExit = process.exitCode; process.exitCode = undefined;
+    try {
+      await makeCmd().parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(json ? ["--json"] : [])]);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.cwdOverride).toBeUndefined();
+      expect(process.exitCode).toBe(status === 409 ? 1 : undefined);
+      if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ infoRefusal: { what_to_do: hint }, ...(status === 409 ? { code: "fixture_conflict" } : { status: "completed" }) });
+      else expect(errors.join("\n")).toContain(hint);
+      if (!json && status === 409) expect(errors.join("\n")).toContain("preflight conflict");
+    } finally {
+      log.mockRestore(); error.mockRestore(); process.exitCode = originalExit;
+      server.removeAllListeners("request");
+      for (const listener of listeners) server.on("request", listener as (...args: unknown[]) => void);
+    }
+  });
+
   it.each([false, true])("up prints daemon refusal guidance (remote=%s)", async (remote) => {
     refuseUp = true;
     const prog = new Command();

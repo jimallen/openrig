@@ -1109,7 +1109,7 @@
       "verdict": "optional info read selects installRoot; non-200 refusal body not surfaced",
       "evidence": "packages/cli/src/commands/up.ts:450 and relevant response handler; packages/cli/src/bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "resolution": "Passive: optional info lookup only determines a warning about install-root location."
+      "resolution": "Repaired: optional install-root lookup surfaces refusal guidance while the up request continues to preflight."
     },
     {
       "file": "packages/cli/src/commands/up.ts",
