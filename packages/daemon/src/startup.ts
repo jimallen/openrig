@@ -224,7 +224,8 @@ import { CodexThreadIdResolver, homeResolverOf } from "./domain/codex-thread-id.
 import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
-import { canonicalSeatNameOf, findUnmatchedDestination } from "./domain/seat-destination.js";
+import { findUnmatchedDestination } from "./domain/seat-destination.js";
+import { enumerateSeatNameCandidates } from "./domain/seat-name-resolution.js";
 import { SqliteLocalSeatDirectory } from "./adapters/sqlite-local-seat-directory.js";
 import { SessionTransport } from "./domain/session-transport.js";
 import { AgentActivityStore } from "./domain/agent-activity-store.js";
@@ -1867,7 +1868,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
   const { assessSweepRemoval } = await import("./adapters/node-worktree-sweep-safety.js");
-  const { composeSeatName, deriveSessionName } = await import("./domain/session-name.js");
   const sweepRigOf = (rigId: RigId) => {
     const rig = rigRepo.getRig(rigId);
     if (!rig) return null;
@@ -1889,8 +1889,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
         for (const node of detail.nodes) {
           if (!nodeIds.has(String(node.id))) continue;
-          const firstDotName = canonicalSeatNameOf(node.logicalId, rig.name);
-          if (firstDotName !== null) sessions.add(firstDotName);
+          const names = enumerateSeatNameCandidates({ logicalId: node.logicalId, rigName: rig.name,
+            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.session_name)) });
+          for (const name of names.protecting) sessions.add(name);
         }
       }
       return { sessions, nodeIds };
@@ -1903,12 +1904,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
         for (const node of detail.nodes) {
           nodeIds.add(String(node.id));
-          sessions.add(String(composeSeatName(node.logicalId, rig.name)));
-          const firstDotName = canonicalSeatNameOf(node.logicalId, rig.name);
-          if (firstDotName !== null) sessions.add(firstDotName);
-          sessions.add(String(deriveSessionName(rig.name, node.logicalId)));
-          if (node.binding?.tmuxSession) sessions.add(String(node.binding.tmuxSession));
-          for (const session of sessionRecords.sessionsOfSeat(node.id, "creation")) sessions.add(String(session.session_name));
+          const names = enumerateSeatNameCandidates({ logicalId: node.logicalId, rigName: rig.name,
+            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.session_name)) });
+          for (const name of names.protecting) sessions.add(name);
         }
       }
       return { sessions, nodeIds };

@@ -18,14 +18,29 @@ export type SeatNameResolution =
   | { readonly kind: "unique"; readonly nodeId: NodeId }
   | { readonly kind: "ambiguous"; readonly nodeIds: readonly NodeId[] };
 
+/** All plausible names protect an owner, even when query precedence would select a different seat. */
+export function enumerateSeatNameCandidates(candidate: Pick<SeatNameCandidate, "rigName" | "logicalId" | "bound" | "recordedNames">): {
+  readonly derived: readonly string[];
+  readonly protecting: readonly string[];
+} {
+  const first = canonicalSeatNameOf(candidate.logicalId, candidate.rigName);
+  const derived = [
+    String(composeSeatName(candidate.logicalId, candidate.rigName)),
+    ...(first === null ? [] : [first]),
+    String(deriveSessionName(candidate.rigName, logicalId(candidate.logicalId))),
+  ];
+  return {
+    derived,
+    protecting: [...new Set([...derived, ...(candidate.bound ? [candidate.bound] : []), ...candidate.recordedNames])],
+  };
+}
+
 /** Bound seats answer only their binding. Unbound seats answer recorded names, then derived aliases. Live rigs precede archived rigs. */
 export function resolveSeatName(name: string, candidates: readonly SeatNameCandidate[]): SeatNameResolution {
   const matches = candidates.map((candidate) => {
-    const first = canonicalSeatNameOf(candidate.logicalId, candidate.rigName);
-    const all = composeSeatName(candidate.logicalId, candidate.rigName);
-    const legacy = deriveSessionName(candidate.rigName, logicalId(candidate.logicalId));
+    const names = enumerateSeatNameCandidates(candidate);
     const exact = candidate.bound === null ? candidate.recordedNames.includes(name) : candidate.bound === name;
-    const derived = candidate.bound === null && (name === first || name === all || name === legacy);
+    const derived = candidate.bound === null && names.derived.includes(name);
     return { candidate, exact, derived };
   }).filter((entry) => entry.exact || entry.derived);
   const live = matches.filter((entry) => !entry.candidate.archived);
