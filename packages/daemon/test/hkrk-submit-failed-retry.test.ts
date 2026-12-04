@@ -73,7 +73,7 @@ describe("workspaces-hkrk: a same-id retry after submit_failed", () => {
     it(`does not paste the staged text again (${route})`, async () => {
       const r = await firstFailureThenRetry("enter", route);
       expect(r.pastesAfterFirst).toBe(1);
-      expect(r.afterFirst).toMatchObject({ deliveryState: "indeterminate" });
+      expect(r.afterFirst).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "render_unconfirmed", ackDetail: "submit_failed" });
       expect(r.retry).toMatchObject({ ok: false, sent: false, reason: "delivery_outcome_unknown" });
       expect(r.pastes).toBe(1);
     });

@@ -27,7 +27,7 @@ import { classifyWakeResult, runWakeLadderTick } from "../src/domain/queue-wake-
 const open: Array<{ close(): void }> = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
 
-async function wakeThenLadderRetry(failAt: "enter" | "paste", retryBy: "maybeNudge" | "ladderTick" = "maybeNudge") {
+async function wakeThenLadderRetry(failAt: "enter" | "paste") {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker');
@@ -59,40 +59,36 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", retryBy: "maybeNud
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
   const { created: item } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@test", toSession: "worker@test" });
-  await vi.waitFor(() => expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^failed:/));
+  await vi.waitFor(() => expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/));
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
   const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
   const pastesAfterWake = pastes.length;
 
-  // What the ladder's retry rung does for a `failed:` wake (queue-wake-ladder.ts, attemptWake -> maybeNudge). Its tmux now works.
+  // The retry's tmux works: any second paste it is allowed to make is counted.
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
   vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
-  let tick: unknown = null;
-  if (retryBy === "maybeNudge") await repo.maybeNudge(item.qitemId, "worker@test", true);
-  else tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => {} });
+  // A real ladder tick, well past the retry interval, with the ladder's own default attemptWake (maybeNudge).
+  const tick = await runWakeLadderTick({ db, queueRepo: repo, now: new Date(Date.now() + 6 * 3600_000), log: () => {} });
   return { wakeRow, firstResult, ladderMode: classifyWakeResult(firstResult), pastesAfterWake, pastes: pastes.length, tick };
 }
 
 describe("workspaces-hkrk: a queue wake after submit_failed", () => {
-  it("is not pasted a second time by the ladder's retry", async () => {
+  it("is recorded as unconfirmed, with the text-in-pane evidence, never as a failed send", async () => {
+    const r = await wakeThenLadderRetry("enter");
+    expect(r.wakeRow).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "tmux", ackEvidence: "render_unconfirmed", ackDetail: "submit_failed" });
+    expect(r.firstResult).toMatch(/^indeterminate:/);
+    expect(r.ladderMode).toBe("unconfirmed");
+  });
+  it("is not pasted a second time by a real wake-ladder tick", async () => {
     const r = await wakeThenLadderRetry("enter");
     expect(r.pastesAfterWake).toBe(1);
     expect(r.pastes).toBe(1);
   });
-  it("control: a wake whose paste failed is pasted by the ladder's retry", async () => {
+  it("control: a real wake-ladder tick pastes a wake whose paste failed", async () => {
     const r = await wakeThenLadderRetry("paste");
     expect(r.pastesAfterWake).toBe(0);
+    expect(r.wakeRow).toMatchObject({ deliveryState: "failed", ackEvidence: "send_failed" });
     expect(r.ladderMode).toBe("failed");
-    expect(r.pastes).toBe(1);
-  });
-  it("is not pasted a second time by a real wake-ladder tick", async () => {
-    const r = await wakeThenLadderRetry("enter", "ladderTick");
-    expect(r.tick).toMatchObject({ actions: [{ action: "retry" }] });
-    expect(r.pastesAfterWake).toBe(1);
-    expect(r.pastes).toBe(1);
-  });
-  it("control: a real wake-ladder tick pastes a wake whose paste failed", async () => {
-    const r = await wakeThenLadderRetry("paste", "ladderTick");
     expect(r.tick).toMatchObject({ actions: [{ action: "retry" }] });
     expect(r.pastes).toBe(1);
   });

@@ -130,6 +130,9 @@ export function isUnconfirmedHcSend(res: { ok: boolean; reason?: string }): bool
 export function labelForTmuxSend(res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string; path?: string; hcPending?: unknown }): OutboxOutcomeLabel {
   if (res.path === "hc") return labelForHcSend(res);
   if (res.outcome === "retained") return { path: "tmux", evidence: "retained", detail: res.reason ?? null };
+  // workspaces-hkrk: the text was pasted and only its Enter failed, so it is in the pane. That is not a failed send (which
+  // the same-id guard and the wake ladder may resend): resending would paste it a second time.
+  if (res.reason === "submit_failed") return { path: "tmux", evidence: "render_unconfirmed", detail: "submit_failed" };
   if (!res.ok || res.outcome === "failed") return { path: "tmux", evidence: "send_failed", detail: res.reason ?? null };
   if (res.outcome === "delivered" || res.verified === true) return { path: "tmux", evidence: "render_verified" };
   if (res.outcome === "rendered-unconfirmed" || res.verified === false) return { path: "tmux", evidence: "render_unconfirmed" };

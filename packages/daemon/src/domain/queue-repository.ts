@@ -1677,6 +1677,9 @@ export class QueueRepository {
         const timeoutLabel = unconfirmedHc ? labelForTmuxSend(res) : { path: res.path === "hc" ? "hc" as const : "tmux" as const, evidence: "send_timeout" as const, detail: res.reason ?? null };
         return { classified: "indeterminate", nudgeResult: `indeterminate:${detail}`, label: timeoutLabel };
       }
+      // workspaces-hkrk: submit_failed left the text in the pane (Enter failed). It is unconfirmed, never `failed`: the ladder
+      // retries `failed:` wakes under a new delivery id, which would paste the text a second time.
+      if (res.reason === "submit_failed") return { classified: "indeterminate", nudgeResult: `indeterminate:${detail}`, label };
       return { classified: "failed", nudgeResult: `failed:${detail}`, label: res.path === "hc" ? labelForTmuxSend(res) : { path: "tmux", evidence: "send_failed", detail: res.reason ?? null } };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
