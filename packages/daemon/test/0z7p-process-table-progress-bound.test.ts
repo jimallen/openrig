@@ -94,4 +94,18 @@ describe("0z7p controls: a ps that stops printing is still stopped by the bound"
     expect(Date.now() - started).toBeLessThan(5_000);
     await gone(pidFile);
   });
+
+  // workspaces-bvrf (verify-qa on 7a8fe1ce0): each chunk starts the bound again, so quiet time never exceeds one bound. Before, a chunk only
+  // set a flag and the running timer kept its deadline: a ps that printed at once and then hung was killed after two bounds of quiet.
+  it("C3: a ps that prints at once and then hangs is killed after one bound of quiet, not two", async () => {
+    const bound = 2_000;
+    const { pidFile } = installPs("c3", ["echo '1 1 /bin/sleep partial'", "exec /bin/sleep 30"]);
+    const started = Date.now();
+    const err = await readProcessTable(["-A"], { timeoutMs: bound }).then((o) => o, (e: unknown) => e);
+    const elapsed = Date.now() - started;
+    expect((err as Error).message).toMatch(/^ps -A was killed \(SIGKILL\)/);
+    expect(elapsed).toBeGreaterThanOrEqual(bound);
+    expect(elapsed).toBeLessThan(1.5 * bound);
+    await gone(pidFile);
+  });
 });

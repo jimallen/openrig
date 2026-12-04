@@ -14,7 +14,7 @@ const execFileAsync = promisify(execFile);
  *  (default PROCESS_TABLE_MAX_BYTES). Rejects with ProcessTableTooLargeError past the bound (and stops `ps` at once),
  *  with the spawn error (ENOENT ...) when `ps` cannot start, and when `ps` exits non-zero or is killed because it printed
  *  nothing for `timeoutMs` (default PROCESS_TABLE_TIMEOUT_MS; SIGKILL, so a `ps` that ignores SIGTERM cannot hold the read open).
- *  The bound counts only time in which `ps` printed nothing (workspaces-0z7p): a listing larger than the pipe blocks `ps`
+ *  The bound counts only time in which `ps` printed nothing (workspaces-0z7p), and each chunk starts it again: a listing larger than the pipe blocks `ps`
  *  until the daemon reads it, so time the daemon's event loop spent stalled is not time `ps` hung. When the bound runs out,
  *  the kill waits one setImmediate, which runs after the loop has polled the pipe: output already waiting there counts as
  *  progress and starts the bound again. A `ps` that prints nothing, or stops printing, is still killed.
@@ -31,15 +31,13 @@ export function readProcessTable(
     let bytes = 0;
     let stderr = "";
     let settled = false;
-    let printed = false;
     let quiet: NodeJS.Timeout | undefined;
+    // A bound that ran out kills only if it is still the current one when the deferred check runs: output read in between re-armed it.
     const armQuiet = (): void => {
-      printed = false;
-      quiet = setTimeout(() => setImmediate(() => {
-        if (settled) return;
-        if (printed) armQuiet();
-        else child.kill("SIGKILL");
+      const mine = setTimeout(() => setImmediate(() => {
+        if (!settled && quiet === mine) child.kill("SIGKILL");
       }), quietMs);
+      quiet = mine;
     };
     armQuiet();
     const fail = (err: Error): void => {
@@ -51,7 +49,9 @@ export function readProcessTable(
     };
     child.stdout.on("data", (chunk: Buffer) => {
       if (settled) return;
-      printed = true;
+      // Each chunk starts the bound again (workspaces-bvrf): quiet time is measured from the last output, never more than one bound.
+      clearTimeout(quiet);
+      armQuiet();
       bytes += chunk.length;
       if (bytes > maxBytes) fail(new ProcessTableTooLargeError(args, maxBytes));
       else chunks.push(chunk);
