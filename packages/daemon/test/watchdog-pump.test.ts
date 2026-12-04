@@ -35,7 +35,7 @@ const handed = { ok: true, outcome: "retained", reason: HANDED_TO_PUMP, outboxId
 
 describe("the status of a wake the pump took", () => {
   it("is ok: the row is committed, and the pump carries it until the gate records it", () => {
-    expect(watchdogDeliveryOutcome(handed, true)).toEqual({ status: "ok", continuityActionCompleted: true });
+    expect(watchdogDeliveryOutcome(handed, true)).toEqual({ status: "ok", reason: HANDED_TO_PUMP, continuityActionCompleted: true });
   });
 
   it("a wake the typing guard retained is still retained", () => {
