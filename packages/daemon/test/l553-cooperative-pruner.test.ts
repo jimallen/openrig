@@ -35,6 +35,43 @@ it("lets another event-loop turn run before a private lock sweep finishes", asyn
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+it("does not hold a candidate lock when another event-loop turn runs", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "l553-turn-lock-"));
+  const root = join(dir, "locks"); mkdirSync(root);
+  const probe = (file: string): string => {
+    let db: Database.Database | undefined;
+    try {
+      db = new Database(file, { fileMustExist: true, timeout: 0 });
+      db.pragma("locking_mode = EXCLUSIVE");
+      db.exec("BEGIN EXCLUSIVE");
+      return "unlocked";
+    } catch (error) {
+      if (!existsSync(file)) return "removed";
+      return (error as { code?: string }).code ?? String(error);
+    } finally { db?.close(); }
+  };
+  try {
+    const controlFile = join(dir, "held.sqlite");
+    const control = new Database(controlFile);
+    try {
+      control.pragma("locking_mode = EXCLUSIVE");
+      control.exec("BEGIN EXCLUSIVE");
+      expect(probe(controlFile)).toBe("SQLITE_BUSY");
+    } finally { control.close(); }
+    for (let i = 1; i <= 40; i++) writeFileSync(join(root, `1-${i}.owner`), "");
+    const observed: string[] = [];
+    const prune = createCooperativeLockPruner(() => Database, () => root, {
+      beforeOpen: (file) => { setImmediate(() => { observed.push(probe(file)); }); },
+    });
+    const report = await prune({ held: [], graceMs: 0 });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(report.removed).toHaveLength(40);
+    expect(observed).toHaveLength(40);
+    expect(observed).not.toContain("SQLITE_BUSY");
+    expect(observed.every((value) => value === "removed" || value === "unlocked")).toBe(true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 it("keeps the synchronous sweep's classification and files on a private root", async () => {
   const dir = mkdtempSync(join(tmpdir(), "l553-parity-"));
   try {
