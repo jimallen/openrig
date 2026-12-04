@@ -1,7 +1,5 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
 import "./daemon-cwd-anchor.js";
-import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
-import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
@@ -459,7 +457,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         // Polls every running tmux-bound seat's window_activity timestamp so
         // PsProjectionService + node-inventory enrichment serve
         // fresh data on each request.
-        deps.seatActivityService?.start(new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)));
+        deps.seatActivityService?.start(deps.seatInventoryFacts);
         // 5b82324b — the structural pane-activity cache, on the same 1Hz cadence.
         deps.seatStructuralActivityService?.start(db);
         // OPR.0.4.3.19 — start the liveness identity reconciler (5s default).

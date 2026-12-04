@@ -420,7 +420,7 @@ interface DaemonOptions {
 interface DaemonResult {
   app: Hono;
   db: Database.Database;
-  deps: AppDeps;
+  deps: AppDeps & { seatInventoryFacts: import("./domain/seat/seat-inventory-facts.js").SeatInventoryFacts };
   contextMonitor: import("./domain/context-monitor.js").ContextMonitor;
   // OPR.0.4.3.21 — returned so index.ts can stop() it on graceful shutdown.
   eventLoopMonitor: import("./domain/event-loop-monitor.js").EventLoopMonitor;
@@ -3582,5 +3582,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { app, listenerOptions } = createAppWithWebSocket(deps);
   logStartupPhase("create complete");
 
-  return { app, db, deps, contextMonitor, eventLoopMonitor, ...(listenerOptions ? { listenerOptions } : {}), ...(hcCoreWatch ? { hcCoreWatch } : {}) };
+  const startupDeps = Object.assign(deps, { seatInventoryFacts });
+  return { app, db, deps: startupDeps, contextMonitor, eventLoopMonitor, ...(listenerOptions ? { listenerOptions } : {}), ...(hcCoreWatch ? { hcCoreWatch } : {}) };
 }

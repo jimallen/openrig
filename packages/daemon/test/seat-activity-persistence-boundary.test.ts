@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
+it("activity startup uses the composition root's inventory facts", () => {
+  const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+  const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  expect(startup).toContain("Object.assign(deps, { seatInventoryFacts })");
+  expect(index).toContain("deps.seatActivityService?.start(deps.seatInventoryFacts)");
+  expect(index).not.toContain("new SqliteSeatInventoryFacts(");
+});
+
 it("activity sampling holds no SQLite or seat SQL", () => {
   const source = readFileSync(new URL("../src/domain/seat-activity-service.ts", import.meta.url), "utf8");
   expect(source).not.toMatch(/from\s+["']better-sqlite3["']/);
@@ -41,9 +49,4 @@ it("the sampling adapter preserves the complete former query rows", async () => 
       { nodeId: "n3", sessionName: "ext@r", runtime: null, attachmentType: "external_cli" },
     ]);
   } finally { db.close(); }
-});
-
-it("the daemon wires its own database into the activity sampler's seat facts", () => {
-  const entry = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
-  expect(entry).toMatch(/seatActivityService\?\.start\(new SqliteSeatInventoryFacts\(db, new SqliteSeatReader\(db\)\)\)/);
 });
