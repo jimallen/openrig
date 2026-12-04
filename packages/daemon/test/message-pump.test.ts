@@ -105,6 +105,67 @@ describe("the message pump", () => {
   });
 
   describe("id10 delivery path after the gate receipt", () => {
+    it("shares a first-direct-claim proof across outbox adapters on the same connection", () => {
+      accept("direct-first-native");
+      const first = new OutboxHandler(db);
+      first.beginAttempt("direct-first-native");
+      expect(first.claimNative("direct-first-native", "nonce", new Date(T0).toISOString())).toBe(true);
+      expect(first.completeNativeWrite("direct-first-native")).toBe(true);
+      const sweep = new OutboxHandler(db);
+      expect(sweep.settleNative("direct-first-native", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
+      expect(sweep.getById("direct-first-native")).toMatchObject({ deliveryState: "delivered", deliveryPath: "native" });
+    });
+    it("does not attribute a first native claim after its fallback can also deliver", () => {
+      accept("direct-first-fallback");
+      const outbox = new OutboxHandler(db);
+      outbox.beginAttempt("direct-first-fallback");
+      expect(outbox.claimNative("direct-first-fallback", "nonce", new Date(T0).toISOString())).toBe(true);
+      expect(outbox.completeNativeWrite("direct-first-fallback")).toBe(true);
+      expect(outbox.settleNative("direct-first-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
+      expect(outbox.settleFallback("direct-first-fallback", "delivered", { path: "tmux", evidence: "render_verified" })).toBe(true);
+      expect(outbox.getById("direct-first-fallback")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+    });
+    it("does not restore first-direct-claim proof after a database connection restarts", () => {
+      const dir = mkdtempSync(join(tmpdir(), "id10-first-claim-"));
+      const path = join(dir, "outbox.sqlite");
+      let disk = createDb(path);
+      try {
+        migrate(disk, ALL_MIGRATIONS);
+        const messages = new MessageStore(disk);
+        messages.accept({ id: messageId("restart-direct"), seat: SEAT, sender: "lead@r", body: "body" }, targetNode.noLocalNode());
+        const first = new OutboxHandler(disk);
+        first.beginAttempt("restart-direct");
+        expect(first.claimNative("restart-direct", "nonce", new Date(T0).toISOString())).toBe(true);
+        expect(first.completeNativeWrite("restart-direct")).toBe(true);
+        disk.close();
+        disk = createDb(path);
+        const sweep = new OutboxHandler(disk);
+        expect(sweep.settleNative("restart-direct", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
+        expect(sweep.getById("restart-direct")).toMatchObject({ deliveryState: "delivered", deliveryPath: null });
+      } finally { if (disk.open) disk.close(); rmSync(dir, { recursive: true, force: true }); }
+    });
+    it.each(["native", "fallback", "hc"] as const)("keeps %s settlement unattributed after a returned pump claim", (path) => {
+      accept("returned-claim");
+      expect(store.claimAttempt(store.headOf(SEAT)!, T0 + MIN)).toBe(true);
+      store.releaseClaim(messageId("returned-claim"));
+      const outbox = new OutboxHandler(db);
+      expect(outbox.getById("returned-claim")).toMatchObject({ messageState: "attempting", attempts: 0 });
+      outbox.beginAttempt("returned-claim");
+      if (path === "hc") {
+        outbox.markIndeterminate("returned-claim", { path: "hc", evidence: "outcome_unknown" });
+        expect(outbox.settleHcUnsettled("returned-claim", "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(true);
+      } else {
+        expect(outbox.claimNative("returned-claim", "nonce", new Date(T0).toISOString())).toBe(true);
+        expect(outbox.completeNativeWrite("returned-claim")).toBe(true);
+        if (path === "fallback") {
+          expect(outbox.settleNative("returned-claim", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
+          expect(outbox.settleFallback("returned-claim", "delivered", { path: "tmux", evidence: "render_verified" })).toBe(true);
+        } else {
+          expect(outbox.settleNative("returned-claim", "delivered", { path: "native", evidence: "native_transcript" })).toBe(true);
+        }
+      }
+      expect(outbox.getById("returned-claim")).toMatchObject({ deliveryState: "delivered", deliveryPath: null, attempts: 1 });
+    });
     it("keeps the existing retry decision while a first write awaits receipt", async () => {
       accept("pending-retry-decision");
       const outbox = new OutboxHandler(db);

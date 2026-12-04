@@ -67,6 +67,14 @@ function newOutboxId(): string {
   return `outbox-${ts}-${hex}`;
 }
 
+/** In-process proof is shared by the pump and all outbox adapters on this connection, and is lost on restart. */
+const directFirstClaims = new WeakMap<Database.Database, Set<string>>();
+function directFirstClaimsFor(db: Database.Database): Set<string> {
+  let claims = directFirstClaims.get(db);
+  if (!claims) { claims = new Set(); directFirstClaims.set(db, claims); }
+  return claims;
+}
+
 /**
  * Sender-side outbox. Symmetric to InboxHandler. Records what a sender
  * dispatched independent of receiver behavior. Idempotent on outbox_id.
@@ -76,6 +84,8 @@ function newOutboxId(): string {
  */
 export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
+  /** Direct sends of pump-owned rows are attributable only when this handler observed their first claim. */
+  private readonly firstDirectClaims: Set<string>;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
   private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean } | undefined;
@@ -86,6 +96,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   constructor(db: Database.Database) {
     this.db = db;
+    this.firstDirectClaims = directFirstClaimsFor(db);
   }
 
   /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
@@ -112,9 +123,15 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */
-  private labelSet(label: OutboxOutcomeLabel | undefined, guardPumpRetry = false): { sql: string; values: Array<string | null> } {
+  private deliveryPathSql(guard: boolean, outboxId: string): string {
+    if (!guard || !this.hasSeatMessageColumns || !(this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))) return "?";
+    const uncertain = this.firstDirectClaims.has(outboxId) ? "attempts > 1" : "1 = 1";
+    return `CASE WHEN message_pump_owned = 1 AND ${uncertain} THEN NULL ELSE ? END`;
+  }
+
+  private labelSet(label: OutboxOutcomeLabel | undefined, guardPumpRetry = false, outboxId = ""): { sql: string; values: Array<string | null> } {
     if (!label || !this.hasOutcomeLabelColumns) return { sql: "", values: [] };
-    const path = guardPumpRetry && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned")) ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
+    const path = this.deliveryPathSql(guardPumpRetry, outboxId);
     return { sql: `, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?`, values: [label.path, label.evidence, label.detail ?? null] };
   }
 
@@ -201,6 +218,10 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    */
   beginAttempt(outboxId: string): void {
     if (!this.hasSeatMessageColumns) return;
+    this.firstDirectClaims.delete(outboxId);
+    const pumpOwned = this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned");
+    const first = pumpOwned && this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_pump_owned = 1
+      AND message_state = 'accepted' AND attempts = 0 AND message_pause_reason IS NULL AND coalesce(message_parts_done, 0) = 0`).get(outboxId) !== undefined;
     this.db.prepare(`UPDATE outbox_entries SET attempts = attempts + 1,
         delivery_state = CASE WHEN delivery_state = 'failed' AND ack_evidence IS NOT 'native_unconfirmed' THEN 'pending' ELSE delivery_state END,
         message_state = CASE
@@ -208,11 +229,13 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           WHEN delivery_state IN ('pending', 'sending', 'retained') OR (delivery_state = 'failed' AND ack_evidence IS NOT 'native_unconfirmed') THEN 'attempting'
           ELSE message_state END
       WHERE outbox_id = ?`).run(outboxId);
+    if (first) this.firstDirectClaims.add(outboxId);
   }
 
   /** A committed wake row's attempt: counted only. The drain owns the row, so it takes no message state. */
   countAttempt(outboxId: string): void {
     if (!this.hasSeatMessageColumns) return;
+    this.firstDirectClaims.delete(outboxId);
     this.db.prepare("UPDATE outbox_entries SET attempts = attempts + 1 WHERE outbox_id = ?").run(outboxId);
   }
 
@@ -335,7 +358,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry {
     const ts = new Date().toISOString();
-    const set = this.labelSet(label, true);
+    const set = this.labelSet(label, true, outboxId);
     const result = this.db
       .prepare(
         `UPDATE outbox_entries
@@ -348,6 +371,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
       return entry;
     }
+    this.firstDirectClaims.delete(outboxId);
     return this.getByIdOrThrow(outboxId);
   }
 
@@ -432,23 +456,25 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
   settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
-    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
-      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
+    const path = this.deliveryPathSql(state === "delivered", outboxId);
+    const settled = this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND ((delivery_state = 'sending' AND ack_evidence = 'native_written') OR
         (? = 'indeterminate' AND delivery_state = 'indeterminate' AND delivery_path = 'native' AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'))`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId, state).changes === 1;
+    if (settled && state !== "indeterminate") this.firstDirectClaims.delete(outboxId);
+    return settled;
   }
 
   /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */
   settleFallback(outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
     if (state === "sending" && (label.path !== "native" || label.evidence !== "native_written")) return false;
-    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
-      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
+    const path = this.deliveryPathSql(state === "delivered", outboxId);
+    const settled = this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND delivery_state = 'failed' AND ack_evidence = 'native_unconfirmed'`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+    if (settled && state !== "sending" && state !== "indeterminate") this.firstDirectClaims.delete(outboxId);
+    return settled;
   }
 
   /** Native rows still awaiting their ack, oldest first. Within one write time the order is staging order (OF-190): a
@@ -548,11 +574,12 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    *  state a retry may follow). Only a row still waiting moves; a second settle finds nothing. */
   settleHcUnsettled(outboxId: string, state: "delivered" | "failed", label: OutboxOutcomeLabel): boolean {
     if (!this.hasOutcomeLabelColumns) return false;
-    const path = state === "delivered" && this.hasSeatMessageColumns && (this.pumpOwnedColumn ??= this.hasColumn("message_pump_owned"))
-      ? "CASE WHEN message_pump_owned = 1 AND attempts > 1 THEN NULL ELSE ? END" : "?";
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
+    const path = this.deliveryPathSql(state === "delivered", outboxId);
+    const settled = this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+    if (settled) this.firstDirectClaims.delete(outboxId);
+    return settled;
   }
 
   /** The sweep proved a waiting row's send lost. Only a row still waiting moves; it stays `indeterminate` (see `send_gone`). */
@@ -584,6 +611,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
       return entry;
     }
+    this.firstDirectClaims.delete(outboxId);
     return this.getByIdOrThrow(outboxId);
   }
 
@@ -636,7 +664,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    */
   finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry {
     const deliveredAt = state === "delivered" ? new Date().toISOString() : null;
-    const set = this.labelSet(label, state === "delivered");
+    const set = this.labelSet(label, state === "delivered", outboxId);
     const result = this.db
       .prepare(
         `UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?${set.sql}
@@ -648,6 +676,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       if (!entry) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
       return entry;
     }
+    if (state !== "indeterminate") this.firstDirectClaims.delete(outboxId);
     return this.getByIdOrThrow(outboxId);
   }
 
@@ -1033,7 +1062,7 @@ export class MessageStore implements SeatMessages {
     const claimed = this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', attempts = attempts + 1,
         next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
       WHERE outbox_id = ? AND attempts = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
-    if (claimed) this.firstWrites.delete(message.id);
+    if (claimed) { this.firstWrites.delete(message.id); directFirstClaimsFor(this.db).delete(message.id); }
     return claimed;
   }
 

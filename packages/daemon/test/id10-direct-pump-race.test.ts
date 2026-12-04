@@ -42,4 +42,76 @@ describe('id10 independent interleavings', () => {
    expect(after.deliveryPath).toBeNull();
   } finally { db.close(); }
  });
+ it.each([false, true])('same-id direct retry after busy pause stays unattributed (possible write=%s)', async (writeUncertain) => {
+  const db=createDb(); migrate(db,ALL_MIGRATIONS);
+  try {
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
+   const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id)); const generation=ports.outbox.getById(id)!.occupantGeneration ?? null;  const gate={version:3,lookup:()=>Promise.resolve({kind:'not_seen' as const})}; const hop={attempt:()=>Promise.resolve({kind:'paused' as const,reason:'busy' as const,writeUncertain})}; const pump=new MessagePump({store,ports:{gateFor:()=>gate,hopFor:()=>hop},directory:{fate:()=>({kind:'live' as const,occupantGeneration:generation})},held:{status:()=> 'lifted' as const},senders:{returnToSender:()=>Promise.resolve({kind:'returned' as const,qitemId:qitemId('fixture')})},log:()=>undefined}); await pump.tick();
+   const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'attempting',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
+   const tmux=new TmuxAdapter(()=>Promise.resolve(''),{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>'/inert/x',bufferName:()=> 'inert'});
+   Object.defineProperty(tmux, 'messageHandOff', { value: { takes: () => false } });
+   const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
+   const direct=vi.fn(() => Promise.resolve({ok:true,sessionName:seat,sent:true,verified:true,path:'tmux'}));
+   Object.defineProperty(transport, 'attempt', { value: direct });
+   const retry=await transport.send(seat,'body',{deliveryId:id,actorSession:'sender@qa',forceTmux:true});
+   const receipt=store.recordReceived(gateRecordAt(id,'2026-01-01T00:00:00.000Z',store.nonceOf(id)),3); const after=ports.outbox.getById(id)!;
+   expect(retry).toMatchObject({ok:true,sent:true}); expect(direct).toHaveBeenCalledOnce(); expect(receipt).toBe(false); expect(after.attempts).toBe(1); expect(sameIdRetryIsUnsafe(after)).toBe(true);
+   expect(after.deliveryPath).toBeNull();
+  } finally { db.close(); }
+ });
+ it.each([false, true])('after busy pause a served seat is handed back to the pump (possible write=%s)', async (writeUncertain) => {
+  const db=createDb(); migrate(db,ALL_MIGRATIONS);
+  try {
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
+   const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id)); const generation=ports.outbox.getById(id)!.occupantGeneration ?? null;  const gate={version:3,lookup:()=>Promise.resolve({kind:'not_seen' as const})}; const hop={attempt:()=>Promise.resolve({kind:'paused' as const,reason:'busy' as const,writeUncertain})}; const pump=new MessagePump({store,ports:{gateFor:()=>gate,hopFor:()=>hop},directory:{fate:()=>({kind:'live' as const,occupantGeneration:generation})},held:{status:()=> 'lifted' as const},senders:{returnToSender:()=>Promise.resolve({kind:'returned' as const,qitemId:qitemId('fixture')})},log:()=>undefined}); await pump.tick();
+   const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'attempting',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
+   const tmux=new TmuxAdapter(()=>Promise.resolve(''),{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>'/inert/x',bufferName:()=> 'inert'});
+   Object.defineProperty(tmux, 'messageHandOff', { value: { takes: () => true, accept: ({ id }: { id: string }) => ({ id }) } });
+   const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
+   const direct=vi.fn(() => Promise.resolve({ok:true,sessionName:seat,sent:true,verified:true,path:'tmux'}));
+   Object.defineProperty(transport, 'attempt', { value: direct });
+   const retry=await transport.send(seat,'body',{deliveryId:id,actorSession:'sender@qa',forceTmux:true});
+   const after=ports.outbox.getById(id)!;
+   expect(retry).toMatchObject({ok:true,sent:false,outcome:'retained',reason:'handed_to_pump'}); expect(direct).not.toHaveBeenCalled(); expect(after.attempts).toBe(0); expect(sameIdRetryIsUnsafe(after)).toBe(false);
+   expect(after.deliveryPath).toBeNull();
+  } finally { db.close(); }
+ });
+ it('a direct first and only claim retains its proven path', async () => {
+  const db=createDb(); migrate(db,ALL_MIGRATIONS);
+  try {
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
+   const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id));
+   const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'accepted',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
+   const tmux=new TmuxAdapter(()=>Promise.resolve(''),{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>'/inert/x',bufferName:()=> 'inert'});
+   Object.defineProperty(tmux, 'messageHandOff', { value: { takes: () => false } });
+   const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
+   const direct=vi.fn(() => Promise.resolve({ok:true,sessionName:seat,sent:true,verified:true,path:'tmux'}));
+   Object.defineProperty(transport, 'attempt', { value: direct });
+   const retry=await transport.send(seat,'body',{deliveryId:id,actorSession:'sender@qa',forceTmux:true});
+   const receipt=store.recordReceived(gateRecordAt(id,'2026-01-01T00:00:00.000Z',store.nonceOf(id)),3); const after=ports.outbox.getById(id)!;
+   expect(retry).toMatchObject({ok:true,sent:true}); expect(direct).toHaveBeenCalledOnce(); expect(receipt).toBe(false); expect(after.attempts).toBe(1); expect(sameIdRetryIsUnsafe(after)).toBe(true);
+   expect(after.deliveryPath).toBe('tmux');
+  } finally { db.close(); }
+ });
+ it('a pump claim returned while the direct first claim is in flight makes its path unknown', async () => {
+  const db=createDb(); migrate(db,ALL_MIGRATIONS);
+  try {
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
+   const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id));
+   const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'accepted',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
+   const tmux=new TmuxAdapter(()=>Promise.resolve(''),{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>'/inert/x',bufferName:()=> 'inert'});
+   Object.defineProperty(tmux, 'messageHandOff', { value: { takes: () => false } });
+   const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve()});
+   let finish!: (value: {ok: true; sessionName: typeof seat; sent: true; verified: true; path: 'tmux'}) => void; let started!: () => void; const began = new Promise<void>(resolve => { started = resolve; }); const direct=vi.fn(() => { started(); return new Promise<{ok: true; sessionName: typeof seat; sent: true; verified: true; path: 'tmux'}>(resolve => { finish = resolve; }); });
+   Object.defineProperty(transport, 'attempt', { value: direct });
+   const inflight=transport.send(seat,'body',{deliveryId:id,actorSession:'sender@qa',forceTmux:true}); await began; expect(store.claimAttempt(store.headOf(seat)!,Date.now()+1000)).toBe(true); store.releaseClaim(id); finish({ok:true,sessionName:seat,sent:true,verified:true,path:'tmux'}); const retry=await inflight;
+   const receipt=store.recordReceived(gateRecordAt(id,'2026-01-01T00:00:00.000Z',store.nonceOf(id)),3); const after=ports.outbox.getById(id)!;
+   expect(retry).toMatchObject({ok:true,sent:true}); expect(direct).toHaveBeenCalledOnce(); expect(receipt).toBe(false); expect(after.attempts).toBe(1); expect(sameIdRetryIsUnsafe(after)).toBe(true);
+   expect(after.deliveryPath).toBeNull();
+  } finally { db.close(); }
+ });
 });
