@@ -43,7 +43,8 @@ describe.skipIf(!findHc())("a message cannot rewrite a runner's pane through the
   afterAll(() => { scratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
-    await client().call("terminal.run", { argv, name, cwd: PACKAGE_DIR, env, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
+    const cacheRoot = path.join(temp, `cache-${name}`); fs.mkdirSync(cacheRoot);
+    await client().call("terminal.run", { argv, name, cwd: PACKAGE_DIR, env: { ...env, TMPDIR: cacheRoot }, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
   }
   async function startPi(name: string, rpcLog: string): Promise<void> {
     const bin = path.join(temp, `bin-${name}`);
@@ -61,6 +62,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await run(name, [process.execPath, "--import", "tsx", path.join(RUNNERS, "pi-runner.ts"), "--session-name", name, "--state-root", path.join(temp, `state-${name}`), "--cwd", temp, "--launch-id", "w47", "--no-approve", "--model", "openrouter/fixture"],
       { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home") });
     await until(() => screen(name), (t) => t.includes(PI_RUNNER_READY_MARKER), `${name} READY`);
+    expect(fs.readdirSync(path.join(temp, `cache-${name}`)).filter((entry) => entry.startsWith("tsx-")), "line runner leaves the shared cache alone").toEqual([]);
     await until(() => state(name), (s) => s === "idle", `${name} idle`, 10_000);
   }
 

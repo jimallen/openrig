@@ -2,7 +2,7 @@
 // exits 1 only on a FAIL or an ERROR.
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,11 +67,12 @@ describe("run-scenarios.mjs end to end", () => {
       const p = join(dir, "needs-tmux.yaml");
       writeFileSync(p, "scenario: needs-tmux\ntopology: ./unused.yaml\nenv:\n  pre_existing_tmux: true\nsteps:\n  - up: {}\n");
       const runner = resolve(dirname(fileURLToPath(import.meta.url)), "../scripts/run-scenarios.mjs");
-      const r = spawnSync(process.execPath, ["--import", "tsx", runner, p], { encoding: "utf8", env: { HOME: dir, PATH: process.env.PATH, TERM: "xterm" }, timeout: 60_000 });
+      const r = spawnSync(process.execPath, ["--import", "tsx", runner, p], { encoding: "utf8", env: { HOME: dir, PATH: process.env.PATH, TERM: "xterm", TMPDIR: dir, TSX_DISABLE_CACHE: "1" }, timeout: 60_000 });
       expect(r.stdout).toContain("[NOT RUN] needs-tmux");
       expect(r.stdout).toContain("R-14");
       expect(r.stdout).toContain("1 scenarios: 0 passed, 0 healthy-only, 1 NOT RUN, 0 failed");
       expect(r.status).toBe(0);
+      expect(readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "scenario runner leaves the shared cache alone").toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

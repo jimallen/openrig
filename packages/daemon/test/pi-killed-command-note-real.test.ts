@@ -49,14 +49,19 @@ async function seatExtensions(): Promise<string[]> {
   fs.mkdirSync(bin);
   const argvFile = path.join(root, "argv.json");
   fs.writeFileSync(path.join(bin, "pi"), `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)));\nsetTimeout(() => process.exit(0), 300);\n`, { mode: 0o700 });
-  const env = { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`, OPENRIG_HOME: path.join(root, "home"), HOME: root };
+  const env = { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`, OPENRIG_HOME: path.join(root, "home"), HOME: root, TMPDIR: root, TSX_DISABLE_CACHE: "1" };
   const child = spawn(process.execPath, ["--import", "tsx", RUNNER, "--session-name", "s1@r", "--state-root", path.join(root, "state"), "--cwd", root, "--launch-id", "l1", "--approve"],
     { cwd: PACKAGE_DIR, env, stdio: ["ignore", "ignore", "ignore"] });
   const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => resolve(code)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
   expect(exited, "the runner started the fake pi and ended").toBe(0);
+  expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "extension discovery leaves the shared cache alone").toEqual([]);
   const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as string[];
   return argv.flatMap((arg, i) => (arg === "--extension" && argv[i + 1] ? [argv[i + 1]!] : []));
 }
+
+it("discovers runner extensions without populating the shared TypeScript cache", async () => {
+  expect((await seatExtensions()).length).toBeGreaterThan(0);
+}, 130_000);
 
 interface TurnResult { results: { isError: boolean; text: string }[]; step1: boolean; handedOffWhenTheToolReturned: boolean; handedOffLater: boolean }
 

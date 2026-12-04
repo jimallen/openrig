@@ -64,7 +64,7 @@ export interface SpawnDaemonEntrypointOptions {
  *  inside vitest had already been scrubbed (test/hermetic-env.setup.ts) but from a standalone tsx caller carried the seat's
  *  XDG_RUNTIME_DIR, and the test daemons joined the LIVE hc core (incident 2026-11-16 ~20:50Z). An allow-list, not a scrub: a name a
  *  later release starts reading is withheld until someone adds it here. */
-export const TEST_DAEMON_INHERITED_ENV: readonly string[] = ["PATH", "TERM", "LANG", "LANGUAGE", "TZ", "TMPDIR", "USER", "LOGNAME"];
+export const TEST_DAEMON_INHERITED_ENV: readonly string[] = ["PATH", "TERM", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TSX_DISABLE_CACHE", "USER", "LOGNAME"];
 /** Locale names (LC_ALL, LC_CTYPE, ...) are inherited by prefix. */
 const INHERITED_ENV_PREFIX = "LC_";
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import net from "node:net";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -232,6 +233,19 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
     expect(testDaemonEnv({ home, privateHcSocket: path.join(home, "core.sock") }, 1)["HC_SOCKET"]).toBe(path.join(home, "core.sock"));
     expect(() => testDaemonEnv({ home, privateHcSocket: "/run/user/1000/herdr-core/default.sock" }, 1)).toThrow(/not under the test home/);
     expect(() => testDaemonEnv({ home, privateHcSocket: `${home}-other/core.sock` }, 1)).toThrow(/not under the test home/);
+  });
+
+  it("a test daemon's TypeScript loader does not populate the shared cache", () => {
+    const root = tempDir("pu6r-daemon-");
+    const fixture = path.join(root, "fixture.ts");
+    fs.writeFileSync(fixture, "const value: number = 42; console.log(value);\n");
+    const env = testDaemonEnv({ home: path.join(root, "home") }, 1, {
+      PATH: process.env.PATH, TMPDIR: root, TSX_DISABLE_CACHE: "1",
+    });
+    const child = spawnSync(process.execPath, ["--import", "tsx", fixture], { env, encoding: "utf8" });
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout.trim()).toBe("42");
+    expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-"))).toEqual([]);
   });
 
   // Review of 60ffc3c45 (verify-qa): every lstat error read as "not there yet", so an existing socket whose lstat failed (EIO)

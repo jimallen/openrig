@@ -3,6 +3,7 @@ import { LptVitestSequencer } from "../../scripts/vitest-lpt-sequencer.mjs";
 
 export default defineConfig({
   test: {
+    env: { TSX_DISABLE_CACHE: "1" },
     include: ["test/**/*.test.ts"],
     sequence: { sequencer: LptVitestSequencer },
     // Fails the run on a todo, an it.fails or an unlisted skip (test/never-skip-reporter.ts).

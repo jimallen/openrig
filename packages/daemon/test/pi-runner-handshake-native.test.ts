@@ -22,7 +22,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
       "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp,
       "--launch-id", "owned-attempt", "--no-approve"], {
-      env: { PATH: bin, HOME: temp, OPENRIG_HOME: path.join(temp, "home") },
+      env: { PATH: bin, HOME: temp, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -31,6 +31,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     const timer = setTimeout(() => child.kill("SIGKILL"), 15000);
     try {
       await new Promise<void>(resolve => child.once("close", () => resolve()));
+      expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "startup failure leaves the shared cache alone").toEqual([]);
       expect(child.signalCode, output).toBeNull();
       expect(child.exitCode, output).not.toBe(0);
       expect(output).not.toContain(PI_RUNNER_READY_MARKER);
@@ -63,7 +64,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
       "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp,
       "--launch-id", "owned-attempt", "--no-approve", "--model", "openrouter/fixture"], {
-      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home") },
+      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -71,6 +72,7 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
     child.stderr.on("data", d => { output += d.toString(); });
     try {
       const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => resolve(c)); setTimeout(() => resolve(null), 15000); });
+      expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "credential refusal leaves the shared cache alone").toEqual([]);
       expect(code, output).toBe(78);
       expect(output).toContain("No Pi credential for provider openrouter");
       expect(output).toContain("OPENROUTER_API_KEY");
@@ -114,7 +116,7 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
     const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
       "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp,
       "--launch-id", "owned-attempt", "--no-approve", "--model", "openrouter/fixture"], {
-      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home") },
+      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -126,6 +128,7 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
         if (answered.expired()) throw waitTimedOut("the runner printed neither its ready nor its error marker", answered, output);
         await new Promise(resolve => setTimeout(resolve, 20));
       }
+      expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "ready handshake leaves the shared cache alone").toEqual([]);
       expect(fs.existsSync(pidPath), output).toBe(true);
       const notice = credential === "dynamic" ? "Pi credential status unknown" : "Pi stored provider key present";
       expect(output).toContain(notice);

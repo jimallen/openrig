@@ -195,10 +195,11 @@ it("enforces the whole-shutdown deadline with no other referenced handles", asyn
       // earlier 5 s kill reported the killed child as `code: null`, a false failure of the pin).
       timeout: 60_000,
       env: { PATH: process.env.PATH, HOME: dir, OPENRIG_HOME: dir, OPENRIG_DB: path.join(dir, "unused.sqlite"),
-        CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir, XDG_DATA_HOME: dir },
+        CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir, XDG_DATA_HOME: dir, TMPDIR: dir, TSX_DISABLE_CACHE: "1" },
     }).catch(error => error);
   expect(result.code).toBe(1);
   expect(JSON.parse(fs.readFileSync(receiptPath, "utf8"))).toMatchObject({ outcome: "timed-out", phase: "health-diagnosis" });
+  expect(fs.readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "shutdown probe leaves the shared cache alone").toEqual([]);
 }, 70_000);
 
 // workspaces-wcwk: a release restart timed out in phase=connections on stu and Sparky, and the receipt could not say what was open.

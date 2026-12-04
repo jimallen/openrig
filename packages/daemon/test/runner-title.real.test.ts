@@ -97,7 +97,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await scratch.client().call("terminal.run", {
       argv: [process.execPath, "--import", "tsx", path.join(RUNNERS, "pi-runner.ts"), "--session-name", sessionName, "--state-root", path.join(temp, "state"),
         "--cwd", temp, "--launch-id", "of213", "--no-approve", "--model", "openai-codex/gpt-6-luna:medium", ...extraArgs],
-      name, cwd: PACKAGE_DIR, env: { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home") },
+      name, cwd: PACKAGE_DIR, env: { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
   }
@@ -105,6 +105,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   it("the runner's terminal title is the session name, the banner is on the pane, and the title survives a turn, a hostile Pi stderr line and a hostile echoed message", async () => {
     await startRunner("verify-qa");
     await until(() => screen("verify-qa"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the READY marker");
+    expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "terminal title runner leaves the shared cache alone").toEqual([]);
     // The symptom: before the fix this is "".
     expect((await get("verify-qa")).title).toBe("verify-qa");
     const pane = await screen("verify-qa");

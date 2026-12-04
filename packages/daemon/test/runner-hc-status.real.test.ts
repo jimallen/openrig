@@ -41,7 +41,7 @@ describe.skipIf(!findHc())("runner status through a private hc core", () => {
 
   async function runRunner(name: string, argv: string[], env: Record<string, string>): Promise<void> {
     await scratch.client().call("terminal.run", {
-      argv: [process.execPath, "--import", "tsx", ...argv], name, cwd: PACKAGE_DIR, env,
+      argv: [process.execPath, "--import", "tsx", ...argv], name, cwd: PACKAGE_DIR, env: { ...env, TMPDIR: temp },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
   }
@@ -66,6 +66,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     ], { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home") });
 
     await until(() => screen("w37pi"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the Pi runner's READY marker");
+    expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "terminal status runner leaves the shared cache alone").toEqual([]);
     // The symptom: before the fix this stays {reported:false, status:null, turn:0}.
     expect(runnerSummary(await until(() => get("w37pi"), (t) => t.reported === true, "w37pi to report status", 10_000))).toEqual({ reported: true, status: "idle", turn: 0 });
 

@@ -115,7 +115,7 @@ async function runSeat(mode: "sticky400" | "always400" | "cap") {
   const stateRoot = path.join(temp, "state");
   const child = spawn(process.execPath, ["--import", "tsx", RUNNER,
     "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp, "--launch-id", "launch-1", "--no-approve"], {
-    env: { PATH: pi.bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home") },
+    env: { PATH: pi.bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   running = { child, temp };
@@ -123,6 +123,7 @@ async function runSeat(mode: "sticky400" | "always400" | "cap") {
   child.stdout!.on("data", (d) => { output += d.toString(); });
   child.stderr!.on("data", (d) => { output += d.toString(); });
   expect(await until(() => output.includes(PI_RUNNER_READY_MARKER), 15_000), output).toBe(true);
+  expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "recovery runner leaves the shared cache alone").toEqual([]);
   child.stdin!.write("do the task\n");
   const effects = () => fs.readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
   const state = () => JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8")) as PiRunnerState & Record<string, unknown>;

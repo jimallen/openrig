@@ -75,10 +75,11 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await scratch.client().call("terminal.run", {
       argv: [process.execPath, "--import", "tsx", path.join(RUNNERS, "pi-runner.ts"), "--session-name", name, "--state-root", path.join(dir, "state"), "--cwd", dir,
         "--launch-id", name, "--no-approve", "--model", "openrouter/fixture"],
-      name, cwd: PACKAGE_DIR, env: { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(dir, "home") },
+      name, cwd: PACKAGE_DIR, env: { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(dir, "home"), TMPDIR: dir },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
     await until(() => screen(name), (t) => t.includes(PI_RUNNER_READY_MARKER), "the Pi runner's READY marker");
+    expect(fs.readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "terminal seat runner leaves the shared cache alone").toEqual([]);
     await until(() => get(name), (t) => t.reported === true, `${name} to report status`, 10_000);
     return 0;
   }

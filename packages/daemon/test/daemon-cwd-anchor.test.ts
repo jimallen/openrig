@@ -29,9 +29,10 @@ function run(mode: "direct" | "imported") {
     "--import", createRequire(import.meta.url).resolve("tsx"),
     path.join(import.meta.dirname, "fixtures/daemon-cwd-anchor-probe.ts"), root, mode,
   ], { cwd: root, encoding: "utf8", timeout: 30_000,
-    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, OPENRIG_HOME: path.join(root, "openrig") } });
+    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, OPENRIG_HOME: path.join(root, "openrig"), TMPDIR: root, TSX_DISABLE_CACHE: "1" } });
   expect(child.error).toBeUndefined();
   expect(child.status, child.stderr).toBe(0);
+  expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "daemon cwd probe leaves the shared cache alone").toEqual([]);
   return { out: JSON.parse(child.stdout.trim().split("\n").pop()!), home };
 }
 

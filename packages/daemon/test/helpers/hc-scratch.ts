@@ -363,7 +363,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
 
   const dirs = { home: join(root, "h"), config: join(root, "c"), data: join(root, "d"), state: join(root, "s"), runtime: join(root, "r"), tmux: join(root, "x") };
 
-  // BUILT, not copied: PATH and nothing else. A seat's HC_* names, DOCKER_HOST, credentials: none of it reaches the core.
+  // BUILT, not copied: only PATH comes from the caller. A seat's HC_* names, DOCKER_HOST, credentials: none reaches the core.
   const env: NodeJS.ProcessEnv = {
     PATH: withoutSeatPath(baseEnv.PATH ?? process.env.PATH ?? "") ?? "", // workspaces-o9o.77: never a seat's PATH head
     HOME: dirs.home,
@@ -375,6 +375,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
     // workspaces-caj (verify-sec2 F1): a tmux that a terminal program of this core runs resolves its default server here, never the
     // account's /tmp/tmux-<uid>/default.
     TMUX_TMPDIR: dirs.tmux,
+    TSX_DISABLE_CACHE: "1",
   };
 
   // The socket hc will use for this env (the runtime dir's, on Linux and macOS alike), measured as hc measures it, before a folder is made.

@@ -599,11 +599,12 @@ describe("the real runner process with a fake pi (dummy login, nothing real)", (
     const argvFile = nodePath.join(dir, "argv.json");
     fs.writeFileSync(nodePath.join(bin, "pi"), `#!${process.execPath}\nif (process.argv.includes("--version")) { console.log("1.4.0"); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(argvFile)}, "started");\nsetTimeout(() => process.exit(0), 300);\n`, { mode: 0o700 });
     files(bin);
-    const env = { PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`, OPENRIG_HOME: nodePath.join(dir, "home"), HOME: dir };
+    const env = { PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`, OPENRIG_HOME: nodePath.join(dir, "home"), HOME: dir, TMPDIR: dir, TSX_DISABLE_CACHE: "1" };
     const out: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", RUNNER, "--session-name", "verify-qa@t", "--state-root", state, "--cwd", dir, "--launch-id", launch, "--approve", "--model", "openai-codex/gpt-6-luna:medium", ...extra], { cwd: PACKAGE_DIR, env });
     child.stdout.on("data", (d) => out.push(String(d))); child.stderr.on("data", (d) => out.push(String(d)));
     const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => resolve(c)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
+    expect(fs.readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "operator login runner leaves the shared cache alone").toEqual([]);
     return { code, out: out.join(""), started: fs.existsSync(argvFile) };
   }
 

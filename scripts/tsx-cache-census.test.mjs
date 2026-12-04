@@ -1,0 +1,86 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { literalTsxInventory, literalTsxLaunches, unreviewedLaunches } from './tsx-cache-census.mjs';
+
+for (const [name, source] of [
+  ['node import', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['node import equals', `spawnSync('node', ['--import=tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['tsx executable', `execFile('tsx', ['child.ts'], {env: {PATH: '/bin'}});`],
+  ['absolute tsx executable', `execFile('/opt/bin/tsx', ['child.ts'], {env: {PATH: '/bin'}});`],
+  ['shell command', `exec('node --import tsx child.ts', {env: {PATH: '/bin'}});`],
+  ['shell import equals', `exec('node --import=tsx', {env: {PATH: '/bin'}});`],
+  ['direct tsx shell command', `exec('tsx child.ts', {env: {PATH: '/bin'}});`],
+  ['npx tsx argv', `spawn('npx', ['tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['env-prefixed tsx shell command', `exec('env PATH=/bin tsx child.ts', {env: {PATH: '/bin'}});`],
+  ['npx flags before tsx', `spawn('npx', ['--yes', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['aliased launcher', `const mySpawn = spawn; mySpawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['destructured launcher', `const {spawn: launch} = require('node:child_process'); launch('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['literal property launcher', `cp['spawn']('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+]) {
+  test(`census catches a new ${name} launch with a hand-built environment`, () => {
+    assert.equal(literalTsxLaunches('fixture.ts', source).length, 1);
+  });
+}
+
+test('census ignores unrelated subprocesses and prose', () => {
+  assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('git', ['status'], {env: {PATH: '/bin'}}); const note = 'node --import tsx';`), []);
+});
+
+test('ratchet reports a new literal launch with a hand-built environment', () => {
+  const added = literalTsxLaunches('new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`);
+  assert.deepEqual(unreviewedLaunches(added, []), added);
+});
+
+test('ratchet reports a new duplicate while accepting the audited occurrence', () => {
+  const added = literalTsxLaunches('new.test.ts', `spawn('tsx', ['child.ts'], {env: {PATH: '/bin'}});`)[0];
+  assert.deepEqual(unreviewedLaunches([added], [added]), []);
+  assert.deepEqual(unreviewedLaunches([added, added], [added]), [added]);
+});
+
+test('a new test file with a literal tsx launch and a hand-built environment is unreviewed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'tsx-census-'));
+  try {
+    for (const dir of ['packages/example/test', 'test', 'scripts']) mkdirSync(join(root, dir), { recursive: true });
+    const before = literalTsxInventory(root);
+    assert.deepEqual(before, []);
+    writeFileSync(join(root, 'packages/example/test/new.test.mts'), `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`);
+    assert.equal(unreviewedLaunches(literalTsxInventory(root), before).length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const [name, file, source] of [
+  ['nested build test', 'packages/example/test/build/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['nested dist test', 'packages/example/test/dist/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['nested coverage test', 'packages/example/test/coverage/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['Python test helper', 'packages/example/test/helper.py', `subprocess.run(['node', '--import', 'tsx', 'child.ts'], env={'PATH': '/bin'})`],
+  ['shell test helper', 'packages/example/test/helper.sh', `env -i PATH=/bin tsx child.ts`],
+  ['script test helper', 'scripts/test-helpers/helper.sh', `env -i PATH=/bin tsx child.ts`],
+]) {
+  test(`census discovers a literal tsx launch in a ${name}`, () => {
+    const root = mkdtempSync(join(tmpdir(), 'tsx-census-'));
+    try {
+      for (const dir of ['packages', 'test', 'scripts']) mkdirSync(join(root, dir), { recursive: true });
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      assert.deepEqual(literalTsxInventory(root), []);
+      writeFileSync(join(root, file), source);
+      assert.equal(literalTsxInventory(root).length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('new literal tsx launches in test sources require a cache review', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  // Review a new launch's environment and cache location before updating this inventory.
+  const reviewed = JSON.parse(readFileSync(join(root, 'scripts/tsx-cache-census-baseline.json'), 'utf8'));
+  const actual = literalTsxInventory(root);
+  assert.ok(actual.length > 50, 'positive control: the scanner sees the existing test launches');
+  assert.deepEqual(unreviewedLaunches(actual, reviewed), []);
+});

@@ -62,10 +62,11 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   return {
     async start(terminal, session, options = {}) {
       seedPiFixtureCredential(path.join(temp, "state"), session, "openai-codex");
+      const cacheRoot = path.join(temp, "tsx-probe"); fs.mkdirSync(cacheRoot, { recursive: true });
       await scratch.client().call("terminal.run", {
         argv: [process.execPath, "--import", "tsx", path.join(RUNNERS, "pi-runner.ts"), "--session-name", session, "--state-root", path.join(temp, "state"),
           "--cwd", temp, "--launch-id", "of213", "--no-approve", "--model", "openai-codex/gpt-6-luna:medium"],
-        name: terminal, cwd: PACKAGE_DIR, env: { PATH: options.noPi ? path.dirname(process.execPath) : `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home") },
+        name: terminal, cwd: PACKAGE_DIR, env: { PATH: options.noPi ? path.dirname(process.execPath) : `${bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: cacheRoot },
         labels: { "openrig.seat": terminal }, ...(options.keep ? { keep: true } : {}), no_parent: true, no_notify: true, outlive_parent: true,
       });
     },

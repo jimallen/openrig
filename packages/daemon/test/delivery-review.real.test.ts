@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -80,10 +80,11 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         const flags = runtime === "omp" ? ["--runtime", "omp", "--approval-mode", "yolo"] : ["--no-approve", "--model", "openrouter/fixture"];
         const terminal = await core.client.call<{ address: string }>("terminal.run", {
           argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: resolve(here, ".."),
-          env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
+          env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
         });
         s.bindTerminal(terminal.address);
         await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text, (t) => t.includes(`[${runtime}-runner] READY`), "READY", 30_000);
+        expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "delivery runner leaves the shared cache alone").toEqual([]);
         const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);
         s.accept("m1", "first");
         daemon(s);

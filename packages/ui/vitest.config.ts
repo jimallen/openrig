@@ -8,6 +8,7 @@ export default defineConfig({
     },
   },
   test: {
+    env: { TSX_DISABLE_CACHE: "1" },
     include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
     // Fails the run on a todo, an it.fails or an unlisted skip (test/never-skip-reporter.ts).
     reporters: ["default", "../../test/never-skip-reporter.ts"],

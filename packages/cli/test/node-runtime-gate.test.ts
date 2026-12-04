@@ -240,8 +240,16 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
   // OPENRIG_URL names a port nothing listens on: a command the gate lets through must never reach a real daemon.
   const run = (root: string, args: string[], extraEnv: Record<string, string> = {}, preload: string[] = []) => spawnSync(
     process.execPath, ["--import", "tsx", ...preload, CLI, ...args],
-    { encoding: "utf8", timeout: SPAWN_BOUND_MS, env: { PATH: process.env.PATH, HOME: join(root, "home"), OPENRIG_HOME: join(root, "openrig"), OPENRIG_URL: "http://127.0.0.1:1", ...extraEnv } },
+    { encoding: "utf8", timeout: SPAWN_BOUND_MS, env: { PATH: process.env.PATH, HOME: join(root, "home"), OPENRIG_HOME: join(root, "openrig"), OPENRIG_URL: "http://127.0.0.1:1", ...extraEnv, TSX_DISABLE_CACHE: "1" } },
   );
+
+  it("the real CLI entry does not populate the shared TypeScript cache", () => {
+    const root = scratch();
+    const result = run(root, ["--help"], { TMPDIR: root });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Usage:");
+    expect(readdirSync(root).filter((entry) => entry.startsWith("tsx-"))).toEqual([]);
+  }, rowTimeoutMs(1));
 
   it.each(["home alias", "home alias after --", "missing lexical tail"])("a refused destroy leaves the private home and target tree untouched: %s", (kind) => {
     const root = scratch();

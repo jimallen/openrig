@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -81,7 +81,7 @@ exports:
     rmSync(owned, { recursive: true, force: true });
   });
 
-  async function run(args: string[]): Promise<string> {
+  async function run(args: string[], tempDir = process.env.TMPDIR): Promise<string> {
     // A real child has its own cwd: changing the parent's cwd would also change
     // the daemon resolver and hide precisely this regression.
     const script = `
@@ -100,7 +100,8 @@ exports:
     `;
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH,
-      TMPDIR: process.env.TMPDIR,
+      TMPDIR: tempDir,
+      TSX_DISABLE_CACHE: "1",
       SystemRoot: process.env.SystemRoot,
       OPENRIG_HOME: join(owned, "home"),
     };
@@ -108,6 +109,13 @@ exports:
       cwd: caller, env, timeout: 10_000,
     })).stdout;
   }
+
+  it("runs package commands without populating the shared TypeScript cache", async () => {
+    const cacheRoot = join(owned, "cache-probe");
+    mkdirSync(cacheRoot);
+    expect(await run(["validate", "./pkg"], cacheRoot)).toContain("Valid: caller-package");
+    expect(readdirSync(cacheRoot).filter((entry) => entry.startsWith("tsx-"))).toEqual([]);
+  });
 
   it("validates a relative package in the caller's directory", async () => {
     expect(await run(["validate", "./pkg"])).toContain("Valid: caller-package");

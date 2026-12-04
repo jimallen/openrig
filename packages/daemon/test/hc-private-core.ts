@@ -32,6 +32,7 @@ export class PrivateCore {
       PATH: process.env.PATH, HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),
       ...extraEnv,
+      TSX_DISABLE_CACHE: "1",
     };
     this.configPath = join(this.root, "c", "herdr-core", "config.toml");
     try {

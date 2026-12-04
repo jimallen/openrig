@@ -53,7 +53,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
         fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
         "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp,
         "--launch-id", "path-attempt", "--no-approve"], {
-        env: { PATH: searchPath, HOME: temp, OPENRIG_HOME: path.join(temp, "home") },
+        env: { PATH: searchPath, HOME: temp, OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
         detached: true, stdio: ["pipe", "pipe", "pipe"],
       });
       let output = "", ready = false, timedOut = false;
@@ -70,6 +70,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
       const timer = setTimeout(() => { timedOut = true; stop(); }, 90_000);
       try {
         await closed;
+        expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "Pi lookup leaves the shared cache alone").toEqual([]);
         const elapsedMs = Date.now() - started;
         const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8"));
         console.log("PI_LOOKUP_PROBE " + JSON.stringify({ kind, elapsedMs, ready, timedOut, exit: child.exitCode, state }));

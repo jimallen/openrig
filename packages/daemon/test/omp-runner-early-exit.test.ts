@@ -30,11 +30,12 @@ function runWithFake(runtime: "omp" | "pi", stderr: string[], ending = "exit 1",
   ];
   args.push(...(runtime === "omp" ? ["--runtime", "omp", "--approval-mode", "always-ask"] : ["--no-approve"]));
   const result = spawnSync(process.execPath, args, {
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: os.tmpdir() },
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root, TSX_DISABLE_CACHE: "1" },
     input: "",
     encoding: "utf8",
     timeout: 30_000,
   });
+  expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "runner leaves the shared cache alone").toEqual([]);
   return { output: `${result.stdout}${result.stderr}`, status: result.status };
 }
 
@@ -96,7 +97,7 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
       "--import", "tsx", RUNNER,
       "--session-name", "dev@rig", "--state-root", nodePath.join(root, "state", "omp"), "--cwd", root,
       "--launch-id", "launch-1", "--runtime", "omp", "--approval-mode", "always-ask",
-    ], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: os.tmpdir() }, stdio: ["pipe", "pipe", "pipe"] });
+    ], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, TMPDIR: root, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"] });
     runner.stdout.on("data", (chunk) => { output += String(chunk); });
     runner.stderr.on("data", (chunk) => { output += String(chunk); });
     try {
@@ -107,6 +108,7 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
       }
       expect(errorLine(output)).toContain("exit code 1).");
       expect(errorLine(output)).toContain("Its last output: fatal: startup failed");
+      expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "runner with inherited stderr leaves the shared cache alone").toEqual([]);
       // "Promptly" is a property of the process table, not of a clock (workspaces-oa25): the record was written while the grandchild that holds OMP's
       // stderr was still alive. A runner that waited for that stream to close would write it only after the 30 s sleeper ended, and no load changes that.
       const sleeperPid = Number(fs.readFileSync(pidFile, "utf8").trim());

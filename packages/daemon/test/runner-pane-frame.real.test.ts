@@ -36,6 +36,10 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
   }, 90_000);
   afterAll(() => { scratch?.cleanup(); });
 
+  it("starts the pane runner without populating the shared TypeScript cache", () => {
+    expect(fs.readdirSync(path.join(temp, "tsx-probe")).filter((entry) => entry.startsWith("tsx-"))).toEqual([]);
+  });
+
   it("the rule names the seat and an empty input line sits under it, with the output above", async () => {
     const screen = await pi.screen("seat");
     const { rule, input } = await bottom("seat");

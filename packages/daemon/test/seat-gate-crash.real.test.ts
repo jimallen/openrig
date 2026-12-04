@@ -98,8 +98,9 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
   afterAll(() => { scratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
+    const cacheRoot = path.join(temp, `cache-${name}`); fs.mkdirSync(cacheRoot);
     await scratch.client().call("terminal.run", {
-      argv: [process.execPath, "--import", "tsx", "--import", PRELOAD, ...argv], name, cwd: PACKAGE_DIR, env,
+      argv: [process.execPath, "--import", "tsx", "--import", PRELOAD, ...argv], name, cwd: PACKAGE_DIR, env: { ...env, TMPDIR: cacheRoot },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
   }
@@ -114,6 +115,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       "--launch-id", `l${launches}`, "--no-approve", "--model", "openrouter/fixture",
     ], { PATH: `${seat.bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(seat.dir, "home"), GATE_CRASH: crash, GATE_CRASH_DONE: done });
     await until(() => screen(name), (t) => t.includes("[pi-runner] READY"), "the Pi runner's READY marker");
+    expect(fs.readdirSync(path.join(temp, `cache-${name}`)).filter((entry) => entry.startsWith("tsx-")), "gate runner leaves the shared cache alone").toEqual([]);
     return { name, done };
   }
 
@@ -126,6 +128,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       "--launch-id", `l${launches}`, "--approval-mode", "yolo",
     ], { PATH: `${seat.bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(seat.dir, "home"), GATE_CRASH: crash, GATE_CRASH_DONE: done });
     await until(() => screen(name), (t) => t.includes("[omp-runner] READY"), "the OMP runner's READY marker");
+    expect(fs.readdirSync(path.join(temp, `cache-${name}`)).filter((entry) => entry.startsWith("tsx-")), "gate runner leaves the shared cache alone").toEqual([]);
     return { name, done };
   }
 

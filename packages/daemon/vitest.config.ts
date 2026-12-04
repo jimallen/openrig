@@ -3,6 +3,7 @@ import { LptVitestSequencer } from "../../scripts/vitest-lpt-sequencer.mjs";
 
 export default defineConfig({
   test: {
+    env: { TSX_DISABLE_CACHE: "1" },
     globalSetup: ["../../test/hermetic-env.global.ts", "../../scripts/vitest-sync-mirrors.mjs"],
     setupFiles: ["../../test/hermetic-env.setup.ts", "./test/helpers/trusted-run-root.setup.ts"],
     include: ["test/**/*.test.ts"],

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -51,7 +51,7 @@ for (const runner of ["stub", "pi"] as const) {
     let output = "";
     const start = (deny: boolean) => {
       const child = spawn(process.execPath, ["--import", "tsx", "--import", preload, entry, ...args], {
-        cwd: resolve(here, ".."), env: { PATH: bin + delimiter + process.env.PATH, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0" }, stdio: ["pipe", "pipe", "pipe"],
+        cwd: resolve(here, ".."), env: { PATH: bin + delimiter + process.env.PATH, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0", TMPDIR: home, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"],
       });
       children.push(child);
       child.stdout?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
@@ -61,6 +61,7 @@ for (const runner of ["stub", "pi"] as const) {
     try {
       const denied = start(true);
       await waitUntil(() => seen.length > 0, () => output);
+      expect(readdirSync(home).filter((entry) => entry.startsWith("tsx-")), "refusal runner leaves the shared cache alone").toEqual([]);
       expect(seen.length).toBeGreaterThan(0);
       expect(seen.every((auth) => auth === undefined), `authorization headers seen: ${JSON.stringify(seen)}`).toBe(true);
       expect(output).not.toMatch(/EACCES|Could not verify|ownership could not be verified/i);

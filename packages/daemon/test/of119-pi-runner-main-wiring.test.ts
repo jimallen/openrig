@@ -37,7 +37,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
     const child = spawn(process.execPath, ["--import", "tsx", "--import", preload, fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
       "--session-name", "fixture", "--state-root", stateRoot, "--cwd", temp,
       "--launch-id", "wiring-attempt", "--no-approve", "--model", "openrouter/fixture"], {
-      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), WIRING_RENAME_LOG: renameLog },
+      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), WIRING_RENAME_LOG: renameLog, TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -50,6 +50,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
         if (readyBy.expired()) throw waitTimedOut("the runner printed neither its ready nor its error marker", readyBy, output);
         await new Promise(resolve => setTimeout(resolve, 20));
       }
+      expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "wiring runner leaves the shared cache alone").toEqual([]);
       const first = read();
       expect(first?.ready, output).toBe(true);
       expect(typeof first.aliveAt, "every ready write carries aliveAt").toBe("string");

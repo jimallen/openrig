@@ -92,7 +92,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
     const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url)),
       "--session-name", sessionName, "--state-root", path.join(temp, "state"), "--cwd", temp,
       "--launch-id", "of213", "--no-approve", "--model", "openai-codex/gpt-6-luna:medium"], {
-      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), ...extraEnv },
+      env: { PATH: bin + path.delimiter + path.dirname(process.execPath), HOME: temp, OPENRIG_HOME: path.join(temp, "home"), ...extraEnv, TMPDIR: temp, TSX_DISABLE_CACHE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -105,6 +105,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
         await new Promise((r) => setTimeout(r, 20));
       }
       expect(output).toContain(PI_RUNNER_READY_MARKER);
+      expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "title runner leaves the shared cache alone").toEqual([]);
       await new Promise((r) => setTimeout(r, 400));     // the idle status record follows the READY line
       return output;
     } finally {

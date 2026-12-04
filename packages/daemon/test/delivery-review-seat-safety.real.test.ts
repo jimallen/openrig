@@ -1,7 +1,7 @@
 // Combined delivery-review split: real proof F3/F4 (absent agent, d7l slow runner start, draft) and QA F4 (lost Enter).
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HcAttach } from "../src/adapters/hc-attach.js";
@@ -28,7 +28,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       const canary = join(s.dir, "it-ran");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(join(root, s.name, "runner-state.json"), JSON.stringify({ ready: true, updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(), seatGate: 1 }));
-      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
       s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       s.accept("m1", `touch ${canary}`);
@@ -50,6 +50,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       // directory node lives in, ahead of the PATH the terminal was started with), so the runner would find a real `pi` before the fake.
       text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner back", 30_000);
+      expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "returning runner leaves the shared cache alone").toEqual([]);
       await state(s, "m1", "received", 40_000);
       expect(readFileSync(pi.effects, "utf8").split("\n").filter(Boolean)).toHaveLength(1);
       expect(existsSync(canary)).toBe(false);
@@ -65,7 +66,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       seedPiFixtureCredential(root, s.name, "openrouter");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(join(root, s.name, "runner-state.json"), JSON.stringify({ ready: true, updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(), seatGate: 1 }));
-      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
       s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       const slowStart = join(s.dir, "slow-start.mjs");
@@ -76,6 +77,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       await core.client.call("terminal.send", { terminal: s.address,
         text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner up", 30_000);
+      expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "slow runner leaves the shared cache alone").toEqual([]);
       await state(s, "m1", "received", 40_000);
       await wait(1_500); // anything the pump typed during the held start has been read by now
       const effects = readFileSync(pi.effects, "utf8").split("\n").filter(Boolean);
@@ -92,7 +94,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       seedPiFixtureCredential(root, s.name, "openrouter");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(piSeatPaths(root, s.name).runnerStatePath, JSON.stringify(buildPendingRunnerState("l2", new Date().toISOString(), null)));
-      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
       s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       const slowStart = join(s.dir, "slow-start.mjs");
@@ -106,6 +108,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       expect(res.status, res.text).toBe(200);
       expect(JSON.parse(res.text), res.text).toMatchObject({ reason: "handed_to_pump" });
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner up", 30_000);
+      expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "transport runner leaves the shared cache alone").toEqual([]);
       const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);
       await until(effects, (e) => e.length > 0, "the message at Pi", 40_000);
       await wait(1_500); // anything typed during the held start has been read by now

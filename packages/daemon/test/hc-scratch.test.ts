@@ -209,7 +209,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     scratches.push(s);
     expect(s.socketPath.startsWith(`${s.root}/`)).toBe(true);
     expect(existsSync(s.socketPath)).toBe(true);
-    expect(Object.keys(s.env).sort()).toEqual(["HC_SESSION", "HOME", "PATH", "TMUX_TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME"]);
+    expect(Object.keys(s.env).sort()).toEqual(["HC_SESSION", "HOME", "PATH", "TMUX_TMPDIR", "TSX_DISABLE_CACHE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME"]);
     const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number };
     expect(typeof status.pid).toBe("number");
     expect(s.session).not.toBe("default");

@@ -43,10 +43,11 @@ describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's 
     const flags = options.flags ?? ["--session-name", "verify-qa@eztrack", "--runtime", "omp", "--approval-mode", "yolo", "--state-root", path.join(temp, "state"), "--cwd", temp, "--launch-id", "of217", "--model", "x/y"];
     await scratch.client().call("terminal.run", {
       argv: [process.execPath, "--import", "tsx", RUNNER, ...flags],
-      name, cwd: PACKAGE_DIR, env: { PATH: options.path.replace("<bin>", `${bin}${path.delimiter}${path.dirname(process.execPath)}`), OPENRIG_HOME: path.join(temp, "home") },
+      name, cwd: PACKAGE_DIR, env: { PATH: options.path.replace("<bin>", `${bin}${path.delimiter}${path.dirname(process.execPath)}`), OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
     await until(() => scratch.client().call<HcTerminal>("terminal.get", { terminal: name }), (t) => t.state !== "live", "the runner to end", 30_000);
+    expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "terminal error runner leaves the shared cache alone").toEqual([]);
     const read = await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 500 });
     return read.text.split("\n").map((l) => l.trimEnd()).filter((l) => l !== "");
   }
