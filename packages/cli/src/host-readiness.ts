@@ -183,15 +183,16 @@ export async function fetchDaemonHostRows(
   base: string,
   headers: Record<string, string>,
   input: { seatShell: boolean; runtimes: string[] | null },
-): Promise<{ status: number; rows: HostCheck[] | null } | null> {
+): Promise<{ status: number; rows: HostCheck[] | null; whatToDo?: string } | null> {
   try {
     const res = await fetchFn(`${base}/api/doctor/host`, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ seatShell: input.seatShell, ...(input.runtimes ? { runtimes: input.runtimes } : {}) }),
     });
-    const body = res.ok ? (await res.json()) as { rows?: unknown } : null;
-    return { status: res.status, rows: Array.isArray(body?.rows) ? (body!.rows as HostCheck[]) : null };
+    const body = (res.ok ? await res.json() : res.status === 403 ? await res.json().catch(() => null) : null) as { rows?: unknown; what_to_do?: unknown } | null;
+    const whatToDo = typeof body?.what_to_do === "string" && body.what_to_do.trim() ? body.what_to_do.trim() : undefined;
+    return { status: res.status, rows: Array.isArray(body?.rows) ? (body!.rows as HostCheck[]) : null, ...(whatToDo ? { whatToDo } : {}) };
   } catch (error) {
     if (error instanceof PeerUidUnverifiedError) throw error;
     return null;
@@ -199,7 +200,7 @@ export async function fetchDaemonHostRows(
 }
 
 /** The daemon's rows. Null input means the daemon could not be asked; the rows then say so instead of passing. */
-export function daemonHostRows(response: { status: number; rows: HostCheck[] | null } | null, seatShell: boolean): HostCheck[] {
+export function daemonHostRows(response: { status: number; rows: HostCheck[] | null; whatToDo?: string } | null, seatShell: boolean): HostCheck[] {
   const needs = seatShell ? "a seat's login shell, runtime paths, spec folders and the skill catalog root" : "spec folders and the skill catalog root";
   if (response === null) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `The daemon could not be reached, so ${needs} were not checked.`, fix: "rig daemon start, then rig doctor again" }];
@@ -208,7 +209,7 @@ export function daemonHostRows(response: { status: number; rows: HostCheck[] | n
     return [{ name: "host_daemon_checks", status: "skipped", message: `This daemon has no host check (an older version), so ${needs} were not checked.`, fix: "Upgrade OpenRig, then have the operator restart the daemon." }];
   }
   if (response.status === 403) {
-    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check: this connection is not from its tailnet (HTTP 403), so ${needs} were not checked.`, fix: "Run rig doctor on this host or another host of the same tailnet, against the daemon's tailnet address." }];
+    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check: this connection is not from its tailnet (HTTP 403), so ${needs} were not checked.`, fix: response.whatToDo ?? "Run rig doctor on this host or another host of the same tailnet, against the daemon's tailnet address." }];
   }
   if (response.status >= 400 || response.rows === null) {
     return [{ name: "host_daemon_checks", status: "fail", message: `The daemon's host check failed (HTTP ${response.status}), so ${needs} were not checked.` }];

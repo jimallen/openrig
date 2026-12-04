@@ -6,6 +6,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
@@ -128,6 +129,7 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
     } else {
       const p = (res.data ?? {}) as { error?: unknown };
       console.error(p.error ?? `${label} failed (HTTP ${res.status})`);
+      printRefusalHint(res.data);
     }
     process.exitCode = res.status >= 500 ? 2 : 1;
     return true;

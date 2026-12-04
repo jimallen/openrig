@@ -64,6 +64,26 @@ describe("rig edge", () => {
   }
   const posted = () => sent.filter((r) => r.method === "POST");
 
+  it.each([
+    ["add", ["add", "rig-1", "a", "b", "--kind", "delegates_to"]],
+    ["list", ["list", "rig-1"]],
+  ])("%s preserves daemon refusal guidance in human output", async (_name, args) => {
+    reply = { status: 403, body: { ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
+    const human = await run(args);
+    expect(human.exitCode).toBe(1);
+    expect(human.output).toContain("Connect the violet observatory.");
+  });
+
+  it.each([
+    ["add", ["add", "rig-1", "a", "b", "--kind", "delegates_to"]],
+    ["list", ["list", "rig-1"]],
+  ])("%s preserves daemon refusal guidance in JSON output", async (_name, args) => {
+    reply = { status: 403, body: { ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
+    const json = await run([...args, "--json"]);
+    expect(json.exitCode).toBe(1);
+    expect(JSON.parse(json.output)).toMatchObject({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+  });
+
   it("add posts the seats, the kind, the reason and the operator to the rig's edges route, and says what it did", async () => {
     const { output, exitCode } = await run(["add", "rig-1", "advisor.lead", "queue.worker", "--kind", "escalates_to", "--reason", "pi move", "--operator", "me@kernel"]);
     expect(exitCode).toBeUndefined();

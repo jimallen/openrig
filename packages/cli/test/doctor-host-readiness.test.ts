@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
+import { DaemonClient } from "../src/client.js";
 import {
   daemonHostRows,
   fetchDaemonHostRows,
@@ -85,6 +86,38 @@ async function runDoctor(deps: DoctorDeps, args: string[] = ["--json"]): Promise
 const checksOf = (logs: string[]) => (JSON.parse(logs.join("\n")) as { checks: Array<{ name: string; status: string; message: string; fix?: string; reason?: string }> }).checks;
 
 describe("rig doctor's host section", () => {
+  it("keeps topology unknown when the protected fetch cannot be constructed", async () => {
+    const deps = makeDeps({ specPath: "/s/rig.yaml", readFile: (p) => p === "/s/rig.yaml" ? "name: r\npods: []\n" : null,
+      topologyBase: "http://127.0.0.1:7433" });
+    const spy = vi.spyOn(DaemonClient.prototype, "homeFetch").mockImplementation(() => { throw new Error("fixture unavailable"); });
+    try {
+      const { logs } = await runDoctor(deps, ["--no-seat-shell", "--json"]);
+      expect(checksOf(logs).find((row) => row.name === "spec_live_conformance")?.status).toBe("skipped");
+    } finally { spy.mockRestore(); }
+  });
+  it.each(["rigs", "nodes"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps %s topology refusal guidance (json=%s)", async (failed, json) => {
+    const fetch = ((url: string) => {
+      if (failed === "nodes" && url.endsWith("/api/rigs")) return Promise.resolve(new Response(JSON.stringify([{ id: "rig-a", name: "r" }]), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }), { status: 403 }));
+    }) as ReturnType<DaemonClient["homeFetch"]>;
+    const spec = "name: r\npods: []\n";
+    const deps = makeDeps({ specPath: "/s/rig.yaml", readFile: (p) => p === "/s/rig.yaml" ? spec : null,
+      topologyBase: "http://127.0.0.1:7433" });
+    const spy = vi.spyOn(DaemonClient.prototype, "homeFetch").mockReturnValue(fetch);
+    try {
+      const result = await runDoctor(deps, json ? ["--no-seat-shell", "--json"] : ["--no-seat-shell"]);
+      if (json) expect(checksOf(result.logs).find((row) => row.name === "spec_live_conformance")?.fix).toBe("Connect the violet observatory.");
+      else expect(result.logs.join("\n")).toContain("Connect the violet observatory.");
+    } finally { spy.mockRestore(); }
+  });
+  it.each([false, true])("preserves daemon host-check refusal guidance (json=%s)", async (json) => {
+    const fetchHostRows = () => fetchDaemonHostRows(() => Promise.resolve({
+      ok: false, status: 403, json: () => Promise.resolve({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }),
+    }), "http://127.0.0.1:7433", {}, { seatShell: false, runtimes: null });
+    const { logs } = await runDoctor(makeDeps({ fetchHostRows }), json ? ["--no-seat-shell", "--json"] : ["--no-seat-shell"]);
+    if (json) expect(checksOf(logs).find((row) => row.name === "host_daemon_checks")?.fix).toContain("Connect the violet observatory.");
+    else expect(logs.join("\n")).toContain("Connect the violet observatory.");
+  });
   it("reports a login shell that swallows the typed launch, as a failure with its fix", async () => {
     const { logs, exitCode } = await runDoctor(makeDeps({ fetchHostRows: async () => ({ status: 200, rows: [swallowed] }) }));
     const row = checksOf(logs).find((c) => c.name === "seat_shell");

@@ -497,6 +497,22 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "packages/cli/src/commands/launch.ts:237:launchCommand:get",
       "packages/cli/src/commands/launch.ts:252:launchCommand:postLaunch",
       "packages/cli/src/commands/launch.ts:343:launchCommand:postLaunch",
+      "packages/cli/src/commands/host.ts:538:hostCommand:post",
+      "packages/cli/src/commands/host.ts:588:hostCommand:post",
+      "packages/cli/src/commands/usage.ts:156:usageCommand:get",
+      "packages/cli/src/commands/usage.ts:206:usageCommand:get",
+      "packages/cli/src/commands/usage.ts:241:usageCommand:get",
+      "packages/cli/src/commands/health.ts:218:readSelfSeatId:get",
+      "packages/cli/src/commands/health.ts:394:healthCommand:get",
+      "packages/cli/src/commands/health.ts:415:healthCommand:get",
+      "packages/cli/src/commands/doctor.ts:462:fetchProtectedDoctorHostRows:homeFetch",
+      "packages/cli/src/commands/doctor.ts:495:doctorCommand:fetchProtectedDoctorHostRows",
+      "packages/cli/src/commands/doctor.ts:501:doctorCommand:homeFetch",
+      "packages/cli/src/commands/doctor.ts:502:doctorCommand:fetch",
+      "packages/cli/src/commands/doctor.ts:507:doctorCommand:fetch",
+      "packages/cli/src/commands/db.ts:74:dbCommand:get",
+      "packages/cli/src/commands/edge.ts:45:edgeCommand:post",
+      "packages/cli/src/commands/edge.ts:63:edgeCommand:get",
     ].sort());
   });
   it.each(["get", "getText", "post", "postText", "postExpectText", "put", "delete", "homeFetch"])("recognises DaemonClient.%s", (method) => {

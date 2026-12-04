@@ -14,6 +14,7 @@ import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
+import { refusalHintLine } from "../daemon-refusal.js";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
 import { notThisInstanceCore, readThisInstanceCore, type ThisInstanceCore } from "@openrig/daemon/hc";
 import { findIgnoredVendoredPlugins } from "@openrig/daemon/vendored-plugin-conflicts";
@@ -81,7 +82,8 @@ export interface DoctorDeps {
    */
   specPath?: string;
   /** Live seat ids (`<pod>.<member>`) for the spec's rig; null when the topology cannot be read. */
-  fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | null>;
+  fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | { whatToDo: string } | null>;
+  topologyBase?: string;
   /** One `hello` to the hc core's socket (default: the real socket). Never starts a core. */
   readHcHello?: () => Promise<HcHelloOutcome>;
   /** The core this instance's state dir names (default: core.json under this env's state dir). workspaces-o9o.165. */
@@ -93,7 +95,7 @@ export interface DoctorDeps {
   /** workspaces-o9o.11: this machine's reads for the host rows (default: the real ones). */
   localHostFacts?: LocalHostFacts;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
-  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null } | null>;
+  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string } | null>;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
    *  Required (workspaces-o9o.185): the real reader reads every live process's environment, so no default can reach it unasked. */
   readSeatProcesses: () => SeatProcess[] | null;
@@ -438,6 +440,11 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
     };
   }
 
+  if (!Array.isArray(liveIds)) {
+    return { name, status: "skipped", message: `Live topology for '${rigName}' could not be read; conformance unknown.`,
+      reason: "Absence of live data is not evidence of conformance, so this is reported as unknown rather than passing.", fix: liveIds.whatToDo };
+  }
+
   const result = compareSpecToLive(topologyFromRigSpec(spec as never), topologyFromLiveLogicalIds(liveIds));
   if (result.conforms) {
     return {
@@ -472,6 +479,26 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
     .option("--spec <path>", "Rig spec to check against the running rig of the same name (spec-vs-live topology)")
     .option("--no-seat-shell", "Skip the host check that starts one login shell the way a seat launch does")
     .action(async (opts: { json?: boolean; spec?: string; seatShell?: boolean }) => {
+      const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string } | null> => {
+        const base = depsOverride?.topologyBase ?? homeDaemonBase();
+        if (base === null) return null;
+        const refusal = async (response: Response) => {
+          const hint = refusalHintLine(await response.json().catch(() => null));
+          return hint ? { whatToDo: hint.slice("what to do: ".length) } : null;
+        };
+        try {
+          const protectedFetch = new DaemonClient(base).homeFetch();
+          const rigsRes = await protectedFetch(`${base}/api/rigs`);
+          if (!rigsRes.ok) return rigsRes.status === 403 ? await refusal(rigsRes) : null;
+          const rigs = (await rigsRes.json()) as Array<{ id?: string; name?: string }>;
+          const rig = rigs.find((r) => r.name === rigName);
+          if (!rig?.id) return null;
+          const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`);
+          if (!nodesRes.ok) return nodesRes.status === 403 ? await refusal(nodesRes) : null;
+          const nodes = (await nodesRes.json()) as Array<{ logicalId?: string | null }>;
+          return nodes.map((n) => n.logicalId ?? "");
+        } catch { return null; }
+      } };
       const deps: DoctorDeps = depsOverride ?? {
         exists: existsSync,
         baseDir: import.meta.dirname,
@@ -494,25 +521,9 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           // workspaces-glpc: protected only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another); no token since 06u5.
           return fetchProtectedDoctorHostRows(base, input);
         },
-        fetchLiveLogicalIds: async (rigName: string): Promise<string[] | null> => {
-          const base = homeDaemonBase(); // workspaces-o9o.181: as above
-          if (base === null) return null;
-          try {
-            const protectedFetch = new DaemonClient(base).homeFetch(); // workspaces-8m9u: the one home-token chokepoint
-            const rigsRes = await protectedFetch(`${base}/api/rigs`);
-            if (!rigsRes.ok) return null;
-            const rigs = (await rigsRes.json()) as Array<{ id?: string; name?: string }>;
-            const rig = rigs.find((r) => r.name === rigName);
-            if (!rig?.id) return null;
-            const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`);
-            if (!nodesRes.ok) return null;
-            const nodes = (await nodesRes.json()) as Array<{ logicalId?: string | null }>;
-            return nodes.map((n) => n.logicalId ?? "");
-          } catch {
-            return null;
-          }
-        },
+        fetchLiveLogicalIds: topology.fetchLiveLogicalIds,
       };
+      if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;
 
       // Only the newly added provider probes inherit setup's timeout.
       const providerChecks = checkProviderReadiness(depsOverride ?? {

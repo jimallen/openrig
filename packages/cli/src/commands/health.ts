@@ -20,6 +20,7 @@ import {
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { identityRoutingHint, resolveIdentitySource } from "./whoami.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
@@ -127,6 +128,7 @@ function emitError(error: HealthCliError, json: boolean): void {
     console.error(`Error: ${error.message}`);
     console.error(`  Next inspection: ${error.nextInspection}`);
     if (error.hint) console.error(`  ${error.hint}`);
+    printRefusalHint(error.details);
   }
   process.exitCode = 1;
 }

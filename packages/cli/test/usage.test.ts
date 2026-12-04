@@ -128,6 +128,13 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
   });
 
   describe.each(["top", "series", "cost"])("usage %s HTTP errors", (command) => {
+    it.each([false, true])("preserves refusal guidance (json=%s)", async (json) => {
+      failure = { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
+      const { logs, errors, exitCode } = await run([command, ...(json ? ["--json"] : [])], runningDeps(port));
+      expect(exitCode).toBe(1);
+      if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject(failure.data);
+      else expect(errors.join("\n")).toContain("Connect the violet observatory.");
+    });
     it.each([400, 503])("keeps an HTTP %s response intact on stdout with --json", async (status) => {
       failure = { status, data: { code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." } };
       const { logs, errors, exitCode } = await run([command, "--json"], runningDeps(port));

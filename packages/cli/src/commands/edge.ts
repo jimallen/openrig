@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import { resolveRigHandle } from "../rig-handle.js";
 import type { StatusDeps } from "./status.js";
@@ -46,7 +47,10 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
         { from, to, kind: opts.kind, reason: opts.reason, operator: opts.operator });
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (res.status >= 400 || !res.data.ok) {
-        if (!opts.json) console.error(res.data.message ?? res.data.error ?? `Edge add failed (HTTP ${res.status})`);
+        if (!opts.json) {
+          console.error(res.data.message ?? res.data.error ?? `Edge add failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 1;
         return;
       }
@@ -63,7 +67,10 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       const res = await target.client.get<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`);
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (res.status >= 400 || !res.data.ok) {
-        if (!opts.json) console.error(res.data.message ?? res.data.error ?? `Edge list failed (HTTP ${res.status})`);
+        if (!opts.json) {
+          console.error(res.data.message ?? res.data.error ?? `Edge list failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 1;
         return;
       }

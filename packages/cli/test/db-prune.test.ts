@@ -6,6 +6,19 @@ afterEach(() => {
 });
 
 describe("rig db prune (workspaces-vxhz)", () => {
+  it.each([false, true])("preserves daemon refusal guidance (json=%s)", async (json) => {
+    const lines: string[] = [];
+    const client = {
+      get<T>() {
+        return Promise.resolve({ status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } as unknown as T });
+      },
+    };
+    const cmd = dbCommand({ client, write: (line) => lines.push(line), writeErr: (line) => lines.push(line) });
+    await cmd.parseAsync(["node", "db", "prune", "--dry-run", ...(json ? ["--json"] : [])]);
+    expect(process.exitCode).toBe(1);
+    expect(lines.join("\n")).toContain("Connect the violet observatory.");
+  });
+
   it("refuses without --dry-run and points to the operator for offline VACUUM without advising rig daemon stop (workspaces-ku1o)", async () => {
     const errLines: string[] = [];
     const cmd = dbCommand({ writeErr: (l) => errLines.push(l) });

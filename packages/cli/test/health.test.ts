@@ -115,6 +115,29 @@ const LIST = {
 };
 
 describe("rig health — daemon-backed read-only projection", () => {
+  it.each([
+    ["identity", []],
+    ["list", ["--seat", "node-a"]],
+    ["explain", ["explain", "finding-a"]],
+  ])("%s preserves daemon refusal guidance in human output", async (_name, args) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    const deps = { ...runningDeps(1), clientFactory: () => client };
+    const human = await run(args, deps);
+    expect(human.exitCode).toBe(1);
+    expect(human.errors.join("\n")).toContain(body.what_to_do);
+  });
+  it.each([
+    ["identity", []],
+    ["list", ["--seat", "node-a"]],
+    ["explain", ["explain", "finding-a"]],
+  ])("%s preserves daemon refusal guidance in JSON output", async (_name, args) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    const result = await run([...args, "--json"], { ...runningDeps(1), clientFactory: () => client });
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ details: body });
+  });
   let server: http.Server;
   let port: number;
   const seen: string[] = [];

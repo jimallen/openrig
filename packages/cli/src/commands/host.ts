@@ -19,6 +19,7 @@ import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTar
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -214,7 +215,9 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
     const health = await deps.httpGet(`${(host as HttpHostEntry).url}/healthz`);
     if (health.status === 401 || health.status === 403) {
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
-      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
+      let hint: string | null = null;
+      try { hint = refusalHintLine(JSON.parse(health.body)); } catch { /* Older daemons may not return JSON. */ }
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? hint.slice("what to do: ".length) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
@@ -555,7 +558,11 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (res.status !== 200 || res.data?.error) {
-        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
+        else {
+          console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 1;
         return;
       }
@@ -602,7 +609,11 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (res.status !== 200 || res.data?.error) {
-        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
+        else {
+          console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+          printRefusalHint(res.data);
+        }
         process.exitCode = 1;
         return;
       }
