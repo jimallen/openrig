@@ -127,6 +127,9 @@ describe("lwpv: the identity lock pruner", () => {
     const liveDb = join(dir, "live.sqlite");
     expect((await claimInChild(liveDb, root)).kind).toBe("owned");
     const liveLock = join(root, identityLockName(identityOf(liveDb)));
+    // The live holder's journal, made at its BEGIN EXCLUSIVE: P1 says the pruner touches none of a held lock's files (verify-sec N1).
+    const liveJournal = `${liveLock}-journal`;
+    const liveJournalInode = inodeOf(liveJournal);
 
     const report = prune(root);
 
@@ -134,6 +137,7 @@ describe("lwpv: the identity lock pruner", () => {
     expect(report.held).toEqual([identityLockName(identityOf(liveDb))]);
     for (const gone of [released.lock, killedLock, `${killedLock}-journal`]) expect(existsSync(gone)).toBe(false);
     expect(existsSync(liveLock)).toBe(true);
+    expect(inodeOf(liveJournal)).toBe(liveJournalInode);
     const third = createDatabaseOwnershipClaim(() => Database, () => root, { waitBusy: () => {} })(alias(liveDb), { waitMs: 0 });
     expect(third).toEqual({ kind: "owned_elsewhere", lockPath: liveLock });
   });
