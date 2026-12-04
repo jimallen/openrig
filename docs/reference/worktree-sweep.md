@@ -121,6 +121,10 @@ rig worktree gc --merged --older-than 24h --into release-7      # merged into a 
 - **Merged.** HEAD is an ancestor of the target, or every commit of HEAD is patch-equivalent on it (`git cherry` prints no `+`
   line), so a unit that was rebased or cherry-picked onto the target counts. The target is `origin/HEAD` unless `--into <branch>`
   names one; a local branch is never guessed.
+- **Owner-gone mode.** The command printed for a sweep's `SAFE_TO_REMOVE` row uses `--owner-gone`. In this mode the marker must name
+  a valid owner absent from every active and archived rig known to the local daemon; GC rechecks the marker and inventory before removal.
+  A missing or malformed marker or unavailable inventory keeps the tree, as does an existing owner. The mode also requires HEAD to be
+  an ancestor of the target and at least 24 hours of inactivity. Without this flag, the existing GC rules apply.
 - **Reachable.** Every commit must stay reachable from a ref that survives: the tree's own branch (gc never deletes a branch) or
   another ref. A detached HEAD that no other ref contains is kept (`unreachable-after-removal`).
 - **The race.** Each tree judged removable is read and judged again just before the remove. Any reason then keeps it, prefixed

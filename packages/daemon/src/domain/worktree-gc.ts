@@ -25,7 +25,8 @@ export type GcKeepCode =
   | "patch-check-failed"
   | "unreachable-after-removal"
   | "reachability-unreadable"
-  | "changed-since-check";
+  | "changed-since-check"
+  | "owner-present";
 
 export interface GcKeepReason {
   code: GcKeepCode;
@@ -68,6 +69,8 @@ export interface GcPolicy extends RemovalPolicy {
   apply: boolean;
   /** Only the trees this seat owns (workspaces-2kk9 U3, `--owner`): its session name or node id, as seatOwnsTree matches it. */
   owner?: string;
+  /** Recheck the sweep's owner-gone verdict, including its 24-hour and ancestry bounds. */
+  ownerGone?: boolean;
 }
 
 /** Whether a tree belongs to a seat (workspaces-2kk9 U3). */
@@ -98,7 +101,10 @@ export function ownerScopeOf(marker: Read<string | null> | undefined, seat: stri
 export interface WorktreeGcInventory { list(): Promise<Read<GcInventory>> }
 export interface WorktreeGcFactsReader { read(tree: GcListedTree): Promise<GcTreeFacts> }
 export interface WorktreeRemover { remove(tree: GcListedTree): Promise<Read<void>> }
+/** Re-read the owner marker and the complete seat inventory; any uncertainty is an error. */
+export interface WorktreeOwnerPresence { check(tree: GcListedTree): Promise<{ ok: true; present: boolean } | { ok: false; error: string }> }
 export interface WorktreeGcPorts {
+  ownerPresence: WorktreeOwnerPresence;
   inventory: WorktreeGcInventory;
   facts: WorktreeGcFactsReader;
   remover: WorktreeRemover;
@@ -136,11 +142,11 @@ export function scopeKeepReasons(tree: GcListedTree, inventory: GcInventory): Gc
 }
 
 /** The judgement for a tree in scope: every KEEP reason that holds. An empty list means gc may remove it. */
-export function gcKeepReasons(facts: GcTreeFacts, policy: RemovalPolicy): GcKeepReason[] {
+export function gcKeepReasons(facts: GcTreeFacts, policy: RemovalPolicy, ownerGone = false): GcKeepReason[] {
   const reasons: GcKeepReason[] = [];
   for (const r of removalKeepReasons(facts.removal, policy)) {
     if (r.code === "not-merged") {
-      if (facts.patchEquivalent.ok && facts.patchEquivalent.value) continue;
+      if (!ownerGone && facts.patchEquivalent.ok && facts.patchEquivalent.value) continue;
       reasons.push(r);
       if (!facts.patchEquivalent.ok) reasons.push({ code: "patch-check-failed", detail: facts.patchEquivalent.error });
     } else reasons.push(r);
@@ -155,6 +161,7 @@ export function gcKeepReasons(facts: GcTreeFacts, policy: RemovalPolicy): GcKeep
 /** The inbound use case: judge every listed tree, and with apply remove each one that is still removable when read again. With an owner, only
  *  that seat's trees are judged, reported or removed; one whose marker could not be read is reported KEPT with the reason, and never removed. */
 export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcPolicy): Promise<GcReport> {
+  const effectivePolicy = policy.ownerGone ? { ...policy, olderThanMs: Math.max(policy.olderThanMs, 86_400_000) } : policy;
   const listed = await ports.inventory.list();
   if (!listed.ok) return { error: listed.error, worktrees: [] };
   const report: GcReport = { error: null, worktrees: [] };
@@ -170,12 +177,19 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
     const verdict: GcVerdict = { path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept", reasons: scopeKeepReasons(tree, listed.value) };
     report.worktrees.push(verdict);
     if (verdict.reasons.length > 0) continue;
-    verdict.reasons = gcKeepReasons(await ports.facts.read(tree), policy);
+    verdict.reasons = gcKeepReasons(await ports.facts.read(tree), effectivePolicy, policy.ownerGone);
     if (verdict.reasons.length > 0) continue;
+    const firstOwner = policy.ownerGone ? await checkOwnerPresence(ports.ownerPresence, tree) : null;
+    if (firstOwner !== null) { verdict.reasons = [firstOwner]; continue; }
     if (!policy.apply) { verdict.outcome = "would-remove"; continue; }
-    const again = gcKeepReasons(await ports.facts.read(tree), policy);
+    const again = gcKeepReasons(await ports.facts.read(tree), effectivePolicy, policy.ownerGone);
     if (again.length > 0) {
       verdict.reasons = [{ code: "changed-since-check", detail: `changed after it was judged removable: ${again.map((r) => r.code).join(", ")}` }, ...again];
+      continue;
+    }
+    const nextOwner = policy.ownerGone ? await checkOwnerPresence(ports.ownerPresence, tree) : null;
+    if (nextOwner !== null) {
+      verdict.reasons = [{ code: "changed-since-check", detail: "owner presence changed or could not be verified after the first check" }, nextOwner];
       continue;
     }
     const removed = await ports.remover.remove(tree);
@@ -183,4 +197,14 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
     else verdict.reasons = [{ code: "remove-refused", detail: removed.error }];
   }
   return report;
+}
+
+async function checkOwnerPresence(port: WorktreeOwnerPresence, tree: GcListedTree): Promise<GcKeepReason | null> {
+  try {
+    const result = await port.check(tree);
+    if (!result.ok) return { code: "owner-unreadable", detail: result.error };
+    return result.present ? { code: "owner-present", detail: "the owner seat still exists" } : null;
+  } catch (err) {
+    return { code: "owner-unreadable", detail: err instanceof Error ? err.message : String(err) };
+  }
 }

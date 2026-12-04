@@ -6,7 +6,10 @@
 // no recursive delete of a computed path (the delete is `git worktree remove` without --force); --dry-run deletes nothing.
 // Every test drives REAL git on private temp repositories through the CLI program; the process probe and the clock are the real ones, so
 // each tree is aged by setting its git-dir timestamps back ten days.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { serve, type ServerType } from "@hono/node-server";
+import { createDaemon } from "../../daemon/src/startup.js";
+import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -14,6 +17,7 @@ import * as path from "node:path";
 import type { Command } from "commander";
 import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
+import type { WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
 
 const savedEnv: Record<string, string | undefined> = {};
 beforeAll(() => {
@@ -77,6 +81,8 @@ function makeFixture(): Fixture {
       const at = opts.at ?? path.join(repo, ".rig-worktrees", name);
       if (opts.detach) git(repo, "worktree", "add", "--detach", at);
       else git(repo, "worktree", "add", "-b", name, at);
+      const gitDir = git(at, "rev-parse", "--path-format=absolute", "--git-dir");
+      fs.writeFileSync(path.join(gitDir, "openrig-owner"), "session=fixture@rig\nnode=\n");
       return at;
     },
     commit: (tree, file) => {
@@ -103,8 +109,8 @@ function makeFixture(): Fixture {
 interface Verdict { path: string; branch: string | null; outcome: "would-remove" | "removed" | "kept"; reasons: { code: string; detail: string }[] }
 interface Report { apply: boolean; owner?: string | null; repos: { repo: string; error: string | null; worktrees: Verdict[] }[] }
 
-async function gc(args: string[]): Promise<{ out: string; exitCode: number | undefined; report: Report | null }> {
-  const p: Command = createProgram();
+async function gc(args: string[], seatInventory: WorktreeSeatInventory | null = { read: () => Promise.resolve({ ok: true as const, value: { sessions: [], nodeIds: [] } }) }): Promise<{ out: string; exitCode: number | undefined; report: Report | null }> {
+  const p: Command = createProgram(seatInventory === null ? {} : { worktreeSeatInventory: seatInventory });
   p.exitOverride();
   const logs: string[] = [];
   const log = console.log;
@@ -337,7 +343,7 @@ describe("workspaces-hcp4: the merge proof and reachability (rulings Q1, Q2)", (
 describe("workspaces-hcp4: gc deletes only through git worktree remove, never with --force (threat: no recursive delete of a computed path)", () => {
   it("gc's source files make no file-system delete call and pass no --force; the remover's argv is there exactly once", () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-    const files = ["packages/cli/src/worktree-gc.ts", "packages/daemon/src/domain/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
+    const files = ["packages/cli/src/worktree-gc.ts", "packages/cli/src/worktree-seat-inventory.ts", "packages/daemon/src/domain/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
     const lines = files.flatMap((file) => fs.readFileSync(path.join(repoRoot, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
     const DELETE = /\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|trash)\s*\(|["'`](--force|-f|--force-force)["'`]/;
     const hits = lines.filter((l) => DELETE.test(l.text)).map((l) => `${l.file}:${l.line}: ${l.text.trim()}`);
@@ -352,7 +358,7 @@ describe("workspaces-hcp4: gc deletes only through git worktree remove, never wi
 // written here, over whatever a PATH git shim wrote at `worktree add`, so the test owns every tree's ownership.
 describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
   const SEAT = "build-arch@openrig";
-  const NODE = "01NODEARCH";
+  const NODE = "01M8NX6AYH5V8XB1ZQJ356XVAN";
   const mark = (tree: string, text: string): string => {
     const file = path.join(git(tree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
     fs.writeFileSync(file, text);
@@ -374,7 +380,7 @@ describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
       return tree;
     };
     const t = { mine: made("mine"), theirs: made("theirs"), unmarked: made("unmarked") };
-    mark(t.mine, owned(SEAT, "01OTHER"));
+    mark(t.mine, owned(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAP"));
     mark(t.theirs, owned("build-impl@openrig", NODE));
     unmark(t.unmarked);
     for (const tree of Object.values(t)) f.age(tree);
@@ -414,7 +420,7 @@ describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
   it.skipIf(process.getuid?.() === 0)("a marker that cannot be read keeps its tree, with the reason (skipped as root, which reads any mode)", async () => {
     const f = makeFixture();
     const t = three(f);
-    const file = mark(t.unmarked, owned(SEAT, "01OTHER"));
+    const file = mark(t.unmarked, owned(SEAT, "01M8NX6AYH5V8XB1ZQJ356XVAP"));
     fs.chmodSync(file, 0o000);
     try {
       const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner", SEAT, "--json"]);
@@ -446,5 +452,104 @@ describe("workspaces-2kk9 U3: rig worktree gc --owner", () => {
     expect(res.exitCode).toBe(2);
     expect(res.out).toContain("--owner needs a seat");
     expect(Object.values(t).every((tree) => fs.existsSync(tree))).toBe(true);
+  });
+});
+
+
+describe("workspaces-2kk9: gc rechecks owner presence", () => {
+  it("uses the recorded private daemon to keep active and archived owners, then permits removal after both are gone", async () => {
+    const f = makeFixture();
+    const home = path.join(f.root, "openrig-home");
+    fs.mkdirSync(home);
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+    vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
+    const daemon = await createDaemon({ dbPath: ":memory:", terminalBearerToken: "fixture-token" });
+    let server!: ServerType;
+    try {
+      const activeRig = daemon.deps.rigRepo.createRig("active-gc");
+      const active = daemon.deps.rigRepo.addNode(activeRig.id, logicalId("build.active"));
+      const archivedRig = daemon.deps.rigRepo.createRig("archived-gc");
+      const archived = daemon.deps.rigRepo.addNode(archivedRig.id, logicalId("build.archived"));
+      expect(daemon.deps.rigRepo.archiveRig(archivedRig.id)).toBe(true);
+      const activeTree = f.add("active-owner"), archivedTree = f.add("archived-owner");
+      for (const [tree, owner] of [[activeTree, active], [archivedTree, archived]] as const) {
+        const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
+        fs.writeFileSync(path.join(dir, "openrig-owner"), `node=${owner.id}\n`);
+        f.age(tree);
+      }
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
+      const kept = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], null);
+      expect(codes(verdictOf(kept.report, activeTree))).toContain("owner-present");
+      expect(codes(verdictOf(kept.report, archivedTree))).toContain("owner-present");
+      expect(fs.existsSync(activeTree)).toBe(true);
+      expect(fs.existsSync(archivedTree)).toBe(true);
+      expect((await daemon.deps.rigLifecycleService!.removeNode(activeRig.id, active.id)).ok).toBe(true);
+      expect((await daemon.deps.rigLifecycleService!.removeNode(archivedRig.id, archived.id)).ok).toBe(true);
+      const removed = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], null);
+      expect(verdictOf(removed.report, activeTree)?.outcome).toBe("removed");
+      expect(verdictOf(removed.report, archivedTree)?.outcome).toBe("removed");
+    } finally {
+      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
+  it("keeps a private tree when its owner returns after the first check", async () => {
+    const f = makeFixture();
+    const t = f.add("owner-returned");
+    f.age(t);
+    let reads = 0;
+    const seats: WorktreeSeatInventory = { read: () => Promise.resolve({ ok: true, value: { sessions: ++reads === 1 ? [] : ["fixture@rig"], nodeIds: [] } }) };
+    const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], seats);
+    expect(verdictOf(result.report, t)?.outcome).toBe("kept");
+    expect(codes(verdictOf(result.report, t))).toEqual(["changed-since-check", "owner-present"]);
+    expect(reads).toBe(2);
+    expect(fs.existsSync(t)).toBe(true);
+  });
+
+  it("rereads the marker before removal", async () => {
+    const f = makeFixture();
+    const t = f.add("owner-changed");
+    f.age(t);
+    const marker = path.join(git(t, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    let reads = 0;
+    const seats: WorktreeSeatInventory = { read: () => {
+      reads++;
+      if (reads === 1) fs.writeFileSync(marker, "session=returned@rig\n");
+      return Promise.resolve({ ok: true, value: { sessions: ["returned@rig"], nodeIds: [] } });
+    } };
+    const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], seats);
+    expect(codes(verdictOf(result.report, t))).toEqual(["changed-since-check", "owner-present"]);
+    expect(reads).toBe(2);
+    expect(fs.existsSync(t)).toBe(true);
+  });
+
+  it("keeps a private tree when the inventory fails at the second check", async () => {
+    const f = makeFixture();
+    const t = f.add("inventory-failed");
+    f.age(t);
+    let reads = 0;
+    const seats: WorktreeSeatInventory = { read: () => Promise.resolve(++reads === 1
+      ? { ok: true, value: { sessions: [], nodeIds: [] } } : { ok: false, error: "inventory unavailable" }) };
+    const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], seats);
+    expect(codes(verdictOf(result.report, t))).toEqual(["changed-since-check", "owner-unreadable"]);
+    expect(fs.existsSync(t)).toBe(true);
+  });
+
+  it.each(["missing", "invalid UTF-8", "malformed session"] as const)("keeps a private tree with a %s marker", async (kind) => {
+    const f = makeFixture();
+    const t = f.add("unverifiable");
+    f.age(t);
+    const marker = path.join(git(t, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    if (kind === "missing") fs.unlinkSync(marker);
+    else fs.writeFileSync(marker, kind === "invalid UTF-8" ? Buffer.from([0x73, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x3d, 0xff, 0x0a]) : "session=@rig\n");
+    const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"]);
+    expect(verdictOf(result.report, t)?.outcome).toBe("kept");
+    expect(codes(verdictOf(result.report, t))).toEqual(["owner-unreadable"]);
+    expect(fs.existsSync(t)).toBe(true);
   });
 });

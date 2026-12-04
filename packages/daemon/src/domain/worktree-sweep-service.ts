@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
+  nextCommand, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { KeepReason } from "./worktree-removal.js";
@@ -102,6 +102,12 @@ export class WorktreeSweepService {
   private stopped = false;
 
   constructor(private readonly ports: WorktreeSweepPorts) {}
+
+  /** A fresh snapshot of every known seat, including stopped and archived rigs. */
+  existingSeatInventory(): { sessions: string[]; nodeIds: string[] } {
+    const seats = this.ports.existingSeats();
+    return { sessions: [...seats.sessions], nodeIds: [...seats.nodeIds] };
+  }
 
   /** Subscribe to the trigger events and schedule a daemon-start sweep for every rig. Returns at once. */
   start(): void {
@@ -215,7 +221,7 @@ export class WorktreeSweepService {
           try {
             const reasons = await this.ports.assessRemoval(repo, tree, listing, processes);
             rows.push(reasons.length ? { ...row, why: `owner absent; not safe to remove: ${reasons.map((r) => r.detail).join("; ")}` }
-              : { ...row, cls: "SAFE_TO_REMOVE" as const, why: `owner absent from every rig; clean and merged into ${repo.mergeTarget}; removal checks passed at sweep time` });
+              : { ...row, cls: "SAFE_TO_REMOVE" as const, command: nextCommand("SAFE_TO_REMOVE", repo, row.path), why: `owner absent from every rig; clean and merged into ${repo.mergeTarget}; removal checks passed at sweep time` });
           } catch (err) {
             rows.push({ ...row, cls: "UNREADABLE" as const, why: `removal checks failed: ${message(err)}` });
           }

@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { parseDuration, renderSweepReport, sweepWorktrees, type SweepReport } from "../worktree-sweep.js";
+import type { WorktreeSeatInventory } from "../worktree-seat-inventory.js";
 import { gcWorktrees, renderGcReport, type GcRunReport } from "../worktree-gc.js";
 
 /**
@@ -15,7 +16,7 @@ function ownerArgOk(owner: string | undefined): boolean {
   return false;
 }
 
-export function worktreeCommand(): Command {
+export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
   const cmd = new Command("worktree").description("Git worktree hygiene for the checkouts seats leave behind");
 
   cmd
@@ -56,7 +57,7 @@ export function worktreeCommand(): Command {
   cmd
     .command("gc")
     .description(
-      "Remove (or with --dry-run, report) the repo's linked worktrees under <main checkout>/.rig-worktrees that are merged into the target (an ancestor, or every commit patch-equivalent), whose every commit stays reachable from a surviving ref, and that are clean, unlocked, not in use and older than --older-than. Opt-in: --merged and --older-than are both required. Removes with `git worktree remove` (never --force); branches are never deleted; nothing outside .rig-worktrees or behind a symlink is touched.",
+      "Remove (or with --dry-run, report) linked worktrees that pass the merged, reachability, cleanliness and age checks. Opt-in: --merged and --older-than are both required. Removes with `git worktree remove` (never --force); branches are never deleted; nothing outside .rig-worktrees or behind a symlink is touched.",
     )
     .option("--repo <path>", "Repository to collect (repeatable; defaults to the repo containing the current directory)", (v: string, acc: string[]) => [...acc, v], [] as string[])
     .option("--merged", "Required: remove only worktrees merged into the target")
@@ -64,8 +65,9 @@ export function worktreeCommand(): Command {
     .option("--into <branch>", "The integration branch to be merged into, named explicitly (default: the remote default branch, origin/HEAD)")
     .option("--dry-run", "Report what would be removed; remove nothing")
     .option("--owner <seat>", "Only the worktrees whose owner marker names this seat: its session name (e.g. build-arch@openrig) or node id. Every other tree is left out of the report and is never removed; one whose marker cannot be read is kept, with the reason")
+    .option("--owner-gone", "Recheck the sweep owner-gone rule: readable absent owner, at least 24h old, and HEAD an ancestor of the target")
     .option("--json", "JSON output for agents")
-    .action(async (opts: { repo: string[]; merged?: boolean; olderThan?: string; into?: string; dryRun?: boolean; owner?: string; json?: boolean }) => {
+    .action(async (opts: { repo: string[]; merged?: boolean; olderThan?: string; into?: string; dryRun?: boolean; owner?: string; ownerGone?: boolean; json?: boolean }) => {
       if (!ownerArgOk(opts.owner)) return;
       if (opts.merged !== true || opts.olderThan === undefined) {
         console.error("rig worktree gc is opt-in: pass both --merged and --older-than <duration> (e.g. --merged --older-than 24h). Nothing was removed.");
@@ -86,10 +88,12 @@ export function worktreeCommand(): Command {
         return;
       }
       const report: GcRunReport = await gcWorktrees({
+        seatInventory,
         repos: opts.repo.length > 0 ? opts.repo : [process.cwd()],
         into: opts.into,
         olderThanMs,
         apply: opts.dryRun !== true,
+        ownerGone: opts.ownerGone,
         ...(opts.owner === undefined ? {} : { owner: opts.owner.trim() }),
       });
       if (opts.json) console.log(JSON.stringify(report, null, 2));

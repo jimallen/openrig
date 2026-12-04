@@ -1,6 +1,5 @@
-// workspaces-hcp4: `rig worktree gc`, the adapters of the gc use case's three ports (domain/worktree-gc.ts). Local and daemon-free, like
-// `rig worktree sweep`, whose git and process probes it reads the facts through (readTreeFacts), so both commands judge a tree on the same
-// facts. The judgement is the domain's; this file only reads and removes.
+// workspaces-hcp4: `rig worktree gc`, adapters for the GC use case (domain/worktree-gc.ts). Git and process facts are read locally;
+// owner absence comes from the local daemon. The judgement is the domain's; this file only reads and removes.
 //
 //  - Inventory: `git worktree list --porcelain` from the main checkout, each registered path resolved (fs.realpath), and
 //    <main checkout>/.rig-worktrees resolved.
@@ -11,18 +10,21 @@
 
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { collectMergedWorktrees, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
+import { collectMergedWorktrees, parseOwnerMarker, validOwnerMarker, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
+import type { WorktreeSeatInventory } from "./worktree-seat-inventory.js";
 import {
   defaultCwdProbe, git, ownerMarkerOf, ownerScope, parseWorktreeList, readOwnerMarkers, readTreeFacts, realpathOr, resolveTarget,
   type CwdProbeResult, type ListedWorktree, type SweepOptions,
 } from "./worktree-sweep.js";
 
 export interface GcOptions {
+  seatInventory: WorktreeSeatInventory;
   repos: string[];
   /** The integration branch a tree must be merged into, named explicitly; the default is the remote default branch (origin/HEAD). */
   into?: string;
   olderThanMs: number;
   apply: boolean;
+  ownerGone?: boolean;
   /** Only the trees this seat owns: its session name or node id, as its owner marker records them (workspaces-2kk9 U3). */
   owner?: string;
   /** Injectable for tests; the default reads every process's cwd. */
@@ -125,6 +127,19 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
   const sweepOpts: SweepOptions = { repos: [repo], olderThanMs: opts.olderThanMs, apply: false };
 
   const ports: WorktreeGcPorts = {
+    ownerPresence: {
+      check: async (tree) => {
+        const marker = ownerMarkerOf(await readOwnerMarkers(commonDir), tree.registeredPath);
+        if (!marker.ok) return { ok: false, error: marker.error };
+        if (marker.value === null || !validOwnerMarker(marker.value)) return { ok: false, error: "owner marker is missing or malformed" };
+        const owner = parseOwnerMarker(marker.value);
+        if (!owner) return { ok: false, error: "owner marker names no owner" };
+        const seats = await opts.seatInventory.read();
+        if (!seats.ok) return seats;
+        return { ok: true, present: (owner.session !== null && seats.value.sessions.includes(owner.session))
+          || (owner.node !== null && seats.value.nodeIds.includes(owner.node)) };
+      },
+    },
     inventory: {
       list: async () => {
         const trees: GcListedTree[] = [];
@@ -165,7 +180,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
     },
   };
 
-  const result = await collectMergedWorktrees(ports, { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: (opts.now ?? Date.now)(), apply: opts.apply,
+  const result = await collectMergedWorktrees(ports, { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: (opts.now ?? Date.now)(), apply: opts.apply, ownerGone: opts.ownerGone,
     ...(opts.owner === undefined ? {} : { owner: opts.owner }) });
   report.error = result.error;
   report.worktrees = result.worktrees;

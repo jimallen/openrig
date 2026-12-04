@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from "vitest";
+import { worktreeSeatInventory, type WorktreeSeatInventoryDeps } from "../src/worktree-seat-inventory.js";
+
+function fixture(over: Partial<WorktreeSeatInventoryDeps> = {}) {
+  const request = vi.fn(() => Promise.resolve({ status: 200, data: { sessions: ["stopped@rig"], nodeIds: ["01M8NX6AYH5V8XB1ZQJ356XVAN"] } }));
+  return { request, inventory: worktreeSeatInventory({ recordedUrl: () => "http://127.0.0.1:7433", localAddresses: () => [], request, ...over }) };
+}
+
+describe("GC seat inventory adapter", () => {
+  it("reads the recorded local daemon on every call", async () => {
+    const { request, inventory } = fixture();
+    expect(await inventory.read()).toEqual({ ok: true, value: { sessions: ["stopped@rig"], nodeIds: ["01M8NX6AYH5V8XB1ZQJ356XVAN"] } });
+    await inventory.read();
+    expect(request.mock.calls).toEqual([["http://127.0.0.1:7433"], ["http://127.0.0.1:7433"]]);
+  });
+  it("refuses an unrecorded or remote daemon without a request", async () => {
+    for (const recordedUrl of [() => undefined, () => "http://192.0.2.1:7433"]) {
+      const { request, inventory } = fixture({ recordedUrl });
+      expect((await inventory.read()).ok).toBe(false);
+      expect(request).not.toHaveBeenCalled();
+    }
+  });
+  it.each([
+    { status: 404, data: {} }, { status: 200, data: {} }, { status: 200, data: { sessions: [1], nodeIds: [] } },
+  ])("fails closed on an unavailable or malformed response", async (response) => {
+    const { inventory } = fixture({ request: () => Promise.resolve(response) });
+    expect((await inventory.read()).ok).toBe(false);
+  });
+  it("fails closed when the daemon request throws", async () => {
+    const { inventory } = fixture({ request: () => Promise.reject(new Error("offline")) });
+    expect(await inventory.read()).toEqual({ ok: false, error: "offline" });
+  });
+});

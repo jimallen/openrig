@@ -2,7 +2,7 @@
 // escaping of on-disk text, the row cap, and the fingerprint the ledger compares.
 import { describe, expect, it } from "vitest";
 import {
-  SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
+  SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo, validOwnerMarker,
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { within } from "../src/domain/worktree-removal.js";
@@ -10,7 +10,7 @@ import { within } from "../src/domain/worktree-removal.js";
 const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
 const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
 const noProcs: ProcessCwds = { ok: true, cwds: [] };
-const marker = "session=build-impl@openrig\nnode=n-1\ncreated=2026-11-25T10:00:00Z\n";
+const marker = "session=build-impl@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\ncreated=2026-11-25T10:00:00Z\n";
 
 function tree(over: Partial<WorktreeFacts> = {}): WorktreeFacts {
   return {
@@ -36,14 +36,14 @@ describe("worktree sweep core: one class per tree, in precedence order", () => {
     ["UNREADABLE", tree({ ownerMarker: null, factError: "owner marker: EACCES" })],
     ["DIRTY", tree({ dirtyEntries: 2 })],
     ["UNKNOWN_OWNER", tree({ ownerMarker: null })],
-    ["UNKNOWN_OWNER", tree({ ownerMarker: "created=2026-11-25T10:00:00Z\n" })],
+    ["UNREADABLE", tree({ ownerMarker: "created=2026-11-25T10:00:00Z\n" })],
   ] as const)("%s", (expected, t) => {
     expect(cls(t)).toBe(expected);
   });
 
   it("LIVE by the owner's session, by its node id, or by a process inside; a process in a sibling with a longer name is not inside", () => {
     expect(cls(tree(), { sessions: new Set(["build-impl@openrig"]), nodeIds: new Set() })).toBe("LIVE");
-    expect(cls(tree(), { sessions: new Set(), nodeIds: new Set(["n-1"]) })).toBe("LIVE");
+    expect(cls(tree(), { sessions: new Set(), nodeIds: new Set(["01M8NX6AYH5V8XB1ZQJ356XVAN"]) })).toBe("LIVE");
     expect(cls(tree({ ownerMarker: null }), none, { ok: true, cwds: ["/r/.rig-worktrees/t1/packages/daemon"] })).toBe("LIVE");
     expect(cls(tree(), none, { ok: true, cwds: ["/r/.rig-worktrees/t10"] })).toBe("OWNER_STOPPED");
   });
@@ -71,10 +71,23 @@ describe("worktree sweep core: one class per tree, in precedence order", () => {
 
 describe("worktree sweep core: the owner marker and paths", () => {
   it("parses the shim's three keys and ignores the rest", () => {
-    expect(parseOwnerMarker(marker)).toEqual({ session: "build-impl@openrig", node: "n-1", created: "2026-11-25T10:00:00Z" });
+    expect(parseOwnerMarker(marker)).toEqual({ session: "build-impl@openrig", node: "01M8NX6AYH5V8XB1ZQJ356XVAN", created: "2026-11-25T10:00:00Z" });
     expect(parseOwnerMarker("node=n-2\nx=y\n=z\n")).toEqual({ session: null, node: "n-2", created: null });
     expect(parseOwnerMarker("")).toBeNull();
     expect(parseOwnerMarker("session=\n")).toBeNull();
+  });
+
+  it.each([
+    "session=\uFFFD\n", "session=@rig\n", "session=bad name@rig\n", "node=not-a-node\n",
+    "session=build-impl@rig\nnode=not-a-node\n", "session=a@r\nsession=b@r\n", "created=now\n", "broken-line\n",
+  ])("rejects malformed owner evidence %s", (bad) => {
+    expect(validOwnerMarker(bad)).toBe(false);
+    expect(cls(tree({ ownerMarker: bad }))).toBe("UNREADABLE");
+  });
+  it("accepts a valid session, a valid node, and the shim's empty optional node", () => {
+    expect(validOwnerMarker("session=build-impl@openrig\nnode=\n")).toBe(true);
+    expect(validOwnerMarker("node=01M8NX6AYH5V8XB1ZQJ356XVAN\n")).toBe(true);
+    expect(validOwnerMarker(marker)).toBe(true);
   });
 
   it("a stray is an entry under .rig-worktrees that is no registered tree and holds none; a nested tree's parent folder is not one", () => {
@@ -171,7 +184,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     expect(rows.some((r) => /\b(remove|prune|--apply|rm)\b/.test(r.command))).toBe(false);
     expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b", mergeTarget: "up stream/x" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]!.command)
       .toBe("rig worktree gc --repo '/a b' --merged --older-than 24h --into 'up stream/x' --dry-run");
-    expect(rows[5]!.owner).toBe("build-impl@openrig, node n-1, since 2026-11-25T10:00:00Z");
+    expect(rows[5]!.owner).toBe("build-impl@openrig, node 01M8NX6AYH5V8XB1ZQJ356XVAN, since 2026-11-25T10:00:00Z");
   });
 
   // verify-qa F3: gc with no --into in a repo with no origin/HEAD exits 1 ("cannot determine the merge target"), so no command is printed there.

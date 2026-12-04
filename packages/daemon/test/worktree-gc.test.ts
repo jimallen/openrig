@@ -44,6 +44,7 @@ const POLICY: GcPolicy = { mergeTarget: "origin/main", olderThanMs: 86_400_000, 
 function ports(inv: GcInventory | { error: string }, reads: Record<string, GcTreeFacts[]>, refuse: string[] = []) {
   const calls = { list: 0, read: [] as string[], remove: [] as string[] };
   const p: WorktreeGcPorts = {
+    ownerPresence: { check: () => Promise.resolve({ ok: true, present: false }) },
     inventory: { list: () => { calls.list++; return Promise.resolve("error" in inv ? { ok: false as const, error: inv.error } : { ok: true as const, value: inv }); } },
     facts: { read: (t) => {
       calls.read.push(t.registeredPath);
@@ -60,6 +61,45 @@ function ports(inv: GcInventory | { error: string }, reads: Record<string, GcTre
   return { p, calls };
 }
 const codes = (r: { code: string }[]): string[] => r.map((x) => x.code);
+
+describe("workspaces-2kk9: owner presence at removal", () => {
+  it("keeps patch-equivalent non-ancestors in owner-gone mode while retaining ordinary gc behavior", async () => {
+    const t = tree("patch-equivalent");
+    const f = facts(t.registeredPath, { merge: "not-merged" });
+    const h = ports(inventory([t]), { [t.registeredPath]: [f] });
+    expect((await collectMergedWorktrees(h.p, { ...POLICY, ownerGone: true })).worktrees[0]?.reasons.map((r) => r.code)).toContain("not-merged");
+    expect((await collectMergedWorktrees(h.p, POLICY)).worktrees[0]?.outcome).toBe("removed");
+  });
+  it("enforces the 24-hour floor in owner-gone mode but honors shorter ordinary gc ages", async () => {
+    const t = tree("recent");
+    const f = facts(t.registeredPath);
+    if ("present" in f.removal.directory) f.removal.directory.present.gitDir = { ok: true, value: { operations: [], activity: { ms: POLICY.nowMs - 3_600_000, error: null } } };
+    const h = ports(inventory([t]), { [t.registeredPath]: [f] });
+    const policy = { ...POLICY, olderThanMs: 1_000 };
+    expect((await collectMergedWorktrees(h.p, { ...policy, ownerGone: true })).worktrees[0]?.reasons.map((r) => r.code)).toContain("too-recent");
+    expect((await collectMergedWorktrees(h.p, policy)).worktrees[0]?.outcome).toBe("removed");
+  });
+  it("keeps a tree when its previously absent owner appears before removal", async () => {
+    const t = tree("returned", { ownerMarker: { ok: true, value: "session=build-gone@rig\n" } });
+    const { p, calls } = ports(inventory([t]), { [t.registeredPath]: [facts(t.registeredPath)] });
+    let checks = 0;
+    const withOwner = { ...p, ownerPresence: { check: () => Promise.resolve(++checks === 1 ? { ok: true as const, present: false } : { ok: true as const, present: true }) } };
+    const result = await collectMergedWorktrees(withOwner, { ...POLICY, ownerGone: true });
+    expect(calls.remove).toEqual([]);
+    expect(result.worktrees[0]?.outcome).toBe("kept");
+    expect(checks).toBe(2);
+  });
+  it.each(["present", "unavailable", "throws"] as const)("keeps a tree when owner evidence is %s", async (kind) => {
+    const t = tree(kind, { ownerMarker: { ok: true, value: "session=build-gone@rig\n" } });
+    const { p, calls } = ports(inventory([t]), { [t.registeredPath]: [facts(t.registeredPath)] });
+    const ownerPresence = { check: () => kind === "throws" ? Promise.reject(new Error("inventory unavailable"))
+      : Promise.resolve(kind === "present" ? { ok: true as const, present: true } : { ok: false as const, error: "inventory unavailable" }) };
+    const result = await collectMergedWorktrees({ ...p, ownerPresence }, { ...POLICY, ownerGone: true });
+    expect(result.worktrees[0]?.outcome).toBe("kept");
+    expect(calls.remove).toEqual([]);
+    expect(result.worktrees[0]?.reasons[0]?.code).toBe(kind === "present" ? "owner-present" : "owner-unreadable");
+  });
+});
 
 describe("workspaces-hcp4: the scope rule", () => {
   it("keeps a tree that is not surely inside .rig-worktrees, the .rig-worktrees root itself, and a tree not at its canonical path", () => {

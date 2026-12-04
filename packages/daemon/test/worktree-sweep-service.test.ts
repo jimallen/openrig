@@ -311,7 +311,7 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
 });
 
 describe("worktree sweep service: absent owners", () => {
-  const owned: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=build-old@other\nnode=old-node\n" };
+  const owned: WorktreeFacts = { ...dirtyTree, dirtyEntries: 0, ownerMarker: "session=build-old@other\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\n" };
   async function row(over: Partial<WorktreeSweepPorts> = {}, tree = owned, target: SweepRepo = repo) {
     const h = harness({ ...over, inventory: { repoOf: () => Promise.resolve(target), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) } });
     const report = await h.service.report({ rigId: RIG, rigName: "openrig", seatCwds: ["/r/a"] });
@@ -321,11 +321,12 @@ describe("worktree sweep service: absent owners", () => {
   it("marks an absent owner safe only when the removal checks pass", async () => {
     const result = await row();
     expect(result.row.cls).toBe("SAFE_TO_REMOVE");
+    expect(result.row.command).toBe("rig worktree gc --repo /r --merged --older-than 24h --owner-gone --into origin/main --dry-run");
     expect(result.row.why).toContain("removal checks passed at sweep time");
   });
 
   it.each([
-    ["node", { sessions: new Set<string>(), nodeIds: new Set(["old-node"]) }],
+    ["node", { sessions: new Set<string>(), nodeIds: new Set(["01M8NX6AYH5V8XB1ZQJ356XVAN"]) }],
     ["session", { sessions: new Set(["build-old@other"]), nodeIds: new Set<string>() }],
   ])("retains a stopped owner found by %s", async (_label, seats) => {
     const assess = vi.fn(() => Promise.resolve([]));

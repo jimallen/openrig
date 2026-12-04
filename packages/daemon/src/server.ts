@@ -1080,6 +1080,16 @@ export function createApp(deps: CreateAppDeps): Hono {
       return rig ? { name: rig.rig.name, seats: new Set<string>(rig.nodes.map((node) => node.logicalId)) } : null;
     },
   }));
+  // GC must use this daemon's complete seat inventory; absence or failure is never an empty inventory.
+  app.get("/api/worktree/seat-inventory", (c) => {
+    const held = [deps.terminalBearerToken].map((token) => token?.trim() ?? "").filter(Boolean);
+    if (requestPeer(c) !== "in-process" && presentedBearer(c.req.header("Authorization"), held) !== "matches") {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    if (!deps.worktreeSweep) return c.json({ error: "seat inventory unavailable" }, 503);
+    try { return c.json(deps.worktreeSweep.existingSeatInventory()); }
+    catch { return c.json({ error: "seat inventory unavailable" }, 503); }
+  });
   app.route("/api/whoami", whoamiRoutes());
   // Slice-04 OPR.0.5.0.4: registered so the endpoints exist and 503 honestly; the providerService
   // is not set in context until the collection/service seam (C) wires it (until then -> 503).
