@@ -9,6 +9,12 @@ import { literalTsxInventory, literalTsxLaunches, unreviewedLaunches } from './t
 for (const [name, source] of [
   ['node import', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['node import equals', `spawnSync('node', ['--import=tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['node import subpath', `spawn('node', ['--import', 'tsx/esm', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['node import equals subpath', `spawn('node', ['--import=tsx/esm', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['node import nested subpath', `spawn('node', ['--import', 'tsx/custom/nested', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['node import cjs subpath', `spawn('node', ['--import=tsx/cjs', 'child.ts'], {env: {PATH: '/bin'}});`],
+  ['shell import subpath', `exec('node --import tsx/esm child.ts', {env: {PATH: '/bin'}});`],
+  ['shell import equals subpath', `exec('node --import=tsx/esm child.ts', {env: {PATH: '/bin'}});`],
   ['tsx executable', `execFile('tsx', ['child.ts'], {env: {PATH: '/bin'}});`],
   ['absolute tsx executable', `execFile('/opt/bin/tsx', ['child.ts'], {env: {PATH: '/bin'}});`],
   ['shell command', `exec('node --import tsx child.ts', {env: {PATH: '/bin'}});`],
@@ -22,9 +28,15 @@ for (const [name, source] of [
   ['literal property launcher', `cp['spawn']('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
 ]) {
   test(`census catches a new ${name} launch with a hand-built environment`, () => {
-    assert.equal(literalTsxLaunches('fixture.ts', source).length, 1);
+    const launches = literalTsxLaunches('fixture.ts', source);
+    assert.equal(launches.length, 1);
+    assert.deepEqual(unreviewedLaunches(launches, []), launches);
   });
 }
+
+test('census does not confuse similarly named packages with tsx', () => {
+  assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('node', ['--import', 'tsx-other', 'child.ts'], {env: {PATH: '/bin'}});`), []);
+});
 
 test('census ignores unrelated subprocesses and prose', () => {
   assert.deepEqual(literalTsxLaunches('fixture.ts', `spawn('git', ['status'], {env: {PATH: '/bin'}}); const note = 'node --import tsx';`), []);

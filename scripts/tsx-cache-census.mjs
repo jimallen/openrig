@@ -37,11 +37,11 @@ export function literalTsxLaunches(file, source) {
           && callee.arguments.length === 1 && ts.isIdentifier(callee.arguments[0]) ? callee.arguments[0].text : null;
       if (!name || !aliases.has(name)) { ts.forEachChild(node, visit); return; }
       const first = node.arguments[0] && literal(node.arguments[0]);
-      const command = first && /(?:^|[\s;&|=])(?:[^/\s]*\/)*tsx(?:\s|$|[;&|])/.test(first);
+      const command = first && /(?:^|[\s;&|=])(?:[^/\s]*\/)*tsx(?:\/[^\s;&|]+)?(?:\s|$|[;&|])/.test(first);
       const argv = node.arguments.some((arg) => ts.isArrayLiteralExpression(arg) && arg.elements.some((element, index) => {
         const value = literal(element);
-        return value === '--import=tsx' || (value === 'tsx' && first && /(?:^|\/)npx$/.test(first))
-          || (value === '--import' && arg.elements[index + 1] && literal(arg.elements[index + 1]) === 'tsx');
+        return (value !== null && /^--import=tsx(?:\/.+)?$/.test(value)) || (value === 'tsx' && first && /(?:^|\/)npx$/.test(first))
+          || (value === '--import' && arg.elements[index + 1] && /^tsx(?:\/.+)?$/.test(literal(arg.elements[index + 1]) ?? ''));
       }));
       if (command || argv) found.push(node.getText(tree));
     }
