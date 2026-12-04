@@ -33,7 +33,7 @@ function isRemoteDaemonOp(source: string, method: string | undefined): boolean {
 }
 
 /** Resolve calls by their declaration, including aliases and callback parameters. */
-function daemonCalls(root: string): { files: Set<string>; sites: Map<string, number> } {
+function daemonCalls(root: string, extraFile?: string): { files: Set<string>; sites: Map<string, number> } {
   const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
   const parsed = configs.map((file) => {
     const config = ts.readConfigFile(path.join(root, file), (configFile) => ts.sys.readFile(configFile));
@@ -42,7 +42,7 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
     if (result.errors.length) throw new Error(result.errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
     return result;
   });
-  const program = ts.createProgram([...new Set(parsed.flatMap((p) => p.fileNames))], parsed[0]!.options);
+  const program = ts.createProgram([...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])], parsed[0]!.options);
   const checker = program.getTypeChecker();
   const daemonFile = program.getSourceFile(path.join(root, "packages/cli/src/client.ts"));
   const daemonClass = daemonFile?.statements.find((node): node is ts.ClassDeclaration => ts.isClassDeclaration(node) && node.name?.text === "DaemonClient");
@@ -66,6 +66,28 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
   const edges = new Map<ts.Node, Set<ts.Node>>();
   const reached = new Set<ts.Node>();
   const calls: Array<{ node: ts.CallExpression; declaration: ts.SignatureDeclaration | ts.JSDocSignature; direct: boolean; source: string }> = [];
+  const references: Array<{ node: ts.Node; method: string; source: string }> = [];
+  const isRemoteReference = (node: ts.Node): boolean => checker.getSignaturesOfType(checker.getTypeAtLocation(node), ts.SignatureKind.Call)
+    .some((signature) => {
+      const declaration = signature.declaration;
+      const source = declaration ? path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/") : "";
+      return isRemoteDaemonOp(source, declaration && ts.isFunctionDeclaration(declaration) ? declaration.name?.text : undefined);
+    });
+  const remoteNames = new Set(["runRemoteHttpOp"]);
+  for (const file of program.getSourceFiles()) {
+    for (const statement of file.statements) {
+      if (ts.isImportDeclaration(statement) && statement.importClause?.namedBindings && ts.isNamedImports(statement.importClause.namedBindings)) {
+        for (const entry of statement.importClause.namedBindings.elements) {
+          if ((entry.propertyName?.text ?? entry.name.text) === "runRemoteHttpOp") remoteNames.add(entry.name.text);
+        }
+      }
+      const collectRemoteAliases = (node: ts.Node): void => {
+        if (ts.isBindingElement(node) && (node.propertyName?.getText() ?? node.name.getText()) === "runRemoteHttpOp" && ts.isIdentifier(node.name)) remoteNames.add(node.name.text);
+        ts.forEachChild(node, collectRemoteAliases);
+      };
+      collectRemoteAliases(statement);
+    }
+  }
   const addEdge = (from: ts.Node, to: ts.Node): void => {
     const targets = edges.get(from) ?? new Set<ts.Node>();
     targets.add(to);
@@ -73,7 +95,7 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
   };
   for (const file of program.getSourceFiles()) {
     const relative = path.relative(root, file.fileName).split(path.sep).join("/");
-    if (!/^packages\/(cli|tui)\/src\//.test(relative)) continue;
+    if (!/^packages\/(cli|tui)\/src\//.test(relative) && relative !== extraFile) continue;
     const visit = (node: ts.Node, containing: ts.Node): void => {
       if (ts.isFunctionLike(node) && node !== containing) {
         addEdge(containing, node);
@@ -100,6 +122,36 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
           else addEdge(containing, declaration);
         }
       }
+      const calledDirectly = ts.isCallExpression(node.parent) && node.parent.expression === node;
+      if (!calledDirectly && (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))) {
+        const method = ts.isPropertyAccessExpression(node) ? node.name.text :
+          ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : undefined;
+        if (method && checker.getSignaturesOfType(checker.getTypeAtLocation(node), ts.SignatureKind.Call).length > 0) {
+          const receiver = checker.getTypeAtLocation(node.expression);
+          let member = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node.argumentExpression);
+          if (member && (member.flags & ts.SymbolFlags.Alias)) member = checker.getAliasedSymbol(member);
+          const declaration = member?.valueDeclaration;
+          const owner = declaration?.parent;
+          const source = declaration ? path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/") : "";
+          const knownDaemon = declaration && ts.isMethodDeclaration(declaration) && owner && ts.isClassDeclaration(owner) &&
+            owner.name?.text === "DaemonClient" && (source === "packages/cli/src/client.ts" || source === "packages/tui/src/daemon-client.ts");
+          const structural = /^(get|getText|post|postText|postExpectText|put|delete|homeFetch)$/.test(method) &&
+            !(receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && checker.isTypeAssignableTo(daemonType, receiver);
+          const remote = isRemoteReference(node);
+          if (structural || knownDaemon || remote) {
+            references.push({ node, method, source: relative });
+            reached.add(containing);
+          }
+        }
+      }
+      if (!calledDirectly && ts.isIdentifier(node) && remoteNames.has(node.text) && !ts.isImportSpecifier(node.parent) && !ts.isBindingElement(node.parent) &&
+          !ts.isExportSpecifier(node.parent) && !(ts.isFunctionDeclaration(node.parent) && node.parent.name === node) &&
+          !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
+        if (isRemoteReference(node)) {
+          references.push({ node, method: "runRemoteHttpOp", source: relative });
+          reached.add(containing);
+        }
+      }
       ts.forEachChild(node, (child) => visit(child, containing));
     };
     ts.forEachChild(file, (child) => visit(child, file));
@@ -116,8 +168,7 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
   }
   const files = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
   const sites = new Map<string, number>();
-  for (const { node, declaration, direct, source } of calls) {
-    if (!direct && !reached.has(declaration)) continue;
+  function recordSite(node: ts.Node, source: string, method: string): void {
     let enclosing: ts.Node | undefined = node.parent;
     let name = "<module>";
     while (enclosing) {
@@ -131,10 +182,16 @@ function daemonCalls(root: string): { files: Set<string>; sites: Map<string, num
       }
       enclosing = enclosing.parent;
     }
-    const method = "name" in declaration ? declaration.name?.getText() ?? node.expression.getText() : node.expression.getText();
     const key = `${source}:${name}:${method}`;
     sites.set(key, (sites.get(key) ?? 0) + 1);
   }
+  for (const { node, declaration, direct, source } of calls) {
+    if (!direct && !reached.has(declaration)) continue;
+    const method = "name" in declaration ? declaration.name?.getText() ?? node.expression.getText() : node.expression.getText();
+    recordSite(node, source, method);
+  }
+  // A reference cannot replace a call's count: that would hide the newly injected site.
+  for (const { node, method, source } of references) recordSite(node, source, `${method}#reference`);
   return { files, sites };
 }
 
@@ -316,6 +373,19 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(isRemoteDaemonOp("packages/cli/src/remote-host-ops.ts", "runRemoteHttpOp")).toBe(true);
     expect(isRemoteDaemonOp("packages/cli/src/remote-host-ops.ts", "other")).toBe(false);
   });
+  it("counts client method values and bound methods and remote operation values", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-reference.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    expect(sites.get(`${fixture}:observe:get#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observe:post#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observe:getText#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observe:homeFetch#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observe:runRemoteHttpOp#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observeNamespace:runRemoteHttpOp#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observeAlias:runRemoteHttpOp#reference`)).toBe(1);
+    expect(sites.get(`${fixture}:observeDynamic:runRemoteHttpOp#reference`)).toBe(1);
+  });
   // Retain the historical route and wrapper census alongside the typed daemon-call census.
   const SENDS_TOKEN = /\b(homeFetch|transportBroadcastOptions)\b/;
   const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
@@ -325,6 +395,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     "packages/cli/src/commands/workflow-follow.ts": "stream refusal falls back to a snapshot that prints its response body",
     "packages/cli/src/node-launchd-daemon.ts": "launchd polling returns an owned daemon state or times out",
     "packages/cli/src/client.ts": "defines homeFetch; it prints nothing",
+    "packages/cli/src/host-readiness.ts": "maps a 403 to its own tailnet diagnosis and fix",
     "packages/cli/src/commands/terminal.ts": "a refused open has no opened list, so human output prints the whole body (what_to_do included)",
     "packages/cli/src/mcp-server.ts": "a refused call returns the whole body to the agent as the tool result; no human stderr",
     "packages/tui/src/hydrate.ts": "uses the TUI client; its loss of the daemon hint is recorded at that client",
@@ -352,88 +423,92 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   };
   // Verified losses (partial), one example per file. Follow-up workspaces-t0hf
   // audits the remaining existing call sites and fixes the losses.
-  const HINT_LOSS: Record<string, number> = {
-    "packages/cli/src/commands/add.ts": 175,
-    "packages/cli/src/commands/agent-image.ts": 95,
-    "packages/cli/src/commands/agent.ts": 61,
-    "packages/cli/src/commands/archive.ts": 69,
-    "packages/cli/src/commands/bootstrap.ts": 116,
-    "packages/cli/src/commands/bundle.ts": 104,
-    "packages/cli/src/commands/compact-plan.ts": 434,
-    "packages/cli/src/commands/context.ts": 231,
-    "packages/cli/src/commands/create.ts": 101,
-    "packages/cli/src/commands/db.ts": 76,
-    "packages/cli/src/commands/doctor.ts": 511,
-    "packages/cli/src/commands/down.ts": 240,
-    "packages/cli/src/commands/edge.ts": 49,
-    "packages/cli/src/commands/env.ts": 57,
-    "packages/cli/src/commands/expand.ts": 83,
-    "packages/cli/src/commands/fork.ts": 98,
-    "packages/cli/src/commands/gateway.ts": 59,
-    "packages/cli/src/commands/grow.ts": 110,
-    "packages/cli/src/commands/health.ts": 230,
-    "packages/cli/src/commands/import.ts": 107,
-    "packages/cli/src/commands/ask.ts": 158,
-    "packages/cli/src/commands/chatroom.ts": 144,
-    "packages/cli/src/commands/launch.ts": 291,
-    "packages/cli/src/commands/package.ts": 41,
-    "packages/cli/src/commands/parked.ts": 86,
-    "packages/cli/src/commands/plugin.ts": 172,
-    "packages/cli/src/commands/project-worker.ts": 31,
-    "packages/cli/src/commands/proof.ts": 138,
-    "packages/cli/src/commands/provider.ts": 42,
-    "packages/cli/src/commands/ps.ts": 1044,
-    "packages/cli/src/commands/release.ts": 46,
-    "packages/cli/src/commands/remove.ts": 48,
-    "packages/cli/src/commands/requirements.ts": 37,
-    "packages/cli/src/commands/restore-check.ts": 381,
-    "packages/cli/src/commands/restore.ts": 90,
-    "packages/cli/src/commands/rig.ts": 50,
-    "packages/cli/src/commands/scope.ts": 2057,
-    "packages/cli/src/commands/shrink.ts": 81,
-    "packages/cli/src/commands/skill.ts": 128,
-    "packages/cli/src/commands/snapshot.ts": 36,
-    "packages/cli/src/commands/specs.ts": 225,
-    "packages/cli/src/commands/spec-source.ts": 49,
-    "packages/cli/src/commands/seat.ts": 335,
-    "packages/cli/src/commands/send.ts": 779,
-    "packages/cli/src/commands/start.ts": 295,
-    "packages/cli/src/commands/status.ts": 122,
-    "packages/cli/src/commands/stream.ts": 195,
-    "packages/cli/src/commands/telemetry.ts": 53,
-    "packages/cli/src/commands/topology-default-agent.ts": 14,
-    "packages/cli/src/commands/unarchive.ts": 50,
-    "packages/cli/src/commands/up.ts": 168,
-    "packages/cli/src/commands/usage.ts": 130,
-    "packages/cli/src/commands/walk.ts": 391,
-    "packages/cli/src/commands/whoami.ts": 385,
-    "packages/cli/src/context-resolve.ts": 42,
-    "packages/cli/src/daemon-lifecycle.ts": 1411,
-    "packages/cli/src/front-door.ts": 130,
-    "packages/cli/src/fresh-seat-accept.ts": 50,
-    "packages/cli/src/host-readiness.ts": 193,
-    "packages/cli/src/remote-host-ops.ts": 108,
-    "packages/cli/src/rig-folder.ts": 71,
-    "packages/cli/src/rig-handle.ts": 47,
-    "packages/cli/src/shared-tui.ts": 16,
-    "packages/cli/src/worktree-seat-inventory.ts": 31,
-    "packages/tui/src/daemon-client.ts": 145,
+  const HINT_LOSS: Record<string, string> = {
+    "packages/cli/src/commands/add.ts:addMemberCommand:post": "packages/cli/src/commands/add.ts",
+    "packages/cli/src/commands/agent-image.ts:resolveImage:get": "packages/cli/src/commands/agent-image.ts",
+    "packages/cli/src/commands/agent.ts:agentCommand:postText": "packages/cli/src/commands/agent.ts",
+    "packages/cli/src/commands/archive.ts:archiveCommand:post": "packages/cli/src/commands/archive.ts",
+    "packages/cli/src/commands/bootstrap.ts:bootstrapCommand:post": "packages/cli/src/commands/bootstrap.ts",
+    "packages/cli/src/commands/bundle.ts:bundleCommand:importGitHubBundle": "packages/cli/src/commands/bundle.ts",
+    "packages/cli/src/commands/compact-plan.ts:compactPlanCommand:get": "packages/cli/src/commands/compact-plan.ts",
+    "packages/cli/src/commands/context.ts:resolvePack:get": "packages/cli/src/commands/context.ts",
+    "packages/cli/src/commands/create.ts:createCommand:postText": "packages/cli/src/commands/create.ts",
+    "packages/cli/src/commands/db.ts:dbCommand:get": "packages/cli/src/commands/db.ts",
+    "packages/cli/src/commands/doctor.ts:doctorCommand:fetch": "packages/cli/src/commands/doctor.ts",
+    "packages/cli/src/commands/down.ts:downCommand:post": "packages/cli/src/commands/down.ts",
+    "packages/cli/src/commands/edge.ts:edgeCommand:post": "packages/cli/src/commands/edge.ts",
+    "packages/cli/src/commands/env.ts:envCommand:get": "packages/cli/src/commands/env.ts",
+    "packages/cli/src/commands/expand.ts:expandCommand:post": "packages/cli/src/commands/expand.ts",
+    "packages/cli/src/commands/fork.ts:forkCommand:post": "packages/cli/src/commands/fork.ts",
+    "packages/cli/src/commands/gateway.ts:daemonHumanReadiness:get": "packages/cli/src/commands/gateway.ts",
+    "packages/cli/src/commands/grow.ts:growCommand:get": "packages/cli/src/commands/grow.ts",
+    "packages/cli/src/commands/health.ts:readSelfSeatId:get": "packages/cli/src/commands/health.ts",
+    "packages/cli/src/commands/import.ts:importCommand:postText": "packages/cli/src/commands/import.ts",
+    "packages/cli/src/commands/ask.ts:askCommand:post": "packages/cli/src/commands/ask.ts",
+    "packages/cli/src/commands/chatroom.ts:chatroomCommand:post": "packages/cli/src/commands/chatroom.ts",
+    "packages/cli/src/commands/launch.ts:launchCommand:postLaunch": "packages/cli/src/commands/launch.ts",
+    "packages/cli/src/commands/package.ts:packageCommand:post": "packages/cli/src/commands/package.ts",
+    "packages/cli/src/commands/parked.ts:parkedCommand:get": "packages/cli/src/commands/parked.ts",
+    "packages/cli/src/commands/plugin.ts:pluginCommand:get": "packages/cli/src/commands/plugin.ts",
+    "packages/cli/src/commands/project-worker.ts:prepareWorker:get": "packages/cli/src/commands/project-worker.ts",
+    "packages/cli/src/commands/proof.ts:proofCommand:get": "packages/cli/src/commands/proof.ts",
+    "packages/cli/src/commands/provider.ts:providerCommand:get": "packages/cli/src/commands/provider.ts",
+    "packages/cli/src/commands/ps.ts:psCommand:get": "packages/cli/src/commands/ps.ts",
+    "packages/cli/src/commands/release.ts:releaseCommand:post": "packages/cli/src/commands/release.ts",
+    "packages/cli/src/commands/remove.ts:removeCommand:delete": "packages/cli/src/commands/remove.ts",
+    "packages/cli/src/commands/requirements.ts:requirementsCommand:post": "packages/cli/src/commands/requirements.ts",
+    "packages/cli/src/commands/restore-check.ts:restoreCheckCommand:get": "packages/cli/src/commands/restore-check.ts",
+    "packages/cli/src/commands/restore.ts:restoreCommand:post": "packages/cli/src/commands/restore.ts",
+    "packages/cli/src/commands/rig.ts:rigCommand:get": "packages/cli/src/commands/rig.ts",
+    "packages/cli/src/commands/scope.ts:buildApproveCommand:post": "packages/cli/src/commands/scope.ts",
+    "packages/cli/src/commands/shrink.ts:shrinkCommand:delete": "packages/cli/src/commands/shrink.ts",
+    "packages/cli/src/commands/skill.ts:skillCommand:get": "packages/cli/src/commands/skill.ts",
+    "packages/cli/src/commands/snapshot.ts:snapshotCommand:post": "packages/cli/src/commands/snapshot.ts",
+    "packages/cli/src/commands/specs.ts:specsCommand:get": "packages/cli/src/commands/specs.ts",
+    "packages/cli/src/commands/spec-source.ts:specSourceCommand:get": "packages/cli/src/commands/spec-source.ts",
+    "packages/cli/src/commands/seat.ts:seatCommand:get": "packages/cli/src/commands/seat.ts",
+    "packages/cli/src/commands/send.ts:classifyDeliveryEffect:post": "packages/cli/src/commands/send.ts",
+    "packages/cli/src/commands/start.ts:startCommand:get": "packages/cli/src/commands/start.ts",
+    "packages/cli/src/commands/status.ts:statusCommand:get": "packages/cli/src/commands/status.ts",
+    "packages/cli/src/commands/stream.ts:streamCommand:get": "packages/cli/src/commands/stream.ts",
+    "packages/cli/src/commands/telemetry.ts:read:get": "packages/cli/src/commands/telemetry.ts",
+    "packages/cli/src/commands/topology-default-agent.ts:resolveDefaultAgentRef:get": "packages/cli/src/commands/topology-default-agent.ts",
+    "packages/cli/src/commands/unarchive.ts:unarchiveCommand:post": "packages/cli/src/commands/unarchive.ts",
+    "packages/cli/src/commands/up.ts:upCommand:importGitHubBundle": "packages/cli/src/commands/up.ts",
+    "packages/cli/src/commands/usage.ts:usageCommand:get": "packages/cli/src/commands/usage.ts",
+    "packages/cli/src/commands/walk.ts:resolveProfilePieces:get": "packages/cli/src/commands/walk.ts",
+    "packages/cli/src/commands/whoami.ts:whoamiCommand:get": "packages/cli/src/commands/whoami.ts",
+    "packages/cli/src/context-resolve.ts:resolveContextRef:get": "packages/cli/src/context-resolve.ts",
+    "packages/cli/src/daemon-lifecycle.ts:waitForKernelReady:homeFetch": "packages/cli/src/daemon-lifecycle.ts",
+    "packages/cli/src/front-door.ts:probeFrontDoor:get": "packages/cli/src/front-door.ts",
+    "packages/cli/src/fresh-seat-accept.ts:launchAcceptedFreshSeats:post": "packages/cli/src/fresh-seat-accept.ts",
+    "packages/cli/src/remote-host-ops.ts:resolveRemoteRigId:runRemoteHttpOp": "packages/cli/src/remote-host-ops.ts",
+    "packages/cli/src/rig-folder.ts:inferRigFromFolder:get": "packages/cli/src/rig-folder.ts",
+    "packages/cli/src/rig-handle.ts:fetchAdviceRigs:get": "packages/cli/src/rig-handle.ts",
+    "packages/cli/src/shared-tui.ts:sharedTuiTarget:get": "packages/cli/src/shared-tui.ts",
+    "packages/cli/src/worktree-seat-inventory.ts:<module>:get": "packages/cli/src/worktree-seat-inventory.ts",
+    "packages/tui/src/daemon-client.ts:ps:get": "packages/tui/src/daemon-client.ts",
   };
   function unclassified(reached: string[], hasHint: (file: string) => boolean): string[] {
-    return reached.filter((file) => !(file in EXEMPT) && !(file in HINT_LOSS) && !hasHint(file));
+    const lossFiles = new Set(Object.values(HINT_LOSS));
+    return reached.filter((file) => !(file in EXEMPT) && !lossFiles.has(file) && !hasHint(file));
   }
-  function addedSites(sites: Map<string, number>, baseline: Record<string, number>): string[] {
-    return [...sites].filter(([key, count]) => count > (baseline[key] ?? 0))
+  function baselineDrift(sites: Map<string, number>, baseline: Record<string, number>): string[] {
+    const added = [...sites].filter(([key, count]) => count > (baseline[key] ?? 0))
       .map(([key, count]) => `${key}: ${baseline[key] ?? 0} -> ${count}`);
+    const lowered = Object.entries(baseline).filter(([key, count]) => (sites.get(key) ?? 0) < count)
+      .map(([key, count]) => `${key}: ${count} -> ${sites.get(key) ?? 0} (lower baseline)`);
+    return [...added, ...lowered];
   }
-  it("rejects a new unclassified caller while allowing the baseline to fall", () => {
+  it("rejects new callers and requires a lowered baseline when sites disappear", () => {
     const debt = "packages/cli/src/commands/snapshot.ts";
     const novel = "packages/cli/src/commands/new-caller.ts";
     expect(unclassified([debt, novel], () => false)).toEqual([novel]);
     expect(unclassified([novel], () => true)).toEqual([]);
-    expect(addedSites(new Map([["file:fn:get", 2], ["file:other:post", 1]]), { "file:fn:get": 1 }))
+    expect(baselineDrift(new Map([["file:fn:get", 2], ["file:other:post", 1]]), { "file:fn:get": 1 }))
       .toEqual(["file:fn:get: 1 -> 2", "file:other:post: 0 -> 1"]);
-    expect(addedSites(new Map([["file:fn:get", 1]]), { "file:fn:get": 2 })).toEqual([]);
+    expect(baselineDrift(new Map([["file:fn:get", 1]]), { "file:fn:get": 2, "file:gone:post": 1 }))
+      .toEqual(["file:fn:get: 2 -> 1 (lower baseline)", "file:gone:post: 1 -> 0 (lower baseline)"]);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -461,17 +536,18 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const staleExempt = Object.keys(EXEMPT).filter((f) => !reached.includes(f));
     // This only-falls baseline inventories existing call sites not yet classified.
     const existingUnclassifiedSites = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-sites.json"), "utf8")) as Record<string, number>;
-    const added = addedSites(calls.sites, existingUnclassifiedSites);
+    const added = baselineDrift(calls.sites, existingUnclassifiedSites);
     const baselineCount = Object.values(existingUnclassifiedSites).reduce((sum, count) => sum + count, 0);
-    const lossFiles = reached.filter((f) => f in HINT_LOSS).length;
+    const lossFiles = reached.filter((f) => Object.values(HINT_LOSS).includes(f)).length;
     console.log(`yvkm census: ${files.length} CLI/TUI source files, ${reached.length} reached; ${reached.length - adopted.length} exempt`);
     console.log(`existing call sites not yet classified: ${baselineCount}; verified losses (partial): ${lossFiles} files`);
-    for (const [file, line] of Object.entries(HINT_LOSS)) if (reached.includes(file)) console.log(`verified loss (partial): ${file}:${line}`);
+    for (const [site, file] of Object.entries(HINT_LOSS)) if (reached.includes(file)) console.log(`verified loss (partial): ${site}`);
     expect(files.length).toBeGreaterThan(100);
     expect(reached.length).toBeGreaterThan(Object.keys(EXEMPT).length);
     expect(staleExempt).toEqual([]);
     expect(unprinted).toEqual([]);
     expect(added).toEqual([]);
+    expect(Object.keys(HINT_LOSS).filter((key) => !calls.sites.has(key))).toEqual([]);
     expect(printed).toHaveBeenCalledWith(`yvkm census: ${files.length} CLI/TUI source files, ${reached.length} reached; ${reached.length - adopted.length} exempt`);
     expect(printed).toHaveBeenCalledWith(`existing call sites not yet classified: ${baselineCount}; verified losses (partial): ${lossFiles} files`);
   });
