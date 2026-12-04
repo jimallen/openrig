@@ -112,7 +112,7 @@ describe("a wake on a seat the pump serves", () => {
   afterEach(() => { pump.stop(); db.close(); });
 
   it("does not hand another attempt's claimed wake to the pump", async () => {
-    const outbox = new OutboxHandler(db);
+    const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
     const id = "wake-intent-custody";
     outbox.record({ outboxId: id, senderSession: LEAD, destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(outbox.claimDelivery([id], "wake")).not.toBeNull();
@@ -413,7 +413,7 @@ describe("a wake on a seat the pump serves", () => {
 
   describe("a crash between the claim and the hand-over", () => {
     it("the early direct recovery leaves wakes for gated or ungated recovery before any pump send", async () => {
-      const outbox = new OutboxHandler(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       const gated = await baton();
       db.prepare("DELETE FROM outbox_entries WHERE outbox_id = ?").run(gated.wakeId);
       outbox.record({ outboxId: gated.wakeId, senderSession: "relay@hr", destinationSession: SEAT, body: "wake", auditPointer: gated.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));

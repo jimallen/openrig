@@ -1,3 +1,4 @@
+import { DeliveryAttributionLedger } from "../src/domain/seat-messaging/delivery-attribution.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ describe("delivery custody", () => {
   it("claims and releases a row on the original outbox schema", () => {
     const db = createDb(); migrate(db, [outboxEntriesSchema]);
     try {
-      const outbox = new OutboxHandler(db); record(outbox, "old");
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); record(outbox, "old");
       const custody = outbox.claimDelivery(["old"]);
       expect(custody?.ids).toEqual(["old"]);
       expect(outbox.claimDelivery(["old"])).toBeNull();
@@ -32,7 +33,7 @@ describe("delivery custody", () => {
     migrate(db1, ALL_MIGRATIONS);
     const db2 = createDb(join(dir, "test.sqlite"));
     try {
-      const first = new OutboxHandler(db1); const second = new OutboxHandler(db2);
+      const first = new OutboxHandler(db1, new DeliveryAttributionLedger()); const second = new OutboxHandler(db2, new DeliveryAttributionLedger());
       record(first, "a"); record(first, "b");
       const held = first.claimDelivery(["a"]);
       expect(held?.ids).toEqual(["a"]);
@@ -50,7 +51,7 @@ describe("delivery custody", () => {
   it("excludes pump-owned rows and does not let the pump claim a direct holder", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
-      const outbox = new OutboxHandler(db); const messages = new MessageStore(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); const messages = new MessageStore(db, outbox.deliveryAttribution);
       record(outbox, "direct"); record(outbox, "pump");
       db.prepare("UPDATE outbox_entries SET message_state='accepted' WHERE outbox_id='direct'").run();
       db.prepare("UPDATE outbox_entries SET message_state='accepted', message_pump_owned=1 WHERE outbox_id='pump'").run();
@@ -65,7 +66,7 @@ describe("delivery custody", () => {
   it("leaves failed native-unconfirmed custody with the native fallback", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
-      const outbox = new OutboxHandler(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       record(outbox, "native"); record(outbox, "refused");
       db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='native', ack_evidence='native_unconfirmed' WHERE outbox_id='native'").run();
       db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='tmux', ack_evidence='send_failed' WHERE outbox_id='refused'").run();
@@ -79,7 +80,7 @@ describe("delivery custody", () => {
   it("does not adopt an in-flight direct attempt into the pump", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
-      const outbox = new OutboxHandler(db); const messages = new MessageStore(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger()); const messages = new MessageStore(db, outbox.deliveryAttribution);
       record(outbox, "direct");
       db.prepare("UPDATE outbox_entries SET message_state='accepted' WHERE outbox_id='direct'").run();
       expect(outbox.claimDelivery(["direct"])).not.toBeNull();
@@ -91,7 +92,7 @@ describe("delivery custody", () => {
   it("releases a proven no-write and reconciles abandoned direct claims only", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
-      const outbox = new OutboxHandler(db);
+      const outbox = new OutboxHandler(db, new DeliveryAttributionLedger());
       for (const id of ["retry", "abandoned", "native", "pump"]) record(outbox, id);
       const retry = outbox.claimDelivery(["retry"])!;
       outbox.releaseDelivery(retry);
