@@ -124,7 +124,7 @@ export function createDatabaseOwnershipClaim(
             try { fs.closeSync(fs.openSync(dbPath, fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600)); }
             catch (createError) { if (errorCode(createError) !== "EEXIST") throw createError; }
             const st = fs.statSync(dbPath, { bigint: true });
-            if (!st.isFile()) throw new Error("database is not a regular file");
+            if (!st.isFile()) throw new Error("database is not a regular file", { cause: err });
             identity = { device: st.dev, inode: st.ino };
             if (databaseOwnerLockPath(canonicalDatabase(dbPath)) !== canonicalLock) { release(); continue; }
           }
