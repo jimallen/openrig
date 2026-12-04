@@ -3524,6 +3524,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // no drivers) — `rig slack status` names what is missing.
   const { GatewaySubsystem } = await import("./domain/gateway/gateway-subsystem.js");
   const { buildSlackGatewayWire, makeHumanReplyResolver } = await import("./domain/gateway/slack/slack-subsystem.js");
+  const { SqliteThreadSeatMappings } = await import("./adapters/sqlite-thread-seat-mappings.js");
   const gatewaySubsystem = new GatewaySubsystem({
     bufferFiles: nodeDispatchBufferFiles,
     home: OPENRIG_HOME,
@@ -3532,6 +3533,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       bufferFiles: nodeDispatchBufferFiles,
       home: OPENRIG_HOME,
       queueRepo: queueRepoInstance,
+      threadSeatMappings: new SqliteThreadSeatMappings(db),
       credentialFiles: nodeCredentialFileReader,
       slackFiles: nodeSlackConfigFiles,
       stateFiles: nodeStateFs,

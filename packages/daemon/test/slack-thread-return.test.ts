@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { createDb } from "../src/db/connection.js";
 // S10 LIVE ACCEPTANCE L2 (final shape after the founder root invariant, transitions
 // 10816/10817/10818): inside one instance the queue row source is BARE member@rig, so the
@@ -51,7 +52,7 @@ function mirrorQueuePort() {
 
 describe("L2 return path — bare map seats route straight to the queue-accepted session", () => {
   it("the founder reply on a mapped thread becomes EXACTLY ONE durable qitem to the bare local seat (never dead-lettered)", async () => {
-    const map = new ThreadSeatMap(mapDb(), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
     // Post-root-invariant reality: the outbound row source is bare, so the map stores bare.
     map.open({ threadTs: "T-ROOT", channel: "C1", human: "human-founder@external", seat: "orch-lead@v-openrig-build", conversationId: "q-root" });
     const port = mirrorQueuePort();
@@ -82,7 +83,7 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
   });
 
   it("a continuation failure retries the deterministic inbound row and resolves the original gate exactly once", async () => {
-    const map = new ThreadSeatMap(mapDb(), clock);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
     map.open({ threadTs: "T-ROOT", channel: "C1", human: "human-founder@external", seat: "orch-lead@v-openrig-build", conversationId: "q-root" });
     const fs = memFs();
     const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);

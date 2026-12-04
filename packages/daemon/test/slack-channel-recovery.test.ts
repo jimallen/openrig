@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -116,7 +117,7 @@ it.each([undefined, "thread_broadcast"])("persists %s short-page progress across
 });
 
 it.each(["open", "closed", "superseded", "unmapped"])("recovers broadcast replies through the real %s thread route and deduplicates live replay", async state => {
-  const f = fixture(); const map = new ThreadSeatMap(f.db);
+  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db));
   if (state !== "unmapped") {
     map.open({ threadTs: "900.1", channel: "C1", human: "human-fixture@external", seat: "asker@test", conversationId: "q-original" });
     if (state === "closed") map.close("900.1");
@@ -157,7 +158,7 @@ it("recovers broadcast replies in page order around live duplicates without admi
 });
 
 it("retains a failed broadcast reply's thread through checkpointed dead-letter recovery", async () => {
-  const f = fixture(); const map = new ThreadSeatMap(f.db);
+  const f = fixture(); const map = new ThreadSeatMap(new SqliteThreadSeatMappings(f.db));
   map.open({ threadTs: "900.1", channel: "C1", human: "human-fixture@external", seat: "asker@test", conversationId: "q-original" });
   f.deps.resolveRoute = makeThreadRouteResolver({ map, unroutedDestination: "owner@test" });
   const r = f.recovery(); f.down(true);

@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -29,7 +30,7 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
   new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs).mark("C1:1000.000001","landed");
-  new ThreadSeatMap(db).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
+  new ThreadSeatMap(new SqliteThreadSeatMappings(db)).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
   const calls:string[]=[];
   let opened!:()=>void;const ready=new Promise<void>(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{},close:()=>{},onopen:null,onclose:null,onmessage:null,onerror:null};

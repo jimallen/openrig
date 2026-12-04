@@ -30,6 +30,7 @@ import { abortableSleep, subsystemSlackDeliver, type SubsystemSlackDeliveryOpts 
 import { InboundRouter, type SlackEvent, type SlackBlockActions, type InboundFilePort, type InboundFileResult, type StoredInboundFile, type FailedInboundFile } from "./inbound.js";
 import { makeInboundSenderResolver, type RegistrySurface } from "./inbound-admission.js";
 import { ThreadSeatMap, formatPostedStamp } from "./thread-seat-map.js";
+import type { ThreadSeatMappings } from "./thread-seat-mappings.js";
 import { makeThreadRouteResolver } from "./thread-routing.js";
 import { resolveOutboundChannel, unsupportedChannelMapFields } from "./channel-map.js";
 import { startSocketInbound, type SocketInboundHandle, type WsLike } from "./socket-inbound.js";
@@ -65,6 +66,7 @@ export interface SlackWireOpts {
   readLocalImage: SubsystemSlackDeliveryOpts["readLocalImage"];
   inboundFiles: { mkdirp: (dir: string) => void; writeFile: (p: string, bytes: Uint8Array) => void };
   queueRepo: QueueRepository;
+  threadSeatMappings: ThreadSeatMappings;
   /** workspaces-o9o.151: reads the secrets env file under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   /** The environment the Slack secrets are read from (required: startup.ts hands in process.env; the domain reads none). */
@@ -277,8 +279,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const delivered = new SeenStore(path.join(stateDir(opts.home), "slack-delivered-decisions.jsonl"), opts.stateFiles);
   const attempted = new SeenStore(path.join(stateDir(opts.home), "slack-attempted-decisions.jsonl"), opts.stateFiles);
 
-  // S10 thread routing — the map shares the daemon DB (queue rows carry the rebuild stamps).
-  const threadMap = new ThreadSeatMap(opts.queueRepo.db);
+  // S10 thread routing — queue rows carry the rebuild stamps.
+  const threadMap = new ThreadSeatMap(opts.threadSeatMappings);
   // #192 — the channel a payload posts to: its seat's (or rig's) mapped channel, else the
   // default. The seat is the row's agent side (queue-access projects it into sourceSession for
   // requests, blocked items and resolved decisions alike); an aggregate digest has none and
@@ -490,7 +492,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         // may be another ask's), so a reaction on it reaches the seat that asked. A digest speaks for many
         // rows and has no single asking seat, so it isn't mapped.
         // #192: a part is recorded in the channel it was posted to, so a reaction on it in a mapped
-        // channel finds its ask (thread_part_map is keyed by channel and message).
+        // channel finds its ask (a posted part is keyed by channel and message).
         onPostedPart: (p, messageTs, threadTs, channel) => {
           inboundHandle?.expectEcho(messageTs); // a multipart post's supplemental parts arrive only here
           const seat = p.sourceSession ?? "";

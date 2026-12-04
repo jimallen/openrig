@@ -29,7 +29,6 @@ src/domain/execution-view.ts better-sqlite3 type upstream
 src/domain/execution-view.ts node:fs value upstream
 src/domain/external-install-executor.ts better-sqlite3 type upstream
 src/domain/gateway/channel-operations.ts node:fs value upstream
-src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream

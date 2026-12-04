@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -154,7 +155,7 @@ describe("#192 channel map through the real Slack wire", () => {
     rewire(MAP);
     const pr = await ask("pr@my-rig");
     await deliver(pr.qitemId);
-    expect(new ThreadSeatMap(db).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", seat: "pr@my-rig" });
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", seat: "pr@my-rig" });
     const stamp = repo.transitionLog.listForQitem(pr.qitemId).map((t) => t.transitionNote ?? "").map(parsePostedStamp).find(Boolean);
     expect(stamp).toMatchObject({ channel: "C0EXAMPLE2", threadTs: "1.1" });
   });
@@ -163,7 +164,7 @@ describe("#192 channel map through the real Slack wire", () => {
     rewire(undefined);
     const pr = await ask("pr@my-rig");
     expect((await deliver(pr.qitemId)).channel).toBe("C0DEFAULT");
-    expect(new ThreadSeatMap(db).resolveByThread("1.1")?.channel).toBe("C0DEFAULT");
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.channel).toBe("C0DEFAULT");
   });
 
   it("another episode of the same item threads under its root, in the root's channel", async () => {
@@ -267,7 +268,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await vi.waitFor(() => expect(repo.getById(pr.qitemId)?.deliveryOutcome).toBe("posted"));
     expect(historyChannels).toEqual(["C0EXAMPLE2"]);
     expect(posts.length).toBe(before); // reconciled by marker: no repost, no duplicate in C0EXAMPLE3
-    expect(new ThreadSeatMap(db).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", conversationId: pr.qitemId });
+    expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")).toMatchObject({ channel: "C0EXAMPLE2", conversationId: pr.qitemId });
   });
 
   it("an ambiguous own-thread attempt that landed is reconciled in its root's channel after a remap", async () => {
@@ -425,7 +426,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await deliver(pr.qitemId);
     expect(posts.length).toBeGreaterThan(2);
     expect(new Set(posts.map((p) => p.channel))).toEqual(new Set(["C0EXAMPLE2"]));
-    const map = new ThreadSeatMap(db);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db));
     for (let n = 2; n <= posts.length; n++) {
       expect(map.partOf(`${n}.1`, "C0EXAMPLE2")).toMatchObject({ threadTs: "1.1", seat: "pr@my-rig", conversationId: pr.qitemId });
       expect(map.partOf(`${n}.1`, "C0DEFAULT")).toBeNull();

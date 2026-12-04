@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -161,7 +162,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(posts[1]?.thread_ts).toBe("1.1");
       expect(repo.getById(update.qitemId)).toMatchObject({ state: "done", replyToFallback: null });
       // The root still belongs to the decision: an inbound reply there cannot resolve the update.
-      expect(new ThreadSeatMap(db).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("posts the update under a resolved park's root — the issue's 'the PR you approved is merged' case", async () => {
@@ -187,7 +188,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId);
       expect(posts.at(-1)?.thread_ts).toBeUndefined();
-      expect(new ThreadSeatMap(db).resolveByThread(`${posts.length}.1`)?.conversationId).toBe(work.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(`${posts.length}.1`)?.conversationId).toBe(work.qitemId);
     });
 
     // Rebuild the wire with inbound Socket Mode on a fake socket; returns a human-reply sender.
@@ -241,12 +242,12 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const work = await park();
       await deliver(work.qitemId); // root 1.1
       await resolvePark(work.qitemId);
-      new ThreadSeatMap(db).close("1.1"); // the conversation's first root is closed ...
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // the conversation's first root is closed ...
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId); // ... so the re-park opens a second root for the SAME conversation
       const newerRoot = `${posts.length}.1`;
       expect(posts.at(-1)?.thread_ts).toBeUndefined();
-      expect(new ThreadSeatMap(db).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
 
       await humanReply("1.1", "901.1"); // a late reply in the older root
       expect(repo.getById(work.qitemId)?.state).toBe("blocked");
@@ -287,7 +288,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(posts.at(-1)?.thread_ts).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
       // The thread still belongs to the decision; the answer opened no root of its own.
-      expect(new ThreadSeatMap(db).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("interaction provenance: a completed button answer keeps its ask's thread for the seat's follow-up", async () => {
@@ -313,7 +314,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.thread_ts).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
-      expect(new ThreadSeatMap(db).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     async function reactToAsk(decisionId: string, eventTs: string): Promise<string> {
@@ -341,7 +342,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.thread_ts).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
-      expect(new ThreadSeatMap(db).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
 
     it("interaction provenance: a reaction still neither answers nor closes a live human gate", async () => {
@@ -384,7 +385,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(inbound.qitemId);
       expect(posts.at(-1)?.thread_ts).toBeUndefined();
       const parkRoot = `${posts.length}.1`;
-      expect(new ThreadSeatMap(db).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
+      expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
       await humanReply(parkRoot, "905.2");
       await vi.waitFor(() => expect(repo.getById(inbound.qitemId)?.state).toBe("in-progress"));
     });
@@ -425,7 +426,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     it("falls back when the referenced root is closed", async () => {
       const first = await repo.create({ ...request, humanIntent: "update" });
       await deliver(first.qitemId);
-      new ThreadSeatMap(db).close("1.1");
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1");
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
       expect(posts[1]?.thread_ts).toBeUndefined();
@@ -548,7 +549,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await vi.waitFor(() => expect(failNext).toBe(false));
       expect(repo.replyToChoiceFor(update.qitemId)).toEqual({ kind: "thread", threadTs: "1.1" });
 
-      new ThreadSeatMap(db).close("1.1"); // a fresh derivation would now fall back top-level
+      new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // a fresh derivation would now fall back top-level
       rebuild(); // restart: the retained decision replays
       await vi.waitFor(() => expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"));
       expect(scans.some((u) => u.includes("conversations.replies"))).toBe(true); // searched the thread it chose

@@ -1,3 +1,4 @@
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -487,7 +488,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(receipts[0]!.transitionNote).toContain("thread_ts=1724.9100");
 
       const resolveRoute = makeThreadRouteResolver({
-        map: new ThreadSeatMap(db),
+        map: new ThreadSeatMap(new SqliteThreadSeatMappings(db)),
         unroutedDestination: "operator-agent@kernel",
       });
       const reply: SlackEvent = {
@@ -558,7 +559,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       tier: "human-gate",
       nudge: false,
     });
-    const map = new ThreadSeatMap(db);
+    const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db));
     map.open({
       threadTs: "T-DIRECT",
       channel: "C-OWNER",

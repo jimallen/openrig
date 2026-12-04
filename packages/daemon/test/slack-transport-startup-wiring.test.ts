@@ -10,6 +10,8 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import { nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
 import * as localAttachment from "../src/adapters/node-slack-local-attachment.js";
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
+import { parseInstant } from "../src/domain/time-values.js";
+import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
@@ -18,6 +20,7 @@ const seen = vi.hoisted(() => ({
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
   wireFiles: [] as [unknown, SlackWireOpts["readLocalImage"], unknown][],
+  wireMappings: [] as SlackWireOpts["threadSeatMappings"][],
   readinessFiles: [] as unknown[],
   diagnosisDeps: [] as unknown[],
 }));
@@ -54,6 +57,7 @@ vi.mock("../src/domain/gateway/slack/slack-subsystem.js", async (importOriginal)
     buildSlackGatewayWire: (opts: SlackWireOpts) => {
       seen.wireTransports.push(opts.transport);
       seen.wireFiles.push([opts.slackFiles, opts.readLocalImage, opts.inboundFiles]);
+      seen.wireMappings.push(opts.threadSeatMappings);
       return original.buildSlackGatewayWire(opts);
     },
   };
@@ -117,5 +121,14 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
   it("gateway subsystem: the Slack wire is built with the adapter's transport", () => {
     expect(seen.wireTransports.length, "the gateway subsystem built its Slack wire at boot").toBeGreaterThan(0);
     for (const transport of seen.wireTransports) expect(transport).toBe(seen.sentinel);
+  });
+
+  it("gateway receives a working SQLite-backed thread mapping port", () => {
+    expect(seen.wireMappings.length).toBeGreaterThan(0);
+    for (const mappings of seen.wireMappings) {
+      expect(mappings).toBeInstanceOf(SqliteThreadSeatMappings);
+      mappings.open({ threadTs: "991.1", channel: "C1", human: "h", seat: "s", conversationId: "q" }, parseInstant("2026-01-02T03:04:05.000Z"));
+      expect(mappings.byThread("991.1")).toMatchObject({ channel: "C1", seat: "s", conversationId: "q" });
+    }
   });
 });
