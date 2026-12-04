@@ -26,16 +26,16 @@ const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
 const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
 vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/daemon-database-claim.js")>();
-  const { createDatabaseOwnershipClaim, createLockPruner } = await import("../src/adapters/sqlite-database-ownership.js");
+  const { createDatabaseOwnershipClaim, createCooperativeLockPruner } = await import("../src/adapters/sqlite-database-ownership.js");
   const { default: Database } = await import("better-sqlite3");
   const claim = createDatabaseOwnershipClaim(() => Database, () => ownershipTestRoot.value);
   // workspaces-lwpv: the sweep after listen runs on the same private root as the claim, never on the production one.
-  const prune = createLockPruner(() => Database, () => ownershipTestRoot.value);
+  const prune = createCooperativeLockPruner(() => Database, () => ownershipTestRoot.value);
   return {
     ...actual,
     claimDatabaseOwnership: claim,
     claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim),
-    sweepOwnershipLocks: (held: Parameters<typeof actual.sweepOwnershipLocks>[0]) => actual.sweepOwnershipLocks(held, prune),
+    sweepOwnershipLocksCooperatively: (held: Parameters<typeof actual.sweepOwnershipLocksCooperatively>[0]) => actual.sweepOwnershipLocksCooperatively(held, prune),
   };
 });
 vi.mock("../src/middleware/peer-trust-gate.js", async (importOriginal) => {

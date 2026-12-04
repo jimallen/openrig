@@ -131,6 +131,47 @@ describe("lwpv P2 (R3): a claimer that does not wait outlasts a pruner's hold", 
     expect(await claimInChild(alias(db), root)).toBe(`owned_elsewhere ${lock}`);
   });
 
+  it("a waiting claimer that exhausts its deadline also takes the three no-wait looks", async () => {
+    const { db, root } = scratch();
+    unheldIdentityLock(db, root);
+    expect((await claimInChild(db, root)).startsWith("owned ")).toBe(true);
+    let waits = 0;
+    const timeouts: number[] = [];
+    const other = alias(db);
+    const outcome = createDatabaseOwnershipClaim(() => Database, () => root, {
+      onLockAttempt: (_file, timeout) => {
+        timeouts.push(timeout);
+        if (timeouts.length === 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+      },
+      waitBusy: () => { waits += 1; },
+    })(other, { waitMs: 100 });
+    expect(outcome.kind).toBe("owned_elsewhere");
+    expect(timeouts[0]).toBeGreaterThan(0);
+    expect(timeouts.slice(1)).toEqual([0, 0, 0, 0]);
+    expect(waits).toBe(3);
+  });
+
+  it("a waiting claimer past its deadline can acquire a transiently held identity on a look", () => {
+    const { db, root } = scratch();
+    const lock = unheldIdentityLock(db, root);
+    const other = alias(db);
+    let first = true;
+    let pruner: Database.Database | null = null;
+    let waits = 0;
+    const outcome = createDatabaseOwnershipClaim(() => Database, () => root, {
+      onLockAttempt: (file) => {
+        if (first) {
+          first = false;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        } else if (file === lock && waits === 0 && pruner === null) pruner = prunerHold(lock);
+      },
+      waitBusy: () => { waits += 1; pruner?.close(); },
+    })(other, { waitMs: 100 });
+    expect(waits).toBe(1);
+    expect(outcome.kind).toBe("owned");
+    if (outcome.kind === "owned") held.push(outcome);
+  });
+
   it("control: a live owner in another process is still owned_elsewhere, after exactly three short looks", async () => {
     const { db, root } = scratch();
     unheldIdentityLock(db, root);

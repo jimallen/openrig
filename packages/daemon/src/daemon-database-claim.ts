@@ -2,7 +2,7 @@
 // Its own module, apart from the entrypoint (index.ts), so tests drive it without loading the daemon's entry.
 import fs from "node:fs";
 import Database from "better-sqlite3";
-import { createDatabaseOwnershipClaim, createLockPruner, databaseOwnershipRoot, LOCK_PRUNE_GRACE_MS } from "./adapters/sqlite-database-ownership.js";
+import { createDatabaseOwnershipClaim, createLockPruner, createCooperativeLockPruner, databaseOwnershipRoot, LOCK_PRUNE_GRACE_MS } from "./adapters/sqlite-database-ownership.js";
 import {
   DAEMON_NOT_STARTED_DATABASE, sameDatabaseIdentity,
   type ClaimDatabaseOwnership, type DatabaseIdentity, type DatabaseOwnership, type LockPruneReport, type PruneUnheldLocks,
@@ -50,13 +50,34 @@ export const pruneUnheldOwnershipLocks: PruneUnheldLocks = createLockPruner(() =
 export function sweepOwnershipLocks(held: readonly DatabaseIdentity[], prune: PruneUnheldLocks = pruneUnheldOwnershipLocks, log: (line: string) => void = console.log): LockPruneReport | null {
   try {
     const report = prune({ held, graceMs: LOCK_PRUNE_GRACE_MS });
-    const reasons = new Map<string, number>();
-    for (const { reason } of report.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
-    const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${count} ${reason}`).join(", ");
-    log(`[db-owner] lock sweep: removed ${report.removed.length}, held by another process ${report.held.length}, left ${report.skipped.length}${left ? ` (${left})` : ""}`);
+    logLockPruneReport(report, log);
     return report;
   } catch (err) {
     log(`[db-owner] lock sweep failed, nothing changed after the failure: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/** Logs the same report regardless of which driver ran the sweep. */
+function logLockPruneReport(report: LockPruneReport, log: (line: string) => void): void {
+  const reasons = new Map<string, number>();
+  for (const { reason } of report.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${count} ${reason}`).join(", ");
+  log(`[db-owner] lock sweep: removed ${report.removed.length}, held by another process ${report.held.length}, left ${report.skipped.length}${left ? ` (${left})` : ""}`);
+}
+
+/** The startup sweep yields between batches; no lock is held across an event-loop turn. */
+export async function sweepOwnershipLocksCooperatively(
+  held: readonly DatabaseIdentity[],
+  prune = createCooperativeLockPruner(() => Database, databaseOwnershipRoot),
+  log: (line: string) => void = console.log,
+): Promise<LockPruneReport | null> {
+  try {
+    const report = await prune({ held, graceMs: LOCK_PRUNE_GRACE_MS });
+    logLockPruneReport(report, log);
+    return report;
+  } catch (err) {
+    log(`[db-owner] lock sweep failed: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }

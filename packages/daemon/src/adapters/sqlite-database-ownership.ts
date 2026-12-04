@@ -11,9 +11,9 @@ import {
 } from "../domain/database-ownership.js";
 
 const MAX_CLAIM_ATTEMPTS = 3;
-/** workspaces-lwpv P2: a claimer that does not wait, and meets a lock whose path did not change, looks again this many times, this far apart,
- *  before it answers `owned_elsewhere`. It outlasts a pruner's hold, which is a few system calls; a live owner holds for its whole life, so
- *  the answer for it is the same, 15 ms later. These looks are not attempts: MAX_CLAIM_ATTEMPTS counts path changes. */
+/** workspaces-lwpv P2: a lock attempted with no time left, whose path did not change, gets these short looks before `owned_elsewhere`.
+ *  This includes both no-wait claims and a waiting claim whose deadline elapsed before it reached this lock. The looks can let a waiting
+ *  claim acquire a transiently held lock after its deadline; they are not attempts, since MAX_CLAIM_ATTEMPTS counts path changes. */
 export const BUSY_GRACE_MS = 5;
 export const BUSY_GRACE_RETRIES = 3;
 /** workspaces-lwpv P3(c): the default age under which the pruner leaves a lock file alone (liveness only, see PruneUnheldLocks). */
@@ -87,7 +87,7 @@ function takeLock(file: string, sqlite: () => typeof DatabaseConstructor, deadli
       const pathChanged = !now || !sameDatabaseIdentity(now, before);
       if (errorCode(err) === "SQLITE_BUSY") {
         // workspaces-lwpv P2: a pruner holds a lock file for a moment before it removes it. A lock whose path changed is tried again; a
-        // claimer that does not wait looks again a few times before it reads an unchanged path as a live owner.
+        // claimer with no time left looks again a few times before it reads an unchanged path as a live owner.
         if (pathChanged) continue;
         if (timeout === 0 && looksLeft > 0) {
           looksLeft -= 1;
@@ -202,66 +202,92 @@ export interface PruneHooks {
  * connection that keeps no file journal, check that the path still names the inode it locked, and then, holding the lock, unlink the
  * journal and the lock file, and close. A lock it cannot take is held by another process and is left. It never creates a lock file.
  */
-export function createLockPruner(sqlite: () => typeof DatabaseConstructor, root: () => string, hooks: PruneHooks = {}): PruneUnheldLocks {
-  return ({ held, graceMs }): LockPruneReport => {
-    const dir = databaseOwnershipRoot(root());
-    const own = new Set(held.map(identityLockName));
-    const uid = process.getuid?.();
-    const now = Date.now();
-    const removed: string[] = [];
-    const busy: string[] = [];
-    const skipped: Array<{ name: string; reason: string }> = [];
-    const names = fs.readdirSync(dir).sort();
-    const present = new Set(names);
-    for (const name of names) {
-      if (!IDENTITY_LOCK_NAME.test(name)) {
-        // A journal goes with its lock; one whose lock is gone, and every other name, is left and named.
-        const lockOfJournal = name.endsWith(JOURNAL) ? name.slice(0, -JOURNAL.length) : null;
-        if (!(lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) && present.has(lockOfJournal))) {
-          skipped.push({ name, reason: lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) ? "a journal without its lock" : "not an identity lock name" });
-        }
-        continue;
+function* pruneLockSteps(sqlite: () => typeof DatabaseConstructor, root: () => string, hooks: PruneHooks,
+  { held, graceMs }: Parameters<PruneUnheldLocks>[0]): Generator<void, LockPruneReport> {
+  const dir = databaseOwnershipRoot(root());
+  const own = new Set(held.map(identityLockName));
+  const uid = process.getuid?.();
+  const now = Date.now();
+  const removed: string[] = [];
+  const busy: string[] = [];
+  const skipped: Array<{ name: string; reason: string }> = [];
+  const names = fs.readdirSync(dir).sort();
+  const present = new Set(names);
+  for (const name of names) {
+    // A cooperative driver can yield here: the previous candidate's lock has been closed.
+    yield;
+    if (!IDENTITY_LOCK_NAME.test(name)) {
+      // A journal goes with its lock; one whose lock is gone, and every other name, is left and named.
+      const lockOfJournal = name.endsWith(JOURNAL) ? name.slice(0, -JOURNAL.length) : null;
+      if (!(lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) && present.has(lockOfJournal))) {
+        skipped.push({ name, reason: lockOfJournal && IDENTITY_LOCK_NAME.test(lockOfJournal) ? "a journal without its lock" : "not an identity lock name" });
       }
-      if (own.has(name)) { skipped.push({ name, reason: "held by this process" }); continue; }
-      const file = path.join(dir, name);
-      let st: fs.BigIntStats;
-      try { st = fs.lstatSync(file, { bigint: true }); }
-      catch { skipped.push({ name, reason: "gone before it was checked" }); continue; }
-      if (!st.isFile() || st.nlink !== 1n || (uid !== undefined && st.uid !== BigInt(uid))) {
-        skipped.push({ name, reason: "not a regular file of this user with one link" });
-        continue;
-      }
-      if (Number(st.ctimeMs) > now - graceMs) { skipped.push({ name, reason: "fresh" }); continue; }
-      const before: DatabaseIdentity = { device: st.dev, inode: st.ino };
-      let lock: DatabaseConstructor.Database | undefined;
-      try {
-        const Database = sqlite();
-        hooks.beforeOpen?.(file);
-        lock = new Database(file, { fileMustExist: true, timeout: 0 });
-        lock.pragma("locking_mode = EXCLUSIVE");
-        lock.pragma("journal_mode = MEMORY");
-        lock.exec("BEGIN EXCLUSIVE");
-      } catch (err) {
-        lock?.close();
-        if (errorCode(err) === "SQLITE_BUSY") busy.push(name);
-        else skipped.push({ name, reason: `could not be locked: ${message(err)}` });
-        continue;
-      }
-      try {
-        hooks.afterLock?.(file);
-        const after = fileIdentity(file, false);
-        if (!after || !sameDatabaseIdentity(before, after)) { skipped.push({ name, reason: "changed while it was being locked" }); continue; }
-        try { fs.unlinkSync(`${file}${JOURNAL}`); }
-        catch (err) { if (errorCode(err) !== "ENOENT") throw err; }
-        fs.unlinkSync(file);
-        hooks.afterUnlink?.(file);
-        removed.push(name);
-      } catch (err) {
-        skipped.push({ name, reason: `could not be removed: ${message(err)}` });
-      } finally {
-        lock.close();
-      }
+      continue;
     }
-    return { removed, held: busy, skipped };
+    if (own.has(name)) { skipped.push({ name, reason: "held by this process" }); continue; }
+    const file = path.join(dir, name);
+    let st: fs.BigIntStats;
+    try { st = fs.lstatSync(file, { bigint: true }); }
+    catch { skipped.push({ name, reason: "gone before it was checked" }); continue; }
+    if (!st.isFile() || st.nlink !== 1n || (uid !== undefined && st.uid !== BigInt(uid))) {
+      skipped.push({ name, reason: "not a regular file of this user with one link" });
+      continue;
+    }
+    if (Number(st.ctimeMs) > now - graceMs) { skipped.push({ name, reason: "fresh" }); continue; }
+    const before: DatabaseIdentity = { device: st.dev, inode: st.ino };
+    let lock: DatabaseConstructor.Database | undefined;
+    try {
+      const Database = sqlite();
+      hooks.beforeOpen?.(file);
+      lock = new Database(file, { fileMustExist: true, timeout: 0 });
+      lock.pragma("locking_mode = EXCLUSIVE");
+      lock.pragma("journal_mode = MEMORY");
+      lock.exec("BEGIN EXCLUSIVE");
+    } catch (err) {
+      lock?.close();
+      if (errorCode(err) === "SQLITE_BUSY") busy.push(name);
+      else skipped.push({ name, reason: `could not be locked: ${message(err)}` });
+      continue;
+    }
+    try {
+      hooks.afterLock?.(file);
+      const after = fileIdentity(file, false);
+      if (!after || !sameDatabaseIdentity(before, after)) { skipped.push({ name, reason: "changed while it was being locked" }); continue; }
+      try { fs.unlinkSync(`${file}${JOURNAL}`); }
+      catch (err) { if (errorCode(err) !== "ENOENT") throw err; }
+      fs.unlinkSync(file);
+      hooks.afterUnlink?.(file);
+      removed.push(name);
+    } catch (err) {
+      skipped.push({ name, reason: `could not be removed: ${message(err)}` });
+    } finally {
+      lock.close();
+    }
+  }
+  return { removed, held: busy, skipped };
+}
+
+/** Synchronous driver for callers that require the complete report immediately. */
+export function createLockPruner(sqlite: () => typeof DatabaseConstructor, root: () => string, hooks: PruneHooks = {}): PruneUnheldLocks {
+  return (options) => {
+    const steps = pruneLockSteps(sqlite, root, hooks, options);
+    for (;;) {
+      const step = steps.next();
+      if (step.done) return step.value;
+    }
+  };
+}
+
+/** The same sweep, yielding between batches without holding any candidate lock across turns. */
+export function createCooperativeLockPruner(sqlite: () => typeof DatabaseConstructor, root: () => string, hooks: PruneHooks = {}) {
+  return async (options: Parameters<PruneUnheldLocks>[0]): Promise<LockPruneReport> => {
+    const steps = pruneLockSteps(sqlite, root, hooks, options);
+    for (;;) {
+      for (let count = 0; count < 16; count += 1) {
+        const step = steps.next();
+        if (step.done) return step.value;
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
   };
 }

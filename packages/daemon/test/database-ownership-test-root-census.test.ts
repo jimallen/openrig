@@ -26,8 +26,8 @@ function unsafeClaims(source: string): string[] {
       if (name === "createDatabaseOwnershipClaim" && (node.arguments.length < 2 || node.arguments[1]?.getText(file) === "databaseOwnershipRoot")) findings.push("factory root");
       if (name === "claimDaemonDatabase" && node.arguments.length < 2) findings.push("daemon singleton");
       if (name === "claimDatabaseWithoutWaiting") findings.push("destroy singleton");
-      if (name === "createLockPruner" && (node.arguments.length < 2 || node.arguments[1]?.getText(file) === "databaseOwnershipRoot")) findings.push("pruner root");
-      if (name === "sweepOwnershipLocks" && node.arguments.length < 2) findings.push("sweep singleton");
+      if ((name === "createLockPruner" || name === "createCooperativeLockPruner") && (node.arguments.length < 2 || node.arguments[1]?.getText(file) === "databaseOwnershipRoot")) findings.push("pruner root");
+      if ((name === "sweepOwnershipLocks" || name === "sweepOwnershipLocksCooperatively") && node.arguments.length < 2) findings.push("sweep singleton");
     }
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.includes("daemon-database-claim")) {
       const named = node.importClause?.namedBindings;
@@ -39,7 +39,7 @@ function unsafeClaims(source: string): string[] {
   visit(file);
   // Child scripts are strings to the TypeScript parser. Catch the existing one-argument spelling in them too.
   if (/createDatabaseOwnershipClaim\s*\(\s*\(\s*\)\s*=>\s*Database\s*\)/.test(source)) findings.push("child factory root");
-  if (/createLockPruner\s*\(\s*\(\s*\)\s*=>\s*Database\s*\)/.test(source)) findings.push("child pruner root");
+  if (/create(?:Cooperative)?LockPruner\s*\(\s*\(\s*\)\s*=>\s*Database\s*\)/.test(source)) findings.push("child pruner root");
   return findings;
 }
 
@@ -51,7 +51,7 @@ describe("ipzz: private roots for in-process ownership claims", () => {
     const violations: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");
-      if (["createDatabaseOwnershipClaim", "claimDaemonDatabase", "claimDatabaseWithoutWaiting", "createLockPruner", "sweepOwnershipLocks"].some((name) => text.includes(name))) population++;
+      if (["createDatabaseOwnershipClaim", "claimDaemonDatabase", "claimDatabaseWithoutWaiting", "createLockPruner", "createCooperativeLockPruner", "sweepOwnershipLocks", "sweepOwnershipLocksCooperatively"].some((name) => text.includes(name))) population++;
       for (const finding of unsafeClaims(text)) violations.push(`${relative(repo, file)}: ${finding}`);
     }
     console.log(`ipzz test-root census: ${files.length} test sources, ${population} claim-bearing files`);
@@ -69,6 +69,8 @@ describe("ipzz: private roots for in-process ownership claims", () => {
     expect(unsafeClaims('createLockPruner(() => Database);')).toContain("pruner root");
     expect(unsafeClaims('createLockPruner(() => Database, databaseOwnershipRoot);')).toContain("pruner root");
     expect(unsafeClaims('sweepOwnershipLocks([identity]);')).toContain("sweep singleton");
+    expect(unsafeClaims('createCooperativeLockPruner(() => Database);')).toContain("pruner root");
+    expect(unsafeClaims('sweepOwnershipLocksCooperatively([identity]);')).toContain("sweep singleton");
     expect(unsafeClaims('import { pruneUnheldOwnershipLocks } from "../src/daemon-database-claim.js";')).toContain("pruner singleton import");
     expect(unsafeClaims('const s = `createLockPruner(() => Database)`;')).toContain("child pruner root");
     expect(unsafeClaims('createLockPruner(() => Database, () => privateRoot); sweepOwnershipLocks([], prune);')).toEqual([]);

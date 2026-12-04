@@ -51,7 +51,7 @@ import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { configuredPathConflict, dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
-import { claimDaemonDatabase, sweepOwnershipLocks } from "./daemon-database-claim.js";
+import { claimDaemonDatabase, sweepOwnershipLocksCooperatively } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
 import {
@@ -481,7 +481,11 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   logStartupPhase("listener bind begin");
   for (const host of bindHosts) listen(host);
   // workspaces-lwpv: remove the identity lock files nobody holds, once per start, after this daemon's claim and off the startup path.
-  setImmediate(() => { sweepOwnershipLocks(ownedIdentity ? [ownedIdentity] : []); });
+  setImmediate(() => {
+    void sweepOwnershipLocksCooperatively(ownedIdentity ? [ownedIdentity] : []).catch((err: unknown) => {
+      console.error(`[db-owner] lock sweep failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  });
 
   // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener
   // when the address appears (the host's own wait for Tailscale gives up after a bound, and nothing rebound before this).
