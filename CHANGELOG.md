@@ -10,6 +10,40 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Trust the tailnet: the daemon listens only on its tailnet address and holds no tokens (workspaces-06u5)
+
+**Breaking.** Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token".
+
+- **One listener, on the tailnet.** By default the daemon listens only on this host's tailnet address. It no longer listens on
+  `127.0.0.1`. With no tailnet address it has no listener (so no `/healthz` either) until Tailscale gives the host one, and clients
+  name the missing address instead of a bare connection refusal.
+- **An explicit bind** (`--host`, `daemon.host`, `OPENRIG_BIND_HOST`) must be one of this host's tailnet addresses; any other value
+  (a LAN address, `0.0.0.0`, `127.0.0.1`) refuses the start with the reason.
+- **Clients find the daemon at that address.** The CLI, the TUI, seats and `/healthz` readers dial this host's tailnet address, never a
+  loopback default. A tool that dials `http://127.0.0.1:7433` gets a refused connection; take the address from `rig daemon status --json`.
+- **Trust by socket address.** A request is trusted by its connection's addresses alone: an in-process call, this host, or another
+  tailnet host (100.64.0.0/10, fd7a:115c:a1e0::/48). Anything else, an unreadable address, and any request carrying a proxy mark
+  (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-Funnel-Request` and the rest) is refused 403 on every route, `/healthz`
+  included. A hostile tailnet node is out of scope: any tailnet peer may act.
+- **No tokens.** The terminal token, the operator token and the activity hook token are gone: the daemon makes, reads and checks none,
+  and the CLI, TUI and web UI send none. `OPENRIG_AUTH_BEARER_TOKEN` and `OPENRIG_TERMINAL_BEARER_TOKEN` are ignored, and the
+  `x-openrig-activity-token` header and the WebSocket `?token=` are no longer read. A `terminal-token` file an older daemon left in
+  the home stays refused by the file routes, and is never read.
+- **Removed CLI options and verbs.** `rig host pair` (and the daemon's pairing routes) is gone: a host is added by its URL alone with
+  `rig host add --id <id> --transport http --url <url>`. `rig host add --bearer-env/--bearer-file`, `rig queue resolve --bearer`,
+  `rig mode unset --bearer` and `rig spec-source set --bearer` are removed.
+- **`hosts.yaml`.** An old entry's `bearer_env` or `bearer_file` is ignored when the registry loads, and the next write drops it. A new
+  entry naming either is refused.
+- **`/healthz`** gives every trusted peer, with no token, `status`, `pid` and, on a stamped build, `semver`, `commit`, `dirty` and
+  `builtAt`.
+- **`rig daemon start`** waits for a reported listener that is still binding: while its own child lives, a listener that refuses or
+  answers unhealthy is polled until the 180 s startup ceiling, and only then fails the adoption gate. A different process on a reported
+  listener still fails at once.
+- **Tests and hand probes.** A loopback listener exists only for tests: `OPENRIG_TEST_LISTENER=loopback`, honoured only when
+  `OPENRIG_HOME` is not the account's default home, and never beside `OPENRIG_BIND_HOST`.
+- **Not yet measured on macOS.** The same-host peer address (a client dialing the host's own tailnet address) is measured on Linux only;
+  do not release to a Mac before it is measured there.
+
 ### A stalled daemon no longer kills its own process-table read (workspaces-0z7p)
 
 - **Behaviour change.** The process-table read (`ps`) used by the liveness, identity and native-delivery checks is now stopped only after `ps` has printed nothing for 10 s. Before, it was stopped 10 s after it started. A listing larger than the pipe (measured on a Mac with booted iOS Simulators: about 744 KB) holds `ps` until the daemon reads it, so a daemon whose event loop stalled for a few seconds killed a `ps` that was still printing, and every check that read the table saw it as unavailable. Seen as `ps -A -ww ... was killed (SIGKILL)` in the daemon log.

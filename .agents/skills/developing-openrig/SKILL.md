@@ -19,8 +19,10 @@ Restarting the installed daemon does not run your checkout, and stopping it stop
 you. Test your change with the repo's own harnesses, which start a private daemon and tmux server (see "Test it" below),
 not by restarting the daemon you live in.
 
-A daemon you start by hand for a probe or a survey runs with `OPENRIG_BIND_HOST=127.0.0.1`. Left to its default it also
-listens on the host's Tailscale address, where it serves its whole API without a token. Any tmux you start for it is
+A daemon you start by hand for a probe or a survey runs in a private `OPENRIG_HOME` with `OPENRIG_TEST_LISTENER=loopback`,
+which gives it one loopback listener and no other (the daemon refuses it in the default home `~/.openrig`, and beside
+`OPENRIG_BIND_HOST`). Left to its default a daemon listens only on the host's tailnet address, where every tailnet peer is
+trusted with no token (workspaces-06u5). Any tmux you start for it is
 private too: `env -i` with a private HOME, `tmux -f /dev/null -S <its own socket>`, and exact targets (`-t '=name:'`).
 
 ## Find your way

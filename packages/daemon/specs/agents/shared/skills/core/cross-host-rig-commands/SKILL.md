@@ -46,18 +46,15 @@ hosts:
   - id: remote-dev
     transport: http
     url: http://remote-dev.example:7433
-    bearer_env: REMOTE_RIG_TOKEN
 ```
 
 The registry requires a hosts array, unique non-empty ids and a supported
 transport. SSH needs a non-empty target; user and notes are optional. HTTP needs
-a URL and accepts at most one of bearer_env or bearer_file. Every daemon holds
-a terminal token and requires it on every write and every terminal-class route,
-so an http entry needs a bearer: omitting both suits only an older daemon that
-holds none. Copy that host's `<OPENRIG_HOME>/terminal-token` here (owner-only, e.g.
-`~/.openrig/peers/<host-id>.token`) and set `bearer_file:` to the copy. A
-configured but unavailable bearer is a permission failure, not anonymous
-fallback. Host ids also have reserved-name validation;
+a URL and nothing else: a daemon listens only on its host's tailnet address and
+trusts every tailnet peer with no token, so a host is added by its URL alone
+(`rig host add --id <id> --transport http --url <url>`). An old entry's
+`bearer_env` or `bearer_file` is ignored when the registry loads, and a new
+entry naming either is refused. Host ids also have reserved-name validation;
 use the actual validator's error rather than inventing an alias that collides.
 
 ## Address the intended operation

@@ -172,41 +172,47 @@ target sugar on the session-target verbs) cross the host boundary through the
 remote daemon's ordinary local routes; the cross-host logic is in the CLI.
 
 - **Sidedness and caller pick the seam.** One-sided remote operations from a
-  caller that can resolve the registry bearer locally (the CLI) go
+  caller that reads the host registry locally (the CLI) go
   **CLI-direct** through `runRemoteHttpOp`
   (`packages/cli/src/remote-host-ops.ts:25`) — one hop, no local-daemon
   involvement, as `rig ps --all-hosts` does. Two-sided operations (a
   cross-host queue handoff closes the local source and creates the remote
   successor, so the local daemon owns half the transaction) and callers
-  without the bearer (the browser: Mission Control actions and the `?host=`
+  without the registry (the browser: Mission Control actions and the `?host=`
   read-through) go through the local daemon, which forwards to the remote.
   These four verbs are one-sided remote operations from the CLI.
 - **The host entry dictates the transport (ssh or http), never a per-call
   choice.** ssh hosts shell out over ssh for send/capture
-  (`packages/cli/src/cross-host-executor.ts`); http hosts (the kind
-  `rig host pair` registers) go CLI-direct to
+  (`packages/cli/src/cross-host-executor.ts`); http hosts (added by URL with
+  `rig host add --transport http --url <url>`) go CLI-direct to
   `POST /api/transport/send|capture|broadcast` / `GET /api/transcripts/*` with
   the same bodies and paths the local CLI uses. transcript and broadcast are
   http-only (no ssh path exists for them); on an ssh host they fail with a
   structured error naming the transport requirement
   (`remote-host-ops.ts:47`), never a fallback.
-- **Terminal-bearer posture (workspaces-98yn, Jim 2026-12-01).** Direct loopback requests need no terminal bearer; Tailscale is the
-  host boundary. A loopback connection with a proxy mark is treated as remote and retains the token rules. A configured operator token
-  remains required for operator routes even on direct loopback. Each daemon still holds its terminal token for remote
-  access, including when it binds only loopback.
-  - **Writes and reads.** Direct loopback requests reach their route without a terminal bearer, subject to route-specific checks. Beyond loopback and for proxy-marked connections, the shared listener gate requires
-    a held bearer for reads and writes except the pairing bootstrap; route-specific checks still apply. Activity hook handlers continue
-    to check their own hook token.
-  - **Terminal-class routes** (transport, messages, compaction, terminal WebSocket, session operations, terminal open, host readiness,
-    transcripts and ask) need no terminal bearer from direct loopback. Beyond loopback and for proxy-marked connections they retain their terminal-token requirement.
-  - The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set, else `<OPENRIG_HOME>/terminal-token`, which the daemon makes at start when
-    absent (64 hex characters, mode 0600; `adapters/terminal-token-file.ts`; the choice is `domain/terminal-token-policy.ts`
-    decideTerminalToken). Every listener's address is still checked when it comes up (`index.ts`, listenerTokenProblem). A default bind
-    with no tailnet address yet opens its tailnet listener when one appears (`index.ts` startTailnetListenerWatch); `/healthz`
-    `bind.tailnet` names the state (`off`, `waiting`, `bound`).
+- **Trust by socket address, no tokens (workspaces-06u5, Jim 2026-12-03: "Trust the tailnet"; "writes and reads need no token").**
+  The daemon listens only on this host's tailnet address, and holds no terminal, operator or activity token.
+  - **Listeners.** The default bind is this host's tailnet address and nothing else (`domain/bind-plan.ts`). With no tailnet address
+    there is no listener, so nothing answers, not even `/healthz`, until one appears (`index.ts` startTailnetListenerWatch); a
+    client names the missing address instead of a bare refusal (`domain/daemon-endpoint.ts`, NO_TAILNET_ADDRESS_REASON). A
+    listening daemon's `/healthz` `bind.tailnet` is `bound`, or `off` on the test listener. An explicit bind (`--host`, `daemon.host`, `OPENRIG_BIND_HOST`) must be one of this host's tailnet
+    addresses, or the start is refused (D1). A loopback listener exists only for tests: `OPENRIG_TEST_LISTENER=loopback`, honoured only
+    when `OPENRIG_HOME` is not the account's default home and refused beside an explicit bind (D2).
+  - **The trust rule** (`domain/remote-write-policy.ts` requestPeerOf, applied by `middleware/peer-trust-gate.ts`). A request is judged
+    by its socket's remote and local addresses only, never a forwarded header: an in-process call, this host (a loopback peer on the
+    test listener, or a peer whose address is the listener's own: a client on this host dialing the tailnet address arrives from it),
+    or another tailnet host (100.64.0.0/10, fd7a:115c:a1e0::/48) is trusted for every read and write. Anything else is outside and is
+    refused 403 on every route, `/healthz` included: a non-tailnet address, an unreadable one, a listener that is neither loopback nor
+    tailnet, and any request carrying a proxy mark (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-Funnel-Request` and the
+    rest; D5). Route-specific checks still apply (seat credentials, the browser boundary's Host and Origin checks).
+  - **The accepted residual.** Any tailnet peer may act, and may name an actor in a request body. A hostile or compromised tailnet node,
+    Tailscale ACLs and other processes on the same host are out of scope.
+  - **`/healthz`** (a contract: release and restart scripts read it). A trusted peer gets, with no token, `status`, `pid` and, on a
+    stamped build, `semver`, `commit`, `dirty` and `builtAt` (a dev build adds none). Pinned by `test/healthz-read-credential.test.ts`.
   - **The file routes never serve the credential files** (workspaces-lxf5 R5). The file, plugin and skill routes refuse, under every
-    root and by real path, the terminal token, the activity hook token, the activity endpoint file and the paired host tokens folder
-    (`domain/instance-credential-paths.ts`, PathSafety `path_protected`, 403), for reads and writes alike.
+    root and by real path, the token files an older daemon kept (the terminal token, the activity hook token, the paired host tokens
+    folder), the activity endpoint file and the other credential files (`domain/instance-credential-paths.ts`, PathSafety
+    `path_protected`, 403), for reads and writes alike. No daemon makes or reads the token files now; an old home can still hold them.
   - **Protected paths match with case folded** (workspaces-97wz). `refuseProtected` (`domain/files/path-safety.ts`) compares a request's
     real path with each protected file and folder after Unicode NFC normalisation and lower-casing, on both sides and on every surface,
     with no option to turn it off. On a case-insensitive volume `.CLAUDE.json` opens the real `.claude.json`, and the adapter's realpath
@@ -214,24 +220,13 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
     volume a distinct file differing from a protected path only in case or normalisation (a real `~/.CLAUDE.json` beside
     `~/.claude.json`) is refused too. Not covered: Unicode case folds `toLowerCase` does not make (the dotless i, `ß` against `SS`),
     which matter only in a non-ASCII ancestor folder, since the protected names are ASCII.
-  - **Never the operator token** (review F3, CoS decision (c)). `OPENRIG_AUTH_BEARER_TOKEN` gates the operator (mission-control) routes and
-    never stands in for the terminal token, on any bind: a public or LAN bind takes the token file like the tailnet does. The CLI, the
-    TUI and `rig mcp serve` read exactly those two sources, so they agree with the daemon by construction; and the file other hosts are
-    told to copy never authorises an operator route.
-  - **One loopback rule** (review F1). `isLoopbackAddress` (127.0.0.0/8, `::1`, an IPv4-mapped loopback, `localhost`) decides every bind
-    check: the bind invariant (`isLoopbackBind` delegates to it), the terminal-token policy and the web UI's peer check.
-  - **Same host.** Loopback calls do not require a terminal bearer or listener-ownership inspection. The CLI and TUI can use the
-    daemon without reading its terminal token; seat credentials remain separate when their route enforces them.
-  - **Another host (provisioning, required before a release with this change).** Copy the daemon host's
-    `<OPENRIG_HOME>/terminal-token` to the calling host (owner-only, e.g. `~/.openrig/peers/<host-id>.token`, mode 0600) and point
-    that host's `hosts.yaml` entry at the copy: `bearer_file: ~/.openrig/peers/<host-id>.token`. Cross-host `rig send --host`, `rig
-    walk` to a remote seat, `rig doctor --host` and the daemons' own message pump all present that bearer. An http entry with no
-    bearer reaching a daemon that listens beyond loopback answers 401, and the 401 names this step. An ssh host needs nothing: the
-    remote `rig` runs on that host and reads its own file.
-  - **The web UI.** Its page is served without auth, so the token script goes only to a page loaded from the daemon's own machine
-    (a loopback peer), on every path that serves the page: `/`, `/index.html` and any client-route deep link (review F2). A web UI opened from ANOTHER device (over the tailnet) gets no token: its terminal features (attach, send,
-    transcripts) answer 401 there. Use it on the daemon's machine, or put the token into that browser's local storage
-    (`openrig.terminalBearerToken`) yourself.
+  - **One loopback rule** (review F1). `isLoopbackAddress` (127.0.0.0/8, `::1`, an IPv4-mapped loopback, `localhost`) decides every
+    loopback check: the test listener, the trust rule and the web UI's peer check.
+  - **Another host.** A host is added by its URL alone: `rig host add --id <id> --transport http --url <url>` (D4: pairing is gone).
+    Cross-host `rig send --host`, `rig walk` to a remote seat, `rig doctor --host` and the daemons' own message pump send no token. An
+    old `hosts.yaml` entry's `bearer_env` or `bearer_file` is ignored when the registry loads, and a new entry naming either is refused.
+    An ssh host needs nothing: the remote `rig` runs on that host.
+  - **The web UI.** Its page and the API answer any trusted peer with no token, from this host or another tailnet device.
 - **The 3-part form is CLI-edge sugar only.** `resolveCrossHostTarget`
   (`packages/cli/src/cross-host-target.ts:58`) strips the suffix only when it
   resolves to a registered host, or equals this host's own id, which routes

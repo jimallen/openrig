@@ -1,9 +1,10 @@
-// terminal-token-policy.ts — the loopback rule, and the client's rule for where this home's terminal token may go. Pure.
+// terminal-token-policy.ts — the loopback rule, and the client's rule for which daemon is this home's own. Pure.
 //
-// workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): the daemon no longer makes or checks a terminal token. What remains here until the
-// client stops sending one (homeTokenMaySendTo) is client-side; the token file name stays listed as a credential (old homes still hold it).
+// workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): no daemon makes or checks a terminal token, and no client sends one. The
+// destination rule (homeTokenMaySendTo, named for the token it first guarded) now decides where a seat's launch credential may go
+// (cli client.ts); the token file name stays listed as a credential, since an old home still holds the file.
 
-/** The instance's terminal token file, under OPENRIG_HOME. The same host's rig CLI already sends its contents (cli client.ts). */
+/** The terminal token file an older daemon kept under OPENRIG_HOME: still refused by the file routes, never read or made. */
 export const TERMINAL_TOKEN_FILE = "terminal-token";
 
 /** Whether an address the daemon binds or a peer connects from is loopback: 127.0.0.0/8, ::1, an IPv4-mapped loopback, or `localhost`.

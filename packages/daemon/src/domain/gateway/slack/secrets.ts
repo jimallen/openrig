@@ -3,7 +3,7 @@
 // Secrets (Slack bot token / app-level token / incoming-webhook URL) resolve
 // from EITHER an OPENRIG_SLACK_* environment variable OR a 0600 env file, at
 // call time — NEVER stored in the connector config file, NEVER in the repo,
-// NEVER logged. Mirrors the daemon's bearer_file posture.
+// NEVER logged.
 // The env file lives on the TRUSTED host (item 10 secret-host axis); it may be
 // a different host from the queue/alert host.
 //

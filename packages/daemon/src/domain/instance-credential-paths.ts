@@ -15,7 +15,7 @@
 //   (transcripts.path, else the compatible state path). The legacy ~/.rigged/transcripts is refused whatever the caller names
 //   (70be N1): a migrated install can still hold old transcripts there, while the compatible path never falls back to it once the
 //   home has its own folder, which startServer creates before the daemon is composed.
-// Files that only name a secret held elsewhere (hosts.yaml's bearer_file, slack-connector.json's secrets file) are not in it, nor are
+// Files that only name a secret held elsewhere (slack-connector.json's secrets file) are not in it, nor are
 // logins outside the home (~/.codex, ~/.pi-durable): under a root that holds the home, a link to them leaves the root (path_escape).
 import * as path from "node:path";
 import { ACTIVITY_ENDPOINT_FILE, ACTIVITY_HOOK_TOKEN_FILE } from "./activity-endpoint.js";
