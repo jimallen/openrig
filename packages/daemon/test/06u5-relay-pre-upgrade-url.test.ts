@@ -39,8 +39,13 @@ describe("06u5 R2: the relay resolves a pre-upgrade loopback OPENRIG_URL", () =>
     expect(relay.resolveEndpoint({ OPENRIG_HOME: home(OWN), OPENRIG_URL: "http://127.0.0.1:7433/x" })).toEqual({ baseUrl: `${OWN}/x` });
   });
 
-  it("controls: another port, a loopback recorded address (a test home), no recorded address and a non-loopback address are as given", () => {
-    expect(relay.resolveEndpoint({ OPENRIG_HOME: home(OWN), OPENRIG_URL: "http://127.0.0.1:7999" })).toEqual({ baseUrl: "http://127.0.0.1:7999" });
+  it("N-a: a loopback address on another port of a tailnet home gives no endpoint, never the recorded one", () => {
+    for (const given of ["http://127.0.0.1:7999", "http://localhost:7999", "http://[::1]:7999", "http://127.0.0.2:7999"]) {
+      expect(relay.resolveEndpoint({ OPENRIG_HOME: home(OWN), OPENRIG_URL: given }).baseUrl).toBeUndefined();
+    }
+  });
+
+  it("controls: a loopback recorded address (a test home), no recorded address and a non-loopback address are as given", () => {
     // A test home: its daemon recorded a loopback address, so another loopback spelling is kept as given (not rewritten to the record).
     expect(relay.resolveEndpoint({ OPENRIG_HOME: home("http://127.0.0.1:7433"), OPENRIG_URL: "http://localhost:7433" })).toEqual({ baseUrl: "http://localhost:7433" });
     expect(relay.resolveEndpoint({ OPENRIG_HOME: home(), OPENRIG_URL: "http://127.0.0.1:7433" })).toEqual({ baseUrl: "http://127.0.0.1:7433" });
@@ -83,6 +88,15 @@ describe("06u5 R2: a pre-upgrade seat's relay process acks a native delivery at 
     // The URL parser writes the mapped address as [::ffff:7f00:1]; it is distinct from 127.0.0.1 either way.
     expect(new URL(recorded).host).toBe(`[::ffff:7f00:1]:${port}`);
     expect(seen.map((s) => s.host)).toEqual(seen.map(() => `[::ffff:7f00:1]:${port}`));
+  });
+
+  it("N-a: a frozen loopback OPENRIG_URL on another port posts nothing, to it or to the recorded address", async () => {
+    const { port, seen } = await listener();
+    const other = await listener();
+    // The record names this listener by its non-loopback spelling; the env names the other listener's port on loopback.
+    await runRelay({ OPENRIG_HOME: home(`http://[::ffff:127.0.0.1]:${port}`), OPENRIG_URL: `http://127.0.0.1:${other.port}` });
+    expect(seen).toEqual([]);
+    expect(other.seen).toEqual([]);
   });
 
   it("control: with no recorded address the relay dials OPENRIG_URL as given", async () => {

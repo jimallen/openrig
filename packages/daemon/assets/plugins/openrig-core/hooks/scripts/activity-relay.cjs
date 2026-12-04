@@ -231,7 +231,8 @@ function readRecordedBaseUrl(env) {
 // workspaces-06u5: a seat launched before the daemon became tailnet-only keeps OPENRIG_URL=http://127.0.0.1:<port>, and this script is
 // read fresh on every hook. A loopback OPENRIG_URL on the port of the address this home's daemon recorded (activity-endpoint.json),
 // when that address is not loopback itself (a test home's loopback listener), means that daemon: the recorded address is used, with
-// the given path. Every other address is used as given.
+// the given path. A loopback OPENRIG_URL on another port of such a home answers nothing, as the CLI refuses it (verify-sec N-a): null,
+// and the relay posts nothing. Every other address is used as given.
 function resolvePreUpgradeLoopback(baseUrl, env) {
   let given;
   try { given = new URL(baseUrl); } catch { return baseUrl; }
@@ -240,13 +241,17 @@ function resolvePreUpgradeLoopback(baseUrl, env) {
   if (!recorded) return baseUrl;
   let own;
   try { own = new URL(recorded); } catch { return baseUrl; }
-  if (isLoopbackHost(own.hostname) || urlPort(own) !== urlPort(given)) return baseUrl;
+  if (isLoopbackHost(own.hostname)) return baseUrl;
+  if (urlPort(own) !== urlPort(given)) return null;
   return `${own.origin}${given.pathname === "/" ? "" : given.pathname}`;
 }
 
 function resolveEndpoint(env = process.env) {
   let baseUrl = firstString(env.OPENRIG_URL, env.RIGGED_URL);
-  if (baseUrl) baseUrl = resolvePreUpgradeLoopback(baseUrl, env);
+  if (baseUrl) {
+    baseUrl = resolvePreUpgradeLoopback(baseUrl, env);
+    if (baseUrl === null) return { baseUrl: undefined };
+  }
 
   // workspaces-06u5: a host and a port only together; the daemon has no loopback listener, so no 127.0.0.1 default.
   if (!baseUrl) {

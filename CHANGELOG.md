@@ -29,7 +29,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
   address. The TUI's `--url` and non-loopback addresses are taken as given.
 - **Claude seats' hooks need no relaunch.** The hook relay is read fresh on every hook. A loopback `OPENRIG_URL` on the port of the
   address the daemon recorded in `<OPENRIG_HOME>/activity-endpoint.json` is sent to that address, so a pre-upgrade Claude seat's
-  activity and native-delivery acks reach the daemon at once. A Pi or stub runner still reads `OPENRIG_URL` as given: relaunch those
+  activity and native-delivery acks reach the daemon at once; a loopback `OPENRIG_URL` on another port gets nothing posted, as the CLI
+  refuses it. A Pi or stub runner still reads `OPENRIG_URL` as given: relaunch those
   seats for their activity reports.
 - **An SSH tunnel on loopback is refused.** On a home whose daemon listens on the tailnet (the default home), a loopback `OPENRIG_URL`
   on another port, such as a local port forwarded over SSH to a remote host's daemon, is now refused, with no override. Dial the remote
