@@ -295,9 +295,20 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         ? nodePath.resolve(opts.rigRoot)
         : nodePath.dirname(nodePath.resolve(filePath));
 
-      const extraHeaders: Record<string, string> = { "X-Rig-Root": rigRoot };
+      const extraHeaders: Record<string, string> = { "X-Rig-Root": rigRoot, "X-Include-Footprints": "1" };
 
-      const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
+      interface PreflightFootprintRow {
+        logicalId: string;
+        runtime: string;
+        cultureTokens: number;
+        guidanceAndStartupTokens: number;
+        skillsMetadataTokens: number;
+        mcpHeuristicTokens: number;
+        mcpNote: string;
+        totalEstimatedTokens: number;
+      }
+
+      const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[]; seatFootprints?: PreflightFootprintRow[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -320,6 +331,12 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       if (data.warnings && data.warnings.length > 0) {
         console.log("Preflight warnings:");
         for (const w of data.warnings) console.log(`  - ${w}`);
+      }
+      if (data.seatFootprints && data.seatFootprints.length > 0) {
+        console.log("Estimated boot prefix footprint (bytes/4, heuristic):");
+        for (const f of data.seatFootprints) {
+          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${f.mcpHeuristicTokens} [${f.mcpNote}])`);
+        }
       }
       if (data.ready) {
         console.log("Preflight ready");

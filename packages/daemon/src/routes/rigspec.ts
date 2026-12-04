@@ -279,6 +279,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
     const exec = async (cmd: string) => runSyncSite("rigspec.import.preflight", () =>
       execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
     );
+    const includeFootprints = c.req.header("X-Include-Footprints") === "1" || c.req.query("footprints") === "1";
     const result = await rigPreflight({
       host: c.get("hostEnvironment" as never) as HostEnvironment,
       rigSpecYaml: body,
@@ -288,6 +289,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       skillsRoot: podInstantiator.resolveSkillsRoot?.(),
       ...podInstantiator.catalogJudge?.(),
       exec,
+      ...(includeFootprints ? { includeFootprints: true } : {}),
       probeSeatRuntime: podInstantiator["deps"]?.probeSeatRuntime,
     });
     return c.json(result);

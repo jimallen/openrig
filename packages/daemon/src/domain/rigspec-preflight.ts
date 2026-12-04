@@ -53,6 +53,8 @@ export class RigSpecPreflight {
   async check(spec: RigSpec): Promise<PreflightResult> {
     const errors: string[] = [];
     const warnings: string[] = [];
+  const seatFootprints: SeatPrefixFootprint[] = [];
+  let cultureBytes = 0;
 
     // Derived session-name validity
     for (const node of spec.nodes) {
@@ -155,6 +157,7 @@ import {
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
 import { logicalId as mintLogicalId, qualifyLogicalId } from "./logical-id.js";
+import { estimateSeatPrefixFootprint, extractSkillFrontmatterBytes, type SeatPrefixFootprint } from "./seat-prefix-footprint.js";
 
 // Slice 51-01 (OPR.0.5.1.1): `stub` is a first-class runtime (the deterministic node-script fake harness
 // through the real orchestrator) — admitted at the modern-pod preflight gate alongside the real runtimes.
@@ -192,6 +195,8 @@ export interface RigPreflightInput {
   inheritedPermissionPolicy?: PreflightSpecContext["inheritedPermissionPolicy"];
   /** The Codex MCP trust rule's file-system reads. */
   mcpTrustIo?: PreflightSpecContext["mcpTrustIo"];
+  /** When true, attach per-seat estimated boot/prefix token footprints to PreflightResult. */
+  includeFootprints?: boolean;
 }
 
 /**
@@ -240,6 +245,8 @@ export interface PreflightSpecContext {
    *  the daemon-shipped assets (same as the ClaudeCodeAdapter); tests inject fixtures. Validated
    *  via the SHARED delivery check so preflight + adapter cannot drift. */
   claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
+  /** When true, attach per-seat estimated boot/prefix token footprints to PreflightResult. */
+  includeFootprints?: boolean;
 }
 
 /**
@@ -252,6 +259,8 @@ export function permissionPolicyDiscoveryWarnings(
   preflightCtx: Pick<PreflightSpecContext, "rigRoot" | "fsOps" | "inheritedPermissionPolicy">,
 ): string[] {
   const warnings: string[] = [];
+  const seatFootprints: SeatPrefixFootprint[] = [];
+  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       const logicalId = qualifyLogicalId(pod.id, member.id);
@@ -285,6 +294,8 @@ export function permissionPolicyDiscoveryWarnings(
  */
 export function modelOverrideDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
   const warnings: string[] = [];
+  const seatFootprints: SeatPrefixFootprint[] = [];
+  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       if (!member.modelOverrides) continue;
@@ -304,6 +315,8 @@ export function modelOverrideDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
  */
 export function operatorModelsLinkDiscoveryWarnings(rigSpec: PodRigSpec): string[] {
   const warnings: string[] = [];
+  const seatFootprints: SeatPrefixFootprint[] = [];
+  let cultureBytes = 0;
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       if (!member.piLinkOperatorModels) continue;
@@ -360,6 +373,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     exec: input.exec,
     probeSeatRuntime: input.probeSeatRuntime,
     claudeActivityAssets: input.claudeActivityAssets,
+    ...(input.includeFootprints ? { includeFootprints: true } : {}),
   });
 }
 
@@ -376,6 +390,8 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
   // collision warnings (pushed below during the checks) come FIRST; the incoming permission-policy
   // discovery warnings are APPENDED at the return. Rationale + semantic fence at the return site.
   const warnings: string[] = [];
+  const seatFootprints: SeatPrefixFootprint[] = [];
+  let cultureBytes = 0;
 
   // 2. Validate session name components for all pod members
   const effectiveRigName = preflightCtx.rigNameOverride ?? rigSpec.name;
@@ -400,6 +416,9 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
     else {
       const checked = checkCultureFileWith(preflightCtx.fsOps.guardedRead, rigSpec.cultureFile, target.absolutePath);
       if (!checked.ok && checked.reason !== "not_found") errors.push(checked.message);
+      else if (checked.ok && preflightCtx.includeFootprints) {
+        try { cultureBytes = Buffer.byteLength(preflightCtx.fsOps.readFile(target.absolutePath), "utf8"); } catch { /* best-effort */ }
+      }
     }
   }
 
@@ -531,6 +550,49 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         const missing = mcpServerPlacementProblem(server, {}, { requireExecutable: true }, trustIo);
         if (missing) warnings.push(`${pod.id}.${member.id}: mcp_servers.${name}: ${missing}; it is declared but no seat can switch it on until it exists`);
       }
+
+      if (preflightCtx.includeFootprints) {
+        let guidanceAndStartupBytes = 0;
+        const seenFiles = new Set<string>();
+        const addFileBytes = (abs: string): void => {
+          if (seenFiles.has(abs)) return;
+          seenFiles.add(abs);
+          try { guidanceAndStartupBytes += Buffer.byteLength(preflightCtx.fsOps.readFile(abs), "utf8"); } catch { /* optional/missing */ }
+        };
+        for (const g of configResult.config.selectedResources.guidance) {
+          addFileBytes(nodePath.resolve(g.sourcePath, (g.resource as { path: string }).path));
+        }
+        for (const sf of configResult.config.startup.files) {
+          const candidates = nodePath.isAbsolute(sf.path)
+            ? [sf.path]
+            : [nodePath.resolve(resolveResult.resolved.sourcePath, sf.path), nodePath.resolve(preflightCtx.rigRoot, sf.path)];
+          const found = candidates.find((p) => preflightCtx.fsOps.exists(p));
+          if (found) addFileBytes(found);
+        }
+        let skillsFrontmatterBytes = 0;
+        for (const sk of configResult.config.selectedResources.skills) {
+          const skillPath = nodePath.resolve(sk.sourcePath, (sk.resource as { path: string }).path, "SKILL.md");
+          try { skillsFrontmatterBytes += extractSkillFrontmatterBytes(preflightCtx.fsOps.readFile(skillPath)); } catch { /* missing */ }
+        }
+        const allowlistedMcpToolCount = Object.values(member.mcpServers ?? {}).reduce(
+          (sum, srv) => sum + srv.enabledTools.length,
+          0,
+        );
+        const staticMcpFragmentCount = configResult.config.selectedResources.runtimeResources.filter((rr) => {
+          const res = rr.resource as { runtime?: string; type?: string };
+          return res.runtime === member.runtime
+            && (res.type === "claude_mcp_fragment" || res.type === "codex_config_fragment");
+        }).length;
+        seatFootprints.push(estimateSeatPrefixFootprint({
+          logicalId: `${pod.id}.${member.id}`,
+          runtime: member.runtime,
+          cultureBytes,
+          guidanceAndStartupBytes,
+          skillsFrontmatterBytes,
+          allowlistedMcpToolCount,
+          staticMcpFragmentCount,
+        }));
+      }
     }
   }
 
@@ -559,7 +621,12 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
   warnings.push(...permissionPolicyDiscoveryWarnings(rigSpec, preflightCtx));
   warnings.push(...modelOverrideDiscoveryWarnings(rigSpec));
   warnings.push(...operatorModelsLinkDiscoveryWarnings(rigSpec));
-  return { ready: errors.length === 0, errors, warnings };
+  return {
+    ready: errors.length === 0,
+    errors,
+    warnings,
+    ...(preflightCtx.includeFootprints ? { seatFootprints } : {}),
+  };
 }
 
 /**

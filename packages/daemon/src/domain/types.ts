@@ -1136,6 +1136,8 @@ export interface PreflightResult {
   ready: boolean;
   warnings: string[];
   errors: string[];
+  /** Additive per-seat prefix token estimates when requested (`includeFootprints: true`). */
+  seatFootprints?: import("./seat-prefix-footprint.js").SeatPrefixFootprint[];
 }
 
 export interface AttentionNode {

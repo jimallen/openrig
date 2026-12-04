@@ -1,0 +1,93 @@
+// Pure domain estimator for a seat's static boot/prefix token footprint (HarnessTax 3E.1).
+//
+// Domain core: zero I/O, zero adapter/infrastructure imports. Uses the shared
+// estimateTokensFromBytes(bytes) = ceil(bytes / 4) rule for real on-disk files,
+// measures only SKILL.md YAML frontmatter for progressive-disclosure skills, and
+// labels MCP prefix overhead honestly (deferred ~0 on Claude Code; explicit
+// heuristic estimate on allowlisted eager servers; unbounded note on static
+// fragments with unknown server tool counts).
+import { estimateTokensFromBytes } from "./context-packs/token-estimate.js";
+
+/** Conservative unmeasured heuristic for one eagerly loaded MCP tool schema. */
+export const MCP_TOOL_SCHEMA_HEURISTIC_TOKENS = 180;
+
+export interface SeatPrefixFootprintInput {
+  readonly logicalId: string;
+  readonly runtime: string;
+  readonly cultureBytes: number;
+  readonly guidanceAndStartupBytes: number;
+  readonly skillsFrontmatterBytes: number;
+  /** Number of declared per-seat allowlisted MCP tools (`mcp_servers.*.enabled_tools`). */
+  readonly allowlistedMcpToolCount: number;
+  /** Number of static runtime MCP fragments selected (`claude_mcp_fragment`, `codex_config_fragment`). */
+  readonly staticMcpFragmentCount: number;
+}
+
+export interface SeatPrefixFootprint {
+  readonly logicalId: string;
+  readonly runtime: string;
+  readonly cultureTokens: number;
+  readonly guidanceAndStartupTokens: number;
+  readonly skillsMetadataTokens: number;
+  /** Heuristic estimate only; 0 when deferred or unbounded. Always read alongside `mcpNote`. */
+  readonly mcpHeuristicTokens: number;
+  readonly mcpNote: string;
+  readonly totalEstimatedTokens: number;
+}
+
+/**
+ * Progressive-disclosure skills inject only YAML frontmatter (`name` + `description`)
+ * into the always-loaded boot prefix. Return UTF-8 byte length of the leading
+ * `--- ... ---` block (or the whole string if no frontmatter fence exists).
+ */
+export function extractSkillFrontmatterBytes(markdown: string): number {
+  const normalized = markdown.replace(/\r\n/g, "\n");
+  if (normalized.startsWith("---\n")) {
+    const close = normalized.indexOf("\n---\n", 4);
+    if (close !== -1) {
+      return Buffer.byteLength(normalized.slice(0, close + 5), "utf8");
+    }
+    const closeEof = normalized.endsWith("\n---") ? normalized.length : -1;
+    if (closeEof !== -1) {
+      return Buffer.byteLength(normalized, "utf8");
+    }
+  }
+  return Buffer.byteLength(markdown, "utf8");
+}
+
+export function estimateSeatPrefixFootprint(input: SeatPrefixFootprintInput): SeatPrefixFootprint {
+  const cultureTokens = estimateTokensFromBytes(Math.max(0, input.cultureBytes));
+  const guidanceAndStartupTokens = estimateTokensFromBytes(Math.max(0, input.guidanceAndStartupBytes));
+  const skillsMetadataTokens = estimateTokensFromBytes(Math.max(0, input.skillsFrontmatterBytes));
+
+  let mcpHeuristicTokens = 0;
+  let mcpNote = "none";
+
+  const hasAnyMcp = input.allowlistedMcpToolCount > 0 || input.staticMcpFragmentCount > 0;
+  if (hasAnyMcp) {
+    if (input.runtime === "claude-code") {
+      mcpHeuristicTokens = 0;
+      mcpNote = "deferred by Claude Code tool search (~0 eager prefix; unmeasured)";
+    } else if (input.allowlistedMcpToolCount > 0 && input.staticMcpFragmentCount === 0) {
+      mcpHeuristicTokens = input.allowlistedMcpToolCount * MCP_TOOL_SCHEMA_HEURISTIC_TOKENS;
+      mcpNote = `heuristic estimate (${input.allowlistedMcpToolCount} allowlisted tool(s) x ${MCP_TOOL_SCHEMA_HEURISTIC_TOKENS}; unmeasured)`;
+    } else if (input.allowlistedMcpToolCount > 0 && input.staticMcpFragmentCount > 0) {
+      mcpHeuristicTokens = input.allowlistedMcpToolCount * MCP_TOOL_SCHEMA_HEURISTIC_TOKENS;
+      mcpNote = `heuristic estimate (${input.allowlistedMcpToolCount} allowlisted tool(s)) + ${input.staticMcpFragmentCount} unbounded static fragment(s) (unmeasured)`;
+    } else {
+      mcpHeuristicTokens = 0;
+      mcpNote = `unbounded static fragment(s) (${input.staticMcpFragmentCount}; tool count unknown without server probe)`;
+    }
+  }
+
+  return {
+    logicalId: input.logicalId,
+    runtime: input.runtime,
+    cultureTokens,
+    guidanceAndStartupTokens,
+    skillsMetadataTokens,
+    mcpHeuristicTokens,
+    mcpNote,
+    totalEstimatedTokens: cultureTokens + guidanceAndStartupTokens + skillsMetadataTokens + mcpHeuristicTokens,
+  };
+}
