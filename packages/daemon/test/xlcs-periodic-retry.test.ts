@@ -75,6 +75,12 @@ describe("periodic reminder delivery retries", () => {
     expect(result.job.deliveryRetryDueAt).toBeNull();
     expect(result.notes[0]).toMatchObject({ transportReason: "delivery_already_attempted" });
   });
+  it.each(["delivery_in_flight", "delivery_identity_conflict"])("does not retry %s even when this invocation sent nothing", async (reason) => {
+    const result = await run(watchdogDeliveryOutcome({ ok: false, sent: false, reason }, false));
+    expect(result.deliveries).toBe(1);
+    expect(result.job.deliveryRetryDueAt).toBeNull();
+    expect(result.notes[0]).toMatchObject({ transportReason: reason });
+  });
   it("keeps the normal interval and records the evaluation after success", async () => {
     const result = await run("ok");
     expect(result.deliveries).toBe(1);

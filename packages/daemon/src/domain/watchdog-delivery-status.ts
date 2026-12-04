@@ -28,14 +28,16 @@ export function watchdogDeliveryOutcome(result: WatchdogSendResult, continuityAc
   if (result.reason === HANDED_TO_PUMP) return { status: "ok", ...details };
   if (result.outcome === "retained") return { status: "retained", ...(result.outboxIds ? { outboxIds: result.outboxIds } : {}), ...details };
   if (result.ok) return { status: "ok", ...details };
-  // An explicit unknown can describe a previous attempt even when this invocation says sent:false.
-  if (isUnconfirmedHcSend(result) || result.reason === "submit_failed" || result.reason === "delivery_already_attempted" || result.sent === true) return { status: "unconfirmed", ...details };
-  if (result.sent === false || (result.reason !== undefined && DEFINITELY_UNSENT_REASONS.has(result.reason))) return { status: "failed", ...details };
+  // This invocation's sent:false does not rule out an earlier or concurrent delivery.
+  if (isUnconfirmedHcSend(result) || result.sent === true) return { status: "unconfirmed", ...details };
+  if (result.reason !== undefined && DEFINITELY_UNSENT_REASONS.has(result.reason)) return { status: "failed", ...details };
   return { status: "unconfirmed", ...details };
 }
 
-/** A paste command that failed before it returned success; unknown reasons fail closed to unconfirmed. */
-export const DEFINITELY_UNSENT_REASONS: ReadonlySet<string> = new Set(["send_failed"]);
+/** Only reasons proving that no attempt could have delivered; unknown reasons remain unconfirmed. */
+export const DEFINITELY_UNSENT_REASONS: ReadonlySet<string> = new Set([
+  "message_not_recorded", "replace_key_unsupported", "seat_identity_ambiguous", "send_failed",
+]);
 
 /** Once send was entered, an exception cannot prove that the seat saw nothing. */
 export function watchdogThrownOutcome(stage: "before-send" | "in-send", error: unknown, continuityActionCompleted: boolean): DeliveryOutcome {

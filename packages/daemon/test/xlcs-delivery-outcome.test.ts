@@ -9,8 +9,14 @@ describe("a watchdog retries only a definitely unsent reminder", () => {
     ["delivery_outcome_unknown", false, "unconfirmed"],
     ["waiting_on_person", false, "unconfirmed"],
     ["delivery_already_attempted", false, "unconfirmed"],
+    ["delivery_in_flight", false, "unconfirmed"],
+    ["delivery_identity_conflict", false, "unconfirmed"],
+    ["future_reason", false, "unconfirmed"],
     ["send_failed", undefined, "failed"],
-    ["session_missing", false, "failed"],
+    ["message_not_recorded", undefined, "failed"],
+    ["replace_key_unsupported", undefined, "failed"],
+    ["seat_identity_ambiguous", undefined, "failed"],
+    ["session_missing", false, "unconfirmed"],
   ] as const)("records %s with sent=%s as %s", (reason, sent, status) => {
     const result = watchdogDeliveryOutcome({ ok: false, reason, ...(sent === undefined ? {} : { sent }) }, false);
     expect(result).toMatchObject({ status, reason });

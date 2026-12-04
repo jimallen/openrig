@@ -11,7 +11,7 @@ describe("watchdogDeliveryOutcome", () => {
   it("keeps the other three as they were", () => {
     expect(watchdogDeliveryOutcome({ ok: true }, true)).toEqual({ status: "ok", continuityActionCompleted: true });
     expect(watchdogDeliveryOutcome({ ok: true, outcome: "retained", outboxIds: ["a"] }, false)).toEqual({ status: "retained", outboxIds: ["a"], continuityActionCompleted: false });
-    expect(watchdogDeliveryOutcome({ ok: false, sent: false, reason: "session_missing", error: "gone" }, false)).toEqual({ status: "failed", reason: "session_missing", error: "gone", continuityActionCompleted: false });
+    expect(watchdogDeliveryOutcome({ ok: false, sent: false, reason: "session_missing", error: "gone" }, false)).toEqual({ status: "unconfirmed", reason: "session_missing", error: "gone", continuityActionCompleted: false });
   });
 
   it("a failure that merely mentions the words is still a failure: only the transport's reason is read", () => {
