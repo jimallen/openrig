@@ -101,6 +101,26 @@ describe("periodic reminder delivery retries", () => {
     const row = db.prepare("SELECT evaluation_notes FROM watchdog_history WHERE job_id = ? LIMIT 1").get(job.jobId) as { evaluation_notes: string };
     expect(JSON.parse(row.evaluation_notes)).toMatchObject({ transportReason: "send_failed" });
   });
+  it("changes the occurrence only after a retry succeeds", async () => {
+    const db = createDb(); databases.push(db);
+    migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
+    const jobs = new SqliteWatchdogJobs(db);
+    const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
+    let now = Date.parse(job.registeredAt!) + 604800000;
+    const ids: Array<string | undefined> = [];
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now),
+      deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: ids.length <= 2 ? "failed" : "ok" }); } });
+    const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await scheduler.runTickNow();
+      now = nextDueAt(jobs.getByIdOrThrow(job.jobId))!;
+    }
+    expect(ids).toHaveLength(4);
+    expect(ids[0]).toBeDefined();
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).toBe(ids[0]);
+    expect(ids[3]).not.toBe(ids[0]);
+  });
   it("ignores a stale anchor and keeps queue-wait's own schedule", async () => {
     const result = await run("failed");
     const job = result.job;
