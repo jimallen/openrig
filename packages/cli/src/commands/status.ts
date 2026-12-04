@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import { DaemonClient } from "../client.js";
@@ -105,6 +106,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
       console.log("Kernel: not tracked (no kernel-boot tracker wired)");
     } else {
       console.log("Kernel: unknown (status unavailable)");
+      if (kernelRes && kernelRes.status === 403) printRefusalHint(kernelRes.data);
     }
 
     // OPR.0.3.3.04.2 (AC-2 / gap #7): surface WHICH workspace root is effective
@@ -120,6 +122,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
 
     if (summaryRes.status !== 200) {
       console.error(`Failed to fetch rig summary (HTTP ${summaryRes.status})`);
+      printRefusalHint(summaryRes.data);
       process.exitCode = 1;
       return;
     }

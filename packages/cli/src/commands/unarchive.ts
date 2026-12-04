@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -48,6 +49,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
       }
       if (res.status >= 400) {
         console.error(`Unarchive failed (HTTP ${res.status}).`);
+        printRefusalHint(res.data);
         process.exitCode = 2;
         return;
       }

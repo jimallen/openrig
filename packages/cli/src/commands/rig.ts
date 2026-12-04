@@ -307,6 +307,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
 
       if (res.status >= 400) {
         console.error(`Preflight failed (HTTP ${res.status}). Check your spec and rig-root path.`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }

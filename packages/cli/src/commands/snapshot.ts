@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -34,6 +35,7 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
       } else if (res.status >= 400) {
         console.error(`Snapshot failed: ${(res.data as { error?: string }).error ?? "unknown error"}`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
       } else {
         console.log(`Snapshot created: ${res.data.id}`);
@@ -54,6 +56,7 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
       const res = await client.get<Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>>(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
       if (res.status >= 400) {
         console.error(`Failed to list snapshots: ${(res.data as { error?: string }).error ?? "unknown error"}`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }

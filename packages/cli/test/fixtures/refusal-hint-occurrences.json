@@ -109,7 +109,7 @@
       "verdict": "kernel readiness poll consumes success only; caller prints timeout advice instead of 403 body",
       "evidence": "packages/cli/src/daemon-lifecycle.ts:1441-1450; packages/cli/src/commands/daemon.ts:347-358",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared kernel-readiness poll discards the response."
     },
     {
       "file": "packages/cli/src/commands/daemon.ts",
@@ -158,7 +158,7 @@
       "verdict": "non-200 summary prints status only and drops refusal body",
       "evidence": "packages/cli/src/commands/status.ts:78 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/status.ts",
@@ -167,7 +167,7 @@
       "verdict": "non-200 kernel response is reduced to unknown; body discarded",
       "evidence": "packages/cli/src/commands/status.ts:79 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/status.ts",
@@ -200,7 +200,7 @@
       "verdict": "prints only error on non-404; drops what_to_do",
       "evidence": "packages/cli/src/commands/snapshot.ts:28 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/snapshot.ts",
@@ -217,7 +217,7 @@
       "verdict": "prints only error on failure; drops what_to_do",
       "evidence": "packages/cli/src/commands/snapshot.ts:54 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/restore.ts",
@@ -1294,7 +1294,7 @@
       "verdict": "JSON prints body; human 403 prints HTTP status only",
       "evidence": "packages/cli/src/commands/archive.ts:41-73",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/unarchive.ts",
@@ -1319,7 +1319,7 @@
       "verdict": "JSON prints body; human non-404 failure prints status/error only",
       "evidence": "packages/cli/src/commands/unarchive.ts:33-60",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/ps.ts",
@@ -1547,7 +1547,7 @@
       "verdict": "uses data.ok and error, not what_to_do, on failure",
       "evidence": "packages/cli/src/commands/parked.ts:78-89",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/worktree-seat-inventory.ts",
@@ -1818,7 +1818,7 @@
       "verdict": "base prints complete response in JSON but discards hint in human mode; repair deferred to CLI follow-up",
       "evidence": "base packages/cli/src/commands/rig.ts:284-300; WIP preflight tests",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/transcript.ts",
@@ -5539,7 +5539,7 @@
       "verdict": "JSON prints body; human failure selects structured fields and error, omitting what_to_do",
       "evidence": "packages/cli/src/commands/release.ts:32-65",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/launch.ts",
@@ -5641,7 +5641,7 @@
       "verdict": "JSON prints body; human failure prints error only",
       "evidence": "packages/cli/src/commands/remove.ts:31-50",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/edge.ts",
@@ -5727,7 +5727,7 @@
       "verdict": "JSON prints body; human failure renders error only",
       "evidence": "packages/cli/src/commands/shrink.ts:67-86",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/destroy.ts",
@@ -5938,7 +5938,7 @@
       "verdict": "error branch precedes JSON output and prints only error/status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/seat.ts:450 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/seat.ts",
@@ -5955,7 +5955,7 @@
       "verdict": "error branch precedes JSON output and prints only error/status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/seat.ts:472 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/seat.ts",
@@ -5972,7 +5972,7 @@
       "verdict": "error branch precedes JSON output and prints only error/status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/seat.ts:496 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/seat.ts",
@@ -6273,7 +6273,7 @@
       "verdict": "JSON prints body; human failure emits generic/error text and omits what_to_do",
       "evidence": "packages/cli/src/commands/seat.ts:1405-1409",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/seat.ts",
@@ -6290,7 +6290,7 @@
       "verdict": "JSON prints body; human failure emits generic/error text and omits what_to_do",
       "evidence": "packages/cli/src/commands/seat.ts:1415-1419",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/seat.ts",

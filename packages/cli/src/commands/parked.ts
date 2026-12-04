@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 
 // OPR.0.5.5.19 A7 — `rig parked [seat]`: the founder's one-command ask. The diagnosis is
 // DERIVED at read time by the daemon (activity oracle × the queue's obligation face) and
@@ -74,16 +75,19 @@ export function parkedCommand(): Command {
       }
       const qs = params.toString();
       let data: { ok: boolean; error?: string; scope?: { rig: string; resolvedFrom: string }; seat?: SeatDiagnosis; rig?: { parked: boolean | "indeterminate"; reason: string; seats: SeatDiagnosis[]; scope?: { rig: string; resolvedFrom: string } } };
+      let responseStatus: number;
       try {
         const res = await client.get<typeof data>(`/api/activity/parked${qs ? `?${qs}` : ""}`);
         data = res.data;
+        responseStatus = res.status;
       } catch (err) {
         console.error(`refused: the parked diagnosis is derived LIVE from the oracle and the queue — it needs a reachable daemon (${(err as Error).message}).`);
         process.exitCode = 1;
         return;
       }
       if (!data.ok) {
-        console.error(`refused: ${data.error}`);
+        if (opts.json && responseStatus === 403) console.log(JSON.stringify(data));
+        else { console.error(`refused: ${data.error}`); printRefusalHint(data); }
         process.exitCode = 1;
         return;
       }

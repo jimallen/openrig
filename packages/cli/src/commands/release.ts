@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -44,6 +45,7 @@ Notes:
           ? (res.data["launchedLogicalIds"] as unknown[]).filter((value): value is string => typeof value === "string")
           : [];
         console.error(res.data["error"] ?? `Release failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         if (launched.length > 0) {
           console.error(`Launched nodes: ${launched.join(", ")}`);
         }

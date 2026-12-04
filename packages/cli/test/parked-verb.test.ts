@@ -6,14 +6,14 @@ import { createProgram } from "../src/index.js";
 // "are we parked?" at all. The diagnosis itself is pinned daemon-side; these pins cover
 // the verb, its JSON passthrough, and the unreachable-daemon honesty.
 
-function stubParkedDaemon(payload: unknown): Promise<{ server: Server; url: string; urls: string[] }> {
+function stubParkedDaemon(payload: unknown, status = 200): Promise<{ server: Server; url: string; urls: string[] }> {
   const urls: string[] = [];
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
       const u = new URL(req.url!, "http://x");
       urls.push(req.url!);
       if (!u.pathname.endsWith("/api/activity/parked")) { res.writeHead(404); res.end("{}"); return; }
-      res.writeHead(200, { "content-type": "application/json" });
+      res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(payload));
     });
     server.listen(0, "127.0.0.1", () => {
@@ -60,6 +60,21 @@ describe("rig parked (S19 A7)", () => {
 
   it("is wired via createProgram (at base NO command answers 'are we parked?')", () => {
     expect(createProgram().commands.find((c) => c.name() === "parked")).toBeDefined();
+  });
+
+  it.each([false, true])("preserves daemon refusal guidance (json=%s)", async json => {
+    const body = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const { server, url, urls } = await stubParkedDaemon(body, 403);
+    process.env.OPENRIG_URL = url;
+    try {
+      const p = createProgram();
+      p.exitOverride();
+      await p.parseAsync(["node", "rig", "parked", ...(json ? ["--json"] : [])]);
+      expect(urls.some(path => path.includes("/api/activity/parked"))).toBe(true);
+      if (json) expect(JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))).toMatchObject(body);
+      else expect(errSpy.mock.calls.map(call => String(call[0])).join("\n")).toContain(body.what_to_do);
+      expect(process.exitCode).toBe(1);
+    } finally { server.close(); }
   });
 
   it("rig-level: renders the verdict and only the interesting seats", async () => {

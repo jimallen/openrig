@@ -450,7 +450,11 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
       if (result.status >= 400) {
-        console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${result.status})`);
+        if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
+        else {
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${result.status})`);
+          printRefusalHint(result.data);
+        }
         process.exitCode = result.status >= 500 ? 2 : 1;
         return;
       }
@@ -472,7 +476,11 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (result.status >= 400) {
-        console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${result.status})`);
+        if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
+        else {
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${result.status})`);
+          printRefusalHint(result.data);
+        }
         process.exitCode = 2;
         return;
       }
@@ -496,7 +504,11 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (result.status >= 400) {
-        console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${result.status})`);
+        if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
+        else {
+          console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${result.status})`);
+          printRefusalHint(result.data);
+        }
         process.exitCode = 2;
         return;
       }
@@ -1405,8 +1417,9 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       if (!daemonStatusGuard(daemon)) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: Array<{ id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }> }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
       if (opts.json) console.log(JSON.stringify(res.data));
-      else if (res.status >= 400) { console.error("Could not read deferred handovers."); process.exitCode = 1; }
+      else if (res.status >= 400) { console.error("Could not read deferred handovers."); printRefusalHint(res.data); process.exitCode = 1; }
       else for (const row of res.data.renewals) console.log(`${row.id} ${row.state === "claimed" ? "unknown (claimed before restart or still running)" : row.state} requested by ${row.requestedBy} at ${row.requestedAt}, expires ${row.expiresAt}${row.detail ? `: ${row.detail}` : ""}`);
+      if (opts.json && res.status === 403) process.exitCode = 1;
     });
   cmd.command("cancel-renewal").argument("<id>", "Pending renewal id").option("--json", "JSON output")
     .description("Cancel a pending deferred handover")
@@ -1415,7 +1428,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       if (!daemonStatusGuard(daemon)) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).post<{ ok?: boolean; error?: string }>(`/api/seat/renewals/${encodeURIComponent(id)}/cancel`, {});
       if (opts.json) console.log(JSON.stringify(res.data));
-      else if (res.status >= 400) console.error(res.data.error ?? "Could not cancel deferred handover.");
+      else if (res.status >= 400) { console.error(res.data.error ?? "Could not cancel deferred handover."); printRefusalHint(res.data); }
       else console.log(`Cancelled ${id}.`);
       if (res.status >= 400) process.exitCode = 1;
     });

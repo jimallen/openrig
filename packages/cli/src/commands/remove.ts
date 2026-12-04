@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -46,6 +47,7 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
 
       if (res.status >= 400) {
         console.error(res.data["error"] ?? `Remove failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
