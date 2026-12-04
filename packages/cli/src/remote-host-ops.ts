@@ -3,6 +3,7 @@ import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";
 import type { FailedStep } from "./cross-host-types.js";
+import { refusalHintLine } from "./daemon-refusal.js";
 
 export interface RemoteHostDeps {
   clientFactory: (url: string) => DaemonClient;
@@ -97,9 +98,9 @@ export async function resolveRemoteRigId(
   hostId: string,
   handle: string,
   deps: RemoteHostDeps,
-): Promise<{ ok: true; rigId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; rigId: string } | { ok: false; error: string; refusalBody?: unknown }> {
   const psResult = await runRemoteHttpOp(hostId, "GET", "/api/ps?includeArchived=true", undefined, deps, {});
-  if (!psResult.ok) return { ok: false, error: `cannot resolve rig on host ${hostId}: ${psResult.error}` };
+  if (!psResult.ok) return { ok: false, error: `cannot resolve rig on host ${hostId}: ${psResult.error}`, ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}) };
 
   const rigs = psResult.data as Array<{ rigId: string; name: string; archivedAt?: string | null }>;
 

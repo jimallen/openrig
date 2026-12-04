@@ -959,7 +959,7 @@
       "verdict": "on failure maps result to error string only, dropping response data and what_to_do",
       "evidence": "packages/cli/src/remote-host-ops.ts:101-102",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 2: preserve and report daemon refusal guidance during rig resolution"
     },
     {
       "file": "packages/cli/src/commands/up.ts",
@@ -1183,7 +1183,7 @@
       "verdict": "non-200 returns status-only unavailable result, discarding body",
       "evidence": "packages/cli/src/rig-folder.ts:70-74",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 2: preserve and report daemon refusal guidance during rig resolution"
     },
     {
       "file": "packages/cli/src/rig-folder.ts",
@@ -1192,7 +1192,7 @@
       "verdict": "non-200 returns status-only unavailable result, discarding body",
       "evidence": "packages/cli/src/rig-folder.ts:80-84",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 2: preserve and report daemon refusal guidance during rig resolution"
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1217,7 +1217,7 @@
       "verdict": "remote rig resolver reduces refusal to error/status, discarding body",
       "evidence": "packages/cli/src/commands/down.ts:112 and relevant response handler",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared remote rig resolver loses the response before this command receives it."
+      "resolution": "workspaces-yrq3 group 2: preserve and report daemon refusal guidance during rig resolution"
     },
     {
       "file": "packages/cli/src/commands/down.ts",
@@ -1244,7 +1244,7 @@
       "verdict": "folder resolver reduces refusal to status-only unavailable result",
       "evidence": "packages/cli/src/commands/down.ts:149 and relevant response handler",
       "classification": "hint lost",
-      "resolution": "Deferred to workspaces-yrq3: shared folder resolver loses the response before this command receives it."
+      "resolution": "workspaces-yrq3 group 2: preserve and report daemon refusal guidance during rig resolution"
     },
     {
       "file": "packages/cli/src/commands/down.ts",

@@ -91,13 +91,14 @@ refuses and lists them; name the rig instead.`);
       // selection = today exactly.
       opts.host = resolveEffectiveHost(opts.host);
       const deps = getDepsF();
-      const refuse = (fact: string, consequence: string, action: string, candidates?: Array<{ id: string; name: string; folder: string }>) => {
+      const refuse = (fact: string, consequence: string, action: string, candidates?: Array<{ id: string; name: string; folder: string }>, refusalBody?: unknown) => {
         if (opts.json) {
-          console.log(JSON.stringify({ error: { fact, consequence, action, ...(candidates ? { candidates } : {}) } }));
+          console.log(JSON.stringify({ error: { fact, consequence, action, ...(candidates ? { candidates } : {}) }, ...(refusalBody !== undefined ? { daemon_refusal: refusalBody } : {}) }));
         } else {
           console.error(`Error: ${fact}`);
           console.error(`  ${consequence}`);
           console.error(`  ${action}`);
+          printRefusalHint(refusalBody);
         }
         process.exitCode = 2;
       };
@@ -113,7 +114,10 @@ refuses and lists them; name the rig instead.`);
         const rigIdResult = await resolveRemoteRigId(opts.host, rigHandle, deps);
         if (!rigIdResult.ok) {
           if (opts.json) console.log(JSON.stringify(rigIdResult));
-          else console.error(`Error: ${rigIdResult.error}`);
+          else {
+            console.error(`Error: ${rigIdResult.error}`);
+            printRefusalHint(rigIdResult.refusalBody);
+          }
           process.exitCode = 1;
           return;
         }
@@ -150,7 +154,7 @@ refuses and lists them; name the rig instead.`);
       if (rigArg === undefined) {
         const inferred = await inferRigFromFolder(client, currentFolder());
         if (inferred.kind === "unavailable") {
-          refuse(`Could not tell which rig this folder belongs to: ${inferred.error}.`, "Nothing was torn down.", `Name the rig: ${setOff("rig down <rig>")} (list rigs with ${setOff("rig ps")})`);
+          refuse(`Could not tell which rig this folder belongs to: ${inferred.error}.`, "Nothing was torn down.", `Name the rig: ${setOff("rig down <rig>")} (list rigs with ${setOff("rig ps")})`, undefined, inferred.refusalBody);
           return;
         }
         const listed = (rigs: Array<{ id: string; name: string; folder: string }>) =>

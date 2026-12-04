@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import type { DaemonClient } from "./client.js";
+import { refusalHintLine } from "./daemon-refusal.js";
 
 /**
  * OF-173: which rig a folder belongs to, so `rig down` with no <rig> can act on the rig of the current folder.
@@ -54,7 +55,7 @@ export type FolderInference =
   | { kind: "one"; rig: FolderRig }
   | { kind: "none"; folder: string; known: FolderRig[] }
   | { kind: "several"; folder: string; candidates: FolderRig[] }
-  | { kind: "unavailable"; error: string };
+  | { kind: "unavailable"; error: string; refusalBody?: unknown };
 
 interface SummaryEntry { id: string; name: string; archivedAt?: string | null }
 interface InventoryEntry { cwd?: string | null }
@@ -68,7 +69,7 @@ export async function inferRigFromFolder(client: Pick<DaemonClient, "get">, fold
   let rigs: SummaryEntry[];
   try {
     const res = await client.get<SummaryEntry[]>("/api/rigs/summary?includeArchived=true");
-    if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the rig list could not be read (HTTP ${res.status})` };
+    if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the rig list could not be read (HTTP ${res.status})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data } : {}) };
     rigs = res.data.filter((r) => r.archivedAt == null);
   } catch (err) {
     return { kind: "unavailable", error: `the rig list could not be read: ${(err as Error).message}` };
@@ -78,7 +79,7 @@ export async function inferRigFromFolder(client: Pick<DaemonClient, "get">, fold
     let nodes: InventoryEntry[];
     try {
       const res = await client.get<InventoryEntry[]>(`/api/rigs/${encodeURIComponent(rig.id)}/nodes`);
-      if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read (HTTP ${res.status})` };
+      if (res.status !== 200 || !Array.isArray(res.data)) return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read (HTTP ${res.status})`, ...(refusalHintLine(res.data) !== null ? { refusalBody: res.data } : {}) };
       nodes = res.data;
     } catch (err) {
       return { kind: "unavailable", error: `the seats of rig ${rig.name} (${rig.id}) could not be read: ${(err as Error).message}` };
