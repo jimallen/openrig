@@ -13,7 +13,6 @@ src/domain/builtin-policy-reference.ts node:fs value upstream
 src/domain/builtin-startup-files.ts node:fs value upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
-src/domain/claude-native-inbox.ts better-sqlite3 type fork
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream

@@ -1,3 +1,4 @@
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createHash } from "node:crypto";
 import { timeTextOf } from "../src/domain/time-values.js";
 import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
@@ -154,8 +155,9 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
     const inbox = deps.claudeNativeInbox!;
     const item = await queue.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake" });
     const row = outbox.record({ outboxId: "wake-intent-lzzv", senderSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("lzzv-old")));
-    expect(outbox.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([row.outboxId], "wake")!)).toBe(true);
-    expect(outbox.completeNativeWrite(row.outboxId)).toBe(true);
+    const nativeSetup = new OutboxHandler(db);
+    expect(nativeSetup.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([row.outboxId], "wake")!)).toBe(true);
+    expect(nativeSetup.completeNativeWrite(row.outboxId)).toBe(true);
     const result = inbox.sweep();
     expect(result.settled).toContainEqual(expect.objectContaining({ outboxId: row.outboxId, evidence: "target_replaced" }));
     expect(outbox.getById(row.outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "native", ackEvidence: "target_replaced" });

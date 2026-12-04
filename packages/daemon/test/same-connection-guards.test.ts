@@ -58,7 +58,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
+import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
@@ -265,12 +265,12 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteSeatReader(db, on(other).sessionRecords) },
 
   // ---- the native inbox and the event log ----
-  { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox: session names must read the same database connection as db",
-    act: (db, other) => new ClaudeNativeInbox(partial<ConstructorParameters<typeof ClaudeNativeInbox>[0]>({ ...on(db), sessionNames: on(other).sessionNames })) },
-  { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)",
-    act: (db, other) => new ClaudeNativeInbox(partial<ConstructorParameters<typeof ClaudeNativeInbox>[0]>({ ...on(db), eventLog: on(other).eventLog })) },
-  { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
-    act: (db, other) => new ClaudeNativeInbox(partial<ConstructorParameters<typeof ClaudeNativeInbox>[0]>({ ...on(db), outbox: on(other).outbox })) },
+  { site: "adapters/native-inbox-connections.ts", text: "ClaudeNativeInbox: session names must read the same database connection as db",
+    act: (db, other) => assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), sessionNames: on(other).sessionNames })) },
+  { site: "adapters/native-inbox-connections.ts", text: "ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)",
+    act: (db, other) => assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), eventLog: on(other).eventLog })) },
+  { site: "adapters/native-inbox-connections.ts", text: "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
+    act: (db, other) => assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), outbox: on(other).outbox })) },
   { site: "domain/context-monitor.ts", text: "ContextMonitor: the event log must read through the same database connection as the monitor's own (db)",
     act: (db, other) => new ContextMonitor(db, partial<ConstructorParameters<typeof ContextMonitor>[1]>({}), on(db).sessionRecords, on(other).eventLog, new SqliteSeatStartupFacts(db)) },
   { site: "domain/context-monitor.ts", text: "ContextMonitor: startup facts must read through the same database connection",

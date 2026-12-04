@@ -82,7 +82,7 @@ function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "non
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
   const outbox = new OutboxHandler(d);
   const inbox = new ClaudeNativeInbox({ seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
-    db: d, endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), outbox, enabled: () => opts?.enabled ?? true, panePid: async () => 100, listProcesses: async () => procs,
+    endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), outbox, enabled: () => opts?.enabled ?? true, panePid: async () => 100, listProcesses: async () => procs,
     socketExists: () => true,
     write: async (_p, lines) => { opts?.onWrite?.((lines[0] as { message: { content: string } }).message.content); return opts?.write ?? "all"; },
     fileIncludes: () => false, probeBinary: async () => ({ version: "2.1.314", literal: true, replacedSinceStart: false }),

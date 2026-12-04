@@ -18,7 +18,8 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { ClaudeNativeInbox, type NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
+import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
+import type { NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -175,14 +176,14 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   const nativeDeps = (d: Database.Database, outbox: OutboxCustody): NativeInboxDeps => ({
-    db: d, endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
+    endpoints: new SqliteNativeEndpoints(d), sessionNames: new SqliteSessionNameLookup(d), seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
     write: () => Promise.resolve("none"), fileIncludes: () => false, probeBinary: () => Promise.resolve({ version: "0", literal: true, replacedSinceStart: false }),
     liveGeneration: () => null,
   });
 
   it("ClaudeNativeInbox refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(other)))).toThrowError(/SAME database connection/);
-    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(db)))).not.toThrow();
+    expect(() => assertNativeInboxConnections(db, nativeDeps(db, new OutboxHandler(other)))).toThrowError(/SAME database connection/);
+    expect(() => assertNativeInboxConnections(db, nativeDeps(db, new OutboxHandler(db)))).not.toThrow();
   });
 });
 

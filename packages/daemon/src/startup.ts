@@ -1,3 +1,4 @@
+import { assertNativeInboxConnections } from "./adapters/native-inbox-connections.js";
 import { SqliteContextUsageRecords } from "./adapters/sqlite-context-usage-records.js";
 import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.js";
 import { SqliteInboxEntries } from "./adapters/sqlite-inbox-entries.js";
@@ -2054,8 +2055,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
     isAgentSeat: (sender: string) => !/@system$/.test(sender) && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
+  assertNativeInboxConnections(db, { sessionNames: sessionRecords.sessionNameLookup, eventLog: eventBus.eventLog, outbox: outboxHandlerInstance });
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({
-    db, endpoints: new SqliteNativeEndpoints(db),
+    endpoints: new SqliteNativeEndpoints(db),
     sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
     eventLog: eventBus.eventLog,

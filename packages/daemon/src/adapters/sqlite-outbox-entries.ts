@@ -1,3 +1,4 @@
+import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
 import type Database from "better-sqlite3";
 import { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
@@ -387,6 +388,46 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       return entry;
     }
     return this.getByIdOrThrow(outboxId);
+  }
+
+  claimNativeGroup(request: NativeClaimRequest): NativeClaim[] {
+    return this.db.transaction(() => {
+      const claimed: NativeClaim[] = [];
+      for (const { id: given, nonce } of request.rows) {
+        const existing = given ? this.getById(given) : null;
+        const former = given ? request.deliveryCustody?.previous.find(row => row.id === given)?.state : undefined;
+        const plan = planNativeClaim({ id: given, state: existing?.deliveryState ?? null, former,
+          hasCustody: request.deliveryCustody !== undefined, committed: request.committed });
+        if (plan.kind === "existing" && given) {
+          const custody = plan.custody === "none" ? null : plan.custody === "given"
+            ? request.deliveryCustody : this.claimDelivery([given], "wake");
+          if (custody && this.claimNative(given, nonce, request.writtenAt, request.transcriptPath, custody)) {
+            claimed.push({ id: given, nonce, created: false });
+            continue;
+          }
+          if (plan.ifUnclaimed.kind === "refuse") throw new Error(plan.ifUnclaimed.message);
+        }
+        const attempt = plan.kind === "existing" && given ? this.nextAttemptId(given) : given;
+        const entry = this.record({ ...(attempt ? { outboxId: attempt } : {}), senderSession: request.senderSession,
+          destinationSession: request.destinationSession, body: request.body, auditPointer: request.auditPointer,
+          identityProvenance: request.identityProvenance,
+          ...(plan.kind === "existing" && given ? { messageId: given } : {}) }, targetNode.node(request.nodeId));
+        const custody = this.claimDelivery([entry.outboxId], "wake");
+        if (!custody || !this.claimNative(entry.outboxId, nonce, request.writtenAt, request.transcriptPath, custody)) {
+          throw new Error(nativeNewRowNotClaimable(entry.outboxId));
+        }
+        claimed.push({ id: entry.outboxId, nonce, created: true });
+      }
+      return claimed;
+    })();
+  }
+
+  releaseNativeClaims(claims: ReadonlyArray<{ id: string; created: boolean }>): void {
+    this.db.transaction(() => { for (const claim of claims) this.releaseNativeClaim(claim.id, claim.created); })();
+  }
+
+  completeNativeWrites(ids: readonly string[]): void {
+    this.db.transaction(() => { for (const id of ids) this.completeNativeWrite(id); })();
   }
 
   // A native claim begins indeterminate before the socket write. A completed write may enter the native sweep;

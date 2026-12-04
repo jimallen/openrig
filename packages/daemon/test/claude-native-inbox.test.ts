@@ -1,3 +1,4 @@
+import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -122,7 +123,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
   } as Fake;
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
-    db, endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
+    endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
     enabled: () => f.enabled,
     panePid: async () => f.panePid,
     listProcesses: async () => f.procs,
@@ -907,6 +908,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids, deliveryCustody });
     expect(res.outboxIds).toEqual(ids);
     expect(parseNativeMarkers(contentOf(f.writes[0]!)).map((m) => m.id)).toEqual(ids);
+    expect(new Set(parseNativeMarkers(contentOf(f.writes[0]!)).map((m) => m.nonce)).size).toBe(2);
     const f2 = make();
     const endpoint2 = await eligible(f2);
     const ids2 = ["w3"].map((s) => f2.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
@@ -914,6 +916,18 @@ describe("deliver: the row first, then the write (R1)", () => {
     f2.writeResult = "none";
     await f2.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2, deliveryCustody: deliveryCustody2 });
     expect(row(f2.db, ids2[0]!)).toMatchObject({ state: "sending", path: null, evidence: null, nonce: null });
+  });
+
+  it("a committed group refuses atomically when its second row is already native", async () => {
+    const f = make(); const endpoint = await eligible(f);
+    const ids = ["group-first", "group-second"];
+    for (const id of ids) f.outbox.record({ outboxId: id, senderSession: SENDER, destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT));
+    const custody = f.outbox.claimDelivery(ids, "wake")!;
+    expect(f.outbox.claimNative(ids[1]!, "a".repeat(24), "2001-02-03T04:05:06.000Z", null, custody)).toBe(true);
+    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "group", endpoint, committedOutboxIds: ids, deliveryCustody: custody })).rejects.toThrow("native: row group-second is not claimable");
+    expect(row(f.db, ids[0]!)).toMatchObject({ state: "sending", path: null, nonce: null });
+    expect(row(f.db, ids[1]!)).toMatchObject({ state: "indeterminate", path: "native", nonce: "a".repeat(24) });
+    expect(f.writes).toHaveLength(0);
   });
 
   it("a held (retained) or retired id is refused, so the caller keeps today's path (its readback sends nothing)", async () => {
@@ -1078,7 +1092,7 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
+    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
       listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
       probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);
@@ -1086,7 +1100,8 @@ describe("sweep: the deadline rule (R3)", () => {
 
   it("refuses, at construction, an event log that writes through another connection than the inbox's own", () => {
     const other = createDb();
-    expect(() => make({ eventLog: new SqliteRigEventLog(other) })).toThrow(/same database connection/);
+    const f = make();
+    expect(() => assertNativeInboxConnections(f.db, { sessionNames: new SqliteSessionNameLookup(f.db), eventLog: new SqliteRigEventLog(other), outbox: f.outbox })).toThrow(/same database connection/);
     other.close();
   });
 });

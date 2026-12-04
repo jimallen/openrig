@@ -1,3 +1,4 @@
+import type { NativeClaim, NativeClaimRequest } from "./native-custody.js";
 
 import type { MessageId, SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
@@ -313,18 +314,14 @@ export interface OutboxCustody {
   retire(outboxId: string, actor: string, reason: string): OutboxEntry;
   heldForNode(nodeId: string, limit?: number, offset?: number): HeldMessagesPage;
   markDelivered(outboxId: string, label?: OutboxOutcomeLabel): OutboxEntry;
-  /** Adopts a row already held in `sending` for a native write. False when the custody does not cover it, the row
-   *  is in any other state, already native, or the database lacks migration 118. */
-  claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null, custody: DeliveryCustody): boolean;
-  /** Marks an in-flight native claim as completely written, without overwriting an acknowledgement. */
-  completeNativeWrite(outboxId: string): boolean;
+  /** Claim all native rows atomically, or refuse the whole group. */
+  claimNativeGroup(request: NativeClaimRequest): NativeClaim[];
+  /** Release a group when no bytes were written. */
+  releaseNativeClaims(claims: ReadonlyArray<{ id: string; created: boolean }>): void;
+  /** Complete every native write in the group atomically. */
+  completeNativeWrites(ids: readonly string[]): void;
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
   isNativePending(outboxId: string): boolean;
-  /** Review F2: the next free per-attempt id for a repeat of a settled id: `<id>.r<n>`. */
-  nextAttemptId(outboxId: string): string;
-  /** Nothing was written: a row this send created is removed (the tmux path records its own); an adopted row returns
-   *  to `sending`, unlabelled, for the caller's tmux path. */
-  releaseNativeClaim(outboxId: string, created: boolean): void;
   /** The receiver's UserPromptSubmit echoed the row's marker (id, nonce, at the row's destination seat). Outcomes:
    *  - `acked`: the row was awaiting this ack and is now delivered (native_hook_delivered); or it was settled without a
    *    delivery (indeterminate after the hard deadline or a partial write: review F1; failed after a fallback that did not

@@ -16,12 +16,10 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 // ack was lost, by the marker found in the seat's transcript file. A row falls back to tmux only after a proven
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
-import { targetNode } from "./seat-messaging/target-node.js";
 import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
-import { storedInstantOf, timeTextOf } from "./time-values.js";
+import { parseInstant, storedInstantOf, timeTextOf } from "./time-values.js";
 import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from "./native-endpoints.js";
 export type { NativeEndpointRow } from "./native-endpoints.js";
-import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
 import type { NodeId } from "./node-id.js";
@@ -58,12 +56,11 @@ export interface NativeSeatGate {
 
 /** OS and tmux access, injected so tests never reach a live seat, socket or process. */
 export interface NativeInboxDeps {
-  db: Database.Database;
   endpoints: NativeEndpoints;
-  /** The running-seat lookup reads on the inbox transaction connection. */
+  /** The running-seat lookup. */
   sessionNames: SessionNameLookup;
   seatDirectory: SeatDirectory;
-  /** The rig event log the inbox asks about recorded hook activity; it must write through `db` (checked at construction). */
+  /** The rig event log the inbox asks about recorded hook activity. */
   eventLog: RigEventLog;
   outbox: OutboxCustody;
   gate?: NativeSeatGate;
@@ -185,11 +182,6 @@ export class ClaudeNativeInbox {
   readonly hardDeadlineMs: number;
 
   constructor(private readonly deps: NativeInboxDeps) {
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: session names must read the same database connection as db");
-    if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)");
-    // The native send's transaction runs OutboxCustody calls inside deps.db's transaction: a custody on another connection would commit outside it.
-    // verify-sec2 F1.
-    if (!deps.outbox.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send");
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // ncomms-3c: 1.5 s (an idle seat acked in about 50 ms, measured end to end), so a native send stays well inside the
@@ -440,41 +432,13 @@ export class ClaudeNativeInbox {
     if (!input.committedOutboxIds && input.deliveryId && this.deps.outbox.isNativePending(input.deliveryId)) {
       return { kind: "pending", outboxIds: [input.deliveryId], acked: false };
     }
-    const claimed: Array<{ id: string; nonce: string; created: boolean }> = [];
-    this.deps.db.transaction(() => {
-      const ids = input.committedOutboxIds ?? [input.deliveryId ?? null];
-      for (const given of ids) {
-        const nonce = newNonce();
-        if (given && this.deps.outbox.getById(given)) {
-          const former = input.deliveryCustody?.previous.find(row => row.id === given)?.state;
-          const custody = former && ["delivered", "indeterminate", "retained", "retired"].includes(former)
-            ? null : input.deliveryCustody ?? this.deps.outbox.claimDelivery([given], "wake");
-          if (custody && this.deps.outbox.claimNative(given, nonce, writtenAt, transcript, custody)) {
-            claimed.push({ id: given, nonce, created: false });
-            continue;
-          }
-          // A committed wake row must be claimable: the drain claimed it for this send. A held (retained) or retired id
-          // keeps today's path, whose readback answers "retained" without sending.
-          const prior = former ?? this.deps.outbox.getById(given)!.deliveryState;
-          if (input.committedOutboxIds || !["delivered", "failed", "indeterminate"].includes(prior)) throw new Error(`native: row ${given} is not claimable`);
-          // Review F2: a repeat of an id that already settled is a new attempt, with its own row.
-          const attempt = this.deps.outbox.nextAttemptId(given);
-          // The attempt has its own row until the marker is unified (S2), and the message keeps its id: `messageId` names it.
-          const entry = this.deps.outbox.record({ outboxId: attempt, senderSession: input.senderSession, destinationSession: input.sessionName,
-            body: input.text, auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null, messageId: given }, targetNode.node(input.endpoint.node_id));
-          const newCustody = this.deps.outbox.claimDelivery([entry.outboxId], "wake");
-          if (!newCustody || !this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript, newCustody)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
-          claimed.push({ id: entry.outboxId, nonce, created: true });
-        } else {
-          const entry = this.deps.outbox.record({ ...(given ? { outboxId: given } : {}), senderSession: input.senderSession,
-            destinationSession: input.sessionName, body: input.text, auditPointer: input.auditPointer ?? undefined,
-            identityProvenance: input.identityProvenance ?? null }, targetNode.node(input.endpoint.node_id));
-          const custody = this.deps.outbox.claimDelivery([entry.outboxId], "wake");
-          if (!custody || !this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript, custody)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
-          claimed.push({ id: entry.outboxId, nonce, created: true });
-        }
-      }
-    })();
+    const claimed = this.deps.outbox.claimNativeGroup({
+      rows: (input.committedOutboxIds ?? [input.deliveryId ?? null]).map(id => ({ id, nonce: newNonce() })),
+      writtenAt: parseInstant(writtenAt), transcriptPath: transcript, deliveryCustody: input.deliveryCustody,
+      committed: input.committedOutboxIds !== undefined, nodeId: input.endpoint.node_id,
+      senderSession: input.senderSession, destinationSession: input.sessionName, body: input.text,
+      auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null,
+    });
     const markers = claimed.map((c) => nativeMarker(c.id, c.nonce)).join("\n");
     const plain = `${input.text}\n\n${markers}`;
     // ncomms-3d: the sender's seat name, so Claude Code labels the message with it instead of "unknown".
@@ -491,7 +455,7 @@ export class ClaudeNativeInbox {
         partialDetail = "write_unknown";
       }
       if (written === "none") {
-        this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.releaseNativeClaim(c.id, c.created); })();
+        this.deps.outbox.releaseNativeClaims(claimed);
         return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
       }
       if (written === "partial") {
@@ -511,7 +475,7 @@ export class ClaudeNativeInbox {
       // On an error the persisted write_in_flight marker remains indeterminate and ackable.
       const acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
       // Publish completion only after all fallible work, atomically for a group.
-      this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.completeNativeWrite(c.id); })();
+      this.deps.outbox.completeNativeWrites(claimed.map(c => c.id));
       return { kind: "written", write: "all", outboxIds: claimed.map((c) => c.id), acked };
     } finally {
       for (const c of claimed) this.waiters.delete(c.id);

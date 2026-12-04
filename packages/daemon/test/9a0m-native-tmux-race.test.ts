@@ -52,7 +52,7 @@ describe("same-id delivery custody", () => {
       const now = Date.now();
       const log = new SqliteRigEventLog(db);
       vi.spyOn(log, "hasAgentBoundarySince").mockReturnValue(true);
-      const inbox = new ClaudeNativeInbox({ db, endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+      const inbox = new ClaudeNativeInbox({ endpoints: new SqliteNativeEndpoints(db), sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
         eventLog: log, now: () => new Date(now), deadlineMs: 1, outbox: ports.outbox, enabled: () => true,
         panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
         write: async () => { nativeWrites++; if (first === "native" || first === "ack-error") { markEntered(); await paused; } return first === "handover" ? "none" as const : "all" as const; }, fileIncludes: () => false,
