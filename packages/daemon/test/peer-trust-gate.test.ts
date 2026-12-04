@@ -177,6 +177,14 @@ describe("the gate on the real app", () => {
     expect((await app.request("/api/rigs", {}, THIS_HOST)).status).toBe(200);
   });
 
+  it("06u5 N2: the gate covers the whole app, not only /api: /healthz and the UI root are refused from outside", async () => {
+    const { app } = createTestApp(db);
+    expect((await app.request("/healthz", {}, LAN)).status).toBe(403);
+    expect((await app.request("/", {}, LAN)).status).toBe(403);
+    expect((await app.request("/healthz", {}, THIS_HOST)).status).toBe(200);
+    expect((await app.request("/", {}, THIS_HOST)).status).not.toBe(403);
+  });
+
   it("opt-in seat credential enforcement still applies to a trusted peer", async () => {
     const { app } = createTestApp(db, { seatCredentialEnforce: new Set(["queue.claim"]) });
     const response = await app.request("/api/queue/q-missing/claim", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "worker@rig" }, body: "{}" }, THIS_HOST);

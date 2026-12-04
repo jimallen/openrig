@@ -491,6 +491,9 @@ export interface HomeTokenTransport {
   /** The address the CLI's DaemonClient means when given none: this home's daemon (OPENRIG_URL, its recorded endpoint, its
    *  configured target, or the daemon's own endpoint), the one resolver every rig command uses. */
   homeUrl?(): string;
+  /** workspaces-06u5 F2: an OPENRIG_URL as the CLI's resolver means it: a pre-upgrade seat's loopback address on this home's daemon
+   *  port is that daemon's endpoint, and another loopback address is refused with the cause. Absent (an older CLI): as given. */
+  resolveExplicit?(given: string): { url: string } | { refusal: string };
 }
 
 /**
@@ -500,9 +503,9 @@ export interface HomeTokenTransport {
  */
 export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: string) => Promise<unknown>): Promise<HomeTokenTransport> {
   const moduleUrl = pathToFileURL(join(dirname(cliEntry), "client.js")).href;
-  let cli: { DaemonClient?: unknown };
+  let cli: { DaemonClient?: unknown; resolveExplicitDaemonUrl?: unknown };
   try {
-    cli = (await load(moduleUrl)) as { DaemonClient?: unknown };
+    cli = (await load(moduleUrl)) as { DaemonClient?: unknown; resolveExplicitDaemonUrl?: unknown };
   } catch (err) {
     throw new Error(`rig tui: cannot load the CLI client beside ${cliEntry} (${err instanceof Error ? err.message : String(err)}). The TUI asks its daemon only through that CLI's DaemonClient.homeFetch, so it will not start without it.`, { cause: err });
   }
@@ -510,7 +513,12 @@ export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: 
   if (typeof CliClient !== "function" || typeof (CliClient.prototype as { homeFetch?: unknown } | undefined)?.homeFetch !== "function") {
     throw new Error(`rig tui: the CLI at ${cliEntry} lacks DaemonClient.homeFetch (an older CLI?). The TUI asks its daemon only through that CLI's chokepoint, so it will not start against it. Point OPENRIG_TUI_CLI_ENTRY at a CLI of the same version, or unset it.`);
   }
-  return { fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch(), homeUrl: () => new CliClient().baseUrl };
+  const resolveExplicit = cli.resolveExplicitDaemonUrl as ((given: string) => { url: string } | { refusal: string }) | undefined;
+  return {
+    fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch(),
+    homeUrl: () => new CliClient().baseUrl,
+    ...(typeof resolveExplicit === "function" ? { resolveExplicit: (given: string) => resolveExplicit(given) } : {}),
+  };
 }
 
 /**
@@ -522,7 +530,11 @@ export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: 
 export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTokenTransport | null, fetchImpl?: typeof fetch): DaemonClient {
   let send: typeof fetch = fetchImpl ?? fetch;
   const transport: typeof fetch = (input, init) => send(input, init);
-  const resolved = baseUrl ?? process.env["OPENRIG_URL"] ?? home?.homeUrl?.();
+  // workspaces-06u5 F2: OPENRIG_URL goes through the CLI's resolver when it offers one; a refused address stops the TUI with the cause.
+  const envUrl = process.env["OPENRIG_URL"];
+  const explicit = baseUrl === undefined && envUrl ? home?.resolveExplicit?.(envUrl) : undefined;
+  if (explicit && "refusal" in explicit) throw new Error(`rig tui: ${explicit.refusal}`);
+  const resolved = baseUrl ?? explicit?.url ?? envUrl ?? home?.homeUrl?.();
   const client = new DaemonClient({ baseUrl: resolved, fetchImpl: transport });
   if (home) send = home.fetchFor(client.baseUrl);
   return client;

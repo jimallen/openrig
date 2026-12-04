@@ -1,5 +1,9 @@
 # L5 — multi-host topology (N named self-hosts on one network) + the 51-09 live-leg rider
 
+> **This procedure cannot run as written since workspaces-06u5.** It inherits L3's bind and bearer parts, and both are gone. See the
+> notice at the top of `L3-daemon-in-container.md`: a container has no tailnet address, so its daemon has no listener. `rig host add`
+> takes a URL alone; `--bearer-env` and bearer pointers were removed (`packages/cli/src/commands/host.ts`). The text below is kept as the record.
+
 **Runs host-side, after L4.** Proves plan §3: N containers each = one simulated **named host**,
 composed via the shipped **host registry over HTTP** (registry rows point at container-DNS names), one
 daemon per container, container-local DB/HOME, no real-HOME mounts. The **only** shared surface is the

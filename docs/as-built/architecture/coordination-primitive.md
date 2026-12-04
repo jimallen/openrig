@@ -110,8 +110,8 @@ Routes import these; services are Hono-free:
   takes the sender only from the `X-OpenRig-Session` header through
   `requireSenderIdentity` and answers 400 `actor_required` without it. Absorb
   and deny are acting routes (below): they use the header when present, and
-  otherwise accept the body's `receiverSession` only when the request presents
-  a bearer this daemon holds, recorded as `claimed:v1`.
+  otherwise accept the body's `receiverSession`, recorded as `claimed:v1`
+  (every request that reaches a route came from a trusted peer, below).
 
 - **`outbox-handler.ts`** — sender-side outbox: idempotent record (`:130`),
   delivery-state marks (`markDelivered` `:239`, `markFailed` `:256`,
@@ -148,21 +148,25 @@ row (`:168`–`244`, `:519`–`554`).
 
 The acting seat is the `X-OpenRig-Session` header, which the CLI copies from
 `OPENRIG_SESSION_NAME`. Nothing ties it to the seat, so it is cooperative
-attribution, not authentication. Jim's 2026-12-01 loopback ruling trusts same-machine requests without the daemon bearer; an
-independently configured seat-credential enforcement policy still applies. Hostile code on the same host is outside that boundary. That code can read the token files (`<OPENRIG_HOME>/terminal-token`
-and the others, mode 0600), read other processes' environments, write
-`openrig.sqlite` directly, and type into any seat through the hc sockets.
+attribution, not authentication. There are no daemon tokens (workspaces-06u5;
+Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token"): the
+daemon listens only on this host's tailnet address, and the peer-trust gate
+(`middleware/peer-trust-gate.ts`) admits a request from this host, another
+tailnet host or in-process, and refuses everything else, proxy-marked
+requests included. Every rule below therefore applies only to trusted peers.
+An independently configured seat-credential enforcement policy
+(`identity.seat_credential.enforce`) still applies. Hostile code on the same
+host, and a hostile tailnet node, are outside that boundary: such code can
+send any header, read other processes' environments, write `openrig.sqlite`
+directly, and type into any seat through the hc sockets.
 
 - **Acting routes** decide by the actor: queue claim, unclaim, update, handoff,
   handoff-and-complete; inbox absorb and deny; scope approval; proof judgment;
   the classifier lease, attempt and projection routes. They resolve the actor
   through `requireActingIdentity` (`routes/require-sender-identity.ts`): the
-  header, or else an actor named in the body from loopback or when a remote request
-  presents a bearer this daemon holds: the terminal token from any peer, the
-  operator token only from a loopback or in-process peer (an approved pairing
-  hands the operator token to the paired host, so beyond loopback it names a
-  paired host, not this user here). If both tokens have the same value, it is
-  local-only. Otherwise the answer is 400 `actor_required`.
+  header (or, on an enforcing route, a live seat credential), or else an actor
+  named in the body, recorded as `claimed:v1`. Otherwise the answer is 400
+  `actor_required`.
 - **Attribution routes** only record who acted: queue create, inbox drop,
   outbox record, stream emit, chat, the Slack gateway, health diagnosis, files
   write, mission-control action, review freeze, the classifier shadow drain and
@@ -170,12 +174,16 @@ and the others, mode 0600), read other processes' environments, write
   body actor without a header is still recorded as `claimed:v1`.
 - **The person at the shell.** `cancel-message`, `cancel-redeliveries` and the
   queued-body read (`GET /api/seat/queued/:seat?id=`) treat a request with no
-  seat identity as the person at the shell from loopback, or when it presents a held bearer from beyond loopback.
-- **Residual, out of scope by the threat line:** a process on the same host can reach the loopback listener and act as the person at
-  the shell or name an actor unless a separately configured seat-credential rule applies. A held bearer does not identify a seat.
-- **Remote peers:** an operator token issued to a paired host does not authorize a body-named local seat. Seat-credential enforcement,
-  when configured, still applies to loopback as well as remote acting requests.
-- **Web UI:** a loopback scope approval can use its body `actorSession` without a daemon bearer; remote requests retain their checks.
+  seat identity as the person at the shell.
+- **Residual, out of scope by the threat line:** any process on this host or
+  another tailnet host can act as the person at the shell or name an actor,
+  unless a separately configured seat-credential rule applies.
+- **Remote peers:** a request from another tailnet host whose header names a
+  seat of this host is not that seat unless its seat credential proves it
+  (`transportSenderSession`). Seat-credential enforcement, when configured,
+  applies to every acting request.
+- **Web UI:** a scope approval from the UI uses its body `actorSession`
+  (`claimed:v1`), from this host or another tailnet host alike.
 
 ## 3. The hot-potato closure contract (where queue closure is enforced)
 
@@ -246,12 +254,12 @@ sugar that `resolveQueueHostDestination`
 `--host <id>`; queue verbs never follow `rig host select`, and naming two
 different hosts is refused with `host_qualifier_conflict`. The mechanism
 follows the forward-then-strip shape of mission-control's remote action
-(`routes/mission-control.ts:352`): one shared route-layer helper
-(`forwardQueueWrite`, `routes/queue.ts:214`) resolves the host registry
-daemon-side (bearers never reach the caller), rejects ssh-declared hosts
+(`routes/mission-control.ts:208`): one shared route-layer helper
+(`forwardQueueWrite`, `routes/queue.ts:275`) resolves the host registry
+daemon-side (by URL alone; no bearer is sent since workspaces-06u5), rejects ssh-declared hosts
 (`unsupported-transport` — the daemon→daemon path is http-only), and forwards
-the whole body, with `hostId` stripped, via `remoteJsonRequest` (`:248`) under
-a named write-class deadline (`QUEUE_FORWARD_TIMEOUT_MS`, `:41`). The origin's
+the whole body, with `hostId` stripped, via the remote daemon client's `requestJson` (`:308`) under
+a named write-class deadline (`QUEUE_FORWARD_TIMEOUT_MS`, `:50`). The origin's
 response returns verbatim; failures map to a structured host-named error
 (`remote_queue_write_failed`, HTTP 502, `:234`) whose `failureClass` is one of
 registry / unknown-host / unsupported-transport / unreachable / auth-failed /

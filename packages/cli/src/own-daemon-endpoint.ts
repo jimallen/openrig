@@ -5,7 +5,9 @@
 // `@openrig/daemon/daemon-endpoint` surface) with the inputs the daemon reads, so the client dials exactly where the listener is. This
 // adapter only gathers those inputs: the interfaces, OPENRIG_TEST_LISTENER, the bind host and whether this home is the default one.
 
+import { realpathSync } from "node:fs";
 import { networkInterfaces, userInfo } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
   endpointOfBindPlan,
   isDefaultOpenRigHome,
@@ -32,6 +34,27 @@ export interface OwnDaemonEndpointInput {
   openrigHome?: string;
 }
 
+/**
+ * Where the OS opens `path` (workspaces-06u5 N3): the real path of its longest existing prefix, then the parts that do not exist yet.
+ * Throws when it cannot say (a dangling link, a `..` in the missing part, any error but ENOENT); the caller then fails closed.
+ */
+export function homeRealPath(path: string): string {
+  let current = isAbsolute(path) ? path : resolve(path);
+  const missing: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync.native(current), ...missing);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const parent = dirname(current);
+      const step = basename(current);
+      if (parent === current || step === ".." || step === ".") throw error;
+      missing.unshift(step);
+      current = parent;
+    }
+  }
+}
+
 function hostInterfaces(): { address: string; internal: boolean }[] {
   return Object.values(networkInterfaces()).flatMap((addrs) => addrs ?? []);
 }
@@ -45,7 +68,11 @@ export function ownDaemonEndpoint(input: OwnDaemonEndpointInput): DaemonEndpoint
     tailscaleIp: tailnetAddressAmong(interfaces),
     hostTailnetAddresses: tailnetAddressesAmong(interfaces),
     testListenerEnv: "testListener" in input ? input.testListener : process.env["OPENRIG_TEST_LISTENER"],
-    defaultHome: isDefaultOpenRigHome({ userHome: input.userHome ?? userInfo().homedir, openrigHome: input.openrigHome ?? getOpenRigHome() }),
+    defaultHome: isDefaultOpenRigHome({
+      userHome: input.userHome ?? userInfo().homedir,
+      openrigHome: input.openrigHome ?? getOpenRigHome(),
+      realPath: homeRealPath,
+    }),
   });
   return endpointOfBindPlan(plan, input.port);
 }

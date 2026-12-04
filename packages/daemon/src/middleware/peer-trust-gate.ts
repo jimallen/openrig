@@ -1,4 +1,4 @@
-// peer-trust-gate.ts — the one gate every /api request passes: trust by where the connection came from (workspaces-06u5).
+// peer-trust-gate.ts — the one gate every request passes (mounted on "*": the API, /healthz and the web UI's files): trust by where the connection came from (workspaces-06u5).
 //
 // Jim, 2026-12-03 ("Trust the tailnet"; "writes and reads need no token"): the daemon listens only on this host's tailnet address (a
 // test home: the loopback test listener). This adapter reads the request's socket (remote address and the listener address it arrived
@@ -60,7 +60,7 @@ function outsideRefusal(): { error: "outside_tailnet"; message: string; what_fai
   };
 }
 
-/** The gate on /api/*: an outside peer is refused, every other request goes on. */
+/** The gate on every path (server.ts mounts it on "*"): an outside peer is refused, every other request goes on. */
 export function peerTrustGateMiddleware(): MiddlewareHandler {
   return async (c, next) => {
     if (c.req.path === "/api/terminal-auth-check") c.header("Cache-Control", "no-store");

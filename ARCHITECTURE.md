@@ -83,8 +83,10 @@ and fails the build on a specifier with no `exports` entry. To share new daemon 
   implementations (OMP's extends Pi's) launch each runtime and project skills and files into it. `compose-services-adapter.ts`
   covers other integrations.
 - **`db/`.** `connection.ts`, `migrate.ts`, `all-migrations.ts` and `migrations/`.
-- **`middleware/auth-bearer-token.ts`.** The bearer-token check for operator write routes, plus
-  the loopback and Tailscale bind detection used at startup.
+- **`middleware/peer-trust-gate.ts`.** The one trust decision, on every path: a request from this host, another tailnet host or
+  in-process goes on, and anything else, a proxy-marked request included, is refused (workspaces-06u5; there are no tokens). It also
+  holds the tailnet address detection the listener reads; the daemon listens only on that address (a test home: a loopback test
+  listener).
 - **Live updates** go out as server-sent events: `routes/events.ts` uses Hono's `streamSSE`, and
   the TUI and the web UI both subscribe to its `/api/events` stream (the TUI with `?since=latest` on a first connect).
 - **State** lives in `$OPENRIG_HOME` (default `~/.openrig`). The database is `openrig.sqlite`
@@ -102,7 +104,7 @@ and fails the build on a specifier with no `exports` entry. To share new daemon 
 - **TUI.** `packages/tui/src/daemon-client.ts` is its only HTTP module. It reads existing daemon
   projections, for example `/api/ps`, `/api/rigs/summary` and `/api/queue/list`, and listens to the
   daemon's `/api/events` change stream (`daemon-events.ts` translates each event into a re-read signal). The daemon URL comes from `--url`,
-  `OPENRIG_URL`, or `http://127.0.0.1:7433`. Agents can drive a running TUI through its control
+  `OPENRIG_URL` (through the CLI's resolver), or the CLI's own address for this home's daemon: its tailnet address, never loopback. Agents can drive a running TUI through its control
   socket (`packages/tui/src/socket-server.ts`).
 - **Web UI.** Served by the daemon from the bundled `ui/dist`.
 

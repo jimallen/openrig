@@ -12,7 +12,7 @@ import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
 import { ConfigStore } from "./config-store.js";
-import { homeBindRefusal, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
+import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { daemonStartRefusal, seatDaemonControlRefusal } from "./seat-daemon-guard.js";
 import { OPENRIG_HOME, LEGACY_RIGGED_HOME, getCompatibleOpenRigPath, readOpenRigEnv } from "./openrig-compat.js";
@@ -78,6 +78,9 @@ export interface DaemonStatus {
   probeErrorCode?: string;
   /** workspaces-o9o.181: why a non-default OPENRIG_HOME resolved no daemon (state "stopped"; nothing was probed). */
   noHomeDaemon?: string;
+  /** workspaces-06u5 F2: what to do about it, when the reason is not a home that names no daemon (a loopback OPENRIG_URL the
+   *  tailnet-only daemon does not answer). */
+  noHomeDaemonAction?: string;
 }
 
 /** "unknown": the process may exist but this shell can neither signal nor inspect it. */
@@ -128,6 +131,9 @@ export function daemonNotRunningError(): DaemonNotRunningError {
  *  what the probe KNOWS. UNVERIFIED/unhealthy = "did not respond" (down ≠ busy);
  *  stopped/stale = the plain not-running truth. Pure so every surface shares it. */
 export function statusGuardMessage(status: DaemonStatus): DaemonNotRunningError {
+  if (status.noHomeDaemon && status.noHomeDaemonAction) {
+    return { fact: status.noHomeDaemon, consequence: "Nothing was sent: this command needs a daemon.", action: status.noHomeDaemonAction };
+  }
   if (status.noHomeDaemon) {
     return { fact: status.noHomeDaemon, consequence: "Nothing was sent: this command needs a daemon, and this home names none.", action: NO_HOME_DAEMON_ACTION };
   }
@@ -462,6 +468,21 @@ async function checkPid(state: DaemonState, deps: LifecycleDeps): Promise<"openr
  * that have already handled an explicit OPENRIG_URL and this home's daemon.json. `none` carries why the home names no daemon;
  * the caller probes nothing then. An unreadable config keeps the default home's built-in fallback, as before.
  */
+/** The endpoint a daemon.json records, as a URL. */
+function recordedDaemonUrl(state: { host?: string; port: number } | null | undefined): string | undefined {
+  return state ? `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}` : undefined;
+}
+
+/** workspaces-06u5 F2: OPENRIG_URL (or RIGGED_URL) as this home means it, or undefined when unset. A loopback address the
+ *  tailnet-only daemon does not answer throws with the cause; nothing has been sent. */
+function explicitDaemonUrl(state: { host?: string; port: number } | null | undefined): string | undefined {
+  const given = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
+  if (!given) return undefined;
+  const home = resolveHomeDaemon({ explicitUrl: given, recordedUrl: recordedDaemonUrl(state) });
+  if (home.kind === "none") throw new Error(`${home.reason} ${home.action ?? NO_HOME_DAEMON_ACTION}`);
+  return home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url;
+}
+
 function resolveConfiguredDaemonTarget(): { host: string; port: number } | { none: string } {
   const home = resolveHomeDaemon({ explicitUrl: "", recordedUrl: undefined });
   if (home.kind === "none") return { none: home.reason };
@@ -1002,7 +1023,7 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
   if (refusal !== null) throw new Error(refusal);
   const state = readState(deps);
   const planned = opts.endpoint?.replace(/\/+$/, "");
-  const explicitUrl = planned ?? readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
+  const explicitUrl = planned ?? explicitDaemonUrl(state);
   // workspaces-o9o.181: a non-default home that names no daemon has nothing to stop; never probe the default address.
   const configured = resolveConfiguredDaemonTarget();
   if (!state && !explicitUrl && "none" in configured) return "no-target";
@@ -1128,9 +1149,15 @@ export async function getDaemonStatus(
   deps: LifecycleDeps,
   options: GetDaemonStatusOptions = {},
 ): Promise<DaemonStatus> {
-  // If OPENRIG_URL is set, bypass daemon.json and probe that URL directly
-  const openrigUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
-  if (openrigUrl) {
+  // If OPENRIG_URL is set, bypass daemon.json and probe that URL directly (workspaces-06u5 F2: as this home means it; a
+  // pre-upgrade seat's loopback address is this home's own daemon, and any other loopback address is refused, unprobed).
+  const openrigEnv = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
+  if (openrigEnv) {
+    // daemon.json is read only for a loopback address, whose meaning is this home's recorded endpoint; any other is probed as given.
+    const recorded = isLoopbackDaemonUrl(openrigEnv) ? recordedDaemonUrl(readState(deps)) : undefined;
+    const explicit = resolveHomeDaemon({ explicitUrl: openrigEnv, recordedUrl: recorded });
+    if (explicit.kind === "none") return { state: "stopped", noHomeDaemon: explicit.reason, noHomeDaemonAction: explicit.action ?? NO_HOME_DAEMON_ACTION };
+    const openrigUrl = explicit.kind === "configured" ? `http://${formatDaemonHostForUrl(explicit.host)}:${explicit.port}` : explicit.url;
     try {
       const res = await probeHealthzWithSettle(deps, `${openrigUrl}/healthz`);
       const ev = await readHealthEvidence(res);

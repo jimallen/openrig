@@ -7,7 +7,7 @@ domains: [engineering-advisor, operating-advisor, orchestrator, human-operator]
 applies-when: |
   Need to know how the daemon-backed Mission Control surface works — the
   seven views, the eight write verbs, the action audit table, the
-  bearer-token middleware, or how queue observability maps to the
+  peer-trust gate in front of it, or how queue observability maps to the
   coordination primitive's sources.
 siblings: [coordination-primitive.md, workflow-runtime.md, ../ui/project-and-for-you.md]
 prerequisite-reads: [../README.md, coordination-primitive.md]
@@ -166,26 +166,25 @@ the same `MissionControlActionLog`, with `qitem_id` null and the scope target
 in `audit_notes_json` (`domain/scope/scope-approve.ts:292`). The audit browse
 (§4) reads only this table.
 
-## 4. Bearer middleware, notifications, audit browse
+## 4. Peer-trust gate, notifications, audit browse
 
-- **Bearer-token middleware** — `middleware/auth-bearer-token.ts`.
-  Constant-time comparison via Node `crypto.timingSafeEqual`
-  (`constantTimeEqual`, `:36`, `:50`). `authBearerTokenMiddleware` (`:93`)
-  passes every request through when no token is configured (`:98`). The
-  token comes from `OPENRIG_AUTH_BEARER_TOKEN` (`index.ts:288`). The daemon
-  refuses to start when the bind host is set explicitly, is neither loopback
-  nor Tailscale (a hostname is resolved first), and no bearer token is set
-  (`assertBindAuthInvariant`, `auth-bearer-token.ts:240`, called at
-  `index.ts:296`). Bearer enforced on the write routes:
-  `app.post("/action", requireAuth)` (`routes/mission-control.ts:307`) and
-  `app.post("/notifications/test", requireAuth)` (`:308`). Reads are not
-  bearer-gated. It is one static token; no OAuth/SSO/per-user model
-  (`auth-bearer-token.ts:11–14`). Every Mission Control request, read or
-  write, first passes the daemon's `/api/*` browser boundary
-  (`server.ts:647`; `middleware/browser-boundary.ts`): only known target host
-  names, and, when an `Origin` header is present, only the daemon's own UI
-  origin or an `OPENRIG_ALLOWED_ORIGINS` entry. A valid bearer token waives
-  only the host-name check.
+- **Peer-trust gate** — `middleware/peer-trust-gate.ts` (workspaces-06u5;
+  Jim, 2026-12-03: "Trust the tailnet"; "writes and reads need no token").
+  There is no token. The daemon listens only on this host's tailnet address
+  (a test home: the loopback test listener), and `peerTrustGateMiddleware`
+  (`:64`), mounted on every path at `server.ts:935`, trusts a request by its
+  connection alone: an in-process call, this host, or another tailnet host
+  goes on; anything else, an unreadable socket and any request carrying a
+  proxy mark (`PROXY_MARKS`, `:18`) is refused 403 `outside_tailnet`, reads,
+  writes and `/healthz` alike. The rule that names the peer is
+  `requestPeerOf` in `domain/remote-write-policy.ts`. Mission Control's
+  routes carry no auth of their own: `POST /action` and
+  `POST /notifications/test` are open to every trusted peer. A hostile
+  tailnet node is out of scope. Every `/api/*` request, Mission Control's
+  included, then passes the browser boundary (`server.ts:918`;
+  `middleware/browser-boundary.ts`): only known target host names, and, when
+  an `Origin` header is present, only the daemon's own UI origin or an
+  `OPENRIG_ALLOWED_ORIGINS` entry. Nothing waives either check.
 - **Notification dispatcher** — two adapters
   (`adapters/notification-adapter-ntfy.ts`, `adapters/notification-adapter-webhook.ts`) plus
   `notification-dispatcher.ts`. `OPENRIG_NOTIFICATIONS_MECHANISM` selects
@@ -233,20 +232,20 @@ The `RigEvent` union starts at `domain/types.ts:108`; its four
 
 ## 6. Route surface
 
-`missionControlRoutes({ bearerToken })` is mounted at `/api/mission-control`
-(`server.ts:790–793`). Routes (`routes/mission-control.ts`): `GET /views`
-(`:259`), `GET /cli-capabilities` (`:264`), `GET /destinations` (`:276`),
-`GET /sse` and its alias `GET /watch` (`:303–304`; they forward
+`missionControlRoutes()` is mounted at `/api/mission-control`
+(`server.ts:1080–1083`). Routes (`routes/mission-control.ts`): `GET /views`
+(`:119`), `GET /cli-capabilities` (`:124`), `GET /destinations` (`:136`),
+`GET /sse` and its alias `GET /watch` (`:163–164`; they forward
 `action_executed` and `cli_drift_detected` events,
-`:289–291`), `POST /action` (`:314`, auth-gated), `GET /audit` (`:441`),
-`POST /notifications/test` (`:481`, auth-gated), and `GET /views/:view-name`
-(`:509`).
+`:150–151`), `POST /action` (`:170`), `GET /audit` (`:293`),
+`POST /notifications/test` (`:333`), and `GET /views/:view-name`
+(`:361`). None is gated beyond the peer-trust gate (§4).
 
 `POST /action` accepts an optional `hostId`: for a non-local host it forwards
 the same verb to that host's daemon (http-transport host entries only; 10 s
 timeout). The origin host writes the audit row and nothing is written
 locally; a forwarding failure returns 502 `remote_action_failed` with a
-`failureClass` (`routes/mission-control.ts:13`, `:352–414`).
+`failureClass` (`routes/mission-control.ts:208–217`).
 
 In the web UI (`packages/ui/src/routes.tsx`), `/mission-control` is a
 redirect to `/for-you` (`:495–500`). `/for-you` renders the For You `Feed`
@@ -266,6 +265,6 @@ lands in `../ui/project-and-for-you.md`.
 - `../ui/project-and-for-you.md` — the For You feed that carries the verb
   actions in the web UI.
 - Source roots: `packages/daemon/src/domain/mission-control/`,
-  `packages/daemon/src/middleware/auth-bearer-token.ts`,
+  `packages/daemon/src/middleware/peer-trust-gate.ts`,
   `packages/daemon/src/routes/mission-control.ts`,
   `packages/daemon/src/db/migrations/037_mission_control_actions.ts`.

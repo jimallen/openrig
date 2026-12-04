@@ -21,6 +21,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
   (a LAN address, `0.0.0.0`, `127.0.0.1`) refuses the start with the reason.
 - **Clients find the daemon at that address.** The CLI, the TUI, seats and `/healthz` readers dial this host's tailnet address, never a
   loopback default. A tool that dials `http://127.0.0.1:7433` gets a refused connection; take the address from `rig daemon status --json`.
+- **Upgrade: relaunch seats at their next rotation.** A seat launched before this release carries `OPENRIG_URL=http://127.0.0.1:<port>`
+  in its environment. So that such a seat can still run `rig` until it is relaunched, the CLI and the TUI read a loopback `OPENRIG_URL`
+  (`127.0.0.1`, `::1`, `localhost`) on this home's daemon port as this home's own daemon, and dial its tailnet address. Any other
+  loopback `OPENRIG_URL` is refused before anything is sent, naming the cause ("the daemon listens only on the tailnet"). A seat
+  relaunched after the upgrade gets the daemon's current address. The TUI's `--url` and non-loopback addresses are taken as given.
 - **Trust by socket address.** A request is trusted by its connection's addresses alone: an in-process call, this host, or another
   tailnet host (100.64.0.0/10, fd7a:115c:a1e0::/48). Anything else, an unreadable address, and any request carrying a proxy mark
   (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-Funnel-Request` and the rest) is refused 403 on every route, `/healthz`

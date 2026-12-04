@@ -32,7 +32,7 @@ export type HomeDaemon =
   | { kind: "explicit"; url: string }
   | { kind: "recorded"; url: string }
   | { kind: "configured"; host: string; port: number }
-  | { kind: "none"; reason: string };
+  | { kind: "none"; reason: string; action?: string; noListener?: true };
 
 /** The parts of a config store this reads: the resolved daemon target, and where each value came from when it can say. */
 export type ConfigLike = Pick<ConfigStore, "resolve"> & Partial<Pick<ConfigStore, "resolveWithSource">>;
@@ -53,7 +53,7 @@ export interface HomeDaemonInput {
 export function resolveHomeDaemon(input: HomeDaemonInput = {}): HomeDaemon {
   // Both addresses are returned exactly as given (the client has always used OPENRIG_URL verbatim); "" counts as absent.
   const explicit = input.explicitUrl ?? readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
-  if (explicit) return { kind: "explicit", url: explicit };
+  if (explicit) return explicitHomeDaemon(explicit, input);
   if (input.recordedUrl) return { kind: "recorded", url: input.recordedUrl };
   const store = input.configStore ?? new ConfigStore();
   const nonDefault = isNonDefaultOpenRigHome(input.userHome ?? homedir());
@@ -74,7 +74,61 @@ export function resolveHomeDaemon(input: HomeDaemonInput = {}): HomeDaemon {
     port: daemon.port,
     bindHost: process.env["OPENRIG_BIND_HOST"]?.trim() || undefined,
   });
-  return endpoint.kind === "none" ? { kind: "none", reason: endpoint.reason } : { kind: "configured", host: endpoint.host, port: daemon.port };
+  return endpoint.kind === "none" ? { kind: "none", reason: endpoint.reason, noListener: true } : { kind: "configured", host: endpoint.host, port: daemon.port };
+}
+
+/** The loopback names a pre-upgrade OPENRIG_URL may carry (URL hostnames: an IPv6 literal keeps its brackets). */
+const LOOPBACK_URL_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+function isLoopbackUrl(url: URL): boolean {
+  return LOOPBACK_URL_HOSTS.has(url.hostname.toLowerCase());
+}
+
+/** Whether an address names this host's loopback (127.0.0.1, ::1, localhost); an unparseable one does not. */
+export function isLoopbackDaemonUrl(raw: string): boolean {
+  try { return isLoopbackUrl(new URL(raw)); } catch { return false; }
+}
+
+/** What to do about a loopback OPENRIG_URL this host's daemon does not answer, for an error's action line. */
+export const LOOPBACK_URL_ACTION =
+  "Unset OPENRIG_URL in this shell (rig finds this home's daemon without it), or relaunch this seat at its next rotation so it gets the daemon's current address.";
+
+/**
+ * workspaces-06u5 F2 (verify-sec review 1; CoS ruling 2026-12-04): an address given through OPENRIG_URL (or a caller), as this home
+ * means it. A seat launched before the daemon became tailnet-only keeps OPENRIG_URL=http://127.0.0.1:<port> in its environment, and
+ * it needs rig to work to be relaunched. So, when this home's own daemon listens on a tailnet address (not a test home's loopback
+ * listener), a loopback address (127.0.0.1, ::1, localhost) on that daemon's port means that daemon: its endpoint is returned. Any
+ * other loopback address answers nothing here and is refused with the cause, never "Daemon not running". Every other address, and
+ * every address on a home whose daemon listens on loopback or that names no daemon (a private target), is returned as given.
+ */
+function explicitHomeDaemon(explicit: string, input: HomeDaemonInput): HomeDaemon {
+  let given: URL;
+  try { given = new URL(explicit); } catch { return { kind: "explicit", url: explicit }; }
+  if (!isLoopbackUrl(given)) return { kind: "explicit", url: explicit };
+  const own = resolveHomeDaemon({ ...input, explicitUrl: "" });
+  if (own.kind === "none") {
+    if (!own.noListener) return { kind: "explicit", url: explicit };
+    return { kind: "none", reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: ${own.reason}`, action: LOOPBACK_URL_ACTION, noListener: true };
+  }
+  const ownUrl = new URL(own.kind === "configured" ? `http://${urlHost(own.host)}:${own.port}` : own.url);
+  if (isLoopbackUrl(ownUrl)) return { kind: "explicit", url: explicit };
+  if (portOf(given) === portOf(ownUrl)) {
+    const rest = given.pathname === "/" ? "" : given.pathname;
+    return { kind: "explicit", url: `${ownUrl.origin}${rest}` };
+  }
+  return {
+    kind: "none",
+    reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: this home's daemon is at ${ownUrl.origin}, and nothing answers on loopback. Nothing was sent.`,
+    action: LOOPBACK_URL_ACTION,
+  };
+}
+
+function portOf(url: URL): string {
+  return url.port || (url.protocol === "https:" ? "443" : "80");
+}
+
+function urlHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
 }
 
 /** Whether this home may start (bind) a daemon: null when it may, otherwise why not (see the module comment). */

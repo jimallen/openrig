@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { enableRealSimctlIfAllowed } from "./domain/simulator-lifecycle.js";
 import { nodeSimctlExec } from "./adapters/node-simctl.js";
+import { osResolvedPath } from "./adapters/os-resolved-path.js";
 import { pathToFileURL } from "node:url";
 import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, openHttpRequests, trackHttpServerResponses } from "./daemon-shutdown.js";
 import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome, getDefaultOpenRigPath } from "./openrig-compat.js";
@@ -336,7 +337,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     tailscaleIp: detectTailscaleInterface(),
     hostTailnetAddresses: detectTailnetAddresses(),
     testListenerEnv: process.env.OPENRIG_TEST_LISTENER,
-    defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME }),
+    defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME, realPath: osResolvedPath }),
   });
   if (!bindPlanResult.ok) throw new Error(`[bind] ${bindPlanResult.reason}`);
   const bindPlan = bindPlanResult.plan;

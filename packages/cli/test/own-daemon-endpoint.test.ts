@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Command } from "commander";
 import { isOwnHostUrl, ownDaemonEndpoint } from "../src/own-daemon-endpoint.js";
 import { mcpCommand } from "../src/commands/mcp.js";
@@ -113,5 +116,24 @@ describe("rig mcp serve --port (workspaces-06u5)", () => {
     expect(process.exitCode).toBe(1);
     expect(errors.join("\n")).toContain("are both set");
     process.exitCode = undefined;
+  });
+});
+
+describe("06u5 N3: the default home is compared by real path", () => {
+  it("a symlink alias of <user home>/.openrig is the default home: no loopback test listener (D2)", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "06u5-n3-"));
+    try {
+      const userHome = path.join(scratch, "user");
+      fs.mkdirSync(path.join(userHome, ".openrig"), { recursive: true });
+      const alias = path.join(scratch, "alias");
+      fs.symlinkSync(path.join(userHome, ".openrig"), alias);
+      expectNone(ownDaemonEndpoint({ port: 7433, interfaces: [TAILNET], testListener: "loopback", userHome, openrigHome: alias }), "for a test home only");
+      // Control: a real directory elsewhere is a test home.
+      const other = path.join(scratch, "other");
+      fs.mkdirSync(other);
+      expect(ownDaemonEndpoint({ port: 7433, interfaces: [TAILNET], testListener: "loopback", userHome, openrigHome: other })).toMatchObject({ kind: "test" });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });

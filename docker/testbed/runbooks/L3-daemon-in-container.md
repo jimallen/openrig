@@ -1,5 +1,17 @@
 # L3 — daemon-in-container (boots vs container-local sqlite; healthz on the PUBLISHED port; `rig up` settles a zero-token stub topology)
 
+> **This procedure cannot run as written since workspaces-06u5** (Jim, 2026-12-03: "Trust the tailnet").
+> - The daemon listens only on this host's tailnet address (`packages/daemon/src/domain/bind-plan.ts`). A container has no tailnet
+>   address, so a default daemon opens **no listener** (D6): every probe below gets no answer.
+> - `OPENRIG_HOST=0.0.0.0` is routing env and has never chosen the bind (OPR.0.5.5.20). `OPENRIG_BIND_HOST=0.0.0.0` refuses start (D1).
+> - There are no daemon tokens: `OPENRIG_AUTH_BEARER_TOKEN` is read by nothing, and `middleware/auth-bearer-token.ts` no longer exists.
+>   The probe-2 and negative-control steps test a guard that is gone. The trust boundary is `middleware/peer-trust-gate.ts`.
+> - The only loopback listener is the test listener (`OPENRIG_TEST_LISTENER=loopback`, with an `OPENRIG_HOME` that is not
+>   `~/.openrig`, D2). It binds `127.0.0.1` inside the container, which a published port does not reach.
+>
+> The leg needs a new reachability design (a tailnet inside the container, or a probe run from inside it) before it runs again. That is
+> not decided. The text below is kept as the record of the earlier procedure.
+
 **Runs host-side, after L2.** This is the leg that exercises the stub payload — and where
 `docker/testbed/stub-assets.list` is finalized (L0.2): the exact stub `rig.yaml` + agent fixture +
 `culture.md` this `rig up` settles ARE the census scope. Zero tokens by construction (runtime: stub).

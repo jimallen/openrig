@@ -207,7 +207,9 @@ export function refuseEmptyMessage(body: string, verb: "send" | "broadcast", jso
  *  identically in two places. */
 async function resolveLocalDaemonUrl(deps: SendDeps): Promise<string> {
   const envUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
-  if (envUrl) return envUrl;
+  // workspaces-06u5 F2: OPENRIG_URL as this home means it (the client's own resolver): a pre-upgrade seat's loopback address is
+  // this home's daemon, and a refused one gives the no-daemon address, whose client names the cause before sending.
+  if (envUrl) return new DaemonClient().baseUrl;
   const status = await getDaemonStatus(deps.lifecycleDeps);
   if (status.state === "running" && status.port !== undefined) return getDaemonUrl(status);
   // Configured-target resolution reused verbatim from the arg-less

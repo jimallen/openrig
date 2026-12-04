@@ -5,7 +5,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { shellWord } from "@openrig/daemon/command-text";
 import { connectionErrorCode, formatDaemonHostForUrl, requestProvablyNotSent } from "../client.js";
-import { DEFAULT_HOST } from "../daemon-lifecycle.js";
+import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 
 export interface StartupProofDeps {
   env?: NodeJS.ProcessEnv;
@@ -61,7 +61,19 @@ export function resolveStartupProofEndpoint(deps: StartupProofDeps = {}): Endpoi
 
   if (!baseUrl) {
     const port = first(env["OPENRIG_PORT"], env["RIGGED_PORT"]);
-    if (port) baseUrl = `http://${formatDaemonHostForUrl(first(env["OPENRIG_HOST"], env["RIGGED_HOST"]) ?? DEFAULT_HOST)}:${port}`;
+    const host = first(env["OPENRIG_HOST"], env["RIGGED_HOST"]);
+    if (port && host) baseUrl = `http://${formatDaemonHostForUrl(host)}:${port}`;
+    else if (port && /^[0-9]+$/.test(port)) {
+      // workspaces-06u5 N1: with no host named, this home's daemon listens where its own bind rule puts it (this host's tailnet
+      // address; a test home's loopback test listener), never on a loopback default. With no tailnet address there is none yet.
+      const endpoint = ownDaemonEndpoint({
+        port: Number(port),
+        bindHost: first(env["OPENRIG_BIND_HOST"]) ?? undefined,
+        testListener: env["OPENRIG_TEST_LISTENER"],
+        openrigHome: home,
+      });
+      if (endpoint.kind !== "none") baseUrl = endpoint.url;
+    }
   }
 
   return baseUrl ? { baseUrl } : null;

@@ -13,7 +13,7 @@ import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 export { responseWithheldReason, verifiedHomeFetch } from "./verified-home-fetch.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
-import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
+import { homeWithoutDaemonAddress, isLoopbackDaemonUrl, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 
 /** workspaces-8en0: the seat's launch credential (OPENRIG_SEAT_CREDENTIAL, set only in a seat's own environment), as the header its daemon
  *  maps back to the seat. Empty outside a seat. Only DaemonClient sends it, and only to an address this home's daemon serves (never a remote
@@ -249,6 +249,17 @@ export function localDaemonUrl(): string | undefined {
   }
 }
 
+/**
+ * workspaces-06u5 F2: an OPENRIG_URL as this home means it, for a client that read the variable itself (the TUI): a pre-upgrade
+ * seat's loopback address on this home's daemon port is that daemon's endpoint; another loopback address is refused with the cause
+ * and what to do; any other address is returned as given.
+ */
+export function resolveExplicitDaemonUrl(given: string): { url: string } | { refusal: string } {
+  const home = resolveHomeDaemon({ explicitUrl: given, recordedUrl: isLoopbackDaemonUrl(given) ? localDaemonUrl() : undefined });
+  if (home.kind === "none") return { refusal: `${home.reason} ${home.action ?? NO_HOME_DAEMON_ACTION}` };
+  return { url: home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url };
+}
+
 /** The endpoint this home's client would dial, or null when the home names none. */
 export function homeDaemonClientUrl(): string | null {
   const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
@@ -402,7 +413,12 @@ export class DaemonClient {
     // workspaces-o9o.181: this home names no daemon. Refuse before anything is sent (so no write outcome is in doubt).
     if (this.baseUrl === NO_HOME_DAEMON_URL) {
       // workspaces-o9o.181 with o9o.169: refused before any send, so it carries the never-sent flag every wrapper reads.
-      const refusal = new DaemonConnectionError(`${homeWithoutDaemonAddress() ?? "This OPENRIG_HOME names no daemon."} Nothing was sent. ${NO_HOME_DAEMON_ACTION}`);
+      // workspaces-06u5 F2: the reason is the one the resolver gave this client (a home that names no daemon, or a loopback
+      // OPENRIG_URL the tailnet-only daemon does not answer), with its own action.
+      const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
+      const reason = home.kind === "none" ? home.reason : homeWithoutDaemonAddress() ?? "This OPENRIG_HOME names no daemon.";
+      const action = home.kind === "none" && home.action ? home.action : NO_HOME_DAEMON_ACTION;
+      const refusal = new DaemonConnectionError(`${reason.replace(/ Nothing was sent\.$/, "")} Nothing was sent. ${action}`);
       refusal.provablyNotSent = true;
       throw refusal;
     }
