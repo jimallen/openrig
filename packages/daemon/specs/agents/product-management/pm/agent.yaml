@@ -25,6 +25,7 @@ profiles:
       plugins: [shared:openrig-core]
       runtime_resources:
         - shared:claude-default-settings
+        - shared:claude-default-mcp-settings
         - shared:claude-default-mcp
         - shared:codex-default-config
         - shared:claude-activity-hooks
@@ -35,6 +36,7 @@ profiles:
       plugins: [shared:openrig-core]
       runtime_resources:
         - shared:claude-default-settings
+        - shared:claude-default-mcp-settings
         - shared:claude-default-mcp
         - shared:codex-default-config
         - shared:claude-activity-hooks

@@ -91,9 +91,14 @@ describe("built-in team names and resource resolution", () => {
         const projection = planProjection({ host: fixedHostEnvironment(), config: resolved.config, collisions: agent.collisions, fsOps });
         if (!projection.ok) throw new Error(projection.errors.join("\n"));
         const runtimeResources = projection.plan.entries.filter((entry) => entry.category === "runtime_resource");
+        const optInMcpAgents = new Set(["analyst", "synthesizer", "pm"]);
+        const expectsOptInMcp = optInMcpAgents.has(agent.resolved.spec.name);
         expect(runtimeResources.map((entry) => entry.resourceType).sort()).toEqual(
-          member.runtime === "codex" ? ["codex_config_fragment"]
-            : ["claude_activity_hooks", "claude_mcp_fragment", "claude_settings_fragment"],
+          member.runtime === "codex"
+            ? (expectsOptInMcp ? ["codex_config_fragment"] : [])
+            : expectsOptInMcp
+              ? ["claude_activity_hooks", "claude_mcp_fragment", "claude_settings_fragment", "claude_settings_fragment"]
+              : ["claude_activity_hooks", "claude_settings_fragment"],
         );
         for (const entry of runtimeResources) expect(existsSync(entry.absolutePath)).toBe(true);
       }

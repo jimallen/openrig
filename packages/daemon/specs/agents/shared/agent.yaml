@@ -53,6 +53,10 @@ resources:
       path: runtime/claude-settings.fragment.json
       runtime: claude-code
       type: claude_settings_fragment
+    - id: claude-default-mcp-settings
+      path: runtime/claude-mcp-settings.fragment.json
+      runtime: claude-code
+      type: claude_settings_fragment
     - id: claude-default-mcp
       path: runtime/claude-mcp.fragment.json
       runtime: claude-code

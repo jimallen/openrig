@@ -193,10 +193,11 @@ configurations, as below; do not take the pin from a cached page summary.
    what will start: how many agents, which providers, in which folder.
    Say too what launching into their folder changes for their own agent
    there. A Claude Code team usually adds files such as a `CLAUDE.md`, its
-   skills, `.mcp.json` and `.openrig/`, and its `.claude/settings.local.json`
-   makes their own Claude Code in that folder start in accept-edits mode, with
-   the `exa` and `context7` MCP servers and OpenRig's activity hooks; what a
-   given team writes depends on its configuration. If they'd rather keep
+   skills and `.openrig/` (plus `.mcp.json` when a role enables MCP servers),
+   and its `.claude/settings.local.json` makes their own Claude Code in that
+   folder start in accept-edits mode with OpenRig's activity hooks (and any
+   MCP servers configured on that team's roles); what a given team writes
+   depends on its configuration. If they'd rather keep
    their folder as it is, offer a separate copy, such as a git worktree.
    If the plan declares non-interruptive or broad access, say so plainly before asking for their yes.
    Use `applying-a-permission-policy`; for an unset policy, recommend the team

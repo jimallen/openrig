@@ -67,17 +67,23 @@ function makeBinding(cwd = "/project"): NodeBinding {
 
 describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, launch-flag floor kept", () => {
   it("C1b/C1c: the shipped fragment carries NO permissions.allow / ask / deny", () => {
-    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8"));
+    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8")) as { permissions: Record<string, unknown> };
     expect(frag.permissions.allow).toBeUndefined();
     expect(frag.permissions.ask).toBeUndefined();
     expect(frag.permissions.deny).toBeUndefined();
   });
 
-  it("floor KEPT: fragment permissions.defaultMode is exactly acceptEdits (+ mcp servers untouched)", () => {
-    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8"));
+  it("floor KEPT: fragment permissions.defaultMode is exactly acceptEdits (default MCP opt-in lives in its own fragment)", () => {
+    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8")) as {
+      permissions: Record<string, unknown>;
+      enabledMcpjsonServers?: string[];
+    };
     expect(Object.keys(frag.permissions)).toEqual(["defaultMode"]); // ONLY the floor key remains
     expect(frag.permissions.defaultMode).toBe("acceptEdits");
-    expect(frag.enabledMcpjsonServers).toEqual(["exa", "context7"]);
+    expect(frag.enabledMcpjsonServers).toBeUndefined();
+    const mcpSettingsPath = path.resolve(path.dirname(FRAGMENT_PATH), "claude-mcp-settings.fragment.json");
+    const mcpSettings = JSON.parse(fs.readFileSync(mcpSettingsPath, "utf8")) as { enabledMcpjsonServers?: string[] };
+    expect(mcpSettings.enabledMcpjsonServers).toEqual(["exa", "context7"]);
   });
 
   it("C2: a fresh startup authors NO ~/.claude/settings.json for permissions", async () => {
