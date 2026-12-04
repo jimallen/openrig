@@ -66,6 +66,19 @@ const library = [{
 afterEach(() => vi.restoreAllMocks());
 
 describe("rig create", () => {
+  it.each([false, true])("preserves daemon refusal guidance from creation (json=%s)", async json => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const client = {
+      get: vi.fn(() => Promise.resolve({ status: 200, data: library })),
+      postText: vi.fn(() => Promise.resolve({ status: 403, data: body })),
+    };
+    const program = createProgram({ createDeps: deps(client) });
+    program.exitOverride();
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "create", "alpha", ...(json ? ["--json"] : [])]));
+    expect(logs.join("\n")).toContain(body.what_to_do);
+    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ what_to_do: body.what_to_do });
+    expect(exitCode).toBe(1);
+  });
   it("creates one launched seat from the shipped agent without user-authored YAML", async () => {
     let sentYaml = "";
     let sentHeaders: Record<string, string> | undefined;
@@ -143,6 +156,31 @@ describe("rig create", () => {
 });
 
 describe("rig grow", () => {
+  it.each(["lookup", "new-pod", "existing-pod"] as const)("preserves daemon refusal guidance from %s", async stage => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const client = {
+      get: vi.fn(() => Promise.resolve(stage === "lookup" ? { status: 403, data: body } : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn(() => Promise.resolve({ status: 403, data: body })),
+    };
+    const program = createProgram({ growDeps: deps(client) });
+    program.exitOverride();
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "grow", "rig-1", "worker", "--agent-ref", "path:/agents/reviewer", ...(stage === "new-pod" ? ["--new-pod", "review"] : ["--pod", "main"])]));
+    expect(logs.join("\n")).toContain(body.what_to_do);
+    expect(exitCode).toBe(1);
+    expect(client.post).toHaveBeenCalledTimes(stage === "lookup" ? 0 : 1);
+  });
+  it.each(["lookup", "new-pod", "existing-pod"] as const)("preserves daemon refusal guidance from %s in JSON", async stage => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const client = {
+      get: vi.fn(() => Promise.resolve(stage === "lookup" ? { status: 403, data: body } : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn(() => Promise.resolve({ status: 403, data: body })),
+    };
+    const program = createProgram({ growDeps: deps(client) });
+    program.exitOverride();
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "grow", "rig-1", "worker", "--agent-ref", "path:/agents/reviewer", "--json", ...(stage === "new-pod" ? ["--new-pod", "review"] : ["--pod", "main"])]));
+    expect(JSON.parse(logs.join("\n"))).toMatchObject(stage === "lookup" ? body : { refusals: [body] });
+    expect(exitCode).toBe(1);
+  });
   it("infers the only pod and adds one launched seat through the existing member ingress", async () => {
     const client = {
       get: vi.fn(async (path: string) => path.includes("specs/library")

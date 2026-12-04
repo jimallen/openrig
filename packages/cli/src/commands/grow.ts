@@ -1,5 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { Command } from "commander";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -107,7 +108,11 @@ Examples:
 
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
       if (rigRes.status >= 400) {
-        console.error(`Rig ${rigId} was not found.`);
+        if (rigRes.status === 403 && opts.json) console.log(JSON.stringify(rigRes.data));
+        else {
+          console.error(rigRes.status === 403 ? `Could not read rig ${rigId} (HTTP 403).` : `Rig ${rigId} was not found.`);
+          printRefusalHint(rigRes.data);
+        }
         process.exitCode = 1;
         return;
       }
@@ -168,6 +173,7 @@ Examples:
       let detail: string | undefined;
       let warnings: string[] = [];
       let retryTargets: string[] = [];
+      const refusals: unknown[] = [];
 
       if (opts.newPod) {
         const res = await client.post<ExpandResult>(
@@ -179,6 +185,7 @@ Examples:
           },
           { timeoutMs: 120_000 },
         );
+        if (res.status >= 400 && refusalHintLine(res.data) !== null) refusals.push(res.data);
         nodes = res.data.nodes ?? [];
         warnings = res.data.warnings ?? [];
         retryTargets = res.data.retryTargets ?? [];
@@ -206,6 +213,7 @@ Examples:
             { member, rigRoot: cwd, ...(cultureFile !== undefined ? { cultureFile } : {}), ...(opts.task !== undefined ? { task: opts.task } : {}) },
             { timeoutMs: 120_000 },
           );
+          if (res.status >= 400 && refusalHintLine(res.data) !== null) refusals.push(res.data);
           const responseDetail = res.data.errors?.join("; ")
             ?? res.data.message
             ?? res.data.error
@@ -238,6 +246,7 @@ Examples:
           ...(detail ? { detail } : {}),
           warnings,
           retryTargets,
+          ...(refusals.length ? { refusals } : {}),
         }, null, 2));
       } else if (ok) {
         console.log(`Grew rig ${rigName ?? rigId}`);
@@ -261,6 +270,7 @@ Examples:
         if (detail && !nodes.some((node) => node.error && detail.includes(node.error))) {
           console.error(`  ${detail}`);
         }
+        for (const refusal of refusals) printRefusalHint(refusal);
         for (const warning of warnings) console.error(`  Warning: ${warning}`);
         if (retryTargets.length > 0) {
           console.error("  Failed nodes can be relaunched individually. Recover by:");

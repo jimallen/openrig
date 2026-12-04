@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -116,6 +117,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
             console.error(`  ERROR: ${res.data["error"]}`);
           }
           logStageDetailErrors(res.data);
+          printRefusalHint(res.data);
         }
         if (res.status === 409) process.exitCode = 1;
         else if (res.status >= 400) process.exitCode = 2;
@@ -150,6 +152,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           console.error(`  ERROR: ${res.data["error"]}`);
         }
         logStageDetailErrors(res.data);
+        if (res.status >= 400) printRefusalHint(res.data);
         if (bundleRequest) {
           for (const line of bundleRoutingSummary(res.data)) console.log(line);
         }

@@ -9,6 +9,7 @@ import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -193,6 +194,18 @@ describe("rig add", () => {
     prog.addCommand(addMemberCommand(deps ?? runningDeps()));
     return prog;
   }
+
+  it.each([false, true])("add preserves daemon refusal guidance (json=%s)", async json => {
+    const body = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const get = vi.fn(() => Promise.resolve({ status: 200, data: RIG_SUMMARIES }));
+    const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
+    const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ get, post }) };
+    const { logs, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject(body);
+    else expect(logs.join("\n")).toContain(body.what_to_do);
+    expect(post).toHaveBeenCalledOnce();
+    expect(exitCode).toBe(1);
+  });
 
   // The rig record does not store the rig's culture file, so a seat added to a running rig only gets the
   // rig's own CULTURE.md when the operator names it.

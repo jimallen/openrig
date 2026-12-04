@@ -6,6 +6,7 @@ import { exportCommand, type ExportDeps } from "../src/commands/export.js";
 import { importCommand, type ImportDeps } from "../src/commands/import.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -227,6 +228,33 @@ describe("rig export + import", () => {
       ...overrides,
     };
   }
+
+  it.each([
+    ["workspace", ["--workspace-only", "--target-rig", "rig-1"], "/api/rigs/import/workspace"],
+    ["preflight", ["--preflight"], "/api/rigs/import/preflight"],
+    ["materialize", ["--materialize-only"], "/api/rigs/import/materialize"],
+    ["instantiate", ["--instantiate"], "/api/rigs/import"],
+    ["validate", [], "/api/rigs/import/validate"],
+  ])("import %s prints daemon refusal guidance", async (_mode, args, expectedPath) => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const postText = vi.fn((path: string) => {
+      expect(path).toBe(expectedPath);
+      return Promise.resolve({ status: 403, data: body });
+    });
+    const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
+    const originalExit = process.exitCode;
+    process.exitCode = undefined;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", ...args]);
+      expect(postText.mock.calls[0]?.[0]).toBe(expectedPath);
+      expect(error.mock.calls.flat().join("\n")).toContain(body.what_to_do);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = originalExit;
+      error.mockRestore();
+    }
+  });
 
   // Test 1: export writes YAML to -o path
   it("export: writes YAML to specified path", async () => {

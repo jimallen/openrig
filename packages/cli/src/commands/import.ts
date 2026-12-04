@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -91,6 +92,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           const data = res.data as { errors?: string[]; message?: string; error?: string };
           const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${res.status}`;
           console.error(`Workspace apply failed:\n  ${detail}\nFix: update the RigSpec workspace or target rig and retry.`);
+          printRefusalHint(res.data);
           process.exitCode = 1;
           return;
         }
@@ -105,6 +107,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
         const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
         if (res.status >= 400) {
           console.error(`Preflight failed (HTTP ${res.status}). Check your spec syntax and rig-root path.`);
+          printRefusalHint(res.data);
           process.exitCode = 1;
           return;
         }
@@ -151,6 +154,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
         }
         if (res.status >= 400) {
           console.error(`Materialize failed (HTTP ${res.status}). Check spec and daemon logs.`);
+          printRefusalHint(res.data);
           process.exitCode = 1;
           return;
         }
@@ -182,6 +186,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           process.exitCode = 1;
         } else if (res.status >= 400) {
           console.error(`Import failed (HTTP ${res.status}). Check spec and daemon logs.`);
+          printRefusalHint(res.data);
           process.exitCode = 1;
         } else {
           const data = res.data as { rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }>; attachCommand?: string; warnings?: string[] };
@@ -201,6 +206,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
       const res = await client.postText<{ valid?: boolean; errors?: string[] }>("/api/rigs/import/validate", yaml);
       if (res.status >= 400) {
         console.error(`Validation failed: invalid spec (HTTP ${res.status}). Check your YAML syntax and retry.`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }

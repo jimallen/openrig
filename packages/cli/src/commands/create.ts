@@ -1,6 +1,7 @@
 import { resolve as resolvePath } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -20,6 +21,7 @@ interface CreateResult {
   errors?: string[];
   message?: string;
   error?: string;
+  what_to_do?: string;
 }
 
 export function createCommand(depsOverride?: StatusDeps): Command {
@@ -88,6 +90,7 @@ export function createCommand(depsOverride?: StatusDeps): Command {
           seat: logicalId,
           source: agentRef,
           node,
+          ...(res.data.what_to_do ? { what_to_do: res.data.what_to_do } : {}),
         }, null, 2));
       } else if (ok) {
         console.log(`Created rig ${name} (${res.data.rigId})`);
@@ -99,6 +102,7 @@ export function createCommand(depsOverride?: StatusDeps): Command {
           ?? node?.error
           ?? `Create failed (HTTP ${res.status})`;
         console.error(detail);
+        printRefusalHint(res.data);
       }
 
       if (!ok) process.exitCode = 1;

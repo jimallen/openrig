@@ -67,7 +67,10 @@ describe("rig fork", () => {
           const parsed = JSON.parse(body);
           const requestedMember = (parsed as { member?: string }).member;
           capturedBody = parsed;
-          if (parsed.member === "notoken") {
+          if (requestedMember === "refused") {
+            res.writeHead(403, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
+          } else if (parsed.member === "notoken") {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify(NO_TOKEN));
           } else if (parsed.member === "dupe") {
@@ -123,6 +126,13 @@ describe("rig fork", () => {
     prog.addCommand(forkCommand(runningDeps()));
     return prog;
   }
+
+  it.each([false, true])("fork preserves daemon refusal guidance (json=%s)", async json => {
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => {}));
+    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+    else expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
+    expect(exitCode).toBe(1);
+  });
 
   it("default fork posts the composer body and reports the one-shot successor", async () => {
     const { logs, exitCode } = await captureLogs(async () => {

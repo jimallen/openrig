@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -81,6 +82,7 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
 
       if (res.status >= 400 || !data.ok) {
         console.error(data.error ?? `Expansion failed (HTTP ${res.status})`);
+        printRefusalHint(data);
         process.exitCode = 1;
         return;
       }

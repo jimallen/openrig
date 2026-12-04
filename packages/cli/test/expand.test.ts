@@ -9,6 +9,7 @@ import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -134,6 +135,17 @@ describe("rig expand", () => {
     prog.addCommand(expandCommand(deps ?? runningDeps()));
     return prog;
   }
+
+  it.each([false, true])("expand preserves daemon refusal guidance (json=%s)", async json => {
+    const body = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
+    const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ post }) };
+    const { logs, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject(body);
+    else expect(logs.join("\n")).toContain(body.what_to_do);
+    expect(post).toHaveBeenCalledOnce();
+    expect(exitCode).toBe(1);
+  });
 
   // OF-85: the daemon launches every seat inside the expand request; at the 5 s client default a
   // multi-seat expand that then succeeded was reported "outcome UNKNOWN". The ceiling is literal on

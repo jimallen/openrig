@@ -1,5 +1,6 @@
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { DaemonClient } from "../client.js";
@@ -173,6 +174,7 @@ Examples:
           ?? (data.errors && data.errors.length > 0 ? data.errors.join("; ") : data.error)
           ?? `Add member failed (HTTP ${res.status})`;
         console.error(msg);
+        printRefusalHint(data);
         if (resolution.kind === "passthrough" && data.code === "rig_not_found") {
           console.error(`Could not list rigs to resolve a name. If this is a rig name, pass the rig id instead (${setOff("rig ps --json")}).`);
         }

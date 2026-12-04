@@ -21,6 +21,57 @@ afterEach(async () => {
 });
 
 describe("bootstrap error statuses cannot certify readiness", () => {
+  it.each([false, true])("bootstrap plan=%s prints daemon refusal guidance", async plan => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    server = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const deps: StatusDeps = {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
+        spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
+        readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" }) : null,
+        writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE,
+        mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
+      },
+      clientFactory: url => new DaemonClient(url),
+    };
+    priorExitCode = process.exitCode;
+    process.exitCode = undefined;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await new Command().addCommand(bootstrapCommand(deps)).parseAsync(["node", "rig", "bootstrap", "/missing/spec.yaml", ...(plan ? ["--plan"] : [])]);
+    expect(error.mock.calls.flat().join("\n")).toContain(body.what_to_do);
+    expect(process.exitCode).toBe(2);
+  });
+  it.each([false, true])("bootstrap plan=%s preserves refusal body in JSON", async plan => {
+    const body = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
+    server = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const deps: StatusDeps = {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
+        spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
+        readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" }) : null,
+        writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE,
+        mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
+      },
+      clientFactory: url => new DaemonClient(url),
+    };
+    priorExitCode = process.exitCode;
+    process.exitCode = undefined;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await new Command().addCommand(bootstrapCommand(deps)).parseAsync(["node", "rig", "bootstrap", "/missing/spec.yaml", "--json", ...(plan ? ["--plan"] : [])]);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(body);
+    expect(process.exitCode).toBe(2);
+  });
   it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))
    ("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {
       const body = { status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "file_not_found" } }], errors: ["Spec file not found"] };

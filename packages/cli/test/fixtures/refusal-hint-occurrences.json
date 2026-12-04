@@ -308,7 +308,7 @@
       "verdict": "403 path emits status or selected error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/import.ts:86 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/import.ts",
@@ -317,7 +317,7 @@
       "verdict": "403 path emits status or selected error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/import.ts:105 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/import.ts",
@@ -326,7 +326,7 @@
       "verdict": "403 path emits status or selected error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/import.ts:139 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/import.ts",
@@ -335,7 +335,7 @@
       "verdict": "403 path emits status or selected error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/import.ts:166 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/import.ts",
@@ -344,7 +344,7 @@
       "verdict": "403 path emits status or selected error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/import.ts:201 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/ui.ts",
@@ -830,7 +830,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 61",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/bootstrap.ts",
@@ -839,7 +839,7 @@
       "verdict": "JSON emits body; human failure emits errors/error without what_to_do",
       "evidence": "packages/cli/src/commands/bootstrap.ts:88-118",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/bootstrap.ts",
@@ -848,7 +848,7 @@
       "verdict": "JSON emits body; human failure emits errors/error without what_to_do",
       "evidence": "packages/cli/src/commands/bootstrap.ts:126-155",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/requirements.ts",
@@ -4406,7 +4406,7 @@
       "verdict": "JSON prints body; human failure emits error only",
       "evidence": "packages/cli/src/commands/expand.ts:72-85",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/add.ts",
@@ -4431,7 +4431,7 @@
       "verdict": "resolver treats 403 as passthrough handle and discards body; downstream request must be assessed separately",
       "evidence": "packages/cli/src/rig-handle.ts:78-85 and call at packages/cli/src/commands/add.ts:125",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/add.ts",
@@ -4440,7 +4440,7 @@
       "verdict": "JSON prints body; human failure selects message/errors/error and omits what_to_do",
       "evidence": "packages/cli/src/commands/add.ts:153-179",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/topology-default-agent.ts",
@@ -4474,7 +4474,7 @@
       "verdict": "default agent resolver assumes success array and drops refusal body",
       "evidence": "packages/cli/src/commands/topology-default-agent.ts:13-20; create.ts:45-49",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/create.ts",
@@ -4483,7 +4483,7 @@
       "verdict": "both modes construct result from selected fields and omit what_to_do",
       "evidence": "packages/cli/src/commands/create.ts:72-103",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/grow.ts",
@@ -4508,7 +4508,7 @@
       "verdict": "non-200 reports rig not found, discarding refusal body",
       "evidence": "packages/cli/src/commands/grow.ts:108-112",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/grow.ts",
@@ -4517,7 +4517,7 @@
       "verdict": "default agent resolver assumes success array and drops refusal body",
       "evidence": "packages/cli/src/commands/topology-default-agent.ts:13-20; grow.ts:145-149",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Deferred to workspaces-yrq3: shared resolver loses the response before this command receives it."
     },
     {
       "file": "packages/cli/src/commands/grow.ts",
@@ -4526,7 +4526,7 @@
       "verdict": "builds outcomes from errors/message only, discarding what_to_do",
       "evidence": "packages/cli/src/commands/grow.ts:173 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/grow.ts",
@@ -4535,7 +4535,7 @@
       "verdict": "builds outcomes from errors/message only, discarding what_to_do",
       "evidence": "packages/cli/src/commands/grow.ts:204 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/reconcile-session.ts",
@@ -5474,7 +5474,7 @@
       "verdict": "JSON prints body; human failure selects message/errors/error, omitting what_to_do",
       "evidence": "packages/cli/src/commands/fork.ts:86-105",
       "classification": "hint lost",
-      "follow_up_surface": "cli-lifecycle"
+      "resolution": "Repaired: command preserves daemon refusal guidance; JSON carries it where supported."
     },
     {
       "file": "packages/cli/src/commands/workspace.ts",
