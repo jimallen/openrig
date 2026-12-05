@@ -18,6 +18,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -57,6 +58,11 @@ async function withClient<T>(
 
 /** Print a plain daemon response (views/status). JSON = compact; human = pretty. */
 function printResult(json: boolean, body: unknown, status: number): void {
+  if (status >= 300 && status < 400 && refusalHintLine(body) !== null) {
+    if (json) printJsonRefusal(body);
+    else { console.error(`Daemon refused the request (HTTP ${status}).`); printRefusalHint(body); process.exitCode = 1; }
+    return;
+  }
   console.log(json ? JSON.stringify(body) : JSON.stringify(body, null, 2));
   if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
 }
@@ -79,6 +85,11 @@ function humanOpen(r: OpenViewResult): string {
 }
 
 function printOpen(json: boolean, r: OpenViewResult, status: number): void {
+  if (status >= 300 && status < 400 && refusalHintLine(r) !== null) {
+    if (json) printJsonRefusal(r);
+    else { console.error(`Daemon refused the request (HTTP ${status}).`); printRefusalHint(r); process.exitCode = 1; }
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(r));
   } else {

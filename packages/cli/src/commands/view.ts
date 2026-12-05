@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -26,6 +27,11 @@ async function withClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
+  if (status >= 300 && status < 400 && refusalHintLine(body) !== null) {
+    if (json) printJsonRefusal(body);
+    else { console.error(`Daemon refused the request (HTTP ${status}).`); printRefusalHint(body); process.exitCode = 1; }
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(body));
   } else {
