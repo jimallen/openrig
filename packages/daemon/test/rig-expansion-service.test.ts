@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
@@ -189,6 +190,41 @@ describe("RigExpansionService", () => {
   });
 
   // T9: Terminal node launches successfully
+  async function terminalPolicyAfterLaunch() {
+    const rig = seedRig();
+    const writes = vi.spyOn(SqliteSessionRecords.prototype, "setRestorePolicy");
+    const launch = setup.nodeLauncher.launchNode.bind(setup.nodeLauncher);
+    let node: string | undefined;
+    let session: string | undefined;
+    vi.spyOn(setup.nodeLauncher, "launchNode").mockImplementation(async (...args) => {
+      const result = await launch(...args);
+      if (result.ok) {
+        node = result.session.nodeId;
+        session = result.session.id;
+        db.prepare("UPDATE nodes SET restore_policy = ? WHERE id = ?").run("sentinel", node);
+        db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("sentinel", session);
+      }
+      return result;
+    });
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
+    expect(result.ok).toBe(true);
+    expect(node).toBeDefined();
+    expect(session).toBeDefined();
+    expect(writes.mock.instances).toContain(setup.sessionRegistry.sessionRecords);
+    writes.mockRestore();
+    return { node, session };
+  }
+
+  it("records checkpoint-only restore policy on the launched terminal node", async () => {
+    const { node } = await terminalPolicyAfterLaunch();
+    expect(db.prepare("SELECT restore_policy FROM nodes WHERE id = ?").get(node)).toEqual({ restore_policy: "checkpoint_only" });
+  });
+
+  it("records checkpoint-only restore policy on the launched terminal session", async () => {
+    const { session } = await terminalPolicyAfterLaunch();
+    expect(db.prepare("SELECT restore_policy FROM sessions WHERE id = ?").get(session)).toEqual({ restore_policy: "checkpoint_only" });
+  });
+
   it("terminal node launches with correct session", async () => {
     const rig = seedRig();
     const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });

@@ -11,6 +11,14 @@ import type { NodeId } from "./node-id.js";
 import type { ClaudeRetainedFields } from "./seat/seat-writer.js";
 import type { TaskRef } from "./seat-tasks/seat-tasks.js";
 
+/** Resolved startup spec recorded on a seat after its configuration is read. */
+export interface ResolvedSeatSpec {
+  restorePolicy: string;
+  resolvedSpecName: string;
+  resolvedSpecVersion: string;
+  resolvedSpecHash: string;
+}
+
 /** A services record as the repository stores it: the compose file already resolved against the rig root, the project name
  *  already chosen. */
 /** A seat declaration the store must hold rather than silently skip, in the domain's words (workspaces-yn3o.2). */
@@ -38,6 +46,8 @@ export interface ServicesRecordWrite {
  * rig-creation hook, the services defaults); an adapter holds the statements. Rows come back as domain records.
  */
 export interface RigRepositoryRecords {
+  setNodeRestorePolicy(node: NodeId, policy: string): void;
+  setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void;
   /** Reference lookup bound to this records adapter's connection. */
   readonly rigRefs: RigRefLookup;
   /** Whether `handle` is this port's own connection (the same-connection guards). */

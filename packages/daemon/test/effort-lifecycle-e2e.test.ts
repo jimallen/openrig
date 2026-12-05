@@ -744,6 +744,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     });
     expect(savedEffort).toHaveBeenCalledWith(node.id);
     const refreshed = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    expect(refreshed).toMatchObject({ restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x" });
     expect(refreshed.effort).toBe("low");
     expect(refreshed.effortChoice).toBe("high");
     ctx.db.close();

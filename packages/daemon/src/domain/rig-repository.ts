@@ -5,7 +5,7 @@ import { ulid } from "ulid";
 import { deriveComposeProjectName } from "./compose-project-name.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
-import type { RigRepositoryRecords } from "./rig-repository-records.js";
+import type { ResolvedSeatSpec, RigRepositoryRecords } from "./rig-repository-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import type { LogicalId } from "./logical-id.js";
@@ -119,6 +119,8 @@ export function readSavedSessionSource(text: string | null | undefined): { value
 }
 
 export class RigRepository {
+  setNodeRestorePolicy(node: NodeId, policy: string): void { this.records.setNodeRestorePolicy(node, policy); }
+  setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void { this.records.setNodeResolvedSpec(node, spec); }
   /** OPR.0.5.6.24 — born-armed (advisor-ruled birth-property principle):
    *  protection arms in the same act that creates the rig. Wired at startup;
    *  optional so repo construction stays dependency-free. */

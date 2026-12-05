@@ -2,7 +2,7 @@ import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
 import { storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
-import type { RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
+import type { ResolvedSeatSpec, RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations, RigServicesRecord } from "../domain/types.js";
 import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
@@ -65,6 +65,20 @@ function decodeStoredJson(text: string | null): StoredJson {
 }
 
 export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
+  setNodeRestorePolicy(node: NodeId, policy: string): void {
+    this.db.prepare("UPDATE nodes SET restore_policy = ? WHERE id = ?").run(policy, node);
+  }
+
+  setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void {
+    this.db.prepare(
+      `UPDATE nodes
+         SET restore_policy = ?,
+             resolved_spec_name = ?,
+             resolved_spec_version = ?,
+             resolved_spec_hash = ?
+         WHERE id = ?`,
+    ).run(spec.restorePolicy, spec.resolvedSpecName, spec.resolvedSpecVersion, spec.resolvedSpecHash, node);
+  }
   readonly rigRefs;
   constructor(private readonly db: Database.Database) { this.rigRefs = dbRigLookup(db); }
 

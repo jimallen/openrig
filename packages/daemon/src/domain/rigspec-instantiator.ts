@@ -1,5 +1,6 @@
 import type { RigMaterializationStore } from "./rig-materialization-store.js";
 import type { SeatEffortReads } from "./seat/seat-reader.js";
+import type { SeatStartupEvidence } from "./seat/seat-startup-evidence.js";
 import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
@@ -347,7 +348,7 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 }
 
 interface PodInstantiatorDeps {
-  seatEffortReads: SeatEffortReads;
+  seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   projectionManifest: ProjectionManifest;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
@@ -1375,13 +1376,12 @@ export class PodRigInstantiator {
       const current = this.deps.rigRepo.getRig(rigId)?.nodes.find(n => n.id === nodeId);
       if (!current || JSON.stringify(current) !== JSON.stringify(node)) return "Seat changed during recovery checks; inspect it before retrying.";
       if (this.deps.sessionRecords.bindingOf(nodeId)) return "Seat is still bound. Exit the failed shell, then use rig seat clean; retry never stops a process.";
-      if (this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(nodeId)) return "Startup context already exists; use the ordinary seat lifecycle commands.";
+      if (this.deps.seatEffortReads.hasStartupContext(nodeId)) return "Startup context already exists; use the ordinary seat lifecycle commands.";
       const sessions = this.deps.sessionRecords.sessionsOfRig(rigId).filter(s => s.nodeId === nodeId);
       if (sessions.length === 0 || sessions.some(s => s.status !== "exited" || s.startupStatus !== "failed" || s.origin !== "launched" || s.resumeToken)) {
         return "Every prior session must be an exited, failed first start with no native resume token.";
       }
-      if (this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot IS NOT NULL").get(nodeId)
-        || this.db.prepare("SELECT 1 FROM applied_launch_observations a JOIN occupant_tenures t USING (generation_uuid) WHERE t.node_id = ?").get(nodeId)) {
+      if (this.deps.seatEffortReads.hasNativeIdentityOrAppliedLaunch(nodeId)) {
         return "A native identity or applied launch was recorded; first-start retry cannot replace it.";
       }
       const events = this.deps.eventBus.eventLog.nodeEventsNewestFirst(nodeId, ["node.startup_ready", "node.startup_failed"]).reverse(); // oldest first
@@ -2368,8 +2368,7 @@ export class PodRigInstantiator {
     }
 
     try {
-      this.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?")
-        .run(configResult.config.restorePolicy, launchResult.session.id);
+      this.deps.sessionRegistry.sessionRecords.setRestorePolicy(launchResult.session.id, configResult.config.restorePolicy);
     } catch { /* best-effort */ }
 
     const adapter = this.deps.adapters[input.member.runtime];
@@ -2635,13 +2634,11 @@ export class PodRigInstantiator {
     }
 
     try {
-      this.db.prepare("UPDATE nodes SET restore_policy = ? WHERE id = ?")
-        .run("checkpoint_only", input.nodeId);
+      this.deps.rigRepo.setNodeRestorePolicy(input.nodeId, "checkpoint_only");
     } catch { /* best-effort */ }
 
     try {
-      this.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?")
-        .run("checkpoint_only", launchResult.session.id);
+      this.deps.sessionRegistry.sessionRecords.setRestorePolicy(launchResult.session.id, "checkpoint_only");
     } catch { /* best-effort */ }
 
     const startup = resolveStartup({
@@ -2711,20 +2708,7 @@ export class PodRigInstantiator {
     },
   ): void {
     try {
-      this.db.prepare(
-        `UPDATE nodes
-         SET restore_policy = ?,
-             resolved_spec_name = ?,
-             resolved_spec_version = ?,
-             resolved_spec_hash = ?
-         WHERE id = ?`
-      ).run(
-        config.restorePolicy,
-        config.resolvedSpecName,
-        config.resolvedSpecVersion,
-        config.resolvedSpecHash,
-        nodeId,
-      );
+      this.deps.rigRepo.setNodeResolvedSpec(nodeId, config);
       // Always write the resolved effort — present value sets it, absent value
       // clears a previously-stored effort so spec changes take effect on next launch.
       // OPR.0.7.0.7: a seat's saved effort choice is a separate value; whether a refresh keeps
@@ -2953,8 +2937,7 @@ export class PodRigInstantiator {
    * not re-read here. Reads only.
    */
   readSeatAgentProvenance(input: { nodeId: NodeId }): { name: string; version: string; hash: string } | null {
-    const row = this.deps.db.prepare("SELECT agent_ref FROM nodes WHERE id = ?").get(input.nodeId) as { agent_ref: string | null } | undefined;
-    const ref = row?.agent_ref;
+    const ref = this.deps.seatEffortReads.agentReferenceOf(input.nodeId);
     if (!ref) return null;
     // The refresh is only true when the saved files came through the typed path (OF-99 and later): then the launch delivers
     // the release it reaches now. A context saved before OF-99 holds the release's real path and replays that release, so
@@ -2969,12 +2952,11 @@ export class PodRigInstantiator {
       if (!shipped.ok) return null;
       typed = shipped.resolved.sourcePath;
     } else return null;
-    const saved = this.deps.db.prepare("SELECT projection_entries_json, resolved_files_json FROM node_startup_context WHERE node_id = ?")
-      .get(input.nodeId) as { projection_entries_json: string; resolved_files_json: string } | undefined;
+    const saved = this.deps.seatEffortReads.startupProjectionOf(input.nodeId);
     if (!saved) return null;
     try {
-      const files = JSON.parse(saved.resolved_files_json) as Array<{ ownerRoot?: unknown }>;
-      const entries = JSON.parse(saved.projection_entries_json) as Array<{ sourcePath?: unknown }>;
+      const files = JSON.parse(saved.resolvedFilesJson) as Array<{ ownerRoot?: unknown }>;
+      const entries = JSON.parse(saved.projectionEntriesJson) as Array<{ sourcePath?: unknown }>;
       const throughTyped = [...files.map((f) => f?.ownerRoot), ...entries.map((e) => e?.sourcePath)]
         .some((p) => typeof p === "string" && nodePath.resolve(p) === typed);
       if (!throughTyped) return null;

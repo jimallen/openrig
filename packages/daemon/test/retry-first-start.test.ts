@@ -74,6 +74,26 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
 }
 
 describe("explicit first-start retry after projection failure", () => {
+  it("records the resolved restore policy on the newly launched agent session", async () => {
+    const f = await failedAdd();
+    const writes = vi.spyOn(SqliteSessionRecords.prototype, "setRestorePolicy");
+    const launch = f.nodeLauncher.launchNode.bind(f.nodeLauncher);
+    let launchedSession: string | undefined;
+    vi.spyOn(f.nodeLauncher, "launchNode").mockImplementation(async (...args) => {
+      const result = await launch(...args);
+      if (result.ok) {
+        launchedSession = result.session.id;
+        f.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("sentinel", launchedSession);
+      }
+      return result;
+    });
+    expect((await f.request()).status).toBe(201);
+    expect(launchedSession).toBeDefined();
+    expect(f.db.prepare("SELECT restore_policy FROM sessions WHERE id = ?").get(launchedSession)).toEqual({ restore_policy: "resume_if_possible" });
+    expect(writes.mock.instances).toContain(f.sessionRegistry.sessionRecords);
+    writes.mockRestore();
+  });
+
   it("refuses retry when the latest failure for a session is not a projection failure", async () => {
     const f = await failedAdd();
     f.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)")

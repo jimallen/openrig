@@ -11,6 +11,7 @@ import { rigId } from "../domain/rig-id.js";
 import { logicalId } from "../domain/logical-id.js";
 import { sessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SeatStartupEvidence } from "../domain/seat/seat-startup-evidence.js";
 import type { GenerationIdentity } from "../domain/seat/seat-inventory-facts.js";
 import { storedTimeOf, timeTextOf } from "../domain/time-values.js";
 import { isRuntime, type Runtime } from "../domain/runtime.js";
@@ -89,7 +90,7 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
   return { id: seatId(rig, logicalId(node.logical_id)), runtime, sessions, binding };
 }
 
-export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
+export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, SqliteConnectionHolder {
   constructor(private readonly db: Database.Database, private readonly records?: Pick<SessionRecords, "tenureBootOf" | "sharesConnectionWith">) {
     if (records && !records.sharesConnectionWith(db)) throw new Error("SqliteSeatReader: session records must share the database connection");
   }
@@ -125,6 +126,26 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
 
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith). */
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+
+  hasStartupContext(node: NodeId): boolean {
+    return this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(node) !== undefined;
+  }
+
+  hasNativeIdentityOrAppliedLaunch(node: NodeId): boolean {
+    return !!(this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND native_session_id_at_boot IS NOT NULL").get(node)
+      || this.db.prepare("SELECT 1 FROM applied_launch_observations a JOIN occupant_tenures t USING (generation_uuid) WHERE t.node_id = ?").get(node));
+  }
+
+  agentReferenceOf(node: NodeId): string | null {
+    const row = this.db.prepare("SELECT agent_ref FROM nodes WHERE id = ?").get(node) as { agent_ref: string | null } | undefined;
+    return row?.agent_ref ?? null;
+  }
+
+  startupProjectionOf(node: NodeId): { projectionEntriesJson: string; resolvedFilesJson: string } | null {
+    const row = this.db.prepare("SELECT projection_entries_json, resolved_files_json FROM node_startup_context WHERE node_id = ?")
+      .get(node) as { projection_entries_json: string; resolved_files_json: string } | undefined;
+    return row ? { projectionEntriesJson: row.projection_entries_json, resolvedFilesJson: row.resolved_files_json } : null;
+  }
   /** The connection this reader reads through, for an adapter that composes it (adapters/sqlite-connection.ts). Adapter-only. */
   get connection(): Database.Database { return this.db; }
 
