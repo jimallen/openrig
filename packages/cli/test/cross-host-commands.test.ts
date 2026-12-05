@@ -228,6 +228,17 @@ describe("send --host (cross-host short-circuit)", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it.each(["", "remote diagnostic"])("keeps the complete recheck hint after a long remote reason (stderr %j)", async (stderr) => {
+    const hint = `what to do: ${"inspect the target ".repeat(30)}before sending again`;
+    const stdout = `Submitted, unconfirmed — ${"recheck failed ".repeat(40)}\n${hint}\n`;
+    const cmd = sendCommand(deps({ run: async () => ({ ok: false, failedStep: "remote-command-failed", stdout, stderr, remoteExitCode: 1 }) }));
+    await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--verify"], { from: "user" });
+    const output = captured.stderrLines.join("\n");
+    expect(output.split(hint)).toHaveLength(2);
+    if (stderr) expect(output).toContain(stderr);
+    expect(process.exitCode).toBe(1);
+  });
+
   it("JSON output for failure surfaces failedStep + permission-gate hint under result", async () => {
     const cmd = sendCommand(deps({
       run: async () => ({ ok: false, failedStep: "permission-gate", sshStderr: "Permission denied", hint: "See keychain doc" }),

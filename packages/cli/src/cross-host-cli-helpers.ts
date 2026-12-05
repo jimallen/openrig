@@ -83,11 +83,19 @@ export function formatCrossHostFailure(
     case "permission-gate":
       return `ssh to host=${hostId} (target=${target}) hit a permission/auth gate: ${oneLine(result.sshStderr)}. ${result.hint ?? ""}`.trim();
     case "remote-daemon-unreachable":
-      return `remote rig command on host=${hostId} could not reach the remote daemon (exit=${result.remoteExitCode}): ${oneLine(result.stderr || result.stdout)}. Start the daemon on the remote with 'ssh ${target} rig daemon start'.`;
+      return `remote rig command on host=${hostId} could not reach the remote daemon (exit=${result.remoteExitCode}): ${remoteDetail(result.stdout, result.stderr)}. Start the daemon on the remote with 'ssh ${target} rig daemon start'.`;
     case "remote-command-not-found":
     case "remote-command-failed":
-      return `remote rig command on host=${hostId} failed (exit=${result.remoteExitCode}): ${oneLine(result.stderr || result.stdout)}`;
+      return `remote rig command on host=${hostId} failed (exit=${result.remoteExitCode}): ${remoteDetail(result.stdout, result.stderr)}`;
   }
+}
+
+/** Preserve the remote refusal's next step even when its reason is long or stderr is populated. */
+function remoteDetail(stdout: string, stderr: string): string {
+  const isHint = (line: string) => line.trim().startsWith("what to do: ");
+  const hints = [...new Set([stdout, stderr].flatMap((stream) => stream.split("\n").map((line) => line.trim()).filter(isHint)))];
+  const reason = oneLine((stderr || stdout).split("\n").filter((line) => !isHint(line)).join("\n"));
+  return [reason, ...hints].filter(Boolean).join(" | ");
 }
 
 function oneLine(s: string): string {
