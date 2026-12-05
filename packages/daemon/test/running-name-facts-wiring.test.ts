@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import Database from "better-sqlite3";
+import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 
 const src = join(process.cwd(), "src");
 function parse(path: string) { return ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true); }
@@ -37,6 +39,14 @@ describe("running-name facts stay on the owning connection at composition", () =
     expect(facts && ts.isPropertyAssignment(facts) && construction(facts.initializer, "SqliteRunningNameFacts")).toBe(true);
     if (!facts || !ts.isPropertyAssignment(facts) || !construction(facts.initializer, "SqliteRunningNameFacts")) throw new Error("facts adapter is not constructed");
     expect(facts.initializer.arguments?.map((value) => value.getText(file))).toEqual(["db", "db"]);
+    const owner = new Database(":memory:");
+    const foreign = new Database(":memory:");
+    try {
+      expect(() => new SqliteRunningNameFacts(foreign, owner)).toThrow("running-name facts must share the owning database connection");
+    } finally {
+      foreign.close();
+      owner.close();
+    }
   });
 
   it("the bundle facts adapter constructs its reader from its own db", () => {
