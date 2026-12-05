@@ -81,14 +81,17 @@ describe("remote down operation outcomes", () => {
     const originalExit = process.exitCode;
     process.exitCode = undefined;
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       await command.parseAsync(["down", "owned-rig", "--host", "owned-host", "--json"], { from: "user" });
-      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ data: { what_to_do: "Connect to the trusted tailnet first" } });
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ ok: false, what_to_do: "Connect to the trusted tailnet first" });
+      expect(error).toHaveBeenCalledWith("what to do: Connect to the trusted tailnet first");
       expect(process.exitCode).toBe(1);
     } finally {
       refuseDown = false;
       process.exitCode = originalExit;
       log.mockRestore();
+      error.mockRestore();
     }
   });
 

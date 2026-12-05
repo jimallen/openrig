@@ -80,7 +80,8 @@ describe("rig down preserves the resolver's peer-trust refusal", () => {
       return true;
     });
     vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { process.stdout.write(format(...args) + "\n"); });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const stderr: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.join(" ")); });
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     try {
@@ -91,7 +92,8 @@ describe("rig down preserves the resolver's peer-trust refusal", () => {
       expect(calls.some((call) => call.startsWith("POST "))).toBe(false);
       expect(process.exitCode).not.toBeUndefined();
       const value: unknown = JSON.parse(stdout);
-      expect(value).toMatchObject(site === "remote" ? { ok: false, refusalBody: refusal } : { daemon_refusal: refusal });
+      expect(value).toMatchObject({ ...refusal, ok: false });
+      expect(stderr).toEqual([`what to do: ${hint}`]);
     } finally { process.exitCode = previousExit; }
   });
 

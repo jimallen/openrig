@@ -8,14 +8,15 @@ import { fileURLToPath } from "node:url";
 export const GUIDED_REFUSAL = { error: "ob79_refusal", what_to_do: "Connect to the trusted tailnet." } as const;
 
 /** A loopback-only fake daemon and private home for process-level command rows. */
-export async function guidedRefusalDaemon() {
+export async function guidedRefusalDaemon(options: { responses?: Record<string, { status: number; body: unknown }> } = {}) {
   const requests: string[] = [];
   const home = await mkdtemp(join(tmpdir(), "openrig-refusal-"));
   const server = createServer((request, response) => {
     requests.push(`${request.method} ${request.url}`);
     const healthy = request.url === "/healthz";
-    response.writeHead(healthy ? 200 : 403, { "content-type": "application/json" });
-    response.end(JSON.stringify(healthy ? { ok: true } : GUIDED_REFUSAL));
+    const chosen = options.responses?.[`${request.method} ${request.url}`];
+    response.writeHead(chosen?.status ?? (healthy ? 200 : 403), { "content-type": "application/json" });
+    response.end(JSON.stringify(chosen ? chosen.body : healthy ? { ok: true } : GUIDED_REFUSAL));
   });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -24,7 +25,7 @@ export async function guidedRefusalDaemon() {
 
   async function run(args: string[], entry?: string) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      !/^(OPENRIG_|RIGGED_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
+      !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
     Object.assign(env, { HOME: home, OPENRIG_HOME: home, OPENRIG_URL: url,
       OPENRIG_SESSION_NAME: "ob79@stub", XDG_CONFIG_HOME: join(home, "config"),
       XDG_CACHE_HOME: join(home, "cache"), XDG_STATE_HOME: join(home, "state"),

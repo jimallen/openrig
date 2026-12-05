@@ -72,13 +72,14 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
   });
   it.each(
     actions.flatMap(([label, make, args]) => [false, true].flatMap((json) => [200, 403, 429].map((status) => ({ label, make, args, json, status })))),
-  )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ make, args, json, status }) => {
+  )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ label, make, args, json, status }) => {
       vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
       const body = { error: "policy_denied", message: "Policy refused this action.", what_to_do: hint };
       const { calls, deps } = fixture(body, status);
       const output: string[] = [];
-      vi.spyOn(console, "log").mockImplementation((...values: unknown[]) => { output.push(values.join(" ")); });
-      vi.spyOn(console, "error").mockImplementation((...values: unknown[]) => { output.push(values.join(" ")); });
+      const stdout: string[] = [], stderr: string[] = [];
+      vi.spyOn(console, "log").mockImplementation((...values: unknown[]) => { const line = values.join(" "); output.push(line); stdout.push(line); });
+      vi.spyOn(console, "error").mockImplementation((...values: unknown[]) => { const line = values.join(" "); output.push(line); stderr.push(line); });
       const previousExit = process.exitCode;
       process.exitCode = undefined;
       try {
@@ -89,15 +90,20 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(output.join("\n")).toContain(hint);
         expect(Number(process.exitCode)).toBeGreaterThan(0);
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
-        if (json) expect(JSON.parse(output.join("\n"))).toEqual(body);
+        if (json) {
+          const updated = status !== 200 && (label === "add" || label === "down");
+          expect(JSON.parse(stdout.join("\n"))).toEqual(updated ? { ...body, ok: false } : body);
+          expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
+        }
       } finally { process.exitCode = previousExit; }
     });
-  it.each(actions.flatMap(([label, make, args]) => [false, true].map((json) => ({ label, make, args, json }))))("$label with json=$json reports the hint and stops the downstream action", async ({ make, args, json }) => {
+  it.each(actions.flatMap(([label, make, args]) => [false, true].map((json) => ({ label, make, args, json }))))("$label with json=$json reports the hint and stops the downstream action", async ({ label, make, args, json }) => {
       vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
       const { calls, deps } = fixture();
       const output: string[] = [];
-      vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { output.push(args.join(" ")); });
-      vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { output.push(args.join(" ")); });
+      const stdout: string[] = [], stderr: string[] = [];
+      vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { const line = args.join(" "); output.push(line); stdout.push(line); });
+      vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { const line = args.join(" "); output.push(line); stderr.push(line); });
       const previousExit = process.exitCode;
       process.exitCode = undefined;
       try {
@@ -108,7 +114,11 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(output.join("\n")).toContain(hint);
         expect(process.exitCode).not.toBeUndefined();
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
-        if (json) expect(JSON.parse(output.join("\n"))).toMatchObject({ error: "outside_tailnet", what_to_do: hint });
+        if (json) {
+          const updated = label === "add" || label === "down";
+          expect(JSON.parse(stdout.join("\n"))).toMatchObject({ error: "outside_tailnet", what_to_do: hint, ...(updated ? { ok: false } : {}) });
+          expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
+        }
       } finally { process.exitCode = previousExit; }
     });
 });

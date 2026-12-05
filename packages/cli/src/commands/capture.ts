@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -204,6 +204,7 @@ Supported notes:
       if (session) body.session = session;
 
       const res = await client.post<Record<string, unknown>>("/api/transport/capture", body);
+      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
       if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {
@@ -271,6 +272,11 @@ async function runCrossHostCapture(
   const result = await runner(host, argv);
 
   if (opts.json) {
+    let remoteBody: unknown;
+    if ("stdout" in result) {
+      try { remoteBody = JSON.parse(result.stdout) as unknown; } catch { /* Preserve non-JSON remote output. */ }
+    }
+    if (!result.ok && printJsonRefusal(remoteBody)) return;
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host) },
       result,
@@ -309,6 +315,7 @@ async function runHttpHostCapture(
   if (session) body.session = session;
 
   const result = await runRemoteHttpOp(host.id, "POST", "/api/transport/capture", body, deps, {});
+  if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
   if (result.ok) result.data = withExactLines(result.data, opts.exactLines);
 
   if (opts.json) {

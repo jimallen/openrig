@@ -258,6 +258,15 @@ describe("send --host (cross-host short-circuit)", () => {
 // ---------------------------------------------------------------------------
 
 describe("capture --host (cross-host short-circuit)", () => {
+  it("retains a remote guided refusal as the JSON error when the child fails", async () => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." };
+    const cmd = captureCommand(deps({ run: () => Promise.resolve({ ok: false, failedStep: "remote-command-failed", stdout: JSON.stringify(body), stderr: "", remoteExitCode: 1 }) }));
+    await cmd.parseAsync(["dev@rig", "--host", "vm-a", "--json"], { from: "user" });
+    expect(captured.stdoutLines).toHaveLength(1);
+    expect(JSON.parse(captured.stdoutLines[0]!)).toEqual({ ...body, ok: false });
+    expect(captured.stderrLines).toEqual([`what to do: ${body.what_to_do}`]);
+    expect(process.exitCode).toBe(1);
+  });
   it("happy path: forwards reconstructed argv with session + lines", async () => {
     const captureCalls: { argv?: readonly string[] } = {};
     const cmd = captureCommand(deps({

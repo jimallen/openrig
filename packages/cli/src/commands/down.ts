@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -113,6 +113,7 @@ refuses and lists them; name the rig instead.`);
         const { runRemoteHttpOp, resolveRemoteRigId } = await import("../remote-host-ops.js");
         const rigIdResult = await resolveRemoteRigId(opts.host, rigHandle, deps);
         if (!rigIdResult.ok) {
+          if (opts.json && printJsonRefusal(rigIdResult.refusalBody)) return;
           if (opts.json) console.log(JSON.stringify(rigIdResult));
           else {
             console.error(`Error: ${rigIdResult.error}`);
@@ -128,6 +129,7 @@ refuses and lists them; name the rig instead.`);
           });
         }
         const result = await runRemoteHttpOp(opts.host, "POST", `/api/down`, { rigId: rigIdResult.rigId, delete: opts.delete, force: opts.force, snapshot: opts.snapshot }, deps, opts);
+        if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
         if (opts.json) {
           console.log(JSON.stringify(result));
           if (!result.ok) process.exitCode = 1;
@@ -154,6 +156,7 @@ refuses and lists them; name the rig instead.`);
       if (rigArg === undefined) {
         const inferred = await inferRigFromFolder(client, currentFolder());
         if (inferred.kind === "unavailable") {
+          if (opts.json && inferred.status !== 200 && printJsonRefusal(inferred.refusalBody)) return;
           refuse(`Could not tell which rig this folder belongs to: ${inferred.error}.`, "Nothing was torn down.", `Name the rig: ${setOff("rig down <rig>")} (list rigs with ${setOff("rig ps")})`, undefined, inferred.refusalBody);
           return;
         }
@@ -179,6 +182,7 @@ refuses and lists them; name the rig instead.`);
       // destructive op, ambiguity must stop, never guess (AC-3 load-bearing).
       const resolution = await resolveRigHandle(client, rigHandle);
       if (resolution.kind === "refused") {
+        if (opts.json && resolution.status !== 200 && printJsonRefusal(resolution.body)) return;
         reportRigHandleRefusal(resolution, opts.json);
         process.exitCode = 1;
         return;
@@ -233,6 +237,7 @@ refuses and lists them; name the rig instead.`);
         snapshot: opts.snapshot ?? false,
       }, { timeoutMs: LONG_RUNNING_TIMEOUT_MS });
 
+      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
         if (res.status >= 400) {

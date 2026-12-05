@@ -3,7 +3,8 @@ import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // token through send.ts's transportBroadcastOptions (it names no token helper itself), rig transcript calls a terminal-guarded
 // route, and every http --host verb renders a remote daemon's refusal through one helper, emitRemoteHttpFailure. Each row runs
 // the verb through the real DaemonClient into the daemon's real peer-trust gate from an address outside the tailnet (no token is
-// involved since workspaces-06u5), so the body is the producer's own, and asserts the `what to do:` line follows the verb's own refusal line. --json is unchanged.
+// involved since workspaces-06u5), so the body is the producer's own. Human output puts `what to do:` under the refusal;
+// broadcast JSON now emits the common refusal document and also writes the hint to stderr.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { DaemonClient } from "../src/client.js";
@@ -89,13 +90,19 @@ describe("workspaces-x29a: refusals on this host's daemon that cmkn's census did
   it.each([
     ["broadcast", ["node", "broadcast", "--rig", "my-rig", "hello", "--json"]],
     ["transcript", ["node", "transcript", "dev@my-rig", "--tail", "5", "--json"]],
-  ])("rig %s --json is unchanged: the body the daemon sent, and no hint line", async (verb, argv) => {
+  ])("rig %s --json reports the daemon refusal", async (verb, argv) => {
     const d = daemon();
     const command = verb === "broadcast" ? broadcastCommand(d.deps) : transcriptCommand(d.deps);
     const out = await run(() => command.parseAsync(argv));
     expect(d.seen.map((s) => s.status)).toEqual([403]);
-    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual(d.bodies); // workspaces-06u5: a 403 is passed through as sent (the client adds withheld_reason only to a 401)
-    expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
+    if (verb === "broadcast") {
+      expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+      expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+      expect(out.exitCode).toBe(1);
+    } else {
+      expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual(d.bodies);
+      expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
+    }
   });
 });
 

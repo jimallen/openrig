@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -72,6 +72,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
       { timeoutMs: MANUAL_COMPACT_REQUEST_TIMEOUT_MS },
     );
 
+    if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
     if (opts.json) {
       console.log(JSON.stringify(res.data));
       if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;

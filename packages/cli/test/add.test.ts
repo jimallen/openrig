@@ -26,22 +26,23 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
     const logs: string[] = [];
+    const stdout: string[] = [], stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try { await fn(); } finally {
       console.log = origLog;
       console.error = origErr;
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
+    resolve({ logs, stdout, stderr, exitCode });
   });
 }
 
@@ -200,8 +201,8 @@ describe("rig add", () => {
     const get = vi.fn(() => Promise.resolve({ status: 200, data: RIG_SUMMARIES }));
     const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
     const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ get, post }) };
-    const { logs, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
-    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject(body);
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject(body); expect(stderr).toContain(`what to do: ${body.what_to_do}`); }
     else expect(logs.join("\n")).toContain(body.what_to_do);
     expect(post).toHaveBeenCalledOnce();
     expect(exitCode).toBe(1);

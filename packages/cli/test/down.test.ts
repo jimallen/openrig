@@ -22,19 +22,20 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>, onLine?: (line: string) => void): Promise<{ logs: string[]; exitCode: number | undefined }> {
+function captureLogs(fn: () => Promise<void>, onLine?: (line: string) => void): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
     const logs: string[] = [];
+    const stdout: string[] = [], stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); onLine?.(line); };
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); onLine?.(line); };
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
+    resolve({ logs, stdout, stderr, exitCode });
   });
 }
 
@@ -150,9 +151,10 @@ describe("Down CLI", () => {
 
   it("preserves daemon guidance in down JSON", async () => {
     responseOverride = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
-    expect(JSON.parse(logs.join("\n"))).toMatchObject(responseOverride.body);
-    expect(exitCode).toBe(2);
+    const { stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
+    expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ...responseOverride.body, ok: false });
+    expect(stderr).toContain("what to do: Connect to the trusted tailnet first");
+    expect(exitCode).toBe(1);
   });
 
   it("names live agent sessions and served activity before teardown without prompting", async () => {

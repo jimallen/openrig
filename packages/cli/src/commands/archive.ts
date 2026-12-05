@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -43,6 +43,8 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
         `/api/rigs/${encodeURIComponent(rigId)}/archive`,
         { force: opts.force ?? false },
       );
+
+      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
