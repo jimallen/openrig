@@ -58,3 +58,12 @@ describe("probeCrashCart — run the verb + map; failures never fabricate a cock
     expect(result.daemonState).toBeUndefined();
   });
 });
+
+describe("guided crash-cart health probe", () => {
+  it("preserves guidance instead of showing an unverified verdict", () => {
+    const emit = JSON.parse('{"state":"unverified","evidence":{"pidState":"alive","probeResult":"guided","failedSignal":"HTTP 403","guidance":{"status":403,"error":"outside_tailnet","whatToDo":"Connect to the network"}}}') as CrashCartEmit;
+    const result = crashCartRenderOpts(emit);
+    expect(result).toMatchObject({ refusal: { method: "GET", route: "/healthz", status: 403, error: "outside_tailnet", whatToDo: "Connect to the network" } });
+    expect(result.daemonState).toBeUndefined();
+  });
+});

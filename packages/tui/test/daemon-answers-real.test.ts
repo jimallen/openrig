@@ -161,3 +161,26 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: \"no-answer\" for /health
     expect(h.answers!.forwarded(HEALTHZ), "no /healthz reached the daemon").toBe(0);
   }, SCREEN_WAIT_MS * MAX_LOAD_SCALE);
 });
+
+describe.skipIf(!canRunTuiHarness())("workspaces-y8cd: guided recovery probe in the real TUI", () => {
+  let h: TuiHarness;
+  let end: HcAttachEnd;
+  const hint = "Connect this host before retrying recovery.";
+  beforeAll(async () => {
+    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: {
+      [RIG_LIST]: "no-answer",
+      [HEALTHZ]: { status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: hint }) },
+    } });
+    end = await h.waitForEnd(SCREEN_WAIT_MS);
+  }, ROW_MS);
+  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  it("restores the terminal, reports the hint once, and exits 1", () => {
+    expect(h.answers!.served(RIG_LIST)).toBeGreaterThan(0);
+    expect(h.answers!.served(HEALTHZ)).toBeGreaterThan(0);
+    expect(end).toMatchObject({ reason: "program_ended", exitCode: 1 });
+    const output = h.output();
+    expect(output.split(hint)).toHaveLength(2);
+    expect(output.lastIndexOf("\x1b[?25h\x1b[?1049l")).toBeGreaterThanOrEqual(0);
+    expect(output.lastIndexOf("\x1b[?25h\x1b[?1049l")).toBeLessThan(output.indexOf(hint));
+  });
+});

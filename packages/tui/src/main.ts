@@ -29,7 +29,7 @@ import { resolvePendingAddress } from "./pending-address.js";
 import { subscribeEventStream } from "./live-events.js";
 import { fleetSignalOf } from "./daemon-events.js";
 import { execFile } from "node:child_process";
-import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
+import { crashCartActionOpts, probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
 import { resolveCrashCartKey, type CrashCartKeyAction } from "./crash-cart/keys.js";
 import { driveRestoreLifecycle, buildRestoreLifecycleVM } from "./crash-cart/restore-lifecycle.js";
 import { restoreKeyAction, type RestoreInputEvent } from "./crash-cart/restore-input.js";
@@ -267,8 +267,13 @@ async function run(): Promise<void> {
       draw();
     },
   });
-  async function refreshCrashCart(): Promise<void> {
-    crashCartOpts = await probeCrashCart(runCrashCartVerb);
+  async function refreshCrashCart(origin: "ambient" | "action" = "action"): Promise<void> {
+    const probe = await probeCrashCart(runCrashCartVerb);
+    if (origin === "ambient" && probe.refusal) {
+      reportRefusal({ ...probe.refusal, origin, presentation: "session" });
+      return;
+    }
+    crashCartOpts = crashCartActionOpts(probe);
     draw();
   }
   // Perform a cockpit action key. start-daemon/restore exec `rig daemon start` (the ⏎ flow's `s` step;
@@ -776,7 +781,7 @@ async function run(): Promise<void> {
   // Probe the daemon-down verdict once on launch: bare `rig` with the daemon down renders the cockpit.
   // (Key-triggered re-probe after `s start daemon` / `r retry` is the follow-on increment.)
   if (startup) void startup.refresh();
-  else void refreshCrashCart();
+  else void refreshCrashCart("ambient");
   // A merely-open TUI must impose no steady-state fleet load. The initial
   // hydrate establishes honest state; navigation, commands, and socket-driven
   // mutations request later truth through the same single-flight owner.

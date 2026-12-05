@@ -9101,6 +9101,22 @@
       "verdict": "Reports a failed required read; this call does not discard a daemon response.",
       "evidence": "packages/tui/src/daemon-client.ts:612",
       "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 75,
+      "site": "refresh:forAction",
+      "verdict": "Selects the operator-action client; the following read or refusal report owns handling.",
+      "evidence": "packages/tui/src/startup.ts:75",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 75,
+      "site": "refresh:reportProbeRefusal",
+      "verdict": "Reports the guided probe to the session sink or the initiating action.",
+      "evidence": "packages/tui/src/startup.ts:75; packages/tui/src/daemon-client.ts",
+      "classification": "hint kept"
     }
   ]
 }

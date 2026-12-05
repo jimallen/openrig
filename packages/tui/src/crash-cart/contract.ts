@@ -10,4 +10,5 @@ export interface DaemonUnverifiedEvidence {
   pidState: string;
   probeResult: string;
   failedSignal: string;
+  guidance?: { status: number; error: string; whatToDo: string };
 }

@@ -647,7 +647,9 @@
   "packages/tui/src/startup.ts:open:refresh": 1,
   "packages/tui/src/startup.ts:readRig:forAction": 1,
   "packages/tui/src/startup.ts:readRig:startupRequest": 1,
+  "packages/tui/src/startup.ts:refresh:forAction": 1,
   "packages/tui/src/startup.ts:refresh:readRig": 1,
+  "packages/tui/src/startup.ts:refresh:reportProbeRefusal": 1,
   "packages/tui/src/startup.ts:refresh:rigsSummary": 1,
   "packages/tui/src/terminals/terminal-model.ts:readTerminals:previewTerminal": 1,
   "packages/tui/src/terminals/terminal-model.ts:readTerminals:terminalViews": 1

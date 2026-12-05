@@ -3,6 +3,7 @@
 // turning a failed discovery into permission to restore or mint an identity.
 import type { DaemonState, DaemonUnverifiedEvidence } from "./contract.js";
 import { buildCrashCartModel, type CrashCartDiscoveryInput, type CrashCartModel } from "./crash-cart-model.js";
+import type { DaemonRefusal } from "../refusal.js";
 import type { RestoreLifecycleVM } from "./restore-lifecycle.js";
 
 /** The `rig crash-cart --json` payload (mirrors the daemon verb's emit — the documented JSON contract). */
@@ -15,6 +16,7 @@ export interface CrashCartEmit {
 
 /** The daemon-down subset of RenderOptions the TUI feeds renderScreen (empty ⇒ normal fleet views). */
 export interface CrashCartRenderOpts {
+  refusal?: DaemonRefusal;
   unavailable?: string;
   unavailableExpanded?: boolean;
   starting?: string;
@@ -33,6 +35,10 @@ export interface CrashCartRenderOpts {
 
 /** A refusal is an unavailable read, never an empty instance. */
 export function crashCartRenderOpts(emit: CrashCartEmit): CrashCartRenderOpts {
+  if (emit.evidence?.guidance) {
+    const { status, error, whatToDo } = emit.evidence.guidance;
+    return { refusal: { method: "GET", route: "/healthz", status, error, whatToDo } };
+  }
   if (emit.refusal) return { unavailable: emit.refusal };
   if (emit.state === "down" && emit.discovery) {
     return { daemonState: "down", crashCart: buildCrashCartModel(emit.discovery) };
@@ -60,4 +66,11 @@ export async function probeCrashCart(runVerb: () => Promise<string>): Promise<Cr
   } catch (error) {
     return { unavailable: `Startup prerequisite unavailable: ${error instanceof Error ? error.message : String(error)}` };
   }
+}
+
+/** A person-triggered probe stops recovery in place. */
+export function crashCartActionOpts(opts: CrashCartRenderOpts): CrashCartRenderOpts {
+  if (!opts.refusal) return opts;
+  const { error, whatToDo } = opts.refusal;
+  return { unavailable: [error, ...(whatToDo ? [`what to do: ${whatToDo}`] : [])].join("\n"), unavailableExpanded: true };
 }

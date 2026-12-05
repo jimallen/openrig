@@ -181,6 +181,17 @@ export class DaemonClient {
       refusalSink: this.refusalSink, origin: "action", presentation, session: this.session, refusalBodyReadMs: this.refusalBodyReadMs });
   }
 
+  /** Report a refusal detected by a recovery probe, using the same session stop as HTTP reads. */
+  reportProbeRefusal(refusal: DaemonRefusal): never {
+    if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
+    if (this.origin === "ambient") {
+      this.session.refusal = refusal;
+      this.session.controller.abort();
+    }
+    this.refusalSink?.report({ ...refusal, origin: this.origin, presentation: "session" });
+    throw new DaemonRefusalError(refusal);
+  }
+
   private checkRefusal(method: string, route: string, status: number, body: unknown, required = false): void {
     if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
     const refusal = refusalOf(method, route, status, body);

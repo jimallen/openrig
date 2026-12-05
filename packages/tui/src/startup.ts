@@ -49,6 +49,7 @@ export class StartupController {
       if (error instanceof DaemonRefusalError && (error.refusal.status === 401 || error.refusal.status === 403 || error.freshAllowed === false)) {
         this.state.freshBlocked = this.state.notice;
       }
+      return error;
     } finally { this.state.busy = false; this.changed(); }
   }
   async open() {
@@ -57,8 +58,8 @@ export class StartupController {
     this.state.open = true; this.state.consent = undefined;
     this.changed(); await this.refresh();
   }
-  async refresh() {
-    await this.run(async () => {
+  async refresh(origin: "ambient" | "action" = "ambient") {
+    return await this.run(async () => {
       this.state.consent = undefined;
       this.state.connection = "probing";
       this.state.notice = "Reading actual state…";
@@ -71,6 +72,7 @@ export class StartupController {
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         const probe = await probeCrashCart(this.deps.probe);
+        if (probe.refusal) (origin === "action" ? this.deps.client.forAction() : this.deps.client).reportProbeRefusal(probe.refusal);
         const readError = error instanceof Error ? error.message : String(error);
         this.state.probe = probe;
         // the details name the full address (the status line has it already, so its message names only the route)
@@ -140,7 +142,7 @@ export class StartupController {
     }
     if (s.busy) return;
     if (key === "d") { s.expanded = !s.expanded; this.changed(); return; }
-    if (key === "r") { await this.refresh(); return; }
+    if (key === "r") { await this.refresh("action"); return; }
     if (key === "escape") {
       s.consent = undefined; s.scroll = 0;
       if (s.page === "confirm") { s.page = "seats"; s.notice = "Fresh start declined. No new conversation was launched."; }
@@ -160,8 +162,8 @@ export class StartupController {
       let confirmed = false;
       await this.run(async () => { s.notice = "Starting this daemon only… seats will be selected next."; this.changed(); await this.deps.startDaemon(); confirmed = true; });
       const failure = s.notice;
-      await this.refresh();
-      if (!confirmed) { s.notice = failure; s.detail = failure; this.changed(); }
+      const refreshError = await this.refresh("action");
+      if (!confirmed && !(refreshError instanceof DaemonRefusalError)) { s.notice = failure; s.detail = failure; this.changed(); }
       return;
     }
     if (s.page === "rigs" && key === "k" && !s.rigs.some((r) => r.name === "kernel")) {
