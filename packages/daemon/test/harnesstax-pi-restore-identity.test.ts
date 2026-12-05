@@ -147,6 +147,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
   it("classifyPaneRuntimeMatch matches exact pi basename and rejects bare shells and foreign runtimes (N1, N2)", () => {
     expect(classifyPaneRuntimeMatch("pi", "pi")).toBe("match");
     expect(classifyPaneRuntimeMatch("/home/u/.local/bin/pi", "pi")).toBe("match");
+    expect(classifyPaneRuntimeMatch("/opt/claude/bin/pi", "pi")).toBe("match");
     expect(classifyPaneRuntimeMatch("node", "pi")).toBe("match");
     expect(classifyPaneRuntimeMatch("zsh", "pi")).toBe("mismatch");
     expect(classifyPaneRuntimeMatch("-bash", "pi")).toBe("mismatch");
@@ -501,8 +502,9 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       daemon.hcCoreWatch?.stop();
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
+      if (fs.existsSync(paths.runnerStatePath)) fs.unlinkSync(paths.runnerStatePath);
+      if (fs.existsSync(sessionFile)) fs.unlinkSync(sessionFile);
       fs.rmSync(dir, { recursive: true, force: true });
-      fs.rmSync(paths.seatRoot, { recursive: true, force: true });
     }
   }, 60_000);
 });
