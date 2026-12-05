@@ -4,6 +4,7 @@ import { LocalReadingController } from "./local-reading.js";
 import type { LocalRequest, LocalResult } from "./local-reading-lines.js";
 import type { StartupRig, StartupSeat, StartupState } from "./startup-lines.js";
 import { DaemonUnreachableError } from "./network-words.js";
+import { DaemonRefusalError } from "./refusal.js";
 
 export interface StartupDeps {
   client: DaemonClient;
@@ -92,8 +93,9 @@ export class StartupController {
       }
     });
   }
-  private async readRig(id: string) {
-    const rig = await this.deps.client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`);
+  private async readRig(id: string, action = false) {
+    const client = action ? this.deps.client.forAction() : this.deps.client;
+    const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`);
     if (!Array.isArray(rig.seats) || rig.seats.some((s) => typeof s.logicalId !== "string" || typeof s.revision !== "string" || !s.observed)) throw new Error("Seat startup choices are unavailable from this daemon.");
     rig.seats.sort((a, b) => Number(b.logicalId === "operator.agent") - Number(a.logicalId === "operator.agent") || a.logicalId.localeCompare(b.logicalId));
     this.state.rig = rig;
@@ -155,26 +157,26 @@ export class StartupController {
       return;
     }
     if (s.page === "rigs" && key === "k" && !s.rigs.some((r) => r.name === "kernel")) {
-      await this.run(async () => { s.prerequisites = await this.deps.client.startupRequest("/prerequisites"); s.page = "kernel"; }); return;
+      await this.run(async () => { s.prerequisites = await this.deps.client.forAction().startupRequest("/prerequisites"); s.page = "kernel"; }); return;
     }
     if (s.page === "kernel" && ["c", "l"].includes(key)) {
       await this.run(async () => {
         const runtime = key === "c" ? "codex" : "claude-code";
         s.notice = "Preparing kernel topology… no seats are being launched."; this.changed();
-        const result = await this.deps.client.startupRequest<{ rigId: string }>("/kernel", { runtime });
-        s.selected = 0; await this.readRig(result.rigId);
+        const result = await this.deps.client.forAction().startupRequest<{ rigId: string }>("/kernel", { runtime });
+        s.selected = 0; await this.readRig(result.rigId, true);
         s.notice = "Kernel prepared. The operator is recommended; choose the seat to start.";
       }); return;
     }
     if (s.page === "rigs" && key === "enter" && s.rigs[s.selected]) {
-      await this.run(async () => { const id = s.rigs[s.selected]!.id; s.selected = 0; await this.readRig(id); s.notice = "Only the selected seat will be started. Other seats retain their history."; }); return;
+      await this.run(async () => { const id = s.rigs[s.selected]!.id; s.selected = 0; await this.readRig(id, true); s.notice = "Only the selected seat will be started. Other seats retain their history."; }); return;
     }
     const seat = s.rig?.seats[s.selected];
     if (s.page === "seats" && key === "t" && s.rig?.seats.some((seat) => seat.observed.state === "transport_unavailable")) {
       await this.run(async () => {
         s.notice = "Starting the terminal service only…"; this.changed();
-        await this.deps.client.startupRequest("/terminal", {});
-        await this.readRig(s.rig!.rigId);
+        await this.deps.client.forAction().startupRequest("/terminal", {});
+        await this.readRig(s.rig!.rigId, true);
         s.notice = "Terminal service available. Choose the seat and conversation deliberately.";
       }); return;
     }
@@ -182,7 +184,7 @@ export class StartupController {
       await this.run(async () => {
         if (!this.deps.onNative) throw new Error("Native terminal access is unavailable in this TUI launcher.");
         await this.deps.onNative(seat);
-        await this.readRig(s.rig!.rigId);
+        await this.readRig(s.rig!.rigId, true);
         s.notice = "Returned from the existing native terminal. Inspect its state before continuing.";
       }); return;
     }
@@ -208,19 +210,20 @@ export class StartupController {
       this.changed();
       let warnings: string[] = [];
       try {
-        const result = await this.deps.client.startupRequest<{ message?: string; status?: string; code?: string; warnings?: string[] }>(
+        const result = await this.deps.client.forAction().startupRequest<{ message?: string; status?: string; code?: string; warnings?: string[] }>(
           `/${encodeURIComponent(rigId)}/${encodeURIComponent(seat.logicalId)}`, { action, revision: seat.revision });
         this.state.notice = action === "fresh" ? "A new conversation was started with the configured context. Previous history is retained." : result.message ?? result.status ?? result.code ?? "Launch finished; inspect the observed state.";
         warnings = result.warnings ?? [];
         this.state.notice = [this.state.notice, ...warnings].join("\n");
       } catch (error) {
+        if (error instanceof DaemonRefusalError) throw error;
         // Read effects after every failed/lost response. Never automatically replay a POST.
-        await this.readRig(rigId).catch(() => {});
+        await this.readRig(rigId, true).catch(() => {});
         throw error;
       }
       const notice = this.state.notice;
       try {
-        await this.readRig(rigId);
+        await this.readRig(rigId, true);
       } catch (error) {
         // The launch response is known; only this later observation failed.
         this.state.notice = `${notice}\nStatus refresh unavailable: ${error instanceof Error ? error.message : String(error)}`;
