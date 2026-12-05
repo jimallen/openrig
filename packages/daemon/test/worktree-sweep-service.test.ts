@@ -347,6 +347,15 @@ describe("worktree sweep service: absent owners", () => {
     expect(result.row.why).toContain("no merge target is known");
   });
 
+  it("names an invalid configured branch and never assesses its candidate", async () => {
+    const assess = vi.fn(() => Promise.resolve([]));
+    const result = await row({ assessRemoval: assess }, owned, { ...repo, mergeTarget: null, mergeTargetError: "openrig.integrationBranch is invalid" });
+    expect(result.row.cls).toBe("OWNER_STOPPED");
+    expect(result.row.why).toContain("openrig.integrationBranch is invalid");
+    expect(result.row.command).toContain("none runnable: openrig.integrationBranch is invalid");
+    expect(assess).not.toHaveBeenCalled();
+  });
+
   it("keeps a candidate when removal checks find a reason", async () => {
     const result = await row({ assessRemoval: () => Promise.resolve([{ code: "not-merged", detail: "not merged" }]) });
     expect(result.row.cls).toBe("OWNER_STOPPED");

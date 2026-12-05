@@ -111,6 +111,31 @@ async function originHead(cwd: string): Promise<string | null> {
   }
 }
 
+/** Resolve the owner-configured local integration branch, or retain origin/HEAD when unset. */
+async function mergeTarget(cwd: string): Promise<{ target: string | null; error?: string }> {
+  let raw: string;
+  try {
+    raw = await git(cwd, ["config", "--local", "--null", "--get-all", "openrig.integrationBranch"]);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 1) return { target: await originHead(cwd) };
+    return { target: null, error: "could not read openrig.integrationBranch" };
+  }
+  const values = raw.split("\0");
+  if (values.at(-1) === "") values.pop();
+  if (values.length !== 1 || !values[0]) return { target: null, error: "openrig.integrationBranch must name one local branch" };
+  const branch = values[0];
+  if (branch.startsWith("-")) return { target: null, error: "openrig.integrationBranch must name a local branch" };
+  try {
+    await git(cwd, ["check-ref-format", `refs/heads/${branch}`]);
+    await git(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/heads/${branch}^{commit}`]);
+    const resolved = (await git(cwd, ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", branch])).trim();
+    if (resolved !== `refs/heads/${branch}`) return { target: null, error: "openrig.integrationBranch is ambiguous as a short ref" };
+  } catch {
+    return { target: null, error: "could not validate openrig.integrationBranch as an existing local branch at a commit" };
+  }
+  return { target: branch };
+}
+
 /** The node adapter. */
 export function nodeWorktreeInventory(): WorktreeInventory {
   return {
@@ -126,7 +151,8 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       }
       const main = parseWorktreePorcelain(porcelain)[0];
       if (!main || main.bare) return null;
-      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path), mergeTarget: await originHead(cwd) };
+      const target = await mergeTarget(cwd);
+      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path), mergeTarget: target.target, ...(target.error ? { mergeTargetError: target.error } : {}) };
     },
     async list(repo) {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);

@@ -215,7 +215,7 @@ export class WorktreeSweepService {
             continue;
           }
           if (repo.mergeTarget === null) {
-            rows.push({ ...row, why: "owner absent; no merge target is known, so removal safety is unknown" });
+            rows.push({ ...row, why: `owner absent; ${repo.mergeTargetError ?? "no merge target is known"}, so removal safety is unknown` });
             continue;
           }
           try {

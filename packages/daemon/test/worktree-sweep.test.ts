@@ -209,7 +209,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     expect(SWEEP_GC_NOTE).toContain("without --dry-run checks every tree again and removes those it then finds removable");
     expect(SWEEP_GC_NOTE).not.toMatch(/exactly|each with its reason/);
     expect(SWEEP_GC_NOTE).toContain("never --force");
-    expect(SWEEP_GC_NOTE).toContain("name that branch instead");
+    expect(SWEEP_GC_NOTE).toContain("configured repository integration branch, or origin/HEAD when none is configured");
     expect(withGc.fingerprint.includes(SWEEP_GC_NOTE)).toBe(false);
     // Every class but a stray names gc: a notice whose one row is DIRTY (its owner may be live elsewhere) carries the note too.
     const dirtyOnly = renderSweep({ rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 1 })], rigWorktreeEntries: [] }, none, noProcs)] }, "seat removed", "t", "footer");

@@ -29,6 +29,14 @@ rig worktree sweep --older-than 7d --json
 `rig worktree sweep --repo <eztrack path> --into master`. Without it the repo is reported with an error
 and nothing in it is touched.
 
+The daemon's worktree notices and seat-removal previews can name a different integration branch for a repository. Set it in that repository's local Git configuration:
+
+```sh
+git config --local openrig.integrationBranch release-7
+```
+
+The value must name an existing local branch at a commit; an ambiguous short name (for example, a matching tag) is refused. Notices use it both for the safety assessment and the suggested gc dry run. If it is unset, notices use `origin/HEAD`; if it is invalid or unreadable, they name the problem and offer no runnable gc command. This setting does not change the default of a directly invoked `rig worktree sweep` or `rig worktree gc`; pass `--into` explicitly there. Run the suggested dry run and review its result before removal.
+
 The report includes processes of the current user whose working directories are in linked worktrees, with their PID,
 parent PID, start time, working directory and command. Process identities can change: check the listed start time and
 parent before using the displayed single-PID `kill` command. The sweep never signals a process itself. A removed seat
