@@ -39,6 +39,27 @@ beforeEach(() => {
 });
 
 describe("queue target_repo (PL-007)", () => {
+  it.each([false, true])("preserves create and filtered list on target-repo schema=%s", async current => {
+    const isolatedDb = createDb();
+    try {
+      migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, ...(current ? [queueTargetRepoSchema] : [])]);
+      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const first = await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "first", targetRepo: "wanted", nudge: false });
+      await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "second", targetRepo: "other", nudge: false });
+      expect(first.targetRepo).toBe(current ? "wanted" : null);
+      expect(isolated.list({ targetRepo: "wanted" }).map(item => item.body).sort()).toEqual(current ? ["first"] : ["first", "second"]);
+    } finally { isolatedDb.close(); }
+  });
+  it("reports an unavailable human answer on the legacy question schema", async () => {
+    const isolatedDb = createDb();
+    try {
+      migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
+      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const item = await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "work", nudge: false });
+      expect(isolated.recordHumanAnswer({ qitemId: item.qitemId, actorSession: "human-founder@external", questionId: "q", optionId: "a" }))
+        .toEqual({ status: "not-applicable", reason: "schema" });
+    } finally { isolatedDb.close(); }
+  });
   it("migration 038 adds target_repo column", () => {
     const cols = db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>;
     expect(cols.some((c) => c.name === "target_repo")).toBe(true);
