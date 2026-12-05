@@ -8,6 +8,11 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { checkCultureFile } from "@openrig/daemon/culture-file";
+import {
+  auditSpecPrefixFootprintsOffline,
+  DEFAULT_PREFIX_SOFT_BUDGET_TOKENS,
+  type SeatPrefixFootprint,
+} from "@openrig/daemon/spec-validation";
 
 export interface RigDeps extends StatusDeps {
   readFile: (path: string) => string;
@@ -101,10 +106,21 @@ export function rigCommand(depsOverride?: RigDeps): Command {
 
   cmd
     .command("audit <path>")
-    .description("Advisory audit of rig-spec culture and startup context")
+    .description("Advisory audit of rig-spec culture, startup context, and offline per-seat boot prefix footprint")
+    .option("--budget <tokens>", "Soft per-seat boot prefix token budget for advisory warnings (default: 4000)")
     .option("--json", "JSON output")
-    .action((filePath: string, opts: { json?: boolean }) => {
+    .action((filePath: string, opts: { budget?: string; json?: boolean }) => {
       const deps = getDeps();
+      let softBudgetTokens = DEFAULT_PREFIX_SOFT_BUDGET_TOKENS;
+      if (opts.budget !== undefined) {
+        const parsedBudget = Number(opts.budget);
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 1 || !Number.isInteger(parsedBudget)) {
+          console.error(`Invalid --budget "${opts.budget}": expected a positive integer token count`);
+          process.exitCode = 1;
+          return;
+        }
+        softBudgetTokens = parsedBudget;
+      }
       let source: string;
       try {
         source = deps.readFile(filePath);
@@ -199,10 +215,35 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         });
       }
 
-      const result = { clean: findings.length === 0, findingCount: findings.length, findings };
+      const rigRoot = nodePath.dirname(nodePath.resolve(filePath));
+      const footprintAudit = auditSpecPrefixFootprintsOffline(source, rigRoot, softBudgetTokens);
+      for (const advisory of footprintAudit.advisories) {
+        findings.push({
+          kind: advisory.kind,
+          message: advisory.message,
+          typicalFix: advisory.typicalFix,
+        });
+      }
+
+      const includeFootprintFields = footprintAudit.seatFootprints.length > 0 || opts.budget !== undefined;
+      const result = {
+        clean: findings.length === 0,
+        findingCount: findings.length,
+        findings,
+        ...(includeFootprintFields
+          ? { softBudgetTokens: footprintAudit.softBudgetTokens, seatFootprints: footprintAudit.seatFootprints }
+          : {}),
+      };
       if (opts.json) {
         console.log(JSON.stringify(result));
         return;
+      }
+      if (footprintAudit.seatFootprints.length > 0) {
+        console.log(`Estimated boot prefix footprint (offline, bytes/4, soft budget ${footprintAudit.softBudgetTokens} tokens):`);
+        for (const f of footprintAudit.seatFootprints) {
+          const mcpText = f.mcpUnbounded || f.mcpEstimatedTokens === null ? "unbounded" : String(f.mcpEstimatedTokens);
+          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${mcpText} [${f.mcpNote}])`);
+        }
       }
       if (result.clean) {
         console.log(`Spec audit clean: ${filePath}`);
@@ -297,18 +338,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
 
       const extraHeaders: Record<string, string> = { "X-Rig-Root": rigRoot, "X-Include-Footprints": "1" };
 
-      interface PreflightFootprintRow {
-        logicalId: string;
-        runtime: string;
-        cultureTokens: number;
-        guidanceAndStartupTokens: number;
-        skillsMetadataTokens: number;
-        mcpHeuristicTokens: number;
-        mcpNote: string;
-        totalEstimatedTokens: number;
-      }
-
-      const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[]; seatFootprints?: PreflightFootprintRow[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
+      const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[]; seatFootprints?: SeatPrefixFootprint[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -335,7 +365,8 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       if (data.seatFootprints && data.seatFootprints.length > 0) {
         console.log("Estimated boot prefix footprint (bytes/4, heuristic):");
         for (const f of data.seatFootprints) {
-          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${f.mcpHeuristicTokens} [${f.mcpNote}])`);
+          const mcpText = f.mcpUnbounded || f.mcpEstimatedTokens === null ? "unbounded" : String(f.mcpEstimatedTokens);
+          console.log(`  - ${f.logicalId} (${f.runtime}): ~${f.totalEstimatedTokens} tokens (culture=${f.cultureTokens}, startup=${f.guidanceAndStartupTokens}, skills=${f.skillsMetadataTokens}, mcp=${mcpText} [${f.mcpNote}])`);
         }
       }
       if (data.ready) {

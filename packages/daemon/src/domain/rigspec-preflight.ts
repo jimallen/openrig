@@ -150,7 +150,7 @@ import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
 import { resolveNodeConfig } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
-import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
+import { checkCultureFileWith, checkGuardedFileWith, resolveCultureFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
@@ -415,7 +415,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       const checked = checkCultureFileWith(preflightCtx.fsOps.guardedRead, rigSpec.cultureFile, target.absolutePath);
       if (!checked.ok && checked.reason !== "not_found") errors.push(checked.message);
       else if (checked.ok && preflightCtx.includeFootprints) {
-        try { cultureBytes = Buffer.byteLength(preflightCtx.fsOps.readFile(target.absolutePath), "utf8"); } catch { /* best-effort */ }
+        cultureBytes = checked.bytes;
       }
     }
   }
@@ -550,45 +550,23 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       }
 
       if (preflightCtx.includeFootprints) {
-        let guidanceAndStartupBytes = 0;
-        const seenFiles = new Set<string>();
-        const addFileBytes = (abs: string): void => {
-          if (seenFiles.has(abs)) return;
-          seenFiles.add(abs);
-          try { guidanceAndStartupBytes += Buffer.byteLength(preflightCtx.fsOps.readFile(abs), "utf8"); } catch { /* optional/missing */ }
-        };
-        for (const g of configResult.config.selectedResources.guidance) {
-          addFileBytes(nodePath.resolve(g.sourcePath, (g.resource as { path: string }).path));
-        }
-        for (const sf of configResult.config.startup.files) {
-          const candidates = nodePath.isAbsolute(sf.path)
-            ? [sf.path]
-            : [nodePath.resolve(resolveResult.resolved.sourcePath, sf.path), nodePath.resolve(preflightCtx.rigRoot, sf.path)];
-          const found = candidates.find((p) => preflightCtx.fsOps.exists(p));
-          if (found) addFileBytes(found);
-        }
-        let skillsFrontmatterBytes = 0;
-        for (const sk of configResult.config.selectedResources.skills) {
-          const skillPath = nodePath.resolve(sk.sourcePath, (sk.resource as { path: string }).path, "SKILL.md");
-          try { skillsFrontmatterBytes += extractSkillFrontmatterBytes(preflightCtx.fsOps.readFile(skillPath)); } catch { /* missing */ }
-        }
-        const allowlistedMcpToolCount = Object.values(member.mcpServers ?? {}).reduce(
-          (sum, srv) => sum + srv.enabledTools.length,
-          0,
-        );
-        const staticMcpFragmentCount = configResult.config.selectedResources.runtimeResources.filter((rr) => {
-          const res = rr.resource as { runtime?: string; type?: string };
-          return res.runtime === member.runtime
-            && (res.type === "claude_mcp_fragment" || res.type === "codex_config_fragment");
-        }).length;
-        seatFootprints.push(estimateSeatPrefixFootprint({
+        const allowedRoots = [
+          preflightCtx.rigRoot,
+          resolveResult.resolved.sourcePath,
+          ...resolveResult.imports.map((imp) => imp.sourcePath),
+          ...configResult.config.selectedResources.guidance.map((g) => g.sourcePath),
+          ...configResult.config.selectedResources.skills.map((s) => s.sourcePath),
+        ];
+        seatFootprints.push(measureSeatFootprint({
           logicalId: `${pod.id}.${member.id}`,
           runtime: member.runtime,
           cultureBytes,
-          guidanceAndStartupBytes,
-          skillsFrontmatterBytes,
-          allowlistedMcpToolCount,
-          staticMcpFragmentCount,
+          config: configResult.config,
+          resolvedAgentSourcePath: resolveResult.resolved.sourcePath,
+          rigRoot: preflightCtx.rigRoot,
+          allowedRoots,
+          member,
+          fsOps: preflightCtx.fsOps,
         }));
       }
     }
@@ -697,4 +675,197 @@ export async function verifyCodexProfiles(
     }
   }
   return errors;
+}
+
+function isWithinRoot(candidateRealPath: string, rootRealPath: string): boolean {
+  const normCandidate = nodePath.resolve(candidateRealPath);
+  const normRoot = nodePath.resolve(rootRealPath);
+  if (normCandidate === normRoot) return true;
+  const prefix = normRoot.endsWith(nodePath.sep) ? normRoot : `${normRoot}${nodePath.sep}`;
+  return normCandidate.startsWith(prefix);
+}
+
+function resolveAllowedRoots(fsOps: GuardedRigSpecFsOps, roots: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const r of roots) {
+    if (!r) continue;
+    try {
+      out.push(fsOps.guardedRead.realpath(r));
+    } catch {
+      try {
+        out.push(fsOps.realpath(r));
+      } catch {
+        out.push(nodePath.resolve(r));
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * HarnessTax 3E.1 / U5 F3: read a guidance, startup, or skill file for boot prefix
+ * estimation through the shared guarded file reader, strictly confined to the
+ * resolved spec/agent source roots so symlinks escaping outside the spec are never counted.
+ */
+export function readContainedSpecFile(
+  fsOps: GuardedRigSpecFsOps,
+  filePath: string,
+  allowedRoots: readonly string[],
+): { ok: true; content: string; bytes: number; realPath: string } | { ok: false; reason: string } {
+  const checked = checkGuardedFileWith(fsOps.guardedRead, SPEC_FILE_KIND, filePath, filePath);
+  if (!checked.ok) {
+    return { ok: false, reason: `${filePath} (${checked.reason})` };
+  }
+  const resolvedRoots = resolveAllowedRoots(fsOps, allowedRoots);
+  if (!resolvedRoots.some((root) => isWithinRoot(checked.realPath, root))) {
+    return { ok: false, reason: `${filePath} (escapes resolved spec sources)` };
+  }
+  return { ok: true, content: checked.content, bytes: checked.bytes, realPath: checked.realPath };
+}
+
+function measureSeatFootprint(input: {
+  logicalId: string;
+  runtime: string;
+  cultureBytes: number;
+  config: ReturnType<typeof resolveNodeConfig> extends infer R ? R extends { ok: true; config: infer C } ? C : never : never;
+  resolvedAgentSourcePath: string;
+  rigRoot: string;
+  allowedRoots: readonly string[];
+  member: RigSpecPodMember;
+  fsOps: GuardedRigSpecFsOps;
+}): SeatPrefixFootprint {
+  let guidanceAndStartupBytes = 0;
+  const seenFiles = new Set<string>();
+  const unmeasuredFiles: string[] = [];
+
+  const addFile = (abs: string, roots: readonly string[]): void => {
+    const key = nodePath.resolve(abs);
+    if (seenFiles.has(key)) return;
+    seenFiles.add(key);
+    const read = readContainedSpecFile(input.fsOps, key, roots);
+    if (read.ok) {
+      guidanceAndStartupBytes += read.bytes;
+    } else {
+      unmeasuredFiles.push(read.reason);
+    }
+  };
+
+  for (const g of input.config.selectedResources.guidance) {
+    const abs = nodePath.resolve(g.sourcePath, (g.resource as { path: string }).path);
+    addFile(abs, [g.sourcePath, ...input.allowedRoots]);
+  }
+  for (const sf of input.config.startup.files) {
+    if (nodePath.isAbsolute(sf.path)) {
+      addFile(sf.path, input.allowedRoots);
+      continue;
+    }
+    const agentCandidate = nodePath.resolve(input.resolvedAgentSourcePath, sf.path);
+    const rigCandidate = nodePath.resolve(input.rigRoot, sf.path);
+    if (input.fsOps.exists(agentCandidate)) {
+      addFile(agentCandidate, [input.resolvedAgentSourcePath, input.rigRoot, ...input.allowedRoots]);
+    } else if (input.fsOps.exists(rigCandidate)) {
+      addFile(rigCandidate, [input.rigRoot, input.resolvedAgentSourcePath, ...input.allowedRoots]);
+    } else {
+      unmeasuredFiles.push(`${sf.path} (not_found)`);
+    }
+  }
+
+  let skillsFrontmatterBytes = 0;
+  for (const sk of input.config.selectedResources.skills) {
+    const skillPath = nodePath.resolve(sk.sourcePath, (sk.resource as { path: string }).path, "SKILL.md");
+    const read = readContainedSpecFile(input.fsOps, skillPath, [sk.sourcePath, ...input.allowedRoots]);
+    if (read.ok) {
+      skillsFrontmatterBytes += extractSkillFrontmatterBytes(read.content);
+    } else {
+      unmeasuredFiles.push(read.reason);
+    }
+  }
+
+  const allowlistedMcpToolCount = Object.values(input.member.mcpServers ?? {}).reduce(
+    (sum, srv) => sum + srv.enabledTools.length,
+    0,
+  );
+  const staticMcpFragmentCount = input.config.selectedResources.runtimeResources.filter((rr) => {
+    const res = rr.resource as { runtime?: string; type?: string };
+    return res.runtime === input.member.runtime
+      && (res.type === "claude_mcp_fragment" || res.type === "codex_config_fragment");
+  }).length;
+
+  return estimateSeatPrefixFootprint({
+    logicalId: input.logicalId,
+    runtime: input.runtime,
+    cultureBytes: input.cultureBytes,
+    guidanceAndStartupBytes,
+    skillsFrontmatterBytes,
+    allowlistedMcpToolCount,
+    staticMcpFragmentCount,
+    unmeasuredFiles,
+  });
+}
+
+/**
+ * Offline per-seat prefix footprint collector for `rig spec audit` (no daemon, no runtime probes).
+ * Uses the exact same guarded spec-bounded reader and estimator as `preflightValidatedSpec`.
+ */
+export function collectRigSpecFootprints(
+  rigSpec: PodRigSpec,
+  ctx: Pick<
+    PreflightSpecContext,
+    "rigRoot" | "fsOps" | "host" | "catalogPathJudgeIo" | "catalogGitReads" | "catalogTreeReads"
+  > & { pluginHome?: string },
+): SeatPrefixFootprint[] {
+  let cultureBytes = 0;
+  if (rigSpec.cultureFile) {
+    const target = resolveCultureFileWith(ctx.fsOps.guardedRead, rigSpec.cultureFile, ctx.rigRoot);
+    if (target.ok) {
+      const checked = checkCultureFileWith(ctx.fsOps.guardedRead, rigSpec.cultureFile, target.absolutePath);
+      if (checked.ok) cultureBytes = checked.bytes;
+    }
+  }
+
+  const footprints: SeatPrefixFootprint[] = [];
+  for (const pod of rigSpec.pods) {
+    for (const member of pod.members) {
+      if (member.agentRef === "builtin:terminal") continue;
+      const resolveResult = resolveAgentRef(member.agentRef, ctx.rigRoot, ctx.fsOps);
+      if (!resolveResult.ok) continue;
+      const configResult = resolveNodeConfig({
+        homedir: ctx.host.homeDir(),
+        env: ctx.host.environment(),
+        pluginHome: ctx.pluginHome ?? nodePath.join(ctx.host.homeDir(), ".openrig"),
+        baseSpec: resolveResult.resolved,
+        importedSpecs: resolveResult.imports,
+        collisions: resolveResult.collisions,
+        profileName: member.profile,
+        specRoot: ctx.rigRoot,
+        systemSkills: [],
+        member,
+        pod,
+        rig: rigSpec,
+        catalogPathJudgeIo: ctx.catalogPathJudgeIo,
+        catalogGitReads: ctx.catalogGitReads,
+        catalogTreeReads: ctx.catalogTreeReads,
+      });
+      if (!configResult.ok) continue;
+      const allowedRoots = [
+        ctx.rigRoot,
+        resolveResult.resolved.sourcePath,
+        ...resolveResult.imports.map((imp) => imp.sourcePath),
+        ...configResult.config.selectedResources.guidance.map((g) => g.sourcePath),
+        ...configResult.config.selectedResources.skills.map((s) => s.sourcePath),
+      ];
+      footprints.push(measureSeatFootprint({
+        logicalId: `${pod.id}.${member.id}`,
+        runtime: member.runtime,
+        cultureBytes,
+        config: configResult.config,
+        resolvedAgentSourcePath: resolveResult.resolved.sourcePath,
+        rigRoot: ctx.rigRoot,
+        allowedRoots,
+        member,
+        fsOps: ctx.fsOps,
+      }));
+    }
+  }
+  return footprints;
 }
