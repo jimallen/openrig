@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -113,5 +114,13 @@ describe("createApp: a seat-message lane on another connection from the outbox i
   it("partial compositions are untouched: a lane with no outbox constructs, even on another connection", () => {
     const db = database();
     expect(() => compose(db, undefined, { seatMessages: new MessageStore(database()), queuedMessages: new SqliteQueuedMessages(database()) })()).not.toThrow();
+  });
+
+  // workspaces-pocg.9.11 review F001: the connection question is the composition root's, asked of the adapter; the domain reader port does not
+  // carry it (a fake of the port models no connection). Read at the source, as the domain port is a type and leaves no runtime trace.
+  it("F001: the domain QueuedMessageReader port declares no connection question", () => {
+    const port = readFileSync(new URL("../src/domain/seat-messaging/queued-messages.ts", import.meta.url), "utf8");
+    expect(port).toContain("export interface QueuedMessageReader"); // positive control: the right file
+    expect(port).not.toMatch(/sharesConnectionWith|isConnectionSharedBy/);
   });
 });
