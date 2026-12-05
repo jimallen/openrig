@@ -11,6 +11,13 @@ describe("bounded event-stream refusal body", () => {
     expect(report).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "ambient", whatToDo: hint }));
   });
+  it.each(["not JSON", "{}", '{"what_to_do":"   "}'])("ignores a completed unguided or invalid body %#", async body => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report },
+      fetchImpl: () => Promise.resolve(new Response(body, { status: 503, headers: { "content-type": "application/json" } })) });
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(report).not.toHaveBeenCalled();
+  });
   it("cancels a JSON body that finishes after the read deadline without claiming a refusal", async () => {
     const report = vi.fn();
     const cancel = vi.fn();
