@@ -156,9 +156,11 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    daemon's `/api/transport/capture` and `submitOnly` `/api/transport/send`
    through `runRemoteHttpOp`, behind the `PaneEffectTransport` port in
    `send.ts`, and the result renders as above; in its JSON, `result.ok` and
-   `result.data.ok` are `false` when the effect is unresolved. A capture the
-   remote cannot answer leaves the effect unchecked (transport-level verdict
-   only). An Enter whose request may have reached the remote but got no answer
+   `result.data.ok` are `false` when the effect is unresolved. An effect the
+   check cannot establish there (a capture the remote does not answer, refuses
+   or answers with no pane, or an explicit interaction) is unconfirmed: no
+   `Sent to`, exit 1, and JSON `ok: false` with outcome `effect-unconfirmed`
+   (pna8 review F1). An Enter whose request may have reached the remote but got no answer
    ends `submit-unconfirmed` (remedy `submit-unanswered`), never refused or
    cleared.
 7. Honest result with reason on failure. Reasons missing from the send

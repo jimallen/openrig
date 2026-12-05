@@ -1245,13 +1245,17 @@ async function runHttpHostSend(
   if (opts.verify && result.ok && data["outcome"] !== "retained") {
     effect = await classifyDeliveryEffect(httpHostPaneEffectTransport(host.id, deps), session, stagedIdentityFor(text, outboundText), waitForIdleMs, data["promptInteraction"], opts.dangerouslyInteract);
   }
-  const unresolved = effectUnresolved(effect);
+  // pna8 review F1 (verify-qa): with --verify, an effect the check could not establish (the capture unreadable, refused or
+  // paneless, or an explicit interaction that is never checked) is one the remote cannot confirm, so on this path it is
+  // unresolved too: no "Sent to", exit 1, JSON ok false.
+  const effectUnconfirmed = effect !== undefined && !effect.checked;
+  const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
       // ONE verdict (round-2 F1): an unresolved effect makes no success claim in any field the remote's answer carries.
-      result: unresolved ? { ...shown, ok: false, data: { ...data, ok: false, verified: false, outcome: unresolvedOutcome(effect) } } : shown,
+      result: unresolved ? { ...shown, ok: false, data: { ...data, ok: false, verified: false, outcome: effectUnconfirmed ? "effect-unconfirmed" : unresolvedOutcome(effect) } } : shown,
       ...(urgencyUnconfirmed ? { urgency_warning: URGENCY_UNCONFIRMED } : {}),
       ...(unconfirmed ? { error: { fact: result.error, ...unconfirmedGuidance } } : {}),
       ...(effect ? { effectCheck: effect } : {}),
@@ -1283,6 +1287,13 @@ async function runHttpHostSend(
   const advisory = data["warning"] as string | undefined;
   // workspaces-pna8, as the local send (b36y review F2 and N7): a send that did not end consumed is no success: its own
   // first line, never "Sent to".
+  if (effect && !effect.checked && effectUnconfirmed) {
+    console.log(`Delivered to ${session} by transport, effect unconfirmed — the check could not establish whether the text was submitted (${effect.why}); `
+      + `whether it left the prompt is UNKNOWN. Do not resend; inspect with ${setOff(`rig capture ${shellWord(session)} --host ${shellWord(host.id)}`)}.`);
+    if (advisory) console.log(`Advisory: ${advisory}`);
+    process.exitCode = 1;
+    return;
+  }
   if (effect && unresolved) {
     for (const line of effectHumanLines(effect, session)) console.log(line);
     if (advisory) console.log(`Advisory: ${advisory}`);

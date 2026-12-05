@@ -27,6 +27,8 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       const seen = captures[session] = (captures[session] ?? 0) + 1;
       if (session === "unreadable-capture") return { status: 500, data: { error: "capture failed: pane gone" } };
       if (session === "unreachable-capture") throw new DaemonConnectionError("connect ECONNREFUSED vps-b:7433");
+      if (session === "guided-capture") return { status: 200, data: { error: "fixture: capture needs admission", what_to_do: "fixture: admit this host" } };
+      if (session === "paneless-capture") return { status: 200, data: { ok: true } };
       if (session === "not-staged") return { status: 200, data: { ok: true, content: CLEARED_PANE } };
       if (seen === 1) return { status: 200, data: { ok: true, sessionName: session, content: STAGED_PANE } };
       if (session === "still-staged") return { status: 200, data: { ok: true, sessionName: session, content: STAGED_PANE } };
@@ -38,7 +40,10 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       if (session === "unanswered-submit") throw new DaemonTimeoutError("request timed out after 45000ms");
       return { status: 200, data: { ok: true, sessionName: session } };
     }
-    if (call.path === "/api/transport/send") return { status: 200, data: { ok: true, sessionName: session, verified: true, outcome: "delivered" } };
+    if (call.path === "/api/transport/send") {
+      const promptInteraction = session === "prompt-enter-sent" ? "enter-sent" : session === "prompt-unverified" ? "unverified" : undefined;
+      return { status: 200, data: { ok: true, sessionName: session, verified: true, outcome: "delivered", ...(promptInteraction ? { promptInteraction } : {}) } };
+    }
     throw new Error(`no fixture for ${call.url} ${call.path}`);
   };
   const clientFactory = (url: string) => ({
@@ -169,21 +174,40 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     expect(out.exitCode).toBeUndefined();
   });
 
-  it("a capture the remote answers with an error: unchecked, says the check could not run, never cleared; no Enter", async () => {
+  // pna8 review F1 (verify-qa): with --verify, every effect the check could not establish is one the remote cannot confirm,
+  // so it is no success: its own first line naming why, no "Sent to", no transport verdict shown as if it were one, exit 1,
+  // and JSON ok false with the same verdict. One row per producer of an unchecked effect on this path (classifyDeliveryEffect
+  // and detectStagedAtPrompt): the capture unreadable (an error status; no connection), guided (what_to_do), or paneless,
+  // and explicit interaction by the flag or by either disposition the remote reports.
+  const UNCHECKED: Array<[string, string, string[], RegExp]> = [
+    ["a capture the remote answers with an error", "unreadable-capture", [], /\(capture failed: pane gone\)/],
+    ["a remote unreachable for the capture", "unreachable-capture", [], /\(capture on vps-b: .*ECONNREFUSED.*\)/],
+    ["a guided capture answer (what_to_do)", "guided-capture", [], /\(fixture: capture needs admission\)/],
+    ["a capture answer with no pane", "paneless-capture", [], /\(capture on vps-b: no pane in the answer\)/],
+    ["--dangerously-interact", "dangerous", ["--dangerously-interact", "--reason", "fixture: answer a prompt"], /\(explicit interaction \(not reported by the daemon\);/],
+    ["a remote that reports the prompt answered (enter-sent)", "prompt-enter-sent", [], /\(explicit interaction \(enter-sent\);/],
+    ["a remote that reports the prompt answer unverified", "prompt-unverified", [], /\(explicit interaction \(unverified\);/],
+  ];
+  it.each(UNCHECKED)("%s: effect unconfirmed, never Sent to, exit 1; JSON ok false and agrees; no Enter", async (_what, session, extra, why) => {
     const r = remote();
-    const out = await run(r.deps, ["unreadable-capture", "hello there", "--verify"]);
-    expect(out.stdout).toContain("Note: the pane-effect check could not run (capture failed: pane gone); the verdict above is transport-level only.");
-    expect(out.stdout).not.toMatch(/Remedy:|left the prompt/);
+    const out = await run(r.deps, [session, "hello there", "--verify", ...extra]);
+    expect(out.stdout).not.toMatch(/^Sent to/m);
+    expect(out.stdout).not.toMatch(/^Verified: yes|^Delivery: delivered|Remedy:|left the prompt\./m);
+    const first = new RegExp(`^Delivered to ${session} by transport, effect unconfirmed — the check could not establish whether the text was submitted `
+      + `\\(.*\\); whether it left the prompt is UNKNOWN\\. Do not resend; inspect with .*rig capture ${session} --host vps-b`, "m");
+    expect(out.stdout).toMatch(first);
+    expect(out.stdout.split("\n").find((l) => l.startsWith("Delivered to"))).toMatch(why);
+    expect(out.exitCode).toBe(1);
     expect(r.calls.filter((c) => c.body["submitOnly"] === true)).toEqual([]);
-    const json = await run(remote().deps, ["unreadable-capture", "hello there", "--verify", "--json"]);
-    expect(envelope(json.stdout)["effectCheck"]).toEqual({ checked: false, why: "capture failed: pane gone" });
-  });
-
-  it("a remote unreachable for the capture: unchecked with the connection error, never cleared; no Enter", async () => {
-    const r = remote();
-    const out = await run(r.deps, ["unreachable-capture", "hello there", "--verify"]);
-    expect(out.stdout).toMatch(/Note: the pane-effect check could not run \(.*ECONNREFUSED.*\)/);
-    expect(r.calls.filter((c) => c.body["submitOnly"] === true)).toEqual([]);
+    const j = remote();
+    const json = await run(j.deps, [session, "hello there", "--verify", "--json", ...extra]);
+    const env = envelope(json.stdout);
+    expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, verified: false, outcome: "effect-unconfirmed" } });
+    const effect = env["effectCheck"] as { checked: boolean; why: string };
+    expect(Object.keys(effect).sort()).toEqual(["checked", "why"]);
+    expect(effect.checked).toBe(false);
+    expect(`(${effect.why})`).toMatch(why);
+    expect(json.exitCode).toBe(1);
   });
 
   it("every check call goes to the remote host, never this host's daemon; the Enter is guarded by this send's text", async () => {

@@ -89,6 +89,8 @@ interface MockClientHarness {
   clientFactory: (url: string) => never;
 }
 
+// A capture answer with a pane and no prompt line: the effect check reads it as not staged, so the transport verdict is what shows.
+const IDLE_PANE = { status: 200, data: { content: "agent idle" } };
 function mockClient(respond: (call: RecordedCall) => { status: number; data: unknown } | Error): MockClientHarness {
   const calls: RecordedCall[] = [];
   const clientFactory = (url: string) => ({
@@ -282,16 +284,18 @@ describe("send --host (http branch)", () => {
   });
 
   // S3 wave-1 fix round 1 (r2 F2), workspaces-pna8: with --verify the pane-effect check runs on the remote seat through
-  // the same route; a remote whose capture answer carries no pane leaves the effect unchecked and says so, never a silent
-  // effect claim. (send-http-host-effect.test.ts has the staged, cleared, refused and unconfirmed rows.)
-  it("http host + --verify: the effect check runs on the remote; an answer with no pane is unchecked (transport-level verdict only)", async () => {
+  // the same route. A remote whose capture answer carries no pane cannot confirm the effect, so (pna8 review F1) the send
+  // is no success: no Sent to, no transport verdict as if it were one, exit 1. (send-http-host-effect.test.ts has the
+  // staged, cleared, refused and unconfirmed rows.)
+  it("http host + --verify: the effect check runs on the remote; an answer with no pane leaves the effect unconfirmed, exit 1", async () => {
     const h = mockClient(() => ({ status: 200, data: { ok: true, verified: true, outcome: "delivered" } }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
 
     const out = captured.stdoutLines.join("\n");
-    expect(out).toContain("Verified: yes"); // the remote transport verdict, still rendered
-    expect(out).toContain("Note: the pane-effect check could not run (capture on vps-b: no pane in the answer); the verdict above is transport-level only.");
+    expect(out).not.toMatch(/^Sent to|^Verified: yes/m);
+    expect(out).toContain("Delivered to dev-impl@my-rig by transport, effect unconfirmed — the check could not establish whether the text was submitted (capture on vps-b: no pane in the answer)");
+    expect(process.exitCode).toBe(1);
     expect(h.calls.map((c) => [c.url, c.path])).toEqual([["http://vps-b:7433", "/api/transport/send"], ["http://vps-b:7433", "/api/transport/capture"]]);
   });
 
@@ -358,7 +362,7 @@ describe("send --host (http branch)", () => {
   });
 
   it("--verify prints the REMOTE verdict verbatim (remote-authoritative, never locally synthesized)", async () => {
-    const h = mockClient(() => ({ status: 200, data: { verified: true, outcome: "delivered" } }));
+    const h = mockClient((c) => (c.path === "/api/transport/capture" ? IDLE_PANE : { status: 200, data: { verified: true, outcome: "delivered" } }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
     expect(captured.stdoutLines).toContain("Verified: yes");
@@ -367,7 +371,7 @@ describe("send --host (http branch)", () => {
   });
 
   it("--verify with no remote verdict field prints Verified: no (no local invention)", async () => {
-    const h = mockClient(() => ({ status: 200, data: {} }));
+    const h = mockClient((c) => (c.path === "/api/transport/capture" ? IDLE_PANE : { status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
     expect(captured.stdoutLines).toContain("Verified: no");
