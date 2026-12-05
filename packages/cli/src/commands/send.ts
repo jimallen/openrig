@@ -742,7 +742,7 @@ type EffectCheck =
     whatToDo?: string;
   }
   | { checked: true; state: "no-staged-residual" }
-  | { checked: false; why: string };
+  | { checked: false; why: string; whatToDo?: string; stoppedAfterRefusal?: boolean };
 
 /**
  * Round-2 F2 — ONE identity source for staged evidence AND submit safety: the
@@ -785,7 +785,7 @@ async function classifyDeliveryEffect(
     return { checked: false, why: `explicit interaction (${disposition}); consumption unverified; no automatic submit retry` };
   }
   const probe = await detectStagedAtPrompt(client, session, identity);
-  if (probe.state === "unchecked") return { checked: false, why: probe.why };
+  if (probe.state === "unchecked") return { checked: false, why: probe.why, ...(probe.whatToDo ? { whatToDo: probe.whatToDo } : {}) };
   if (probe.state === "not-staged") return { checked: true, state: "no-staged-residual" };
   const enter = await client.post<Record<string, unknown>>("/api/transport/send", {
     session,
@@ -810,6 +810,11 @@ async function classifyDeliveryEffect(
  *  single-send and fan-out paths so the report is identical everywhere. */
 function effectHumanLines(effect: EffectCheck, session: string): string[] {
   if (!effect.checked) {
+    if (effect.whatToDo || effect.stoppedAfterRefusal) {
+      const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+      const reason = effect.stoppedAfterRefusal ? "pane verification not attempted after a prior refusal" : `pane capture refused (${effect.why})`;
+      return [`Delivery UNCONFIRMED — ${reason}; inspect ${setOff(`rig capture ${shellWord(session)}`)} before any resend.`, ...(hint ? [hint] : [])];
+    }
     return [`Note: the pane-effect check could not run (${effect.why}); the verdict above is transport-level only.`];
   }
   if (effect.state === "no-staged-residual") return [];
@@ -833,19 +838,21 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
  *  (typed, one Enter sent), what is unknown (whether it left the prompt), and not to resend; then the refusal's hint, if it gave one. */
 function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string): string[] {
   const hint = refusalHintLine({ what_to_do: effect.whatToDo });
-  return [`${head} — the text was typed and one guarded Enter sent, but the recheck could not read the pane (${effect.detail ?? "no reason given"}); `
+  const reason = hint === null ? "the recheck could not read the pane" : "the recheck capture was refused";
+  return [`${head} — the text was typed and one guarded Enter sent, but ${reason} (${effect.detail ?? "no reason given"}); `
     + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`,
   ...(hint === null ? [] : [hint])];
 }
 
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
-function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" {
+function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" | "capture-unconfirmed" | "capture-refused" {
+  if (effect && !effect.checked) return effect.whatToDo ? "capture-refused" : "capture-unconfirmed";
   return effect && effect.checked && effect.state === "staged" && effect.remedy === "submitted-unconfirmed" ? "submit-unconfirmed" : "staged-not-consumed";
 }
 
 /** True when a staged detection did not end consumed — a non-silent failure. */
 function effectUnresolved(effect: EffectCheck | undefined): boolean {
-  return !!effect && effect.checked && effect.state === "staged" && effect.remedy !== "submitted-cleared";
+  return !!effect && (effect.checked ? effect.state === "staged" && effect.remedy !== "submitted-cleared" : !!effect.whatToDo || !!effect.stoppedAfterRefusal);
 }
 
 /**
@@ -1314,8 +1321,13 @@ async function runFanOutSend(params: {
   if (opts.verify && res.status < 400) {
     effects = [];
     const okRecipients = ((res.data["results"] as Array<{ sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }> | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
+    let stoppedAfterRefusal = false;
     for (const r of okRecipients) {
-      effects.push({ sessionName: r.sessionName, effect: await classifyDeliveryEffect(client, r.sessionName, stagedIdentityFor(message, message), undefined, r.promptInteraction, opts.dangerouslyInteract) });
+      const effect: EffectCheck = stoppedAfterRefusal
+        ? { checked: false, why: "a prior pane capture was refused", stoppedAfterRefusal: true }
+        : await classifyDeliveryEffect(client, r.sessionName, stagedIdentityFor(message, message), undefined, r.promptInteraction, opts.dangerouslyInteract);
+      effects.push({ sessionName: r.sessionName, effect });
+      if ("whatToDo" in effect && effect.whatToDo) stoppedAfterRefusal = true;
     }
   }
   const effectBySeat = new Map((effects ?? []).map((e) => [e.sessionName, e.effect]));
@@ -1328,6 +1340,9 @@ async function runFanOutSend(params: {
     const encodedResults = rawResults.map((r) => {
       const effect = effectBySeat.get(r.sessionName);
       if (!effectUnresolved(effect)) return r;
+      if (unresolvedOutcome(effect) === "capture-unconfirmed" || unresolvedOutcome(effect) === "capture-refused") {
+        return { ...r, ok: false, verified: false, outcome: unresolvedOutcome(effect), error: unresolvedOutcome(effect) === "capture-refused" ? "pane capture refused; delivery is unconfirmed" : "pane verification not attempted after a prior refusal; delivery is unconfirmed" };
+      }
       return unresolvedOutcome(effect) === "submit-unconfirmed"
         ? { ...r, ok: false, verified: false, outcome: "submit-unconfirmed", error: "staged; the one guarded submit fired, but the recheck could not read the pane, so consumption is unconfirmed" }
         : { ...r, ok: false, verified: false, outcome: "staged-not-consumed", error: "staged, not consumed (pane effect); the one guarded submit did not clear it" };
@@ -1366,6 +1381,12 @@ async function runFanOutSend(params: {
       continue;
     }
     const ec = effectBySeat.get(r.sessionName);
+    if (ec && !ec.checked && effectUnresolved(ec)) {
+      const [line, hint] = effectHumanLines(ec, r.sessionName);
+      console.log(`${r.sessionName}: ${line}`);
+      if (hint !== undefined) console.log(`  ${hint}`);
+      continue;
+    }
     if (ec && ec.checked && ec.state === "staged") {
       if (ec.remedy === "submitted-cleared") {
         console.log(`${r.sessionName}: sent — staged at the prompt, cleared by one guarded Enter (consumed)`);
@@ -1384,7 +1405,7 @@ async function runFanOutSend(params: {
   }
   // The delivered count never includes a staged-unresolved recipient.
   const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
-  const unconfirmedCount = (effects ?? []).filter((e) => unresolvedOutcome(e.effect) === "submit-unconfirmed").length;
+  const unconfirmedCount = (effects ?? []).filter((e) => effectUnresolved(e.effect) && unresolvedOutcome(e.effect) !== "staged-not-consumed").length;
   const notConsumedCount = unresolvedCount - unconfirmedCount;
   console.log(`${deliveredCount}/${data["total"]} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender

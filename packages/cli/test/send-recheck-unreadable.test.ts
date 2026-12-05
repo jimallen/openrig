@@ -38,6 +38,11 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
         };
         if (req.method === "POST" && req.url === "/api/transport/capture") {
           const seen = captures[session] = (captures[session] ?? 0) + 1;
+          if (seen === 1 && session.startsWith("guided-initial-")) {
+            const status = session.endsWith("403") ? 403 : 200;
+            return reply(status, { ok: true, sessionName: session, content: session.includes("clear") ? CLEARED_PANE : STAGED_PANE, error: "denied", what_to_do: GUIDED200_WHAT_TO_DO });
+          }
+          if (seen === 1 && session === "unguided-initial-503") return reply(503, { error: "capture unavailable" });
           // The first capture (the staged detector) always sees the text at the prompt; the recheck differs by seat.
           if (seen === 1) return reply(200, { ok: true, sessionName: session, content: STAGED_PANE });
           if (session === "refused-recheck") {
@@ -122,6 +127,69 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   const envelopeOf = (lines: string[]): Record<string, unknown> =>
     JSON.parse(lines.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
 
+  it.each([200, 403])("initial guided %s capture reports refusal in single human and JSON sends without Enter", async (status) => {
+    const session = `guided-initial-${status}`;
+    const human = await run([session, "hello there", "--verify"]);
+    const humanText = [...human.stdout, ...human.stderr].join("\n");
+    expect(submits).toEqual([]);
+    expect(occurrences(humanText, GUIDED200_WHAT_TO_DO)).toBe(1);
+    expect(humanText).toMatch(/capture refused/i);
+    expect(humanText).not.toMatch(/Sent to|Delivery: delivered|Verified: yes/);
+    expect(human.exitCode).toBe(1);
+    const json = await run([session, "hello there", "--verify", "--json"]);
+    expect(submits).toEqual([]);
+    expect(occurrences(json.stdout.join("\n"), GUIDED200_WHAT_TO_DO)).toBe(1);
+    expect(envelopeOf(json.stdout)).toMatchObject({ ok: false, outcome: "capture-refused" });
+    expect(json.exitCode).toBe(1);
+  });
+  it("keeps the transport outcome for an unguided initial capture failure", async () => {
+    const human = await run(["unguided-initial-503", "hello there", "--verify"]);
+    expect(human.stdout.join("\n")).toContain("Sent to unguided-initial-503");
+    expect(human.exitCode).toBeUndefined();
+    expect(submits).toEqual([]);
+    const json = await run(["unguided-initial-503", "hello there", "--verify", "--json"]);
+    expect(envelopeOf(json.stdout)["ok"]).toBe(true);
+    expect(json.exitCode).toBeUndefined();
+    expect(submits).toEqual([]);
+  });
+
+  it.each([200, 403])("initial guided %s capture with a cleared-looking pane remains unconfirmed", async (status) => {
+    const result = await run([`guided-initial-clear-${status}`, "hello there", "--verify", "--json"]);
+    expect(submits).toEqual([]);
+    expect(occurrences(result.stdout.join("\n"), GUIDED200_WHAT_TO_DO)).toBe(1);
+    expect(envelopeOf(result.stdout)).toMatchObject({ ok: false, verified: false, outcome: "capture-refused" });
+    expect(result.exitCode).toBe(1);
+  });
+
+  it.each([200, 403])("initial guided %s capture stops a fan-out before later guarded Enter", async (status) => {
+    const session = `guided-initial-${status}`;
+    for (const json of [false, true]) {
+      const result = await run(["--to", `${session},cleared-recheck`, "hello there", "--verify", ...(json ? ["--json"] : [])]);
+      expect(submits).toEqual([]);
+      expect(captures["cleared-recheck"]).toBeUndefined();
+      expect(occurrences([...result.stdout, ...result.stderr].join("\n"), GUIDED200_WHAT_TO_DO)).toBe(1);
+      if (json) {
+        const envelope = envelopeOf(result.stdout);
+        expect(envelope["ok"]).toBe(false);
+        const rows = envelope["results"] as Array<Record<string, unknown>>;
+        expect(rows.find(row => row["sessionName"] === session)).toMatchObject({ ok: false, outcome: "capture-refused" });
+        expect(rows.find(row => row["sessionName"] === "cleared-recheck")).toMatchObject({ ok: false, outcome: "capture-unconfirmed", error: expect.stringContaining("not attempted") });
+      } else expect(result.stdout.join("\n")).toMatch(/capture refused[\s\S]*not attempted/i);
+      expect(result.exitCode).toBe(1);
+    }
+  });
+
+  it("a guided post-submit recheck stops later fan-out guarded Enter", async () => {
+    for (const json of [false, true]) {
+      const result = await run(["--to", "guided200-recheck,cleared-recheck", "hello there", "--verify", ...(json ? ["--json"] : [])]);
+      expect(submits).toEqual(["guided200-recheck"]);
+      expect(captures["cleared-recheck"]).toBeUndefined();
+      expect(occurrences([...result.stdout, ...result.stderr].join("\n"), GUIDED200_WHAT_TO_DO)).toBe(1);
+      if (json) expect(envelopeOf(result.stdout)["ok"]).toBe(false);
+      expect(result.exitCode).toBe(1);
+    }
+  });
+
   it("human, refused (403) recheck: unconfirmed, the refusal's what_to_do is shown, no cleared claim, not a success", async () => {
     const { stdout, stderr, exitCode } = await run(["refused-recheck", "hello there", "--verify"]);
     const all = [...stdout, ...stderr].join("\n");
@@ -174,7 +242,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   });
 
   it("fan-out, human: the refused recipient is unconfirmed (with what_to_do), never counted delivered; the cleared one is", async () => {
-    const { stdout, stderr, exitCode } = await run(["--to", "refused-recheck,cleared-recheck", "hello there", "--verify"]);
+    const { stdout, stderr, exitCode } = await run(["--to", "cleared-recheck,refused-recheck", "hello there", "--verify"]);
     const all = [...stdout, ...stderr].join("\n");
     const refusedLines = stdout.filter((l) => l.startsWith("refused-recheck:"));
     expect(refusedLines).toHaveLength(1);
@@ -187,7 +255,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   });
 
   it("fan-out, json: the refused recipient's row is not a delivery and says unconfirmed; the aggregate counts only the cleared one", async () => {
-    const { stdout, exitCode } = await run(["--to", "refused-recheck,cleared-recheck", "hello there", "--verify", "--json"]);
+    const { stdout, exitCode } = await run(["--to", "cleared-recheck,refused-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(stdout);
     const rows = envelope["results"] as Array<Record<string, unknown>>;
     expect(rows.find((r) => r["sessionName"] === "refused-recheck")).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
@@ -219,7 +287,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   });
 
   it("F1 fan-out, human and json: the guided 200 recipient is unconfirmed with its hint, never delivered; the aggregate ok is false", async () => {
-    const human = await run(["--to", "guided200-recheck,cleared-recheck", "hello there", "--verify"]);
+    const human = await run(["--to", "cleared-recheck,guided200-recheck", "hello there", "--verify"]);
     const all = [...human.stdout, ...human.stderr].join("\n");
     const line = human.stdout.filter((l) => l.startsWith("guided200-recheck:"));
     expect(line).toHaveLength(1);
@@ -228,7 +296,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(occurrences(all, `what to do: ${GUIDED200_WHAT_TO_DO}`)).toBe(1);
     expect(all).toContain("1/2 delivered, 1 unconfirmed");
     expect(human.exitCode).toBe(1);
-    const json = await run(["--to", "guided200-recheck,cleared-recheck", "hello there", "--verify", "--json"]);
+    const json = await run(["--to", "cleared-recheck,guided200-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(json.stdout);
     expect(envelope["ok"]).toBe(false);
     expect((envelope["results"] as Array<Record<string, unknown>>).find((r) => r["sessionName"] === "guided200-recheck"))
