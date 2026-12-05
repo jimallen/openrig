@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { constructorMatcher } from "./helpers/constructor-matcher.js";
 
 const packagesRoot = join(process.cwd(), "..");
 const sourceRoots = ["daemon", "cli", "tui", "ui"].map((name) => join(packagesRoot, name, "src"));
@@ -29,37 +30,9 @@ describe("running-name service construction stays at the SQLite edge", () => {
     const paths = sourceRoots.flatMap(files);
     for (const path of paths) {
       const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
-      const aliases = new Set<string>([service]);
-      const namespaces = new Set<string>();
-      for (const statement of file.statements) {
-        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-        const bindings = statement.importClause?.namedBindings;
-        if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
-        if (bindings && ts.isNamedImports(bindings)) {
-          for (const element of bindings.elements) if ((element.propertyName ?? element.name).text === service) aliases.add(element.name.text);
-        }
-      }
+      const construction = constructorMatcher(file, service, nodes);
       for (const node of nodes(file)) {
-        if (!ts.isVariableDeclaration(node) || !node.initializer || !ts.isAwaitExpression(node.initializer)) continue;
-        const call = node.initializer.expression;
-        if (!ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword || !call.arguments[0] || !ts.isStringLiteral(call.arguments[0])) continue;
-        if (ts.isIdentifier(node.name)) namespaces.add(node.name.text);
-        if (ts.isObjectBindingPattern(node.name)) for (const element of node.name.elements) if (ts.isIdentifier(element.name) && (element.propertyName ?? element.name).getText(file) === service) aliases.add(element.name.text);
-      }
-      let grew = true;
-      while (grew) {
-        grew = false;
-        for (const node of nodes(file)) {
-          if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) continue;
-          const value = node.initializer;
-          const isAlias = (ts.isIdentifier(value) && aliases.has(value.text)) ||
-            (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression) && namespaces.has(value.expression.text) && value.name.text === service);
-          if (isAlias && !aliases.has(node.name.text)) { aliases.add(node.name.text); grew = true; }
-        }
-      }
-      for (const node of nodes(file)) {
-        if (ts.isNewExpression(node) && ((ts.isIdentifier(node.expression) && aliases.has(node.expression.text)) ||
-          (ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && namespaces.has(node.expression.expression.text) && node.expression.name.text === service))) constructions.push(relative(packagesRoot, path));
+        if (construction(node)) constructions.push(relative(packagesRoot, path));
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === factory) factoryCalls.push(relative(packagesRoot, path));
       }
     }
