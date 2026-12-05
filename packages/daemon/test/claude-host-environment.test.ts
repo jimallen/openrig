@@ -22,7 +22,6 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -137,7 +136,7 @@ describe("the native Claude flag reads the host's override", () => {
 });
 
 describe("the instantiator expands a member's ~/ Claude home against the host's HOME", () => {
-  it("createMemberNode stores the home under the host's HOME, whatever the process HOME is", () => {
+  it("materialization stores the home under the host's HOME, whatever the process HOME is", async () => {
     vi.stubEnv("HOME", "/process/home");
     const db = createFullTestDb();
     try {
@@ -155,12 +154,13 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
         fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
         adapters: {},
       }));
-      const rig = rigRepo.createRig("ilu0b-rig");
-      const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
-      const { node } = db.transaction(() => inst.createMemberNode({
-        rigId: rig.id, qualifiedId: mintLogicalId("dev.impl"), podId: pod.id, rigRoot: "/tmp",
-        member: { id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "/tmp", claudeConfigDir: "~/.claude-cel" },
-      }))();
+      const spec = RigSpecSchema.normalize({ version: "0.2", name: "ilu0b-rig", pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "/tmp", claude_config_dir: "~/.claude-cel" }] }], edges: [] });
+      const result = await inst.materializeValidatedSpec(spec, "/tmp", []);
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      const node = rigRepo.getRig(result.result.rigId)?.nodes.find((n) => n.logicalId === "dev.impl");
+      expect(node).toBeDefined();
+      if (!node) throw new Error("materialized node missing");
       expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe("/host/home/.claude-cel");
     } finally { db.close(); }
   });

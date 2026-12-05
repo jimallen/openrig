@@ -61,7 +61,7 @@ export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeo
   if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
   if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
   const { db, ...domainDeps } = deps;
-  return Object.assign(new PodRigInstantiator({ ...domainDeps, catalogGitReads: deps.catalogGitReads, importReservations: reservationsFor(db),
+  return Object.assign(new PodRigInstantiator({ ...domainDeps, host: deps.host, fsOps: deps.fsOps, catalogGitReads: deps.catalogGitReads, importReservations: reservationsFor(db),
     materialization: new SqliteRigMaterializationStore(db, deps.rigRepo, deps.podRepo, deps.eventBus), runningNameFacts: new SqliteRunningNameFacts(db, db) }), { db });
 }
 

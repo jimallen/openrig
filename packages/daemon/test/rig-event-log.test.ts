@@ -501,11 +501,12 @@ describe("placement and the transitional seam", () => {
   // U5 has landed since the first pin: its two ADAPTERS now hold the calls the domain files held (adapter to domain, still the bus's path); they move to
   // appendEventInTransaction when the bus path goes, so they stay on this list as callers, not as additions. Same for pocg.18: the mission-control write contract's three calls moved into SqliteMissionControlWriteStore (unit U13 unchanged), so the entry names the adapter; the list's length is unchanged.
   // pocg.9.34: CoS 03:26Z rules that stream intake keeps the bus's transaction writer to preserve envelope refusal; its entry moves to the adapter.
+  // pocg.9.53.3: topology materialization moved the U10 transaction writer to its SQLite adapter; the unused domain primitive was removed.
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5", "adapters/sqlite-snapshot-capture-store.ts": "U4",
     "adapters/sqlite-stream-items.ts": "U7", "domain/queue-repository.ts": "U11", "domain/view-projector.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
-    "domain/workflow-runtime.ts": "U9", "domain/rigspec-instantiator.ts": "U10", "domain/session-reconciler.ts": "U12b",
+    "domain/workflow-runtime.ts": "U9", "adapters/sqlite-rig-materialization-store.ts": "U10", "domain/session-reconciler.ts": "U12b",
     "domain/rig-lifecycle-service.ts": "U12d",
     "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d",
     "domain/seat-restart-in-place.ts": "U12d",

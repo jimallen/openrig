@@ -2009,26 +2009,6 @@ export class PodRigInstantiator {
     };
   }
 
-  createMemberNode(input: {
-    rigId: RigId;
-    qualifiedId: LogicalId;
-    member: RigSpecPodMember;
-    podId: string;
-    rigRoot: string;
-    cwdOverride?: string;
-    /** workspaces-gy8r: the task the add_member gate admitted this seat for. */
-    taskRef?: TaskRef;
-  }) {
-    const node = this.deps.rigRepo.addNode(input.rigId, input.qualifiedId, { ...this.materializedMemberOptions(input), podId: input.podId });
-    const event = this.deps.eventBus.persistWithinTransaction({
-      type: "node.added",
-      rigId: input.rigId,
-      nodeId: node.id,
-      logicalId: input.qualifiedId,
-    });
-    return { node, event };
-  }
-
   /**
    * launch-binding primitive (OPR.0.3.3.24): given an already-created node and
    * its member context, bring it fully live — harness launch + startup

@@ -105,7 +105,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
       "utf8",
     );
     const census = {
-      createMemberNode: [...source.matchAll(/\bthis\.createMemberNode\(/g)].length,
+      materializeTopology: [...source.matchAll(/\bthis\.deps\.materialization\.materializeTopology\(/g)].length,
       launchBinding: [...source.matchAll(/\bthis\.launchBinding\(/g)].length,
     };
     const addMemberBody = source.slice(
@@ -113,7 +113,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
       source.indexOf("  async instantiate(", source.indexOf("  async addMemberToPod(")),
     );
 
-    expect(census).toEqual({ createMemberNode: 1, launchBinding: 1 });
+    expect(census).toEqual({ materializeTopology: 1, launchBinding: 1 });
     expect(addMemberBody).toContain("this.materializeValidatedSpec(");
     expect(addMemberBody).toContain("this.launchValidatedSpec(");
     expect(addMemberBody).not.toContain("this.createMemberNode(");

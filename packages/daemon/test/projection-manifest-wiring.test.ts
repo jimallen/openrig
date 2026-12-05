@@ -17,7 +17,8 @@ describe("P20 wiring pin — rigspec-instantiator injects the REAL manifest look
   );
 
   it("requires a same-connection injected manifest", () => {
-    expect(src).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
+    const composition = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-running-name-composition.ts", import.meta.url)), "utf-8");
+    expect(composition).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
   });
 
   it("the planProjection call wires lastHashLookup to that store's lastHash (the enable path)", () => {

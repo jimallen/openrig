@@ -107,16 +107,14 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     } finally { db.close(); }
   });
 
-  it("createMemberNode records the folder the host names", () => {
+  it("materialization records the folder the host names", async () => {
     const { db, rigRepo, inst } = build();
     try {
-      const rig = rigRepo.createRig("ilu0-n1-node");
-      const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
-      const { node } = db.transaction(() => inst.createMemberNode({
-        rigId: rig.id, qualifiedId: mintLogicalId("dev.sh"), podId: pod.id, rigRoot: root,
-        member: { id: "sh", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: `$${VAR}/app` },
-      }))();
-      expect(rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)?.cwd).toBe(nodePath.join(hostTarget, "app"));
+      const spec = RigSpecSchema.normalize({ version: "0.2", name: "ilu0-n1-node", pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "sh", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: `$${VAR}/app` }] }], edges: [] });
+      const result = await inst.materializeValidatedSpec(spec, root, []);
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      expect(rigRepo.getRig(result.result.rigId)!.nodes.find((n) => n.logicalId === "dev.sh")?.cwd).toBe(nodePath.join(hostTarget, "app"));
     } finally { db.close(); }
   });
 
