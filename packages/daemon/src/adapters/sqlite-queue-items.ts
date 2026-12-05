@@ -1,13 +1,142 @@
 import type Database from "better-sqlite3";
-import type { DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
+import type { FullQueueListRecord, QueueListQuery, QueueListRecord, DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
+interface QueueItemRow {
+  qitem_id: string;
+  ts_created: string;
+  ts_updated: string;
+  source_session: string;
+  destination_session: string;
+  state: string;
+  priority: string;
+  tier: string | null;
+  tags: string | null;
+  blocked_on: string | null;
+  handed_off_to: string | null;
+  handed_off_from: string | null;
+  expires_at: string | null;
+  chain_of_record: string | null;
+  body: string;
+  human_intent?: "decision" | "update" | null;
+  human_detail?: string | null;
+  reply_to?: string | null;
+  human_questions?: string | null;
+  human_answers?: string | null;
+  summary: string | null;
+  evidence_ref: string | null;
+  closure_reason: string | null;
+  closure_target: string | null;
+  closure_required_at: string | null;
+  claimed_at: string | null;
+  last_nudge_attempt: string | null;
+  last_nudge_result: string | null;
+  last_heartbeat: string | null;
+  resolution: string | null;
+  target_repo: string | null;
+}
+
+const compactQueueColumns = "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
+
+function queueListRecord(row: QueueItemRow, projection: "full"): FullQueueListRecord;
+function queueListRecord(row: QueueItemRow, projection: "compact"): Extract<QueueListRecord, { projection: "compact" }>;
+function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): QueueListRecord;
+function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): QueueListRecord {
+  const time = (text: string | null | undefined) => text == null ? null : storedTimeOf(text);
+  const facts = {
+    qitemId: mintQitemId(row.qitem_id), createdAt: storedTimeOf(row.ts_created), updatedAt: storedTimeOf(row.ts_updated),
+    sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state, priority: row.priority,
+    tier: row.tier, tags: row.tags, blockedOn: row.blocked_on, handedOffTo: row.handed_off_to, handedOffFrom: row.handed_off_from,
+    expiresAt: time(row.expires_at), summary: row.summary ?? null, humanIntent: row.human_intent ?? null,
+    closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
+    claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
+    lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
+  };
+  if (projection === "compact") return { ...facts, projection };
+  return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
+    chainOfRecord: row.chain_of_record ?? null, replyTo: row.reply_to == null ? null : mintQitemId(row.reply_to),
+    humanQuestions: row.human_questions ?? null, humanAnswers: row.human_answers ?? null };
+}
+
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
   constructor(private readonly db: Database.Database) {}
+
+
+  itemById(id: QitemId): FullQueueListRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(id) as QueueItemRow | undefined;
+    return row ? queueListRecord(row, "full") : undefined;
+  }
+
+  createdItems(query: QueueListQuery, projection: "full" | "compact"): QueueListRecord[] {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (query.tag) {
+      conditions.push("json_valid(queue_items.tags) AND EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)");
+      params.push(query.tag);
+    }
+    if (query.rig) {
+      const escaped = query.rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
+      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
+      params.push(`%@${escaped}`, `%@${escaped}`);
+    }
+    if (query.involving) {
+      conditions.push("(destination_session = ? OR source_session = ?)"); params.push(query.involving, query.involving);
+    }
+    if (query.activeOnly && !query.states) conditions.push("state IN ('pending', 'in-progress', 'blocked')");
+    if (query.destinationSession) { conditions.push("destination_session = ?"); params.push(query.destinationSession); }
+    if (query.sourceSession) { conditions.push("source_session = ?"); params.push(query.sourceSession); }
+    if (query.states) { conditions.push(`state IN (${query.states.map(() => "?").join(", ")})`); params.push(...query.states); }
+    if (query.attention) {
+      conditions.push("(is_human_seat_session(destination_session) = 1 OR (state = 'blocked' AND is_human_seat_session(blocked_on) = 1))");
+      if (this.supportsOptionalField("humanIntent")) conditions.push("COALESCE(human_intent, 'decision') <> 'update'");
+    }
+    if (query.targetRepo && this.supportsOptionalField("targetRepo")) { conditions.push("target_repo = ?"); params.push(query.targetRepo); }
+    const columns = projection === "full" ? "*" : compactQueueColumns
+      + (this.supportsOptionalField("targetRepo") ? ", target_repo" : "")
+      + (this.supportsOptionalField("summary") ? ", summary" : "")
+      + (this.supportsOptionalField("humanIntent") ? ", human_intent" : "");
+    return this.createdRows(conditions, params, columns, query.limit, query.activeFirst, query.boundedCreatedWindow)
+      .map(row => queueListRecord(row, projection));
+  }
+
+  private createdRows(conditions: string[], params: unknown[], columns: string, limit: number, activeFirst: boolean, boundedCreatedWindow: boolean): QueueItemRow[] {
+    const active = "state IN ('pending', 'in-progress', 'blocked')";
+    const order = "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
+    const full = (clauses: string[], n: number, first = false): QueueItemRow[] => {
+      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+      const prefix = first ? `CASE WHEN ${active} THEN 0 ELSE 1 END, ` : "";
+      return this.db.prepare(`SELECT ${columns} FROM queue_items ${where} ORDER BY ${prefix}${order} LIMIT ?`).all(...params, n) as QueueItemRow[];
+    };
+    if (!boundedCreatedWindow || !Number.isSafeInteger(limit) || limit <= 0) return full(conditions, limit, activeFirst);
+    if (conditions.includes("state IN ()")) return [];
+    const bounded = (clauses: string[], n: number): QueueItemRow[] => {
+      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+      const candidateWhere = clauses.length ? `${where} AND` : "WHERE";
+      const rows = this.db.prepare(`WITH text_window AS (
+          SELECT ts_created FROM queue_items INDEXED BY idx_queue_items_ts_created ${where} ORDER BY ts_created DESC LIMIT ?
+        ), floor AS (SELECT substr(min(ts_created), 1, 10) AS day, count(*) AS text_rows FROM text_window),
+        candidates AS (
+          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created >= (SELECT day FROM floor)
+          UNION ALL
+          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created < '0' AND ts_created < (SELECT day FROM floor)
+        )
+        SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
+        ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as Array<QueueItemRow & { __created_text_rows: number }>;
+      const missable = rows.length > 0 && rows[0]!.__created_text_rows === n
+        && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
+      return missable ? full(clauses, n) : rows;
+    };
+    return this.db.transaction(() => {
+      if (!activeFirst) return bounded(conditions, limit);
+      const first = bounded([...conditions, active], limit);
+      const remaining = limit - first.length;
+      return remaining > 0 ? [...first, ...bounded([...conditions, `NOT (${active})`], remaining)] : first;
+    })();
+  }
 
   deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[] {
     const receipts = `SELECT qitem_id, ts, transition_note FROM queue_transitions` +

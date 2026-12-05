@@ -20,6 +20,56 @@ export interface WaitingItem {
  * The Queue aggregate's item port (workspaces-m0u9, DDD review F001): item facts and narrow wake-aggregate writes that the
  * transition and wake ports do not answer. Implemented over the repository's own connection (assertQueuePortsShare).
  */
+/** Criteria for a creation-ordered queue listing. */
+export interface QueueListQuery {
+  states?: readonly string[];
+  activeOnly: boolean;
+  destinationSession?: string;
+  sourceSession?: string;
+  involving?: string;
+  rig?: string;
+  tag?: string;
+  targetRepo?: string;
+  attention: boolean;
+  limit: number;
+  activeFirst: boolean;
+  boundedCreatedWindow: boolean;
+}
+
+/** Stored facts shared by the full and body-free queue projections. */
+interface QueueListFacts {
+  qitemId: QitemId;
+  createdAt: StoredTime;
+  updatedAt: StoredTime;
+  sourceSession: string;
+  destinationSession: string;
+  state: string;
+  priority: string;
+  tier: string | null;
+  tags: string | null;
+  blockedOn: string | null;
+  handedOffTo: string | null;
+  handedOffFrom: string | null;
+  expiresAt: StoredTime | null;
+  summary: string | null;
+  humanIntent: "decision" | "update" | null;
+  closureReason: string | null;
+  closureTarget: string | null;
+  closureRequiredAt: StoredTime | null;
+  claimedAt: StoredTime | null;
+  lastNudgeAttempt: StoredTime | null;
+  lastNudgeResult: string | null;
+  lastHeartbeat: StoredTime | null;
+  resolution: string | null;
+  targetRepo: string | null;
+}
+
+export type QueueListRecord = QueueListFacts & (
+  | { projection: "compact" }
+  | { projection: "full"; body: string; evidenceRef: string | null; humanDetail: string | null;
+      chainOfRecord: string | null; replyTo: QitemId | null; humanQuestions: string | null; humanAnswers: string | null }
+);
+
 /** Values of one validated Queue state change; the adapter preserves stored-field semantics. */
 export interface QueueStateWrite {
   state: QueueState;
@@ -214,7 +264,13 @@ export type QueueOptionalField = "targetRepo" | "summary" | "humanIntent" | "rep
 /** An ordered delivered-update receipt and the Queue item it belongs to. */
 export interface DeliveredHumanUpdateReceipt { qitemId: QitemId; deliveredAt: TimeText; receipt: string }
 
+export type FullQueueListRecord = Extract<QueueListRecord, { projection: "full" }>;
+
 export interface QueueItems {
+  /** Select creation-ordered stored facts in the requested projection. */
+  createdItems(query: QueueListQuery, projection: "full" | "compact"): QueueListRecord[];
+  /** Read one complete item by identity. */
+  itemById(id: QitemId): FullQueueListRecord | undefined;
   /** Select delivered human-update receipts in display order. */
   deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[];
   /** Whether this store supports one optional Queue item field. */

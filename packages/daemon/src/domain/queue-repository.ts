@@ -20,7 +20,7 @@ import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHando
 export { deriveCrossHostSuccessorId };
 import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
-import type { QueueItems } from "./queue-items.js";
+import type { QueueItems, QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
@@ -58,7 +58,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { instantOf, storedInstantMs, storedInstantOf, timeTextOf } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf, storedTimeOf, timeTextOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -267,6 +267,24 @@ interface QueueItemRow {
   last_heartbeat: string | null;
   resolution: string | null;
   target_repo: string | null;
+}
+
+// TRANSITIONAL: the deferred in-progress, overdue and undelivered readers still return SQL rows.
+function recordOfRow(row: QueueItemRow, projection: "full" | "compact"): QueueListRecord {
+  const time = (text: string | null | undefined) => text == null ? null : storedTimeOf(text);
+  const facts = {
+    qitemId: row.qitem_id, createdAt: storedTimeOf(row.ts_created), updatedAt: storedTimeOf(row.ts_updated),
+    sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state, priority: row.priority,
+    tier: row.tier, tags: row.tags, blockedOn: row.blocked_on, handedOffTo: row.handed_off_to, handedOffFrom: row.handed_off_from,
+    expiresAt: time(row.expires_at), summary: row.summary ?? null, humanIntent: row.human_intent ?? null,
+    closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
+    claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
+    lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
+  };
+  if (projection === "compact") return { ...facts, projection };
+  return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
+    chainOfRecord: row.chain_of_record ?? null, replyTo: row.reply_to ?? null,
+    humanQuestions: row.human_questions ?? null, humanAnswers: row.human_answers ?? null };
 }
 
 /**
@@ -584,8 +602,9 @@ function compactRow(item: QueueItem): CompactQueueItem {
   return row as unknown as CompactQueueItem;
 }
 
+// TRANSITIONAL: the deferred overdue and undelivered SQL readers still use this projection.
 const COMPACT_QUEUE_COLUMNS =
-  "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution, target_repo";
+  "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
 
 /**
  * Stamp-at-FORWARD only (founder root invariant 2026-08-27, superseding 51-09 incr 4
@@ -2414,7 +2433,7 @@ export class QueueRepository {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
     const countByState = (state: string): number => this.items.countDestinationState(session, state);
     // Keep the selected rows on one read snapshot, as the former single SELECT did.
-    const recent = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.rowById(id)!));
+    const recent = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.items.itemById(id)!));
     const sourceTotal = this.items.countSource(session);
     return {
       session,
@@ -2450,7 +2469,7 @@ export class QueueRepository {
         `SELECT * FROM queue_items WHERE destination_session = ? AND state = 'in-progress'`
       )
       .all(session) as QueueItemRow[];
-    return rows.map((r) => this.rowToItem(r));
+    return rows.map((r) => this.rowToItem(recordOfRow(r, "full")));
   }
 
   /** A queue item entering pending or in-progress carries no closure metadata.
@@ -3450,14 +3469,9 @@ export class QueueRepository {
     })();
   }
 
-  private rowById(qitemId: QitemId): QueueItemRow | undefined {
-    return this.db
-      .prepare("SELECT * FROM queue_items WHERE qitem_id = ?")
-      .get(qitemId) as QueueItemRow | undefined;
-  }
 
   getById(qitemId: QitemId): QueueItem | null {
-    const row = this.rowById(qitemId);
+    const row = this.items.itemById(qitemId);
     if (!row) return null;
     const item = this.rowToItem(row);
     // OPR.0.5.6.14 — the row FACE answers "did it reach them" in one read for
@@ -3501,97 +3515,25 @@ export class QueueRepository {
     return choice?.kind === "fallback" ? describeReplyToFallback(choice) : null;
   }
 
-  /** Read a text-indexed UTC-day superset, then sort by instant. Unreadable times
-   * can fill the text window and hide readable rows, requiring the full ordering. */
-  private createdRows(conditions: string[], params: unknown[], columns: string, limit: number, activeFirst: boolean): QueueItemRow[] {
-    const active = "state IN ('pending', 'in-progress', 'blocked')";
-    const order = "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
-    const full = (clauses: string[], n: number, first = false): QueueItemRow[] => {
-      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-      const prefix = first ? `CASE WHEN ${active} THEN 0 ELSE 1 END, ` : "";
-      return this.db.prepare(`SELECT ${columns} FROM queue_items ${where} ORDER BY ${prefix}${order} LIMIT ?`).all(...params, n) as QueueItemRow[];
-    };
-    if (!this.hasCreatedIndex || !Number.isSafeInteger(limit) || limit <= 0) return full(conditions, limit, activeFirst);
-    if (conditions.includes("state IN ()")) return [];
-    const bounded = (clauses: string[], n: number): QueueItemRow[] => {
-      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-      const candidateWhere = clauses.length ? `${where} AND` : "WHERE";
-      const rows = this.db.prepare(`WITH text_window AS (
-          SELECT ts_created FROM queue_items INDEXED BY idx_queue_items_ts_created ${where} ORDER BY ts_created DESC LIMIT ?
-        ), floor AS (SELECT substr(min(ts_created), 1, 10) AS day, count(*) AS text_rows FROM text_window),
-        candidates AS (
-          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created >= (SELECT day FROM floor)
-          UNION ALL
-          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created < '0' AND ts_created < (SELECT day FROM floor)
-        )
-        SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
-        ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as Array<QueueItemRow & { __created_text_rows: number }>;
-      const missable = rows.length > 0 && rows[0]!.__created_text_rows === n
-        && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
-      return missable ? full(clauses, n) : rows;
-    };
-    return this.db.transaction(() => {
-      if (!activeFirst) return bounded(conditions, limit);
-      const first = bounded([...conditions, active], limit);
-      const remaining = limit - first.length;
-      return remaining > 0 ? [...first, ...bounded([...conditions, `NOT (${active})`], remaining)] : first;
-    })();
-  }
-
   list(opts: QueueListOptions & { compact: true }): CompactQueueItem[];
   list(opts?: QueueListOptions & { compact?: false }): QueueItem[];
   list(opts?: QueueListOptions): Array<QueueItem | CompactQueueItem>;
   list(opts?: QueueListOptions): Array<QueueItem | CompactQueueItem> {
     const limit = opts?.limit ?? 100;
-    const conditions: string[] = [];
-    const params: unknown[] = [];
     if (opts?.tag) {
-      // OF-117: a row whose tags are not JSON is not a match (json_each would throw "malformed JSON" for every row of the listing).
-      conditions.push("json_valid(queue_items.tags) AND EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)");
-      params.push(opts.tag);
-      // OF-168: a row whose tags are damaged cannot say whether it carries this tag, so the listing cannot match it. Which rows match
-      // is unchanged; the rows whose tag text names the tag are NAMED in the log so the listing does not read as complete.
       const unreadable = this.items.damagedTaggedItems({ tags: [opts.tag] }).map((row) => row.qitemId);
       const tag = opts.tag;
       nameRowsThrottled(`queue-list:${tag}`, unreadable, (due, total) => {
         console.error(`[queue] list --tag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
       });
     }
-
-    if (opts?.rig) {
-      const escaped = opts.rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
-      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
-      params.push(`%@${escaped}`, `%@${escaped}`);
-    }
-    if (opts?.asSession) {
-      conditions.push("(destination_session = ? OR source_session = ?)");
-      params.push(opts.asSession, opts.asSession);
-    }
-    if (opts?.activeOnly && !opts?.state) {
-      conditions.push("state IN ('pending', 'in-progress', 'blocked')");
-    }
-    if (opts?.destinationSession) {
-      conditions.push("destination_session = ?");
-      params.push(opts.destinationSession);
-    }
-    if (opts?.sourceSession) {
-      conditions.push("source_session = ?");
-      params.push(opts.sourceSession);
-    }
-    if (opts?.state) {
-      const states = Array.isArray(opts.state) ? opts.state : [opts.state];
-      const placeholders = states.map(() => "?").join(", ");
-      conditions.push(`state IN (${placeholders})`);
-      params.push(...states);
-    }
-    if (opts?.targetRepo && this.hasTargetRepoColumn) {
-      conditions.push("target_repo = ?");
-      params.push(opts.targetRepo);
-    }
-
-    const columns = opts?.compact ? this.compactColumns() : "*";
-    const useActiveFirst = !!(opts?.rig || opts?.asSession || opts?.activeOnly);
-    const rows = this.createdRows(conditions, params, columns, limit, useActiveFirst);
+    const rows = this.items.createdItems({
+      states: opts?.state ? (Array.isArray(opts.state) ? opts.state : [opts.state]) : undefined,
+      activeOnly: !!opts?.activeOnly, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
+      involving: opts?.asSession, rig: opts?.rig, tag: opts?.tag, targetRepo: opts?.targetRepo,
+      attention: false, limit, activeFirst: !!(opts?.rig || opts?.asSession || opts?.activeOnly),
+      boundedCreatedWindow: this.hasCreatedIndex,
+    }, opts?.compact ? "compact" : "full");
     const items = rows.map((r) => {
       const item = this.rowToItem(r, !opts?.compact, "mark");
       const ledger = this.deliveryOutcomeFor(item.qitemId);
@@ -3640,7 +3582,7 @@ export class QueueRepository {
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
     return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).map((receipt) => ({
-      ...this.rowToItem(this.rowById(receipt.qitemId)!, true, "mark"), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
+      ...this.rowToItem(this.items.itemById(receipt.qitemId)!, true, "mark"), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
     })));
   }
 
@@ -3656,51 +3598,16 @@ export class QueueRepository {
       ? Array.isArray(opts.state) ? opts.state : [opts.state]
       : ["pending" as QueueState, "in-progress" as QueueState, "blocked" as QueueState];
 
-    // Compose the WHERE clause: state-set + attention predicate +
-    // optional scope filters (mirrors list() composition so
-    // `attention=1` query params remain composable with
-    // destinationSession/sourceSession/targetRepo — guard re-verify
-    // qitem-20260518192210 BLOCKER 1).
-    const statePlaceholders = states.map(() => "?").join(", ");
-    // The attention predicate is EXACT in SQL (guard re-verify-3
-    // qitem-20260518193005 BLOCKER 1): is_human_seat_session evaluates
-    // the strict regex registered in the QueueRepository constructor.
-    // Malformed rows that would have slipped through a LIKE superset
-    // (e.g., 'human-@kernel' — empty name segment) are rejected at
-    // the SQL stage, BEFORE LIMIT, so they cannot saturate the LIMIT
-    // window and hide valid attention items.
-    // OPR.0.4.4.19 FR-6 — the attention predicate gains the leg-1 park
-    // clause: a qitem parked as state=blocked on a HUMAN-seat blocker is a
-    // decision the human owes. Blocking on another qitem (today's shipped
-    // usage) does NOT match — is_human_seat_session rejects qitem ids.
-    const conditions: string[] = [
-      `state IN (${statePlaceholders})`,
-      `(
-        is_human_seat_session(destination_session) = 1
-        OR (state = 'blocked' AND is_human_seat_session(blocked_on) = 1)
-      )`,
-    ];
-    if (this.hasHumanIntentColumn) conditions.push("COALESCE(human_intent, 'decision') <> 'update'");
-    const params: unknown[] = [...states];
-    if (opts?.destinationSession) {
-      conditions.push("destination_session = ?");
-      params.push(opts.destinationSession);
-    }
-    if (opts?.sourceSession) {
-      conditions.push("source_session = ?");
-      params.push(opts.sourceSession);
-    }
-    if (opts?.targetRepo && this.hasTargetRepoColumn) {
-      conditions.push("target_repo = ?");
-      params.push(opts.targetRepo);
-    }
-    const rows = this.createdRows(conditions, params, "*", limit, false);
+    const rows = this.items.createdItems({
+      states, activeOnly: false, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
+      targetRepo: opts?.targetRepo, attention: true, limit, activeFirst: false, boundedCreatedWindow: this.hasCreatedIndex,
+    }, "full");
     return rows.map((r) => this.rowToItem(r, true, "mark"));
   }
 
   /** The compact listings' columns: the shared set plus the summary, which is short and is what people search for. */
   private compactColumns(): string {
-    return COMPACT_QUEUE_COLUMNS + (this.hasSummaryColumn ? ", summary" : "") + (this.hasHumanIntentColumn ? ", human_intent" : "");
+    return COMPACT_QUEUE_COLUMNS + (this.hasTargetRepoColumn ? ", target_repo" : "") + (this.hasSummaryColumn ? ", summary" : "") + (this.hasHumanIntentColumn ? ", human_intent" : "");
   }
 
   /**
@@ -3734,7 +3641,7 @@ export class QueueRepository {
       .sort((a, b) => a.due - b.due)
       .slice(0, opts?.limit ?? Number.POSITIVE_INFINITY)
       .map((d) => d.r);
-    const items = rows.map((r) => this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse"));
+    const items = rows.map((r) => this.rowToItem(recordOfRow(r, opts?.compact ? "compact" : "full"), !opts?.compact, opts?.damage ?? "refuse"));
     return opts?.compact ? items.map(compactRow) : items;
   }
 
@@ -3836,7 +3743,7 @@ export class QueueRepository {
     const out: QueueItem[] = [];
     const inboxByDestination = new Map<string, boolean>();
     for (const r of rows) {
-      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse");
+      const item = this.rowToItem(recordOfRow(r, opts?.compact ? "compact" : "full"), !opts?.compact, opts?.damage ?? "refuse");
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       if (ledger?.outcome === "posted") continue; // the receipt wins, always
       if (ledger?.outcome === "transport-failed") {
@@ -3963,8 +3870,7 @@ export class QueueRepository {
     // schema. Delivery projection is additive there: absence means no verdict,
     // never a list failure.
     if (!this.hasQueueTransitionsTable) return null;
-    const row = this.db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?")
-      .get(qitemId) as QueueItemRow | undefined;
+    const row = this.items.itemById(qitemId);
     if (!row) return null;
     // The delivery episode uses row fields, not the waiting/backstop view.
     // Keep this read fresh without repeating the caller's recovery-tag scan.
@@ -4159,14 +4065,14 @@ export class QueueRepository {
     return view;
   }
 
-  private handoffAdvisory(row: QueueItemRow): QueueItem["handoffAdvisory"] {
+  private handoffAdvisory(row: QueueListRecord): QueueItem["handoffAdvisory"] {
     // Generic updates can write handed-off and retain a previous handoff's owner
     // after reopening. Skip only when that owner still matches this closure.
-    if ((row.state === "handed-off" && matchesRecordedHandoffTarget(row.qitem_id, row.handed_off_to, row.closure_target)) || !isTerminalState(row.state)
-      || row.closure_reason !== "handed_off_to" || !row.closure_target) return undefined;
-    const target = row.closure_target;
+    if ((row.state === "handed-off" && matchesRecordedHandoffTarget(row.qitemId, row.handedOffTo, row.closureTarget)) || !isTerminalState(row.state)
+      || row.closureReason !== "handed_off_to" || !row.closureTarget) return undefined;
+    const target = row.closureTarget;
     try {
-      const successor = this.items.hasHandoffAdvisorySuccessor(row.qitem_id, target);
+      const successor = this.items.hasHandoffAdvisorySuccessor(row.qitemId, target);
       // A linked row may have handed on to another owner. Its current state
       // does not establish whether later hops still hold the work.
       if (successor) return undefined;
@@ -4192,25 +4098,25 @@ export class QueueRepository {
    * "mark" (the listings: list, listAttention, listDeliveredHumanUpdates, whoami's recent) serves the row with the damaged
    * column read as null AND `unreadable: [columns]` on it, so one damaged row never ends a listing for the rows beside it.
    */
-  private rowToItem(row: QueueItemRow, includeWaiting = true, damage: "refuse" | "mark" = "refuse"): QueueItem {
-    const columns = new RowColumnReader("queue_items", row.qitem_id);
+  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse"): QueueItem {
+    const columns = new RowColumnReader("queue_items", row.qitemId);
     const tags = columns.strings("tags", row.tags);
-    const chainOfRecord = columns.strings("chain_of_record", row.chain_of_record);
-    const humanQuestions = columns.json<HumanQuestion[]>("human_questions", row.human_questions);
-    const humanAnswers = columns.json<HumanAnswers>("human_answers", row.human_answers);
+    const chainOfRecord = columns.strings("chain_of_record", (row.projection === "full" ? row.chainOfRecord : null));
+    const humanQuestions = columns.json<HumanQuestion[]>("human_questions", (row.projection === "full" ? row.humanQuestions : null));
+    const humanAnswers = columns.json<HumanAnswers>("human_answers", (row.projection === "full" ? row.humanAnswers : null));
     if (damage === "refuse") columns.refuseIfDamaged();
     // S04 — derive the pickup receipt at the ONE shared projection point (list/show/overdue
     // all flow through here), so the park-vs-strand question is answered by the row face.
-    const meaningful = this.transitionLog.lastMeaningfulOf(row.qitem_id);
-    const waiting = includeWaiting ? this.waitingView(row.qitem_id) : null;
-    const activity = this.ownerActivity(row.destination_session);
+    const meaningful = this.transitionLog.lastMeaningfulOf(row.qitemId);
+    const waiting = includeWaiting ? this.waitingView(row.qitemId) : null;
+    const activity = this.ownerActivity(row.destinationSession);
     const pickup = derivePickup({
       state: row.state,
       lastMeaningfulAt: meaningful?.at,
       activity: activity?.activity,
       needsInput: activity?.needsInput.count,
-      claimedAt: row.claimed_at,
-      lastHeartbeat: row.last_heartbeat,
+      claimedAt: row.claimedAt?.at ?? null,
+      lastHeartbeat: row.lastHeartbeat?.at ?? null,
       postClaimMotionCount: 0, // this reader supplies the current meaningful timestamp
     }, this.settings);
     const handoffAdvisory = this.handoffAdvisory(row);
@@ -4218,45 +4124,45 @@ export class QueueRepository {
       ...(handoffAdvisory ? { handoffAdvisory } : {}),
       pickup,
       ...(waiting ? { waiting } : {}),
-      qitemId: row.qitem_id,
-      tsCreated: row.ts_created,
-      tsUpdated: row.ts_updated,
-      sourceSession: row.source_session,
-      destinationSession: row.destination_session,
+      qitemId: row.qitemId,
+      tsCreated: row.createdAt.text,
+      tsUpdated: row.updatedAt.text,
+      sourceSession: row.sourceSession,
+      destinationSession: row.destinationSession,
       state: row.state as QueueState,
       priority: row.priority as QueuePriority,
       tier: row.tier,
       tags,
       ...(columns.unreadable.length > 0 ? { unreadable: columns.unreadable } : {}),
-      blockedOn: row.blocked_on,
-      handedOffTo: row.handed_off_to,
-      handedOffFrom: row.handed_off_from,
-      expiresAt: row.expires_at,
+      blockedOn: row.blockedOn,
+      handedOffTo: row.handedOffTo,
+      handedOffFrom: row.handedOffFrom,
+      expiresAt: (row.expiresAt?.text ?? null),
       chainOfRecord,
-      body: row.body ?? "",
+      body: (row.projection === "full" ? row.body : null) ?? "",
       // OPR.0.4.1.18: summary present only when migration 044 has applied;
       // legacy/minimal fixtures supply rows where summary is undefined → null.
       summary: row.summary ?? null,
       // OPR.0.4.4.19 FR-5: evidence_ref present only when migration 048 has
       // applied; legacy fixtures degrade to null.
-      evidenceRef: row.evidence_ref ?? null,
-      humanIntent: row.human_intent ?? null,
-      humanDetail: row.human_detail ?? null,
-      replyTo: row.reply_to ?? null,
+      evidenceRef: (row.projection === "full" ? row.evidenceRef : null) ?? null,
+      humanIntent: row.humanIntent ?? null,
+      humanDetail: (row.projection === "full" ? row.humanDetail : null) ?? null,
+      replyTo: (row.projection === "full" ? row.replyTo : null) ?? null,
       humanQuestions,
       humanAnswers,
-      closureReason: row.closure_reason as ClosureReason | null,
-      closureTarget: row.closure_target,
-      closureRequiredAt: row.closure_required_at,
-      claimedAt: row.claimed_at,
-      lastNudgeAttempt: row.last_nudge_attempt,
-      lastNudgeResult: presentedNudgeResult(row.last_nudge_result, row.claimed_at),
-      lastNudgeWireResult: row.last_nudge_result,
-      lastHeartbeat: row.last_heartbeat,
+      closureReason: row.closureReason as ClosureReason | null,
+      closureTarget: row.closureTarget,
+      closureRequiredAt: (row.closureRequiredAt?.text ?? null),
+      claimedAt: (row.claimedAt?.text ?? null),
+      lastNudgeAttempt: (row.lastNudgeAttempt?.text ?? null),
+      lastNudgeResult: presentedNudgeResult(row.lastNudgeResult, (row.claimedAt?.text ?? null)),
+      lastNudgeWireResult: row.lastNudgeResult,
+      lastHeartbeat: (row.lastHeartbeat?.text ?? null),
       resolution: row.resolution,
       // PL-007: target_repo present only when migration 038 has applied;
       // older test fixtures supply legacy rows where target_repo is undefined.
-      targetRepo: row.target_repo ?? null,
+      targetRepo: row.targetRepo ?? null,
     };
   }
 }
