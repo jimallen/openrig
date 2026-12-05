@@ -12,7 +12,7 @@ export class SqliteBundleInstallFacts implements BundleInstallFacts {
   constructor(private readonly db: Database.Database, private readonly inventory: SeatInventory) {}
 
   contextOf(rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld): BundleInstallContext {
-    const running = makeRunningSessionCounter(new SqliteRunningNameFacts(this.db), this.inventory, lifecycleHeld);
+    const running = makeRunningSessionCounter(new SqliteRunningNameFacts(this.db, this.db), this.inventory, lifecycleHeld);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(this.db));
     const unarchived = new Set(rigs.findUnarchivedRigsByName(rigName).map(rig => rig.id));
     return bundleInstallContextFromRows(rigName, offered, rigs.findRigsByName(rigName), unarchived, running,

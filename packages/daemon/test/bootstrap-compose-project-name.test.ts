@@ -36,7 +36,7 @@ describe("bootstrap Compose project identity", () => {
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
         runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       }));
@@ -141,7 +141,7 @@ edges: []
       const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
         db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
         runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       }));

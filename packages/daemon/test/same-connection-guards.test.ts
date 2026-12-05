@@ -1,4 +1,3 @@
-import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
@@ -164,7 +163,6 @@ function on(db: DB) {
   const eventBus = new EventBus(db, eventLog);
   return {
     db,
-    runningNameFacts: new SqliteRunningNameFacts(db),
     endpoints: new SqliteNativeEndpoints(db),
     rigRepo,
     sessionRecords,
@@ -388,18 +386,6 @@ const ROWS: Row[] = [
     act: (db, other) => new RigSpecExporter({ ...on(db), rigRepo: on(other).rigRepo }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
     act: (db, other) => new SqliteRigRecords(db, on(other).rigRepo) },
-  { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: runningNameFacts must share the same db handle",
-    act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), runningNameFacts: new SqliteRunningNameFacts(other) })) },
-  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: runningNameFacts must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
-      ...on(db), seatEffortReads: new SqliteSeatReader(db), projectionManifest: new SqliteProjectionManifest(db),
-      nodeLauncher: partial<NodeLauncher>({ db }), runningNameFacts: new SqliteRunningNameFacts(other) })) },
-  { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: runningNameFacts must share the same db handle",
-    act: (db, other) => new BootstrapOrchestrator(partial<BootstrapDeps>({ ...on(db),
-      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      runningNameFacts: new SqliteRunningNameFacts(other) })) },
   { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },

@@ -89,7 +89,7 @@ describe("RigInstantiator", () => {
     const tmux = opts?.tmux ?? mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    return new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
+    return new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
   }
 
   it("valid spec -> rig created with correct name", async () => {
@@ -266,7 +266,7 @@ describe("RigInstantiator", () => {
     const otherDb = setupDb();
     const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const tmux = mockTmux();
-    expect(() => new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db),
+    expect(() => new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db),
       db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       preflight: new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" }),
@@ -279,7 +279,7 @@ describe("RigInstantiator", () => {
     const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const tmux = mockTmux();
     const otherPreflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: async () => "" });
-    expect(() => new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db),
+    expect(() => new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       preflight: otherPreflight,
@@ -553,7 +553,7 @@ describe("RigInstantiator", () => {
     });
 
     const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
-    const inst = new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
+    const inst = new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
     const result = await inst.instantiate(validSpec());
 
     expect(result.ok).toBe(true);

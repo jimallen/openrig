@@ -69,7 +69,7 @@ const legacyResult = await legacy.check({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 const db = {};
-const bootstrap = new BootstrapOrchestrator({ runningNameFacts: { sharesConnectionWith: (handle: unknown) => handle === db, countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator({ runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
   db, inventory: refusingSeatInventory(), rigRepo: { sharesConnectionWith: (handle: unknown) => handle === db }, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { sharesConnectionWith: (handle: unknown) => handle === db }, installExecutor: { db }, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db }, fsOps,

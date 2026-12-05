@@ -84,7 +84,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   const guard = () => checkRunningNameGuard({
     findRigsByName: (n) => new RigRepository(new SqliteRigRepositoryRecords(db)).findRigsByName(n),
-    countRunningSessions: makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db)),
+    countRunningSessions: makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db)),
   }, RIG);
 
   beforeEach(() => { db = createFullTestDb(); setup = createTestApp(db); nodeIds.length = 0; });
@@ -92,7 +92,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   it("all eight seats confirmed gone: the guard passes, the rig reads stopped in ps and in the bundle install context", () => {
     rigId = seed(Array(8).fill("missing"));
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(0);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(0);
     expect(guard()).toEqual({ ok: true });
     // ps already honoured the verdict (Slice-05 D5); pinned here so the two readings cannot drift apart again.
     const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId)!;
@@ -154,14 +154,14 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   it("a node whose lifecycle lease is held keeps counting, however applicable its session_missing verdict", () => {
     rigId = seed(Array(8).fill("missing"));
     const held = new Set([nodeIds[3]!]);
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(1);
     const verdict = checkRunningNameGuard({
       findRigsByName: (n) => new RigRepository(new SqliteRigRepositoryRecords(db)).findRigsByName(n),
-      countRunningSessions: makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db), (id) => held.has(id)),
+      countRunningSessions: makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db), (id) => held.has(id)),
     }, RIG);
     expect(verdict.ok).toBe(false);
     held.clear();
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(0);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(0);
     // The adapter-side reader: a guard that holds the node counts it; an adapter with no guard excuses nothing extra.
     expect(lifecycleHeldOf(undefined)).toBeUndefined();
     expect(lifecycleHeldOf({ deliveryGuard: { lifecycleHeld: (id) => id === nodeIds[0] } })!(mintNodeId(nodeIds[0]!))).toBe(true);
@@ -222,19 +222,19 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
     // ids order the rows: 'a-old' sorts before the seeded 's-...' row, so the seeded row is the newest.
     db.prepare("UPDATE sessions SET id = 'a-old' WHERE id = 's-old'").run();
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
   });
 
   it("a newest row that is not running excuses nothing: an older running row counts even with a session_missing verdict on file", () => {
     rigId = seed(Array(8).fill("missing"));
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(`s-${RIG}-0`);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('a-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
   });
 
   it("one seat still verified live among seven gone: still RUNNING, counting exactly the live seat", () => {
     rigId = seed(["missing", "missing", "missing", "verified", "missing", "missing", "missing", "missing"]);
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
     const verdict = guard();
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.runningRig).toMatchObject({ id: rigId, runningSessionCount: 1 });
@@ -247,7 +247,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     ["a session_missing verdict observed before the current session was registered", "before_session"],
   ])("a seat the daemon cannot observe is NOT dead: %s", (_label, kind) => {
     rigId = seed(Array(8).fill(kind));
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(8);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(8);
     const verdict = guard();
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.code).toBe("rig_name_running");
@@ -255,7 +255,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   it("a mixed rig (seven confirmed gone, one unobservable) still blocks: the unobservable seat may be alive", () => {
     rigId = seed(["missing", "missing", "missing", "missing", "unavailable", "missing", "missing", "missing"]);
-    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
+    expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
     expect(guard().ok).toBe(false);
   });
   // OF-287 review F4/F5: the refusal's commands are pasted into a shell, and the recorded install folder comes from the caller.
@@ -265,7 +265,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     it("F4: a rig whose name has a space: 'rig up <name> --existing' pasted into a shell is four words, the name one of them (spec and bundle routes)", () => {
       const { id, repo } = seedNamed("my rig");
       for (const bundle of [undefined, { targetRoot: "/t/x", canonicalTargetRoot: "/t/x", installRootOf: () => null }]) {
-        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db), repo, "my rig", [mintRigId(id)], bundle)!;
+        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db, db), repo, "my rig", [mintRigId(id)], bundle)!;
         const command = commandIn(refusal.message, "rig up", " --existing");
         expect(shellArgv(command.slice("rig ".length))).toEqual(["up", "my rig", "--existing"]);
         expect(refusal.message).toContain(`\`${command}\``); // the command holds a quote, so it is set off in backticks
@@ -275,7 +275,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     it("F4: a plain rig name and a plain path stay bare: the wording of every existing refusal is unchanged", () => {
       const { id, repo } = seedNamed("workshop");
       db.prepare("UPDATE rigs SET install_root = ? WHERE id = ?").run("/t/a-b_c.d/x", id); // so base reads it from the table too: this row is green at base
-      const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db), repo, "workshop", [mintRigId(id)], { targetRoot: "/t/a-b_c.d/x", canonicalTargetRoot: "/t/a-b_c.d/x", installRootOf: () => "/t/a-b_c.d/x" })!;
+      const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db, db), repo, "workshop", [mintRigId(id)], { targetRoot: "/t/a-b_c.d/x", canonicalTargetRoot: "/t/a-b_c.d/x", installRootOf: () => "/t/a-b_c.d/x" })!;
       expect(refusal.resolutions).toEqual([
         "Resume it on its own conversations: 'rig up workshop --existing'.",
         `Archive it first with 'rig archive ${id}', then install into a new or empty --target.`,
@@ -286,7 +286,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     it("F4: a target that starts with '=' or holds $, backtick, ; or a newline is one inert word when pasted", () => {
       const { id, repo } = seedNamed("workshop");
       for (const dir of ["=rig/x", "/t/$HOME/`id`;x", "/t/a\nb", "/t/a&b|c(d)"]) {
-        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db), repo, "workshop", [mintRigId(id)], { targetRoot: dir, canonicalTargetRoot: dir, installRootOf: () => dir })!;
+        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db, db), repo, "workshop", [mintRigId(id)], { targetRoot: dir, canonicalTargetRoot: dir, installRootOf: () => dir })!;
         const line = refusal.resolutions.find((r) => r.includes("rig up <bundle> --target"))!;
         expect(shellArgv(commandIn(line, "rig up <bundle> ", " --on-existing fresh").replace("rig up <bundle> ", ""))).toEqual(["--target", dir, "--on-existing", "fresh"]);
         if (dir.startsWith("=")) expect(line).toContain("--target '=rig/x' "); // zsh rewrites a bare =word to a path
@@ -298,7 +298,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n-id', 'rig 1', 'crew.a', 'terminal', '/tmp')").run();
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-id', 'n-id', 'crew-a@idrig', 'running', '2026-11-10 12:00:00')").run();
       for (const bundle of [undefined, { targetRoot: "/t/x", canonicalTargetRoot: "/t/x", installRootOf: () => null }]) {
-        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db), new RigRepository(new SqliteRigRepositoryRecords(db)), "idrig", [mintRigId("rig 1")], bundle)!;
+        const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db, db), new RigRepository(new SqliteRigRepositoryRecords(db)), "idrig", [mintRigId("rig 1")], bundle)!;
         const command = commandIn(refusal.message, "rig archive", "'rig 1'");
         expect(shellArgv(command.slice("rig ".length))).toEqual(["archive", "rig 1"]);
       }
@@ -315,7 +315,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     const wordsOf = (command: string, lead: string) => shellArgv(command.slice(lead.length)); // "<bundle>" is a redirect in a shell, so the lead is dropped
     const gone = (dir: string, recorded: string | null = dir) => {
       const { id, repo } = seedNamed("workshop");
-      return { id, refusal: goneGenerationRefusal(new SqliteRunningNameFacts(db), repo, "workshop", [mintRigId(id)], { targetRoot: dir, canonicalTargetRoot: dir, installRootOf: () => recorded })! };
+      return { id, refusal: goneGenerationRefusal(new SqliteRunningNameFacts(db, db), repo, "workshop", [mintRigId(id)], { targetRoot: dir, canonicalTargetRoot: dir, installRootOf: () => recorded })! };
     };
 
     it("nits: every command in a resolution line is delimited, and pasted alone is exactly its own words with no second command", () => {
@@ -362,7 +362,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
       const { id, repo } = seedNamed("workshop");
       expect(repo.getRigInstallRoot(mintRigId(id))).toBeNull(); // the table records nothing; only the supplied reader knows the folder
       const asked: string[] = [];
-      const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db), repo, "workshop", [mintRigId(id)], {
+      const refusal = goneGenerationRefusal(new SqliteRunningNameFacts(db, db), repo, "workshop", [mintRigId(id)], {
         targetRoot: "/t/b", canonicalTargetRoot: "/t/b", installRootOf: (rigId) => { asked.push(rigId); return "/t/recorded"; },
       })!;
       expect(asked).toEqual([id]);

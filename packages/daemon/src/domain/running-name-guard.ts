@@ -74,8 +74,6 @@ export interface RunningNameFacts {
   runningSessions(rigId: RigId): RunningSessionFact[];
   /** Distinct session and binding names; callers must not depend on ordering. */
   sessionNames(rigId: RigId): string[];
-  /** Transitional guard for the read used inside the rig creation transaction. */
-  sharesConnectionWith(handle: unknown): boolean;
 }
 
 /** OF-287: the refusal for a plain import over a rig whose seats all lost their terminals while their rows still read `running`.

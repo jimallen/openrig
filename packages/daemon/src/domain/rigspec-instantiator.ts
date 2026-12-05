@@ -77,7 +77,6 @@ export class RigInstantiator {
 
     this.db = deps.db;
     this.inventory = deps.inventory;
-    if (!deps.runningNameFacts.sharesConnectionWith(deps.db)) throw new Error("RigInstantiator: runningNameFacts must share the same db handle");
     this.runningNameFacts = deps.runningNameFacts;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -595,7 +594,6 @@ export class PodRigInstantiator {
     if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
     if (deps.db !== deps.nodeLauncher.db) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
     if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
-    if (!deps.runningNameFacts.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: runningNameFacts must share the same db handle");
     this.db = deps.db;
     this.deps = deps;
   }

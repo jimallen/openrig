@@ -438,7 +438,7 @@ export function createTestApp(
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   const exec: ExecFn = async () => "";
   const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
-  const rigInstantiator = new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: rigSpecPreflight });
+  const rigInstantiator = new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: rigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
@@ -485,7 +485,7 @@ export function createTestApp(
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, { ...bundleIo, settings: openSettingsStore(), host: bootstrapHost, fileIo: createNodeFileIo() }),
     db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,

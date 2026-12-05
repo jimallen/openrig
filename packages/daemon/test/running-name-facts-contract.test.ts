@@ -29,7 +29,6 @@ class FakeRunningNameFacts implements RunningNameFacts {
   close() { this.closed = true; }
   breakQueries() { this.broken = true; }
   private check() { if (this.closed || this.broken) throw new Error("unavailable"); }
-  sharesConnectionWith(handle: unknown) { return handle === this; }
   countStoredRunningSessions(rig: typeof rigA): number {
     this.check(); return sessions.filter(s => rigOf.get(s.nodeId) === rig && s.status === "running").length;
   }
@@ -51,7 +50,7 @@ function sqliteHarness() {
   const node = db.prepare("INSERT INTO nodes VALUES (?, ?)"); for (const [id, rig] of rigOf) node.run(id, rig);
   const session = db.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)"); for (const s of sessions) session.run(s.id, s.nodeId, s.name, s.status);
   const binding = db.prepare("INSERT INTO bindings VALUES (?, ?)"); binding.run(nodeA, "bound"); binding.run(nodeB, "shared"); binding.run(nodeC, "foreign"); binding.run(nodeA, null);
-  return { db, facts: new SqliteRunningNameFacts(db), close: () => db.close(), breakQueries: () => { db.exec("DROP TABLE sessions"); } };
+  return { db, facts: new SqliteRunningNameFacts(db, db), close: () => db.close(), breakQueries: () => { db.exec("DROP TABLE sessions"); } };
 }
 function fakeHarness() { const facts = new FakeRunningNameFacts(); return { facts, close: () => facts.close(), breakQueries: () => facts.breakQueries() }; }
 
@@ -65,14 +64,26 @@ describe.each([["SQLite", sqliteHarness], ["fake", fakeHarness]] as const)("runn
 
 it("the SQLite facts see a session inserted inside their caller's transaction", () => {
   const h = sqliteHarness();
+  const other = sqliteHarness();
   try {
-    expect(h.facts.sharesConnectionWith(h.db)).toBe(true);
-    expect(h.facts.sharesConnectionWith({})).toBe(false);
     h.db.transaction(() => {
       h.db.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)").run("04", nodeB, "transactional", "running");
       expect(h.facts.countStoredRunningSessions(rigA)).toBe(3);
+      expect(other.facts.countStoredRunningSessions(rigA)).toBe(2);
       expect(h.facts.runningSessions(rigA)).toEqual(expect.arrayContaining([{ id: "04", nodeId: nodeB, newestId: "04" }]));
       expect(h.facts.sessionNames(rigA)).toContain("transactional");
     })();
-  } finally { h.close(); }
+  } finally { other.close(); h.close(); }
+});
+
+it("running-name facts expose no connection identity to the domain", () => {
+  const h = sqliteHarness();
+  try { expect("sharesConnectionWith" in h.facts).toBe(false); } finally { h.close(); }
+});
+
+it("the SQLite facts adapter refuses a different owning connection", () => {
+  const h = sqliteHarness();
+  const other = sqliteHarness();
+  try { expect(() => new SqliteRunningNameFacts(other.db, h.db)).toThrow("running-name facts must share the owning database connection"); }
+  finally { other.close(); h.close(); }
 });

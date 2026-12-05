@@ -17,7 +17,7 @@ const entries = [
 
 function facts(rows: ReturnType<RunningNameFacts["runningSessions"]>): RunningNameFacts {
   const unexpected = () => { throw new Error("unexpected running-name facts read"); };
-  return { runningSessions: () => rows, countStoredRunningSessions: unexpected, sessionNames: unexpected, sharesConnectionWith: () => false };
+  return { runningSessions: () => rows, countStoredRunningSessions: unexpected, sessionNames: unexpected };
 }
 
 describe("running-name counter with in-memory facts", () => {

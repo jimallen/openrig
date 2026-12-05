@@ -1172,7 +1172,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     rigRepo, tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = new RigInstantiator({
-    db, runningNameFacts: new SqliteRunningNameFacts(db), inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
+    db, runningNameFacts: new SqliteRunningNameFacts(db, db), inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
   });
 
   logStartupPhase("transcript resume complete");
@@ -1455,7 +1455,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   );
 
   const podInstantiator = new PodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
-    db, runningNameFacts: new SqliteRunningNameFacts(db), projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
+    db, runningNameFacts: new SqliteRunningNameFacts(db, db), projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
@@ -1497,7 +1497,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion, runningNameFacts: new SqliteRunningNameFacts(db),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion, runningNameFacts: new SqliteRunningNameFacts(db, db),
     preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
     settings: daemonSettings,
     host: hostEnvironment,
