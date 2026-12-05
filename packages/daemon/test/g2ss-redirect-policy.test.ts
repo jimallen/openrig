@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { expect, it } from "vitest";
-import { guidedRedirectPolicy, redirectPolicyFetch, safeCredentialFetch, verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
+import { guidedRedirectPolicy, redirectPolicyFetch, responseWithheldReason, safeCredentialFetch, verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { carriesGuidance } from "../src/domain/refusal-guidance.js";
 
 async function listen(server: Server): Promise<string> {
@@ -143,4 +143,48 @@ it("returns a non-redirect injected stream without reading absent headers", asyn
   const response = await redirectPolicyFetch(transport, { stopAt: () => { calls++; return Promise.resolve(true); } })("http://example.test/stream");
   expect(response).toBe(stream);
   expect(calls).toBe(0);
+});
+
+it("retains the no-policy invalid URL error from the verified builder", async () => {
+  await expect(verifiedHomeFetch()("not a url")).rejects.toMatchObject({ name: "TypeError", message: "Invalid URL", code: "ERR_INVALID_URL" });
+});
+
+it("never silently drops the body of a Request under a redirect policy", async () => {
+  let calls = 0;
+  const transport: typeof fetch = () => { calls++; return Promise.resolve(new Response("{}")); };
+  const request = new Request("http://example.test/", { method: "POST", body: "preserve me" });
+  await expect(redirectPolicyFetch(transport, guidedRedirectPolicy)(request)).rejects.toThrow("A protected Request body must be supplied explicitly");
+  expect(calls).toBe(0);
+});
+
+it("retains the withheld reason after a cross-origin redirect under policy", async () => {
+  const second = createServer((_request, response) => { response.writeHead(401); response.end("{}"); });
+  const secondUrl = await listen(second);
+  const first = createServer((_request, response) => { response.writeHead(302, { location: `${secondUrl}/next` }); response.end("{}"); });
+  const firstUrl = await listen(first);
+  try {
+    const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true }, guidedRedirectPolicy)(firstUrl, { headers: { authorization: "Bearer synthetic" } });
+    expect(response.status).toBe(401);
+    expect(responseWithheldReason(response)).toBe("cross-origin-redirect");
+    await response.text();
+  } finally { await close(first); await close(second); }
+});
+
+it.each(["verified", "safe-custom"] as const)("%s uncredentialed transport applies the redirect policy", async (kind) => {
+  const seen: string[] = [];
+  const transport: typeof fetch = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    seen.push(url);
+    if (init?.redirect !== "manual") {
+      seen.push(new URL("/next", url).toString());
+      return Promise.resolve(new Response("followed"));
+    }
+    return Promise.resolve(new Response('{"what_to_do":"Reconnect."}', { status: 302, headers: { location: "/next" } }));
+  };
+  const fetchPolicy = kind === "verified" ? verifiedHomeFetch(transport, { ownedByCurrentUser: () => true }, guidedRedirectPolicy)
+    : safeCredentialFetch(transport, undefined, { redirectPolicy: guidedRedirectPolicy });
+  const result = await fetchPolicy("http://example.test/first");
+  expect(result.status).toBe(302);
+  expect(await result.json()).toEqual({ what_to_do: "Reconnect." });
+  expect(seen).toEqual(["http://example.test/first"]);
 });

@@ -267,29 +267,34 @@ var guidedRedirectPolicy = {
     }
   }
 };
+function requestHeaderSource(input, init) {
+  return init.headers ?? (input instanceof Request ? input.headers : void 0);
+}
 function redirectPolicyFetch(transport, policy) {
-  return (input, init = {}) => {
+  return async (input, init = {}) => {
+    if (input instanceof Request && input.body !== null && init.body === void 0) throw new TypeError("A protected Request body must be supplied explicitly");
+    const source = requestHeaderSource(input, init);
     let firstHop = true;
     return followRedirects(input, init, (url, options, headers) => {
-      const hopHeaders = firstHop && init.headers !== void 0 ? init.headers : headers;
+      const hopHeaders = firstHop && source !== void 0 ? source : headers;
       firstHop = false;
       return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
-    }, transport, policy);
+    }, transport, new Headers(source), policy);
   };
 }
 function credentialFetch(fallback, ownership, locality, trustLoopback = false, policy) {
   return async (input, init = {}) => {
-    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
+    const initialUrl = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const headers = new Headers(requestHeaderSource(input, init));
     if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
       return policy ? redirectPolicyFetch(fallback, policy)(input, init) : fallback(input, init);
     }
     if (input instanceof Request && input.body !== null && init.body === void 0) throw new TypeError("A protected Request body must be supplied explicitly");
-    return followRedirects(input, init, (url, options, hopHeaders) => connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, policy, true);
+    return followRedirects(input, init, (url, options, hopHeaders) => connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, headers, policy, true, initialUrl);
   };
 }
-async function followRedirects(input, init, hop, fallback, policy, credentialed = false) {
-  let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-  const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
+async function followRedirects(input, init, hop, fallback, headers, policy, credentialed = false, initialUrl) {
+  let url = initialUrl ?? new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   let options = {
     ...init,
     method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),

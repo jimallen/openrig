@@ -101,36 +101,44 @@ export const guidedRedirectPolicy: RedirectPolicy = {
 
 type RedirectHop = (url: URL, options: RequestInit, headers: Headers) => Promise<Response>;
 
+/** Read the outgoing collection once; the loop receives the already-built copy. */
+function requestHeaderSource(input: string | URL | Request, init: RequestInit): RequestInit["headers"] {
+  return init.headers ?? (input instanceof Request ? input.headers : undefined);
+}
+
 /** A raw transport joins the same redirect loop using one manual hop at a time. */
 export function redirectPolicyFetch(transport: typeof fetch, policy: RedirectPolicy): typeof fetch {
-  return (input, init = {}) => {
+  return async (input, init = {}) => {
+    if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
+    const source = requestHeaderSource(input, init);
     let firstHop = true;
     return followRedirects(input, init, (url, options, headers) => {
       // Preserve the caller's header representation for an injected first hop; subsequent hops use the stripped header set.
-      const hopHeaders = firstHop && init.headers !== undefined ? init.headers : headers;
+      const hopHeaders = firstHop && source !== undefined ? source : headers;
       firstHop = false;
       return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
-    }, transport, policy);
+    }, transport, new Headers(source), policy);
   };
 }
 
 function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality,
   trustLoopback = false, policy?: RedirectPolicy): typeof fetch {
   return async (input, init = {}) => {
-    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    // Preserve the no-policy builder's URL validation and error shape even for uncredentialed calls.
+    const initialUrl = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const headers = new Headers(requestHeaderSource(input, init));
     if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
       return policy ? redirectPolicyFetch(fallback, policy)(input, init) : fallback(input, init);
     }
     if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
     return followRedirects(input, init, (url, options, hopHeaders) =>
-      connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, policy, true);
+      connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, headers, policy, true, initialUrl);
   };
 }
 
 async function followRedirects(input: string | URL | Request, init: RequestInit, hop: RedirectHop,
-  fallback: typeof fetch, policy?: RedirectPolicy, credentialed = false): Promise<Response> {
-  let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-  const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+  fallback: typeof fetch, headers: Headers, policy?: RedirectPolicy, credentialed = false, initialUrl?: URL): Promise<Response> {
+  let url = initialUrl ?? new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
     signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
   const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
