@@ -90,6 +90,11 @@ describe("createApp: a seat-message lane on another connection from the outbox i
     expect(attempt(compose(db, other, { seatMessages: new MessageStore(other), queuedMessages: new SqliteQueuedMessages(db) }))).toEqual({ refused: QUEUED_TEXT });
   });
 
+  it("queuedMessages on another connection is refused when no seatMessages is given (the D3 fallback builds the lane over the outbox)", () => {
+    const db = database();
+    expect(attempt(compose(db, db, { queuedMessages: new SqliteQueuedMessages(database()) }))).toEqual({ refused: QUEUED_TEXT });
+  });
+
   it("positive control: every port on one connection constructs, and both routes answer the live message", async () => {
     const db = database();
     openMessage(db, "c-live");
