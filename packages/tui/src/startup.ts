@@ -229,6 +229,7 @@ export class StartupController {
       try {
         await this.readRig(rigId, true);
       } catch (error) {
+        if (error instanceof DaemonRefusalError) throw error;
         // The launch response is known; only this later observation failed.
         this.state.notice = `${notice}\nStatus refresh unavailable: ${error instanceof Error ? error.message : String(error)}`;
         return;
