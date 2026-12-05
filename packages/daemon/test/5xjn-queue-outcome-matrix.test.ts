@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -21,6 +22,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 const questions = [{ id: "q", question: "Choose", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }];
+const baseline = JSON.parse(readFileSync(new URL("./fixtures/5xjn-queue-outcome-matrix.json", import.meta.url), "utf8")) as Record<string, string>;
 async function outcome(action: () => unknown): Promise<unknown> {
   try { return await action(); } catch (error) {
     if (!(error instanceof Error)) throw error;
@@ -66,7 +68,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
       const afterThrow = throwing.getById(throwRow.qitemId);
       db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = '2020-01-01T00:00:00.000Z', last_nudge_result = 'failed:fixture' WHERE qitem_id = ?").run(first.qitemId);
       const lists = { compact: repo.list({ compact: true }), overdue: repo.findOverdue({ compact: true, now: "2026-01-02T03:04:05.000Z" }), undelivered: repo.findUndelivered({ compact: true }), updates: repo.listDeliveredHumanUpdates({ limit: 10 }) };
-      expect(JSON.stringify({ errors, first, answer, direct, handoff, completed, claim, unclaim, released, throwingClaim, afterThrow, lists, calls })).toMatchSnapshot();
+      expect(JSON.stringify({ errors, first, answer, direct, handoff, completed, claim, unclaim, released, throwingClaim, afterThrow, lists, calls })).toBe(baseline[String(current)]);
     } finally { db.close(); }
   });
 });
