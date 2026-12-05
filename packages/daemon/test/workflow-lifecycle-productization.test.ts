@@ -13,7 +13,8 @@ import { buildExecutionView } from "../src/domain/execution-view.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
@@ -167,7 +168,7 @@ describe("S06 lifecycle productization", () => {
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));
   });
 
@@ -259,7 +260,7 @@ describe("S06 lifecycle productization", () => {
     expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
     const before = mutationCounts();
 
-    const restarted = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
+    const restarted = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
     const replay = await restarted.instantiate(input);
     expect(replay.replayed).toBe(true);
     expect(replay.instance.instanceId).toBe(left.instance.instanceId);

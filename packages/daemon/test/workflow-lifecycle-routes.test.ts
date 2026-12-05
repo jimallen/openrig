@@ -14,7 +14,8 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -55,7 +56,7 @@ describe("S06 lifecycle HTTP surface", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("eventBus" as never, bus);

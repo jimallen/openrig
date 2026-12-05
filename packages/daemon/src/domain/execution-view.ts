@@ -336,7 +336,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -417,7 +417,7 @@ function readLifecycleExecutions(db: Database.Database, items: ExecutionViewDeps
       sources: Array.isArray(binding["sources"]) ? binding["sources"] : [],
       dependencies: Array.isArray(binding["dependencies"]) ? binding["dependencies"] : [],
       graph_source: binding["graphSource"] ?? null,
-      reconciliation: inspectGraph(db, new WorkflowInstanceStore(workflowInstances), instanceId, specCache),
+      reconciliation: inspectGraph(new WorkflowInstanceStore(workflowInstances), instanceId, specCache),
       boundary_obligations: lifecycleObligations(workflowInstances, instanceId, binding,
         steps.filter((step) => typeof step["id"] === "string").map((step) => ({ id: String(step["id"]) })), frontier),
       frontier_packets: packets,
@@ -828,7 +828,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const wakeRead: WakeRead = (empty, read) => {
     try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

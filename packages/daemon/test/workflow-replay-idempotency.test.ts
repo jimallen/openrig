@@ -38,7 +38,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowInstanceError } from "../src/domain/workflow-instance-store.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -101,7 +102,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-replay-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

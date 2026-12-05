@@ -13,7 +13,8 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -180,8 +181,8 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { ...workflowStores(a), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo };
-    expect(() => new WorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
-    expect(() => new WorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
+    expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
+    expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();
     a.close(); b.close();
   });
 

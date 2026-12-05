@@ -15,7 +15,8 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
@@ -46,7 +47,7 @@ describe("workflow authored waiting re-presentation", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     tmp = mkdtempSync(join(tmpdir(), "workflow-authored-wait-"));
     specPath = join(tmp, "workflow.yaml");
     writeFileSync(specPath, AUTHORED_WAIT_SPEC);
@@ -98,7 +99,7 @@ describe("workflow authored waiting re-presentation", () => {
     const reconstructedBus = new EventBus(db, new SqliteRigEventLog(db));
     const reconstructedQueue = new QueueRepository(db, reconstructedBus, sqliteQueuePorts(db), { validateRig: () => true });
     reconstructedQueue.attachOutbox(new OutboxHandler(db), testOutboxPorts(reconstructedQueue.db).seatDirectory);
-    const reconstructed = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const reconstructed = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: reconstructedBus,
       queueRepo: reconstructedQueue,

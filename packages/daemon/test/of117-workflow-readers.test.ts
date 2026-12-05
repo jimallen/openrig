@@ -22,7 +22,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
@@ -69,7 +70,7 @@ beforeEach(() => {
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
   queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
   watchdogRepo = new WatchdogJobsRepository(db);
-  runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
+  runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
   tmp = mkdtempSync(join(tmpdir(), "of117-wf-"));
   specPath = join(tmp, "spec.yaml");
   writeFileSync(specPath, SPEC);

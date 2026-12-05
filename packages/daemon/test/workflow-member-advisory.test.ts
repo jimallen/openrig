@@ -1,3 +1,4 @@
+import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +19,8 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -310,7 +312,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     seedSeat(buildRigId, "acme-build", "dev", "cold1", { sessionStatus: null });
     seedSeat(buildRigId, "acme-build", "ops", "term1", { runtime: "terminal" });
     tmp = mkdtempSync(join(tmpdir(), "wf-fac3-advisory-"));
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {
@@ -495,15 +497,15 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
   // ---------- the probe unit surface ----------
 
   it("rigMemberExists: true for real/cold/terminal members; false for a typo member or an unknown rig", () => {
-    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-builder1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-cold1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "ops-term1@acme-build")).toBe(true);
-    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "dev-typo1@acme-build")).toBe(false);
-    expect(rigMemberExists(db, inventoryOver(db), "ghost-rig", "dev-x@ghost-rig")).toBe(false);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "acme-build", "dev-builder1@acme-build")).toBe(true);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "acme-build", "dev-cold1@acme-build")).toBe(true);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "acme-build", "ops-term1@acme-build")).toBe(true);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "acme-build", "dev-typo1@acme-build")).toBe(false);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "ghost-rig", "dev-x@ghost-rig")).toBe(false);
     // The compare is the DERIVED canonical coordinate — a raw string
     // that is not a coordinate of any member misses even when a session
     // by that raw name might exist (the Q5 one-string rule).
-    expect(rigMemberExists(db, inventoryOver(db), "acme-build", "not-a-coordinate")).toBe(false);
+    expect(rigMemberExists(new SqliteWorkflowRigDirectory(db), inventoryOver(db), "acme-build", "not-a-coordinate")).toBe(false);
   });
 
   // ---------- advisory-never-throw (VM-caught, run-1) ----------
@@ -538,11 +540,11 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
     const minimalBus = new EventBus(minimalDb, new SqliteRigEventLog(minimalDb));
     const minimalRepo = new QueueRepository(minimalDb, minimalBus, sqliteQueuePorts(minimalDb), { validateRig: () => true });
-    const minimalRuntime = new WorkflowRuntime({ ...workflowStores(minimalDb), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
+    const minimalRuntime = composeWorkflowRuntime({ ...workflowStores(minimalDb), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, inventory: inventoryOver(minimalDb), workflowSpecs: new SqliteWorkflowSpecs(minimalDb), eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that
     // makes this regression meaningful — if it ever stops throwing, the
     // test still passes but the precondition assert documents the seam).
-    expect(() => rigMemberExists(minimalDb, inventoryOver(minimalDb), "acme-build", "dev-typo1@acme-build")).toThrow();
+    expect(() => rigMemberExists(new SqliteWorkflowRigDirectory(minimalDb), inventoryOver(minimalDb), "acme-build", "dev-typo1@acme-build")).toThrow();
     const result = await minimalRuntime.instantiate({
       specPath: writeSpec("never-throw.yaml", TYPO_SPEC),
       rootObjective: "t",

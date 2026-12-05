@@ -25,7 +25,7 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 // commit, fan out events to subscribers + nudge next owner.
 
 import { workflowPlanningContext } from "./workflow-planning-context.js";
-import type Database from "better-sqlite3";
+import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { EventBus } from "./event-bus.js";
 import type { QueueRepository } from "./queue-repository.js";
 import type { PersistedEvent } from "./types.js";
@@ -139,12 +139,9 @@ export function workflowWaitWakeMessage(input: {
  * Shared by the projector (projection-time pins) and the runtime
  * facade (instantiate-time static pin checks).
  */
-export function nodeRuntimeOf(db: Database.Database, session: string, sessionNames: SessionNameLookup): string | null {
+export function nodeRuntimeOf(directory: WorkflowRigDirectory, session: string, sessionNames: SessionNameLookup): string | null {
   const latest = sessionNames.latest(session);
-  const row = latest
-    ? db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(latest.nodeId) as { runtime: string | null } | undefined
-    : undefined;
-  return row?.runtime ?? null;
+  return latest ? directory.nodeRuntime(latest.nodeId) : null;
 }
 
 export class WorkflowProjectorError extends Error {
@@ -215,7 +212,8 @@ export interface WorkflowAmbient {
 
 export class WorkflowProjector {
   constructor(
-    private readonly db: Database.Database,
+    /** The rigs, roles and node runtimes role resolution and the harness pins read (workspaces-pocg.9.52). */
+    private readonly rigDirectory: WorkflowRigDirectory,
     private readonly sessionNames: SessionNameLookup,
     private readonly inventory: SeatInventory,
     private readonly eventBus: EventBus,
@@ -240,20 +238,13 @@ export class WorkflowProjector {
     private readonly guidanceLibrary?: GuidanceInput["library"],
     private readonly ambient: WorkflowAmbient = {},
   ) {
-    if (!sessionNames.sharesConnectionWith(db)) {
-      throw new Error("WorkflowProjector: session names must read the same database connection as db");
-    }
-    if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
-      throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
-    }
-    // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
-    if (!inventory.sharesConnectionWith(db)) {
-      throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
-    }
+    // workspaces-pocg.9.52: the projector holds no connection. The runtime that builds it is composed at the edge
+    // (adapters/sqlite-workflow-composition.ts), which checks that the session names, the watchdog jobs, the inventory and this
+    // directory all read the runtime's own connection, so role resolution still reads assigned work inside the runtime's transaction.
   }
 
   private nodeRuntimeOf(session: string): string | null {
-    return nodeRuntimeOf(this.db, session, this.sessionNames);
+    return nodeRuntimeOf(this.rigDirectory, session, this.sessionNames);
   }
 
   /**
@@ -488,7 +479,7 @@ export class WorkflowProjector {
     // absorption guards above returned/threw for replays — guard B1's
     // zero-inventory-reads-on-replays pin holds by construction).
     // undefined for unbound instances (tier 3 does not exist for them).
-    const roleCtx = roleResolutionContext(this.db, this.inventory, instance.boundRig);
+    const roleCtx = roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig);
 
     let nextQitemId: QitemId | null = null;
     let nextOwnerSession: string | null = null;
@@ -959,7 +950,7 @@ export class WorkflowProjector {
       // and roll back the close. Fresh decision per episode.
       resolveRoleTarget: (role) =>
         spec.roles?.[role]?.preferred_targets?.[0] ??
-        tryResolveRoleByCapability(roleResolutionContext(this.db, this.inventory, instance.boundRig), role),
+        tryResolveRoleByCapability(roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig), role),
       humanFallbackSeat: this.exceptionDial?.humanFallbackSeat,
     });
     const evidenceRef = `rig workflow trace ${instance.instanceId}`;
@@ -1104,9 +1095,9 @@ export class WorkflowProjector {
       const addEvent = (event: PersistedEvent): void => { emitted.push(event); register(event); };
       const ownerPlans = nextSteps.map((step) => {
         const gate = step.gate
-          ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.db, this.inventory, instance.boundRig))
+          ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
           : null;
-        const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.db, this.inventory, instance.boundRig));
+        const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
         if (!owner) {
           throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
         }

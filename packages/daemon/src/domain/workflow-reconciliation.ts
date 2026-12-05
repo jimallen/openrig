@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest } from "./project-lifecycle-compiler.js";
@@ -34,17 +33,19 @@ const graph = ({ version: _version, ...spec }: WorkflowSpec) => ({ ...spec, coor
 const sourcesOf = (instance: WorkflowInstance): LifecycleSourceDigest[] => Array.isArray(instance.lifecycleBinding?.sources)
   ? instance.lifecycleBinding.sources.filter((s): s is LifecycleSourceDigest => !!s && typeof s.path === "string" && typeof s.sha256 === "string" && ["project", "mission", "slice"].includes(s.kind))
   : [];
-const caches = new WeakMap<Database.Database, Map<string, { signature: string; result: ReturnType<typeof compare> }>>();
+// One comparison cache per spec cache: the daemon's runtime, CLI/TUI reads and the execution view share the runtime's spec cache
+// (startup.ts), so they share its comparisons. workspaces-pocg.9.52: it was keyed by the connection handle; the domain holds none now.
+const caches = new WeakMap<WorkflowSpecCache, Map<string, { signature: string; result: ReturnType<typeof compare> }>>();
 
 /** One derived comparison for CLI/TUI. Unchanged reads stat bound inputs,
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
-export function inspectGraph(db: Database.Database, store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
-  return proposal(db, store, specCache, store.getByIdOrThrow(instanceId)).view;
+export function inspectGraph(store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
+  return proposal(store, specCache, store.getByIdOrThrow(instanceId)).view;
 }
 
-function proposal(db: Database.Database, store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
-  let cache = caches.get(db);
-  if (!cache) { cache = new Map(); caches.set(db, cache); }
+function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
+  let cache = caches.get(specCache);
+  if (!cache) { cache = new Map(); caches.set(specCache, cache); }
   const old = cache.get(instance.instanceId);
   const signatureFor = (extra: LifecycleSourceDigest[] = []) => canonical([instance.version, instance.status,
     [...new Set([...sourcesOf(instance), ...extra].map(source => source.path))].sort().map(path => {
@@ -186,7 +187,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
   return null;
 }
 
-export function reviseGraph(db: Database.Database, bus: EventBus, store: WorkflowInstanceStore, input: {
+export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
 }, specCache: WorkflowSpecCache) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
@@ -205,7 +206,7 @@ export function reviseGraph(db: Database.Database, bus: EventBus, store: Workflo
     if (recoverGraphOperation(store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
     const instance = store.getByIdOrThrow(input.instanceId);
     if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
-    const { view, compilation } = proposal(db, store, specCache, instance, true);
+    const { view, compilation } = proposal(store, specCache, instance, true);
     if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
     if (!view.compatible || view.adopted || !compilation?.workflowSpec) fail("Revision refused; existing work is preserved.", { reconciliation: view });
     const binding = instance.lifecycleBinding!;

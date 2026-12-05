@@ -23,14 +23,13 @@
 // null and the caller fails loud (`bound_rig_not_found` class) — WF-5
 // catches the failed instance.
 
-import type Database from "better-sqlite3";
 import {
   attachTerminalActivityAndWork,
   deriveCanonicalFromEntry,
   type SeatInventory,
 } from "./node-inventory.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "./workflow-role-resolver.js";
-import { RigId } from "./rig-id.js";
+import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 
 export interface RoleResolutionContext {
   /** The instance's bound rig NAME (never null — an unbound instance
@@ -48,10 +47,10 @@ export interface RoleResolutionContext {
  * Build the (lazy) resolution context for a bound instance.
  * Returns undefined for unbound instances so call sites can thread
  * `instance.boundRig` straight through:
- *   `roleResolutionContext(db, inventory, instance.boundRig)`
+ *   `roleResolutionContext(directory, inventory, instance.boundRig)`
  */
 export function roleResolutionContext(
-  db: Database.Database,
+  directory: WorkflowRigDirectory,
   inventory: SeatInventory,
   boundRig: string | null | undefined,
 ): RoleResolutionContext | undefined {
@@ -59,11 +58,9 @@ export function roleResolutionContext(
   return {
     boundRig,
     candidatesForRig: () => {
-      const rig = db
-        .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
-        .get(boundRig) as { id: RigId } | undefined;
-      if (!rig) return null;
-      const entries = attachTerminalActivityAndWork(inventory.ofRig(rig.id), { assignedWork: () => inventory.assignedWorkBySession() });
+      const rigId = directory.boundRigId(boundRig);
+      if (rigId === null) return null;
+      const entries = attachTerminalActivityAndWork(inventory.ofRig(rigId), { assignedWork: () => inventory.assignedWorkBySession() });
       return entries.map((e) => ({
         logicalId: e.logicalId,
         role: e.role,
@@ -104,18 +101,11 @@ export function tryResolveRoleByCapability(
  * own projection-time concern).
  */
 export function rigDeclaresRole(
-  db: Database.Database,
+  directory: WorkflowRigDirectory,
   boundRig: string,
   role: string,
 ): boolean {
-  const row = db
-    .prepare(
-      `SELECT COUNT(*) as c FROM nodes n
-         JOIN rigs r ON r.id = n.rig_id
-        WHERE r.name = ? AND n.role = ?`,
-    )
-    .get(boundRig, role) as { c: number };
-  return row.c > 0;
+  return directory.rigDeclaresRole(boundRig, role);
 }
 
 /**
@@ -129,23 +119,21 @@ export function rigDeclaresRole(
  * this probe's. The compare is the DERIVED canonical coordinate
  * `{pod}-{member}@{rig}` via the same derivation tier-3 candidates use
  * (the FAC-1 Q5 one-string rule — a raw occupant-era session name never
- * participates). Sync SQL only; an unknown rig name returns false (the
+ * participates). Sync reads only (the rig directory port); an unknown rig name returns false (the
  * caller's registered-rig skip runs first, so that case never reaches
  * an advisory here). MAY THROW on a partial-schema DB (the inventory
  * projection reads tables like `snapshots`) — the FR-5 sweep treats a
  * throw as cannot-vouch and skips (advisory-never-throw; VM-caught run-1).
  */
 export function rigMemberExists(
-  db: Database.Database,
+  directory: WorkflowRigDirectory,
   inventory: SeatInventory,
   rigName: string,
   sessionRef: string,
 ): boolean {
-  const rig = db
-    .prepare(`SELECT id FROM rigs WHERE name = ? ORDER BY created_at LIMIT 1`)
-    .get(rigName) as { id: RigId } | undefined;
-  if (!rig) return false;
-  return inventory.ofRig(rig.id).some(
+  const rigId = directory.boundRigId(rigName);
+  if (rigId === null) return false;
+  return inventory.ofRig(rigId).some(
     (e) => deriveCanonicalFromEntry(e) === sessionRef,
   );
 }

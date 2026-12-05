@@ -21,7 +21,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 // OPR.0.4.6.FAC1 (guard code-review blocker at 6e991a9d): route-level
 // regressions for the new bound-rig HTTP status mapping.
@@ -100,7 +101,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     tmp = mkdtempSync(join(tmpdir(), "wf-routes-"));
     specPath = join(tmp, "spec.yaml");
@@ -204,7 +205,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     rejectingQueueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
-    const rejectingRuntime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const rejectingRuntime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo: rejectingQueueRepo,
@@ -431,7 +432,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo2.attachOutbox(new OutboxHandler(db2), noSeatRecordsDirectory);
-    const runtime2 = new WorkflowRuntime({ ...workflowStores(db2), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db2, inventory: inventoryOver(db2), workflowSpecs: new SqliteWorkflowSpecs(db2), eventBus: bus2, queueRepo: queueRepo2 });
+    const runtime2 = composeWorkflowRuntime({ ...workflowStores(db2), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db2, inventory: inventoryOver(db2), workflowSpecs: new SqliteWorkflowSpecs(db2), eventBus: bus2, queueRepo: queueRepo2 });
     const app2 = buildApp({ eventBus: bus2, runtime: runtime2 });
     const tmp2 = mkdtempSync(join(tmpdir(), "wf-route-409-"));
     const specPath2 = join(tmp2, "spec.yaml");
@@ -518,7 +519,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo3.attachOutbox(new OutboxHandler(db3), noSeatRecordsDirectory);
-    const runtime3 = new WorkflowRuntime({ ...workflowStores(db3), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db3, inventory: inventoryOver(db3), workflowSpecs: new SqliteWorkflowSpecs(db3), eventBus: bus3, queueRepo: queueRepo3 });
+    const runtime3 = composeWorkflowRuntime({ ...workflowStores(db3), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: db3, inventory: inventoryOver(db3), workflowSpecs: new SqliteWorkflowSpecs(db3), eventBus: bus3, queueRepo: queueRepo3 });
     app3 = buildApp({ eventBus: bus3, runtime: runtime3 });
     tmp3 = mkdtempSync(join(tmpdir(), "wf-route-400-"));
   });
@@ -607,7 +608,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: TMP_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: TMP_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     tmp = mkdtempSync(join(tmpdir(), "wf2-routes-"));
     prevHome = process.env.OPENRIG_HOME;
@@ -745,7 +746,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);

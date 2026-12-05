@@ -278,7 +278,8 @@ import {
   findClaudeTranscriptByToken,
   recordManagedWidthReceipt,
 } from "./domain/continuity-policy-materializer.js";
-import { WorkflowRuntime } from "./domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow-human-destination.js";
 import { makeWorkflowKeepalivePolicy } from "./domain/policies/workflow-keepalive.js";
 import { makeIdleGateQitemPolicy } from "./domain/policies/idle-gate-qitem.js";
@@ -2438,7 +2439,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     | import("./domain/workflow-exception-escalation.js").EnsureStuckExceptionItem
     | undefined;
   if (queueRepoForWorkflow) {
-    workflowRuntime = new WorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
+    workflowRuntime = composeWorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
       credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
       // The process environment, read once here and handed to the workflow domain (workspaces-egy6.13).

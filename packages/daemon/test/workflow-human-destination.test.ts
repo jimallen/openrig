@@ -15,7 +15,8 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { resolveWorkflowHumanDestination } from "../src/domain/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
@@ -78,7 +79,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
     specPath = join(dir, "workflow.yaml");
     writeFileSync(specPath, spec);
   });

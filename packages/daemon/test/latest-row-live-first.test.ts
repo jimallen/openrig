@@ -1,3 +1,4 @@
+import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
@@ -36,7 +37,7 @@ import { OperatingPostureService } from "../src/domain/rig-mode/operating-postur
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -106,13 +107,13 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("workflow-projector.nodeRuntimeOf reports the live node's runtime", () => {
-    expect(nodeRuntimeOf(db, NAME, new SqliteSessionNameLookup(db))).toBe("codex");
+    expect(nodeRuntimeOf(new SqliteWorkflowRigDirectory(db), NAME, new SqliteSessionNameLookup(db))).toBe("codex");
   });
 
   it("workflow runtime lookup uses the injected session lookup inside the transaction", () => {
     const lookup = new SqliteSessionNameLookup(db);
     const latest = vi.spyOn(lookup, "latest");
-    const resolve = (name: string): string | null => Reflect.apply(nodeRuntimeOf, undefined, [db, name, lookup]);
+    const resolve = (name: string): string | null => Reflect.apply(nodeRuntimeOf, undefined, [new SqliteWorkflowRigDirectory(db), name, lookup]);
     expect(resolve(NAME)).toBe("codex");
     expect(latest).toHaveBeenCalledWith(NAME);
     expect(resolve("missing@rig")).toBeNull();
@@ -286,7 +287,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const sessionNames = new SqliteSessionNameLookup(db);
     const latest = vi.spyOn(sessionNames, "latest");
-    const runtime = new WorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
+    const runtime = composeWorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
     const probe = (runtime as unknown as { seatLivenessCheck(ref: string): { alive: boolean; reason?: string } }).seatLivenessCheck;
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
     expect(latest).toHaveBeenCalledWith(NAME);
@@ -374,7 +375,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const newerNode = rigRepo.addNode(newerRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/newer/cwd" });
     registry.registerSession(newerNode.id, mintSessionName(NAME));
     expect(resolveSessionNodeId(new SqliteSessionNameLookup(db), NAME)).toBe(newerNode.id);
-    expect(nodeRuntimeOf(db, NAME, new SqliteSessionNameLookup(db))).toBe("codex");
+    expect(nodeRuntimeOf(new SqliteWorkflowRigDirectory(db), NAME, new SqliteSessionNameLookup(db))).toBe("codex");
   });
 });
 

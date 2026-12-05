@@ -16,7 +16,7 @@ import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation 
 //
 // Pattern mirrors Phase B's ProjectClassifier facade shape.
 
-import type Database from "better-sqlite3";
+import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { WorkflowSpec } from "./workflow-types.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowStepTrails } from "./workflow-step-trails.js";
@@ -96,11 +96,13 @@ export interface WorkflowRuntimeDeps {
   credentialFiles: CredentialFileReader;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;
-  /** workspaces-pocg.9 U9a: the stores of the instance and of its step trail (required: wired in startup.ts). Each must be the store of `db` (checked at construction). */
+  /** workspaces-pocg.9 U9a: the stores of the instance and of its step trail (required: wired in startup.ts). Each must be the store of the runtime's
+   *  connection, checked where the runtime is composed (adapters/sqlite-workflow-composition.ts). */
   workflowInstances: WorkflowInstances;
   workflowStepTrails: WorkflowStepTrails;
-  db: Database.Database;
-  /** The stored workflow specs the spec cache reads and writes (wired in startup.ts over the same connection as `db`). */
+  /** workspaces-pocg.9.52: the rigs, roles, node runtimes and session statuses owner resolution reads (built over the runtime's connection where it is composed). */
+  rigDirectory: WorkflowRigDirectory;
+  /** The stored workflow specs the spec cache reads and writes (wired over the runtime's connection where it is composed). */
   workflowSpecs: WorkflowSpecs;
   /** The seat inventory (U12d-3a): role resolution reads the seats of the bound rig. */
   inventory: SeatInventory;
@@ -191,7 +193,7 @@ export class WorkflowRuntime {
   private readonly guidanceLibrary?: GuidanceInput["library"];
   private readonly ambient: WorkflowAmbient;
   private readonly workspaceRepository: WorkspaceRepository;
-  private readonly db: Database.Database;
+  private readonly rigDirectory: WorkflowRigDirectory;
   private readonly sessionNames: SessionNameLookup;
   private readonly inventory: SeatInventory;
   private readonly eventBus: EventBus;
@@ -206,47 +208,26 @@ export class WorkflowRuntime {
     this.guidanceLibrary = deps.guidanceLibrary;
     this.ambient = deps.ambient ?? {};
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
-    this.db = deps.db;
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: session names must read the same database connection as db");
-    }
+    this.rigDirectory = deps.rigDirectory;
+    // workspaces-pocg.9.52: the runtime holds no connection. Its stores, the inventory, the queue reads and the rig directory must all be on
+    // one connection, because the projector and the lifecycle revision run their calls inside this runtime's own transaction
+    // (eventBus.withNotifyEnvelope); composeWorkflowRuntime (adapters/sqlite-workflow-composition.ts) checks it before it builds the runtime.
     this.sessionNames = deps.sessionNames;
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
-    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: Queue items must share the runtime database connection");
-    }
     this.now = deps.now ?? (() => new Date());
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
-    if (deps.watchdogJobsRepo && !deps.watchdogJobsRepo.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: watchdog jobs must use the same database connection as db");
-    }
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
     this.hostRegistryPath = deps.hostRegistryPath;
-    // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.
-    if (!deps.workflowSpecs.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)");
-    }
     this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.now);
-    // The projector and the lifecycle revision run these stores' calls inside this runtime's own transaction on this.db (until U12d): a store on another connection would commit outside it.
-    if (!deps.workflowInstances.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: workflowInstances must be the store of the runtime's own connection (it runs the instance writes inside its transaction on that connection)");
-    }
-    if (!deps.workflowStepTrails.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
-    }
-    // Role resolution reads the inventory's assigned work inside this runtime's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
-    if (!deps.inventory.sharesConnectionWith(deps.db)) {
-      throw new Error("WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)");
-    }
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
     this.validator = new WorkflowValidator();
     this.projector = new WorkflowProjector(
-      this.db,
+      this.rigDirectory,
       this.sessionNames,
       this.inventory,
       this.eventBus,
@@ -270,9 +251,9 @@ export class WorkflowRuntime {
     });
   }
 
-  inspectGraph(instanceId: string) { return inspectGraph(this.db, this.instanceStore, instanceId, this.specCache); }
+  inspectGraph(instanceId: string) { return inspectGraph(this.instanceStore, instanceId, this.specCache); }
   recoverOperation(key: string) { return recoverGraphOperation(this.instanceStore, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[3]) { return reviseGraph(this.db, this.eventBus, this.instanceStore, input, this.specCache); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey });
@@ -281,7 +262,7 @@ export class WorkflowRuntime {
   }
 
   private readExceptionReadiness(spec: WorkflowSpec, source: string, boundRig?: string | null, instanceId?: string) {
-    return inspectExceptionReadiness({ db: this.db, inventory: this.inventory, spec, source, boundRig, instanceId,
+    return inspectExceptionReadiness({ rigDirectory: this.rigDirectory, inventory: this.inventory, spec, source, boundRig, instanceId,
       hostDefault: () => this.exceptionDial?.hostDefault() ?? null, humanFallbackSeat: this.exceptionDial?.humanFallbackSeat });
   }
 
@@ -390,7 +371,7 @@ export class WorkflowRuntime {
     const specRow = this.specCache.getByNameVersion(workflowName, workflowVersion);
     if (!specRow) return null;
     const spec = specRow.spec;
-    const roleCtx = roleResolutionContext(this.db, this.inventory, boundRig ?? null);
+    const roleCtx = roleResolutionContext(this.rigDirectory, this.inventory, boundRig ?? null);
     return resolveExceptionRoute({
       exceptionClass,
       spec,
@@ -427,11 +408,9 @@ export class WorkflowRuntime {
     // path fail validate/instantiate.
     try {
       const latest = this.sessionNames.latest(sessionRef);
-      const row = latest
-        ? this.db.prepare(`SELECT s.status AS status FROM sessions s WHERE s.id = ?`).get(latest.id) as { status: string } | undefined
-        : undefined;
-      if (!row) return { alive: false, reason: "no_session_with_this_name" };
-      return row.status === "running" ? { alive: true } : { alive: false, reason: `session_status_${row.status}` };
+      const status = latest ? this.rigDirectory.sessionStatus(latest.id) : undefined;
+      if (status === undefined) return { alive: false, reason: "no_session_with_this_name" };
+      return status === "running" ? { alive: true } : { alive: false, reason: `session_status_${status}` };
     } catch {
       return { alive: true };
     }
@@ -571,12 +550,8 @@ export class WorkflowRuntime {
     //
     // name→id re-resolves fresh at each later resolution site, so a rig
     // vanishing mid-run fails loud there (WF-5 catches it).
-    const registeredRigNames = (): string[] =>
-      (this.db.prepare(`SELECT DISTINCT name FROM rigs ORDER BY name`).all() as Array<{ name: string }>).map(
-        (r) => r.name,
-      );
-    const rigIsRegistered = (name: string): boolean =>
-      this.db.prepare(`SELECT id FROM rigs WHERE name = ? LIMIT 1`).get(name) !== undefined;
+    const registeredRigNames = (): string[] => this.rigDirectory.registeredRigNames();
+    const rigIsRegistered = (name: string): boolean => this.rigDirectory.isRigRegistered(name);
 
     const advisories: string[] = [];
     let boundRig: string | null;
@@ -630,7 +605,7 @@ export class WorkflowRuntime {
     // hard-fail for role-only steps. Unbound specs keep today's
     // behavior byte-identically (a pinned no-target step still fails
     // "(none declared)" at instantiate — nothing could ever resolve it).
-    const runtimeOf = (session: string) => nodeRuntimeOf(this.db, session, this.sessionNames);
+    const runtimeOf = (session: string) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames);
     const declaredTargetsOf = (roleName: string): number =>
       (specRow.spec.roles?.[roleName]?.preferred_targets ?? []).length;
     for (const step of specRow.spec.steps) {
@@ -670,7 +645,7 @@ export class WorkflowRuntime {
           rolesToCover.push(step.gate.target);
         }
         for (const roleName of rolesToCover) {
-          if (!rigDeclaresRole(this.db, boundRig, roleName)) {
+          if (!rigDeclaresRole(this.rigDirectory, boundRig, roleName)) {
             throw new WorkflowProjectorError(
               "bound_rig_role_uncovered",
               `cannot instantiate: step "${step.id}" needs role "${roleName}" but NO seat on rig "${boundRig}" declares that role (at any lifecycle state). Add a member with role ${roleName} to rig ${boundRig} (${setOff("rig add")}), declare role: ${roleName} on an existing member, or add preferred_targets to the role in the spec. (A declared-but-not-yet-running seat is fine — liveness is checked when the step projects.)`,
@@ -717,7 +692,7 @@ export class WorkflowRuntime {
           if (!rigIsRegistered(parsed.rig)) continue;
           let memberExists: boolean;
           try {
-            memberExists = rigMemberExists(this.db, this.inventory, parsed.rig, target);
+            memberExists = rigMemberExists(this.rigDirectory, this.inventory, parsed.rig, target);
           } catch {
             // ADVISORY-NEVER-THROW (VM-caught, run-1): the probe rides the
             // full inventory projection, which can error on a
@@ -762,7 +737,7 @@ export class WorkflowRuntime {
     // packet is actually created now (the first routing decision), so
     // this is resolve-once, not eager pre-resolution. A tier-3 failure
     // here re-throws under the entry error code, candidates preserved.
-    const entryRoleCtx = roleResolutionContext(this.db, this.inventory, boundRig);
+    const entryRoleCtx = roleResolutionContext(this.rigDirectory, this.inventory, boundRig);
     let entryGate: GateCompileResult | null;
     let entryOwner: string | null;
     try {
@@ -1251,8 +1226,8 @@ export class WorkflowRuntime {
       const owner = resolveDefaultOwner(
         spec,
         step,
-        (session) => nodeRuntimeOf(this.db, session, this.sessionNames),
-        roleResolutionContext(this.db, this.inventory, instance.boundRig),
+        (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames),
+        roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig),
       );
       if (!owner) {
         throw new WorkflowProjectorError(
@@ -1489,7 +1464,7 @@ export class WorkflowRuntime {
       if (!specRow) throw new WorkflowProjectorError("spec_not_cached", `workflow spec ${instance.workflowName}@${instance.workflowVersion} is not cached`);
       const step = specRow.spec.steps.find((candidate) => candidate.id === occurrence.stepId);
       if (!step) throw new WorkflowProjectorError("resume_step_missing_from_spec", `failed step "${occurrence.stepId}" no longer exists`, { instanceId: instance.instanceId, stepId: occurrence.stepId });
-      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.db, session, this.sessionNames), roleResolutionContext(this.db, this.inventory, instance.boundRig));
+      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       const redrivePacketId = newQitemId();
       const created = this.queueRepo.createWithinTransaction({
@@ -1641,7 +1616,7 @@ export class WorkflowRuntime {
           : null;
       if (step) {
         reconcileExplicitOwnerHarness(step, input.toSession, (session) =>
-          nodeRuntimeOf(this.db, session, this.sessionNames),
+          nodeRuntimeOf(this.rigDirectory, session, this.sessionNames),
         );
       }
 

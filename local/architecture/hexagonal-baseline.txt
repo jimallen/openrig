@@ -109,13 +109,8 @@ src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork
 src/domain/whoami-service.ts better-sqlite3 type upstream
 src/domain/workflow-exception-escalation.ts better-sqlite3 type upstream
-src/domain/workflow-exception-readiness.ts better-sqlite3 type upstream
 src/domain/workflow-guidance.ts node:fs value upstream
 src/domain/workflow-planning-context.ts node:fs value upstream
-src/domain/workflow-projector.ts better-sqlite3 type upstream
-src/domain/workflow-reconciliation.ts better-sqlite3 type upstream
 src/domain/workflow-reconciliation.ts node:fs value upstream
-src/domain/workflow-role-context.ts better-sqlite3 type upstream
-src/domain/workflow-runtime.ts better-sqlite3 type upstream
 src/domain/workflow-spec-cache.ts node:fs value upstream
 src/domain/workflow/starter-spec-loader.ts node:fs value upstream

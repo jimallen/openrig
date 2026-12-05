@@ -12,7 +12,8 @@ import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { OutboxHandler } from "../../daemon/src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
-import { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflow-composition.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
 import { DaemonClient } from "../src/client.js";
@@ -62,7 +63,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       transport: { send: async () => ({ ok: true, verified: true }) },
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
 
     const app = new Hono();
     app.get("/healthz", (c) => c.json({ status: "ok" }));

@@ -29,7 +29,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
@@ -209,7 +209,7 @@ describe("workspaces-k0wy staged wake", () => {
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);
-      const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
       if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
         if (failedStage.endsWith("tall-draft")) db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = 'a'").run();

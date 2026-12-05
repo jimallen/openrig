@@ -23,7 +23,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { recoverGraphOperation, reviseGraph } from "../src/domain/workflow-reconciliation.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
@@ -70,7 +71,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -137,7 +138,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-retry");
     const before = versionOf(target.instanceId);
 
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), {
+    expect(() => reviseGraph(bus, instanceStoreOf(db), {
       instanceId: target.instanceId, operationKey: "op-retry", expectedVersion: before, expectedDigest: "x", actorSession: "ops@rig", reason: "retry",
     }, runtime.specCache)).toThrow(UnreadableRowError);
     expect(versionOf(target.instanceId)).toBe(before);

@@ -33,7 +33,9 @@ function runtimeLookups(text: string): string[] {
   const source = ts.createSourceFile("startup.ts", text, ts.ScriptTarget.Latest, true);
   const result: string[] = [];
   function visit(node: ts.Node): void {
-    if (ts.isNewExpression(node) && node.expression.getText(source) === "WorkflowRuntime") {
+    // The runtime is built by `new WorkflowRuntime(...)` or, since workspaces-pocg.9.52, by `composeWorkflowRuntime(...)` at the composition edge.
+    if ((ts.isNewExpression(node) && node.expression.getText(source) === "WorkflowRuntime") ||
+      (ts.isCallExpression(node) && node.expression.getText(source) === "composeWorkflowRuntime")) {
       const argument = node.arguments?.[0];
       const property = argument && ts.isObjectLiteralExpression(argument)
         ? argument.properties.find((item) => ts.isPropertyAssignment(item) && item.name.getText(source) === "sessionNames")
@@ -55,5 +57,9 @@ describe("workflow lookup composition", () => {
     expect(runtimeLookups("new WorkflowRuntime({ db });")).toEqual(["<missing>"]);
     expect(runtimeLookups("new WorkflowRuntime({ sessionNames: other });")).toEqual(["other"]);
     expect(runtimeLookups("new WorkflowRuntime({ sessionNames: sessionRecords.sessionNameLookup });")).toEqual(["sessionRecords.sessionNameLookup"]);
+    expect(runtimeLookups("composeWorkflowRuntime({ db });")).toEqual(["<missing>"]);
+    expect(runtimeLookups("composeWorkflowRuntime({ sessionNames: other });")).toEqual(["other"]);
+    expect(runtimeLookups("composeWorkflowRuntime({ sessionNames: sessionRecords.sessionNameLookup });")).toEqual(["sessionRecords.sessionNameLookup"]);
+    expect(runtimeLookups("otherFactory({ sessionNames: other });")).toEqual([]);
   });
 });

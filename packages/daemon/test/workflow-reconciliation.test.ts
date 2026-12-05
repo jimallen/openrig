@@ -12,7 +12,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { inspectGraph, reviseGraph, recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
@@ -51,7 +52,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     bus = new EventBus(db, new SqliteRigEventLog(db)); sends = [];
     queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async (_to, message) => { sends.push(message); return { ok: true, verified: true }; } } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
-    runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
+    runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
   const steps = () => project.lifecycle.profiles.release.workflow.steps as any[];
@@ -61,7 +62,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     return runtime.instanceStore.getByIdOrThrow(run.instance.instanceId);
   }
   const apply = (id: string, key?: string) => {
-    const v = inspectGraph(db, instanceStoreOf(db), id, runtime.specCache);
+    const v = inspectGraph(instanceStoreOf(db), id, runtime.specCache);
     return { instanceId: id, expectedVersion: v.expectedVersion, expectedDigest: v.proposedDigest!, operationKey: key ?? v.operationKey!, actorSession: "owner@rig", reason: "Preserve work and revise future delivery" };
   };
   const unchanged = () => ({
@@ -76,20 +77,20 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const run = await progressed();
     plan.sdlc.catalog.address = "installed.md"; save();
     const before = db.serialize();
-    const view = inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache);
+    const view = inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache);
     expect(view.status, JSON.stringify(view)).toBe("source-only");
     expect(view.adopted).toBe(false);
     expect(view.composition.boundSlices).toHaveLength(1);
     expect(view.composition.executableSteps.map(s => s.id)).toEqual(["plan", "build", "finish"]);
     expect(view.composition.explanation).toContain("not automatic nested children");
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache)).toBe(view);
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache)).toBe(view);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" }) as any;
     expect(execution.lifecycle_instances[0].reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
-    const receipt = reviseGraph(db, bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);
+    const receipt = reviseGraph(bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);
     expect(receipt.receipt.sourceOnly).toBe(true);
     expect(runtime.inspect(run.instanceId).boundaryObligations.find(s => s.stepId === "plan")).toMatchObject({ state: "closed", receiptState: "recorded" });
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("current");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("current");
   });
 
   it("adopts a future dependency step with independent live child custody and never replays planning", async () => {
@@ -100,7 +101,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     steps().push({ id: "inspect", actor_role: "owner", depends_on: ["build"], allowed_exits: ["handoff"], objective: "Inspect new condition" });
     steps().find(s => s.id === "finish").depends_on = ["inspect"]; save();
     const before = unchanged();
-    const revision = reviseGraph(db, bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);
+    const revision = reviseGraph(bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache);
     expect(revision.replayed).toBe(false);
     expect(unchanged()).toEqual(before);
     await queue.update({ qitemId: child.qitemId, actorSession: "worker@rig", state: "done", closureReason: "no-follow-on", transitionNote: "Child delivered" });
@@ -114,9 +115,9 @@ describe("one preserved running graph and recoverable revision decision", () => 
   it.each(["plan", "build"])("refuses changes to %s with no write or resend, and names reconsideration", async id => {
     const run = await progressed(); steps().find(s => s.id === id).objective = "Changed decision"; save();
     const before = db.serialize();
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache)).toMatchObject({ status: "incompatible", compatible: false });
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("explicit reconsideration");
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), apply(run.instanceId, "refused"), runtime.specCache)).toThrow("Revision refused");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache)).toMatchObject({ status: "incompatible", compatible: false });
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("explicit reconsideration");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), apply(run.instanceId, "refused"), runtime.specCache)).toThrow("Revision refused");
     expect(db.serialize()).toEqual(before);
   });
 
@@ -124,9 +125,9 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const run = await progressed();
     project.lifecycle.profiles.release.required_steps = ["plan"];
     steps().pop(); save();
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("Required obligation finish cannot be removed");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("Required obligation finish cannot be removed");
     steps().push({ id: "new-root", actor_role: "owner", depends_on: ["plan"], allowed_exits: ["done"] }); save();
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("no unfinished prerequisite");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("no unfinished prerequisite");
   });
 
   it("recovers an applied HTTP operation after response loss and unreadable authored input without duplicate effects", async () => {
@@ -141,9 +142,9 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const recovered = await app.request("/api/workflow/operations/" + input.operationKey);
     expect(recovered.status).toBe(200);
     expect(await recovered.json()).toMatchObject({ kind: "revision", receipt: { operationKey: input.operationKey, previousDigest: run.compiledInputDigest }, instance: { instanceId: run.instanceId } });
-    expect(reviseGraph(db, bus, instanceStoreOf(db), input, runtime.specCache).replayed).toBe(true);
+    expect(reviseGraph(bus, instanceStoreOf(db), input, runtime.specCache).replayed).toBe(true);
     expect(recoverGraphOperation(instanceStoreOf(db), "entry")?.receipt.compiledInputDigest).toBe(run.compiledInputDigest);
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), { ...input, reason: "different decision" }, runtime.specCache)).toThrow("different decision");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), { ...input, reason: "different decision" }, runtime.specCache)).toThrow("different decision");
     expect(db.serialize()).toEqual(after);
   });
 
@@ -152,40 +153,40 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const input = apply(run.instanceId);
     steps().find(s => s.id === "finish").objective = "Second edit"; save();
     const before = db.serialize();
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), input, runtime.specCache)).toThrow("Authored input changed");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), input, runtime.specCache)).toThrow("Authored input changed");
     expect(db.serialize()).toEqual(before);
     const current = apply(run.instanceId);
     db.exec("CREATE TRIGGER fail_revision BEFORE INSERT ON events WHEN NEW.type = 'workflow.revised' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
     const beforeFailure = db.serialize();
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), current, runtime.specCache)).toThrow("synthetic write failure");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), current, runtime.specCache)).toThrow("synthetic write failure");
     expect(db.serialize()).toEqual(beforeFailure);
     expect(recoverGraphOperation(instanceStoreOf(db), current.operationKey)).toBeNull();
   });
   it("invalidates proposed-member inspection on removal and recovers a missing source without another manifest edit", async () => {
     const run = await progressed();
     plan.composition.slices.push({ ref: "slices/02-new/slice.yaml", order: 20 }); save();
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("unavailable");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("unavailable");
     const dir = join(mission, "slices", "02-new");
     mkdirSync(dir);
     const manifest = join(dir, "slice.yaml");
     write(manifest, { kind: "slice", metadata: { id: "new" }, composition: { mission: "../../mission.yaml" } });
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("source-only");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("source-only");
     rmSync(manifest);
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("unavailable");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).status).toBe("unavailable");
     write(manifest, { kind: "slice", composition: { mission: "../wrong.yaml" } });
-    expect(inspectGraph(db, instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("composition.mission");
+    expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache).reasons.join(" ")).toContain("composition.mission");
   });
 
   it("keeps native operation keys unambiguous across creation, revision and another instance", async () => {
     const one = await progressed("first-entry"), two = await progressed("second-entry");
     steps().find(s => s.id === "finish").objective = "Better evidence"; save();
     const first = apply(one.instanceId, "shared-revision"), second = apply(two.instanceId, "shared-revision");
-    reviseGraph(db, bus, instanceStoreOf(db), first, runtime.specCache);
+    reviseGraph(bus, instanceStoreOf(db), first, runtime.specCache);
     const before = db.serialize();
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), second, runtime.specCache)).toThrow("different decision");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), second, runtime.specCache)).toThrow("different decision");
     await expect(runtime.instantiateLifecycle({ missionPath: mission, operationKey: "shared-revision", rootObjective: "Conflict control", createdBySession: "owner@rig" })).rejects.toMatchObject({ code: "lifecycle_operation_conflict" });
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), { ...second, operationKey: "first-entry" }, runtime.specCache)).toThrow("different decision");
-    expect(() => reviseGraph(db, bus, instanceStoreOf(db), { ...second, operationKey: 4 as unknown as string }, runtime.specCache)).toThrow("inspected version/digest");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), { ...second, operationKey: "first-entry" }, runtime.specCache)).toThrow("different decision");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), { ...second, operationKey: 4 as unknown as string }, runtime.specCache)).toThrow("inspected version/digest");
     expect(db.serialize()).toEqual(before);
   });
 

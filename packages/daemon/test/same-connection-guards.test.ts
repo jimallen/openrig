@@ -112,7 +112,8 @@ import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { WorkflowProjector } from "../src/domain/workflow-projector.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { createApp } from "../src/server.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -221,8 +222,8 @@ const ROWS: Row[] = [
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
     act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }), on(db).rigRepo) },
-  { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
-    act: (db, other) => new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
+  { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
+    act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
   { site: "domain/workflow-exception-escalation.ts", text: "Stuck exception: Queue items must share the exception database connection",
     act: (db, other) => makeEnsureStuckExceptionItem(partial<Parameters<typeof makeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
   { site: "domain/queue-wake-ladder.ts", text: "Wake ladder: Queue items must share the ladder database connection",
@@ -542,29 +543,10 @@ const ROWS: Row[] = [
     site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,
     act: (db, other) => new SliceDetailProjector(partial<ConstructorParameters<typeof SliceDetailProjector>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
-  ...([
-    ["watchdogJobs", "WorkflowProjector: watchdog jobs must use the same database connection as db"],
-    ["inventory", "WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)"],
-  ] as const).map(([member, text]): Row => ({
-    site: "domain/workflow-projector.ts", text,
-    act: (db, other) => {
-      type P = ConstructorParameters<typeof WorkflowProjector>;
-      const same = on(db);
-      const pick = member === "inventory" ? { inventory: on(other).inventory, jobs: same.watchdogJobs } : { inventory: same.inventory, jobs: on(other).watchdogJobs };
-      return new WorkflowProjector(db, same.sessionNames, pick.inventory, same.eventBus, same.queueRepo, partial<P[5]>({}), partial<P[6]>({}), partial<P[7]>({}), () => new Date(),
-        partial<P[9]>({}), pick.jobs);
-    },
-  })),
-  { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: session names must read the same database connection as db",
-    act: (db, other) => new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({
+  { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: session names must read the same database connection as db",
+    act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({
       ...on(db), sessionNames: new SqliteSessionNameLookup(other),
     })) },
-  { site: "domain/workflow-projector.ts", text: "WorkflowProjector: session names must read the same database connection as db",
-    act: (db, other) => {
-      type P = ConstructorParameters<typeof WorkflowProjector>;
-      const same = on(db);
-      return Reflect.construct(WorkflowProjector, [db, new SqliteSessionNameLookup(other), same.inventory, same.eventBus, same.queueRepo, partial<P[5]>({}), partial<P[6]>({}), partial<P[7]>({}), () => new Date(), partial<P[9]>({})]);
-    } },
   ...([
     ["watchdogJobsRepo", "WorkflowRuntime: watchdog jobs must use the same database connection as db"],
     ["workflowSpecs", "WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)"],
@@ -572,11 +554,11 @@ const ROWS: Row[] = [
     ["workflowStepTrails", "WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)"],
     ["inventory", "WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)"],
   ] as const).map(([member, text]): Row => ({
-    site: "domain/workflow-runtime.ts", text,
+    site: "adapters/sqlite-workflow-composition.ts", text,
     act: (db, other) => {
       const same = { ...on(db), watchdogJobsRepo: on(db).watchdogJobs };
       const foreign = { ...on(other), watchdogJobsRepo: on(other).watchdogJobs };
-      return new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({ ...same, [member]: foreign[member] }));
+      return composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...same, [member]: foreign[member] }));
     },
   })),
 
