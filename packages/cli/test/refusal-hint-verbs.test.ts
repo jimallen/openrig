@@ -697,7 +697,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
 
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
     // workspaces-pna8 re-keyed the send.ts effect-check sites the PaneEffectTransport port moved (verdicts carried over)
-    // and classified its three http host sites; the digest before that, at release-7 f9bd22cc0, was 9e1d1f506cd76734165e233d304b97e9e670cbff3d6b07e2d2c49330cd867332.
+    // and classified its three http host sites.
     expect(auditDigest(rows))
       .toBe("f528840a158429400994cb3ce7d7998b981c83ff810f13b13bc6240694d75e5a");
 
