@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import type { SeatInventory } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
@@ -61,30 +60,40 @@ export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: 
   return guard ? (nodeId) => guard.lifecycleHeld(nodeId) : undefined;
 }
 
-/** Every `running` sessions row of the rig, raw: the read this module used before OF-287. */
-export function countStoredRunningSessions(db: Database.Database, rigId: RigId): number {
-  return (db.prepare(
-    "SELECT COUNT(*) AS c FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'running'",
-  ).get(rigId) as { c: number }).c;
+/** Facts for the running-name and stopped-generation decisions. */
+export interface RunningSessionFact {
+  id: string;
+  nodeId: NodeId;
+  newestId: string;
 }
 
+export interface RunningNameFacts {
+  /** Includes every stored running row, including a confirmed-gone terminal. */
+  countStoredRunningSessions(rigId: RigId): number;
+  /** Rows have no specified order; newestId is the highest session id for the node. */
+  runningSessions(rigId: RigId): RunningSessionFact[];
+  /** Distinct session and binding names; callers must not depend on ordering. */
+  sessionNames(rigId: RigId): string[];
+  /** Transitional guard for the read used inside the rig creation transaction. */
+  sharesConnectionWith(handle: unknown): boolean;
+}
 
 /** OF-287: the refusal for a plain import over a rig whose seats all lost their terminals while their rows still read `running`.
  *  Call it AFTER the running-name guard has passed (so every stored `running` row left is a confirmed-gone, un-leased one) and
  *  BEFORE anything is written: the instantiator calls it before creating or archiving, the bundle orchestrator before it
  *  replaces the install folder. One predicate and one text for both, so the refusal's "nothing was created" holds on every route. */
 export function goneGenerationRefusal(
-  db: Database.Database, rigs: RigRefLookup, rigName: string, rigIds: readonly RigId[],
+  facts: RunningNameFacts, rigs: RigRefLookup, rigName: string, rigIds: readonly RigId[],
   /** A bundle install names its install folder: archiving the team does NOT let the same folder be reinstalled (the archived
    *  team no longer owns its files, so they block it with target_conflict), so a bundle's ways forward differ from a spec's. */
   bundle?: {
     targetRoot?: string; /** the attempted target as the filesystem names it (realpath), for comparison with the recorded root */ canonicalTargetRoot?: string;
     /** The install folder recorded for a bundle-installed rig (rigs.install_root; null for a rig that was not bundle-installed or predates the
-     *  binding): RigRepository.getRigInstallRoot, passed in so this module keeps its one db dependency and does not read the table a second way. */
+     *  binding): RigRepository.getRigInstallRoot, passed in so this module does not read the table a second way. */
     installRootOf(rigId: RigId): string | null;
   },
 ): { rigId: RigId; message: string; resolutions: string[] } | null {
-  const gone = rigIds.find((id) => countStoredRunningSessions(db, id) > 0);
+  const gone = rigIds.find((id) => facts.countStoredRunningSessions(id) > 0);
   if (!gone) return null;
   const handle = rigAdviceHandle(rigs, gone, rigName);
   const head = `A rig named "${rigName}" already exists (${gone}), and all of its seats have lost their terminals. `;
@@ -154,13 +163,9 @@ export function goneGenerationRefusal(
  *  window is exactly a lifecycle lease, so a held node keeps counting here.
  *  No verdict, `tmux_unavailable`, a verdict about another pane or an earlier
  *  occupant, or any other reason: the row still counts. Never writes. */
-export function makeRunningSessionCounter(db: Database.Database, inventory: SeatInventory, lifecycleHeld?: LifecycleHeld): (rigId: RigId) => number {
+export function makeRunningSessionCounter(facts: RunningNameFacts, inventory: SeatInventory, lifecycleHeld?: LifecycleHeld): (rigId: RigId) => number {
   return (rigId: RigId): number => {
-    const rows = db.prepare(
-      `SELECT s.id AS id, s.node_id AS nodeId,
-              (SELECT s2.id FROM sessions s2 WHERE s2.node_id = s.node_id ORDER BY s2.id DESC LIMIT 1) AS newestId
-         FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'running'`,
-    ).all(rigId) as Array<{ id: string; nodeId: NodeId; newestId: string }>;
+    const rows = facts.runningSessions(rigId);
     if (rows.length === 0) return 0;
     const gone = new Set(inventory.ofRig(rigId)
       .filter((entry) => identityVerdictConfirmsSessionMissing(entry.identityVerdict) && !lifecycleHeld?.(entry.nodeId))
@@ -209,19 +214,16 @@ export type StoppedGenerationsVerdict =
  * `probe` is undefined when the adapter cannot probe; the caller then keeps its existing behavior.
  */
 export async function confirmStoppedGenerations(
-  db: Database.Database,
+  facts: RunningNameFacts,
   inventory: SeatInventory,
   unarchivedRigIds: RigId[],
   probe: (sessionName: string) => Promise<{ state: string; cause?: string }>,
   lifecycleHeld?: LifecycleHeld,
 ): Promise<StoppedGenerationsVerdict> {
-  const running = makeRunningSessionCounter(db, inventory, lifecycleHeld);
+  const running = makeRunningSessionCounter(facts, inventory, lifecycleHeld);
   for (const rigId of unarchivedRigIds) {
     if (running(rigId) > 0) return { ok: false, rigId, reason: "it has a running session" };
-    const names = (db.prepare(`
-      SELECT b.tmux_session AS name FROM bindings b JOIN nodes n ON n.id = b.node_id WHERE n.rig_id = ? AND b.tmux_session IS NOT NULL
-      UNION SELECT s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?
-    `).all(rigId, rigId) as Array<{ name: string }>).map((row) => row.name);
+    const names = facts.sessionNames(rigId);
     for (const name of names) {
       let result: { state: string; cause?: string };
       try {

@@ -11,7 +11,7 @@
   "test/ask-service.test.ts": 11,
   "test/attach-terminal-activity-and-work.test.ts": 1,
   "test/bootstrap-compose-project-name.test.ts": 1,
-  "test/bootstrap-orchestrator.test.ts": 3,
+  "test/bootstrap-orchestrator.test.ts": 1,
   "test/browser-boundary-routes.test.ts": 1,
   "test/bundle-carried-vendor-guard.test.ts": 2,
   "test/bundle-local-skills.test.ts": 3,

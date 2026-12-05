@@ -1,3 +1,5 @@
+import { stubOf } from "./helpers/tmux-stub.js";
+import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { describe, expect, it, vi } from "vitest";
 import { getDaemonVersion } from "../src/domain/daemon-version.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
@@ -34,10 +36,10 @@ describe("bootstrap Compose project identity", () => {
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
-      } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
+      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      }));
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
         kind: "compose", specJson: JSON.stringify({ kind: "compose", composeFile: "compose.yaml", projectName }),
         rigRoot: process.cwd(), composeFile: "compose.yaml", projectName,
@@ -139,11 +141,10 @@ edges: []
       const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };
-      const orchestrator = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
-      } as
-        ConstructorParameters<typeof BootstrapOrchestrator>[0]);
+      const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      }));
       const hookAccess = orchestrator as unknown as ServiceHookAccess;
       const yaml = `version: "0.2"
 name: demo-rig

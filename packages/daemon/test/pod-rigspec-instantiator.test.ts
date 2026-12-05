@@ -1,3 +1,5 @@
+import { stubOf } from "./helpers/tmux-stub.js";
+import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -1301,9 +1303,9 @@ profiles:
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
       const dbHandle = { db };
-      const bootstrap = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: dbHandle, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
-      } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
+      const bootstrap = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      }));
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
       if (predecessor) rigRepo.setServicesRecord(predecessor.id, {
         kind: "compose", specJson: "{}", rigRoot: RIG_ROOT, composeFile: "compose.yaml", projectName: "legacy-project",

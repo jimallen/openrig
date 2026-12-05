@@ -1,6 +1,6 @@
 import type { BundleInstallFacts } from "./bundle/bundle-install-facts.js";
 import type { RigRepository } from "./rig-repository.js";
-import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff } from "./running-name-guard.js";
+import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
 import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError } from "./project-rig.js";
@@ -97,6 +97,7 @@ interface BootstrapOrchestratorDeps {
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
+  runningNameFacts: RunningNameFacts;
   /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
   workspaceRepository: WorkspaceRepository;
   /** The running daemon's version, which a bundle's min_daemon_version is judged against (the composition root hands the node adapter's reader; a test hands the version it chooses). */
@@ -161,6 +162,7 @@ export class BootstrapOrchestrator {
     if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
     if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
+    if (!deps.runningNameFacts.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runningNameFacts must share the same db handle");
     this.deps = deps;
     this.bundleInstallFacts = deps.bundleInstallFacts;
   }
@@ -262,7 +264,7 @@ export class BootstrapOrchestrator {
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
-                const refusal = goneGenerationRefusal(this.deps.db, repo, typeof parsedSpec?.name === "string" ? parsedSpec.name : "",
+                const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.name === "string" ? parsedSpec.name : "",
                   repo.findUnarchivedRigsByName(typeof parsedSpec?.name === "string" ? parsedSpec.name : "").map((rig) => rig.id),
                   { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(opts.targetRoot) : undefined,
                     installRootOf: (rigId) => repo.getRigInstallRoot(rigId) });
@@ -301,7 +303,7 @@ export class BootstrapOrchestrator {
               if (replacingOwnTarget && tmux?.probeSession) {
                 // The instantiator repeats this under its name lock. This early
                 // read keeps a known-live or uncertain old session's files intact.
-                const stopped = await confirmStoppedGenerations(this.deps.db, this.deps.inventory, context.existing.map(rig => rig.rigId), tmux.probeSession.bind(tmux), lifecycleHeldOf(tmux));
+                const stopped = await confirmStoppedGenerations(this.deps.runningNameFacts, this.deps.inventory, context.existing.map(rig => rig.rigId), tmux.probeSession.bind(tmux), lifecycleHeldOf(tmux));
                 if (!stopped.ok) {
                   const message = `Could not confirm the existing team is stopped: ${stopped.reason}. No target files were written and no team was created.`;
                   stages.push({ stage: "import_rig", status: "failed", detail: { code: "generation_unconfirmed", message } });
@@ -789,7 +791,7 @@ export class BootstrapOrchestrator {
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
       const repo = this.deps.rigRepo;
-      const countRunning = makeRunningSessionCounter(this.deps.db, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
+      const countRunning = makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
         // A same-named rig whose seats work elsewhere belongs to another project: neither

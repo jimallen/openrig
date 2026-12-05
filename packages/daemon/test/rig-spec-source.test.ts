@@ -1,3 +1,4 @@
+import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -166,7 +167,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
   async function bootstrapWith(sourceRef: string, specSourceRef?: string) {
     const db = createFullTestDb();
     const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
-    const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       db, inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
