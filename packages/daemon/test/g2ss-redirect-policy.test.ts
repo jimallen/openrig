@@ -136,7 +136,8 @@ it("strips a caller's credential before an injected transport follows a cross-or
 
 it("returns a non-redirect injected stream without reading absent headers", async () => {
   const body = new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } });
-  const stream = { ok: true, body } as unknown as Response;
+  const stream = new Response(body);
+  Object.defineProperty(stream, "headers", { get() { throw new Error("headers were read"); } });
   const transport: typeof fetch = () => Promise.resolve(stream);
   let calls = 0;
   const response = await redirectPolicyFetch(transport, { stopAt: () => { calls++; return Promise.resolve(true); } })("http://example.test/stream");
