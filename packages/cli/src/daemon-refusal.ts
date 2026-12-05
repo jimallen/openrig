@@ -21,3 +21,24 @@ export function printRefusalHint(body: unknown): void {
     console.error("The credential was not sent after a redirect to a different origin.");
   }
 }
+
+/** The shared JSON-mode refusal contract; other response fields may accompany it. */
+export interface JsonRefusalDocument {
+  ok: false;
+  error: string;
+  what_to_do: string;
+  [key: string]: unknown;
+}
+
+/** Emit the JSON-mode guided refusal once; callers return when this reports a refusal. */
+export function printJsonRefusal(body: unknown, partial: Record<string, unknown> = {}): boolean {
+  if (refusalHintLine(body) === null) return false;
+  const refusal = body as Record<string, unknown>;
+  const error = typeof refusal["error"] === "string" && refusal["error"].trim() !== ""
+    ? refusal["error"] : "daemon_refusal";
+  const document: JsonRefusalDocument = { ...partial, ...refusal, ok: false, error, what_to_do: refusal["what_to_do"] as string };
+  console.log(JSON.stringify(document));
+  printRefusalHint(body);
+  process.exitCode = 1;
+  return true;
+}
