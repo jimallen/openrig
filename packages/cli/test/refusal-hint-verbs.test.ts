@@ -82,6 +82,7 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
   };
   const hasFetchType = (node: ts.Node): boolean => {
     if (ts.isTypeQueryNode(node) && node.exprName.getText() === "fetch") return true;
+    if (ts.isParenthesizedTypeNode(node)) return hasFetchType(node.type);
     return ts.isUnionTypeNode(node) && node.types.some(hasFetchType);
   };
   for (const file of scanFiles) {
@@ -103,6 +104,29 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
             ts.isPropertySignature(declaration) && declaration.type !== undefined && hasFetchType(declaration.type))) storedFetch.add(target);
         }
       }
+      if (ts.isBindingElement(node) && ts.isArrayBindingPattern(node.parent) && ts.isIdentifier(node.name)) {
+        const owner = node.parent.parent;
+        const index = node.parent.elements.indexOf(node);
+        const target = symbolOf(node.name);
+        if (target && (ts.isParameter(owner) || ts.isVariableDeclaration(owner))) {
+          const isFetchElement = (type: ts.TypeNode | undefined): boolean => {
+            if (!type) return false;
+            if (ts.isArrayTypeNode(type)) return hasFetchType(type.elementType);
+            if (!ts.isTupleTypeNode(type)) return false;
+            const element = type.elements[index];
+            return !!element && hasFetchType(ts.isNamedTupleMember(element) ? element.type : element);
+          };
+          if (isFetchElement(owner.type)) storedFetch.add(target);
+          if (owner.initializer && ts.isIdentifier(owner.initializer)) {
+            const source = symbolOf(owner.initializer)?.valueDeclaration;
+            if (source && (ts.isParameter(source) || ts.isVariableDeclaration(source)) && isFetchElement(source.type)) storedFetch.add(target);
+          }
+          if (owner.initializer && ts.isArrayLiteralExpression(owner.initializer)) {
+            const value = owner.initializer.elements[index];
+            if (value) assignments.push({ target, value });
+          }
+        }
+      }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
         const target = symbolOf(node.left);
         if (target) assignments.push({ target, value: node.right });
@@ -114,6 +138,7 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
   // A directly injected DaemonClient.homeFetch may cross one module boundary.
   // Mark the receiving parameter using the resolved declarations, not its name.
   const daemonInjected = new Set<ts.Symbol>();
+  const daemonBaseParameters = new Set<ts.Symbol>();
   for (const file of scanFiles) {
     const collectInjections = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
@@ -129,6 +154,18 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
             const parameter = target.parameters[index];
             const symbol = parameter && symbolOf(parameter.name);
             if (symbol) { daemonInjected.add(symbol); storedFetch.add(symbol); }
+            const receiver = ts.isPropertyAccessExpression(argument.expression) ? symbolOf(argument.expression.expression) : undefined;
+            const declaration = receiver?.valueDeclaration;
+            const constructor = declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isNewExpression(declaration.initializer)
+              ? declaration.initializer : undefined;
+            const base = constructor?.arguments?.[0];
+            if (base) node.arguments.forEach((actual, argumentIndex) => {
+              const same = symbolOf(base) !== undefined && symbolOf(base) === symbolOf(actual);
+              const literal = ts.isStringLiteral(base) && ts.isStringLiteral(actual) && base.text === actual.text;
+              const targetParameter = target.parameters[argumentIndex];
+              const baseSymbol = targetParameter && symbolOf(targetParameter.name);
+              if ((same || literal) && baseSymbol) daemonBaseParameters.add(baseSymbol);
+            });
           });
         }
       }
@@ -384,7 +421,9 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
     };
     const calleeSymbol = symbolOf(node.expression);
     const literalApi = argument && (apiRoute(argument) ||
-      (calleeSymbol !== undefined && daemonInjected.has(calleeSymbol) && argument.getText().includes("/api/")));
+      (calleeSymbol !== undefined && daemonInjected.has(calleeSymbol) && ts.isTemplateExpression(argument) && argument.head.text === "" &&
+        argument.templateSpans[0]?.literal.text.startsWith("/api/") &&
+        (() => { const base = symbolOf(argument.templateSpans[0].expression); return base !== undefined && daemonBaseParameters.has(base); })()));
     const healthRoute = argument && /\/healthz/.test(argument.getText());
     const externalUrl = argument && /https?:\/\//.test(argument.getText());
     if (literalApi || (!healthRoute && (isClient(node) || (!externalUrl && inDaemonWrapper(node))))) {
@@ -995,6 +1034,46 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const count = daemonCalls(root).sites.get("packages/cli/src/host-readiness.ts:fetchDaemonHostRows:fetch#stored") ?? 0;
     console.log(`owfo host-readiness callback census: ${count} / 1 site`);
     expect(count).toBe(1);
+  });
+  it("counts an injected fetch saved from a tuple binding", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewTuple([injected]: [typeof fetch]) { const saved = injected; return saved("/api/tuple-probe"); }\n`;
+    const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewTuple:fetch#stored`) ?? 0;
+    console.log(`owfo tuple callback census: ${count} / 1`);
+    expect(count).toBe(1);
+  });
+  it("excludes an external URL reached through an injected home callback", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const text = fs.readFileSync(path.join(root, file), "utf8") + `\nfunction reviewExternal(fn: typeof fetch) { return fn("https://example.invalid/api/external"); }\nexport function reviewCaller(client: DaemonClient) { return reviewExternal(client.homeFetch()); }\n`;
+    const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
+    console.log(`owfo injected external callback census: ${count} / 1`);
+    expect(count).toBe(0);
+  });
+  it("counts an injected fetch saved from an array initializer", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewArray(injected: typeof fetch) { const [saved] = [injected]; return saved("/api/array-probe"); }\n`;
+    const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewArray:fetch#stored`) ?? 0;
+    console.log(`owfo array callback census: ${count} / 1`);
+    expect(count).toBe(1);
+  });
+  it("counts a callback destructured from an injected fetch array", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewArrayParameter(injected: (typeof fetch)[]) { const [saved] = injected; return saved("/api/array-parameter"); }\n`;
+    const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewArrayParameter:fetch#stored`) ?? 0;
+    console.log(`owfo injected fetch array census: ${count} / 1`);
+    expect(count).toBe(1);
+  });
+  it("excludes a templated external base while counting the paired daemon base", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const text = fs.readFileSync(path.join(root, file), "utf8") + `\nimport { DaemonClient as ReviewDaemonClient } from "../../src/client.js";\nfunction reviewTemplated(fn: typeof fetch, base: string) { return fn(\`${"${base}"}/api/review\`); }\nexport function reviewExternalTemplate(client: ReviewDaemonClient) { return reviewTemplated(client.homeFetch(), "https://example.invalid"); }\nfunction reviewPairedRoute(fn: typeof fetch, base: string) { return fn(\`${"${base}"}/api/review\`); }\nexport function reviewPaired(base: string) { const client = new ReviewDaemonClient(base); return reviewPairedRoute(client.homeFetch(), base); }\n`;
+    const sites = daemonCalls(root, file, { file, text }).sites;
+    expect(sites.get(`${file}:reviewTemplated:fetch#stored`) ?? 0).toBe(0);
+    expect(sites.get(`${file}:reviewPairedRoute:fetch#stored`) ?? 0).toBe(1);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
