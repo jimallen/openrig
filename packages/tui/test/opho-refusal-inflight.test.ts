@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
+import { createLiveRefresh, type LiveRefresh } from "../src/live.js";
+import { emptySnapshot } from "../src/state.js";
 
 const denial = () => Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
 const errorOf = (promise: Promise<unknown>): Promise<{ value?: unknown; error?: unknown }> =>
@@ -67,5 +69,34 @@ describe("ambient refusal and in-flight work", () => {
     body!.enqueue(new TextEncoder().encode('{"success":"late body must not render"}'));
     body!.close();
     expect((await late).error).toBeInstanceOf(Error);
+  });
+  it("does not render or apply late data after the session stops", async () => {
+    let deliver: ((response: Response) => void) | undefined;
+    let live: LiveRefresh;
+    let applied = false;
+    let frames = 0;
+    let framesAtRefusal = -1;
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report: () => {
+      live.close();
+      framesAtRefusal = frames;
+    } }, fetchImpl: async (url) => {
+      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      return await new Promise<Response>(resolve => { deliver = resolve; });
+    } });
+    live = createLiveRefresh({ now: () => 0, onFrame: () => { frames++; }, hydrate: async () => {
+      await client.ps();
+      applied = true;
+      return { ...emptySnapshot(), readErrors: ["late data rendered"] };
+    } });
+    const before = live.snapshot();
+    const pending = live.refresh();
+    expect(deliver).toBeDefined();
+    await errorOf(client.rigsSummary());
+    expect(framesAtRefusal).toBeGreaterThanOrEqual(0);
+    deliver!(Response.json({ success: "late" }));
+    await pending;
+    expect(applied).toBe(false);
+    expect(frames).toBe(framesAtRefusal);
+    expect(live.snapshot()).toEqual(before);
   });
 });
