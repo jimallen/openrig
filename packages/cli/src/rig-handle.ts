@@ -1,5 +1,5 @@
 import type { DaemonClient } from "./client.js";
-import { printRefusalHint } from "./daemon-refusal.js";
+import { printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
 
 interface RigSummaryEntry {
   id: string;
@@ -81,8 +81,8 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
     // names are filtered to active.
     const res = await client.get<RigSummaryEntry[]>("/api/rigs/summary?includeArchived=true");
     const body: unknown = res.data;
-    if (res.status === 403 && typeof body === "object" && body !== null && !Array.isArray(body) &&
-        (body as Record<string, unknown>)["error"] === "outside_tailnet") {
+    if (typeof body === "object" && body !== null && !Array.isArray(body) &&
+        (refusalHintLine(body) !== null || (res.status === 403 && (body as Record<string, unknown>)["error"] === "outside_tailnet"))) {
       return { kind: "refused", status: res.status, body: body as Record<string, unknown> };
     }
     if (res.status !== 200 || !Array.isArray(res.data)) {
@@ -110,7 +110,7 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
   return { kind: "not_found", handle };
 }
 
-/** Show the original peer-trust refusal in the command's selected output mode. */
+/** Show the original structured refusal in the command's selected output mode. */
 export function reportRigHandleRefusal(refusal: Extract<HandleResolution, { kind: "refused" }>, json = false): void {
   if (json) console.log(JSON.stringify(refusal.body, null, 2));
   else {

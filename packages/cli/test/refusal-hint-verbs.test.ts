@@ -432,8 +432,6 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const rig = "packages/cli/src/commands/rig.ts";
     expect(resolved).toEqual([
       `packages/cli/src/mcp-server.ts:351:createMcpServer:get`, `packages/cli/src/mcp-server.ts:385:createMcpServer:get`,
-      "packages/cli/src/commands/add.ts:125:addMemberCommand:resolveRigHandle",
-      "packages/cli/src/commands/down.ts:174:downCommand:resolveRigHandle",
       "packages/cli/src/commands/edge.ts:25:connect:resolveRigHandle",
       "packages/cli/src/commands/edge.ts:43:edgeCommand:connect",
       "packages/cli/src/commands/edge.ts:61:edgeCommand:connect",

@@ -16,7 +16,7 @@ const fragment = fileURLToPath(new URL("../../../package.json", import.meta.url)
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-function fixture() {
+function fixture(body: Record<string, unknown> = refusal, status = 403) {
   const calls: string[] = [];
   const lifecycleDeps: LifecycleDeps = {
     fetchListenerHealth: () => Promise.reject(new Error("unexpected health probe")),
@@ -29,7 +29,7 @@ function fixture() {
   const answer = (method: string, path: string) => {
     calls.push(`${method} ${path}`);
     return path.startsWith("/api/rigs/summary")
-      ? { status: 403, data: refusal }
+      ? { status, data: body }
       : { status: 200, data: { ok: true, created: true, edges: [], rigName: "test", changed: false,
         result: { node: { status: "launched", logicalId: "pod.member" } }, errors: [], sessionsKilled: 0, deleted: false, alreadyStopped: false } };
   };
@@ -53,6 +53,15 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
     const client = { get: () => Promise.resolve({ status, data: { error: "unavailable" } }) } as unknown as DaemonClient;
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
   });
+  it("still refuses outside_tailnet even when no guidance accompanies it", async () => {
+    const body = { error: "outside_tailnet" };
+    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "refused", status: 403, body });
+  });
+  it("falls back when guidance is blank and the error is not outside_tailnet", async () => {
+    const client = { get: () => Promise.resolve({ status: 403, data: { error: "policy_denied", what_to_do: "  " } }) } as unknown as DaemonClient;
+    await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
+  });
   it("keeps exact-id fallback when the summary cannot be fetched", async () => {
     const client = { get: () => Promise.reject(new Error("unavailable")) } as unknown as DaemonClient;
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
@@ -61,6 +70,28 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
     const client = { get: () => Promise.resolve({ status: 200, data: [{ id: "id", name: "name" }] }) } as unknown as DaemonClient;
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "resolved", id: "id", byName: false });
   });
+  it.each(
+    actions.flatMap(([label, make, args]) => [false, true].flatMap((json) => [200, 403, 429].map((status) => ({ label, make, args, json, status })))),
+  )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ make, args, json, status }) => {
+      vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
+      const body = { error: "policy_denied", message: "Policy refused this action.", what_to_do: hint };
+      const { calls, deps } = fixture(body, status);
+      const output: string[] = [];
+      vi.spyOn(console, "log").mockImplementation((...values: unknown[]) => { output.push(values.join(" ")); });
+      vi.spyOn(console, "error").mockImplementation((...values: unknown[]) => { output.push(values.join(" ")); });
+      const previousExit = process.exitCode;
+      process.exitCode = undefined;
+      try {
+        const program = new Command();
+        program.exitOverride();
+        program.addCommand(make(deps));
+        await program.parseAsync(["node", "rig", ...args, ...(json ? ["--json"] : [])]);
+        expect(output.join("\n")).toContain(hint);
+        expect(Number(process.exitCode)).toBeGreaterThan(0);
+        expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
+        if (json) expect(JSON.parse(output.join("\n"))).toEqual(body);
+      } finally { process.exitCode = previousExit; }
+    });
   it.each(actions.flatMap(([label, make, args]) => [false, true].map((json) => ({ label, make, args, json }))))("$label with json=$json reports the hint and stops the downstream action", async ({ make, args, json }) => {
       vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
       const { calls, deps } = fixture();
