@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { fileURLToPath } from "node:url";
+import { format } from "node:util";
 import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
@@ -69,4 +70,29 @@ describe("rig down preserves the resolver's peer-trust refusal", () => {
         expect(calls.some((call) => call.startsWith("POST "))).toBe(false);
       } finally { process.exitCode = previousExit; }
     });
+  it.each(["summary", "nodes", "remote"] as const)("%s refusal writes exactly one JSON document to stdout", async (site) => {
+    vi.stubEnv("OPENRIG_HOME", fileURLToPath(new URL("../.yrq3-private-home", import.meta.url)));
+    vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
+    const { calls, deps } = fixture(site);
+    let stdout = "";
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
+      stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    });
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { process.stdout.write(format(...args) + "\n"); });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const previousExit = process.exitCode;
+    process.exitCode = undefined;
+    try {
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(downCommand(deps, () => "/"));
+      await program.parseAsync(["node", "rig", "down", ...(site === "remote" ? ["test", "--host", "fixture"] : []), "--json"]);
+      expect(calls.some((call) => call.startsWith("POST "))).toBe(false);
+      expect(process.exitCode).not.toBeUndefined();
+      const value: unknown = JSON.parse(stdout);
+      expect(value).toMatchObject(site === "remote" ? { ok: false, refusalBody: refusal } : { daemon_refusal: refusal });
+    } finally { process.exitCode = previousExit; }
+  });
+
 });
