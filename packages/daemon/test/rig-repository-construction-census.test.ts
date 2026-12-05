@@ -89,6 +89,16 @@ describe("rig repository construction census", () => {
     expect(result.paths).toEqual([composer]);
   });
 
+  it.each([
+    ["RigEdgeService", "/domain/rig-edge-service.ts"],
+    ["RigLifecycleService", "/domain/rig-lifecycle-service.ts"],
+    ["RigTeardownOrchestrator", "/domain/rig-teardown.ts"],
+  ])("constructs %s only in its lifecycle B edge composition", (name, declaration) => {
+    const result = constructionSites(name, declaration);
+    expect(result.population).toBeGreaterThanOrEqual(1354);
+    expect(result.paths).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
+  });
+
   it("finds the composition and the existing SQLite records constructors", () => {
     const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
     expect(result.paths).toEqual([

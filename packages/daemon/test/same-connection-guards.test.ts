@@ -1103,6 +1103,23 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   });
 });
 
+describe("lifecycle B reports the first foreign collaborator", () => {
+  it("reports the lifecycle rig repository before foreign rig records", () => {
+    const db = database(), foreign = database();
+    expect(() => new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({
+      ...on(db), rigRepo: on(foreign).rigRepo, rigRecords: on(foreign).rigRecords,
+    }))).toThrow("RigLifecycleService: rigRepo must share the same db handle");
+  });
+
+  it("reports the teardown rig repository before foreign rig records", () => {
+    const db = database(), foreign = database();
+    expect(() => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
+      ...on(db), rigRepo: on(foreign).rigRepo, rigRecords: on(foreign).rigRecords,
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    }))).toThrow("RigTeardownOrchestrator: rigRepo must share the same db handle");
+  });
+});
+
 describe("a native permission store on another database is refused before it decides a launch (workspaces-pocg.15.4 N1)", () => {
   it("a foreign store holding bypassPermissions for a seat with no selection here is refused at construction", () => {
     const db = database();
