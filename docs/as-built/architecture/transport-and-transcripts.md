@@ -138,10 +138,14 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    (`session-transport.ts:1344`, which refuses with `staged_mismatch` unless the
    pane shows the expected staged text), and ends `staged-not-consumed` with
    exit code 1 if it is still there. If the recheck capture after that Enter
-   cannot be read (refused, for example 403, or no readable pane), it ends
+   cannot be read (refused, for example 403, no readable pane, or a body that
+   carries `what_to_do` at any status, 200 included), it ends
    `submit-unconfirmed` (effect remedy `submitted-unconfirmed`) with exit code 1,
-   never as cleared, and shows the refusal's `what_to_do` when the daemon sent
-   one.
+   never as cleared, and shows the refusal's `what_to_do` once when the daemon
+   sent one. The human line says the text was submitted and that whether it
+   left the prompt is unknown, with no `Sent to` line; in JSON the top-level
+   `ok` is `false`, and a fan-out's aggregate `ok` is `false` when any target
+   is unconfirmed. The outcome tells a caller not to resend.
 7. Honest result with reason on failure. Reasons missing from the send
    route's status map (among them the runtime-identity refusals) are returned
    with HTTP 500 (`routes/transport.ts:118`–`140`).
