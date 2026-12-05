@@ -697,7 +697,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
 
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
     expect(auditDigest(rows))
-      .toBe("65674a0f0e2fd696dc8871a692348963fb59c9cbb25bc108e660005bea5b669c");
+      .toBe("389dedf9e63656269e883e29605de750edcc552f233e1274c245ea8c9f28a7d5");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

@@ -9069,6 +9069,38 @@
       "classification": "not applicable",
       "follow_up_surface": "tui",
       "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 262,
+      "site": "get:failRequiredRead",
+      "verdict": "Reports a failed required read; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:262",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 267,
+      "site": "get:failRequiredRead",
+      "verdict": "Reports a failed required read; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:267",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 607,
+      "site": "startupRequest:failRequiredRead",
+      "verdict": "Reports a failed required read; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:607",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 612,
+      "site": "startupRequest:failRequiredRead",
+      "verdict": "Reports a failed required read; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:612",
+      "classification": "not applicable"
     }
   ]
 }
