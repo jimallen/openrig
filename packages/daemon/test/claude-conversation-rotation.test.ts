@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -197,6 +198,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
+    let wakeClassified: string | null = null;
     if (consumer === "send") await transport.send(name, "isolated rotation message");
     else {
       const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
@@ -204,7 +206,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
         const wake = await (queue as unknown as {
           performWakeSend(id: string, destination: string, sender: string): Promise<{ classified: string }>;
         }).performWakeSend("fixture-q596", name, "fixture-sender@rotation");
-        expect(wake.classified).toBe("indeterminate");
+        wakeClassified = wake.classified;
       } else {
         queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
         const source = await queue.create({ sourceSession: "orch@rotation", destinationSession: "owner@rotation", body: "review", nudge: false });
@@ -223,14 +225,16 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       rotation: claudeResumeRotation(rotation) };
     const observed = await observeClaudeDelivery(input);
     const strict = await verifyClaudePaneProcess(input);
-    return { result, calls, stored, observed, strict };
+    const outboxRows = db.prepare("SELECT delivery_state, delivery_path, ack_evidence, ack_detail FROM outbox_entries ORDER BY rowid").all();
+    return { result, calls, stored, observed, strict, outboxRows, wakeClassified };
   } finally { db.close(); }
 }
 
 describe("ordinary Claude delivery after an in-process conversation change (#596)", () => {
   describe.each(["send", "wake", "handoff"] as const)("%s with token-only uncertainty", consumer => {
     it.each([...tokenOnlyModes, "rotation"] as const)("%s warns and delivers without proving conversation identity", async mode => {
-      const { result, calls, stored, observed, strict } = await sendAfterHook(mode, consumer);
+      const { result, calls, stored, observed, strict, wakeClassified } = await sendAfterHook(mode, consumer);
+      if (consumer === "wake") expect(wakeClassified).toBe("indeterminate");
       expect(stored.resume_token).toBe(mode === "rotation" ? rotated : original);
       expect(observed.state).toBe("unknown");
       expect(strict).toBeNull();
@@ -311,4 +315,41 @@ describe("a resumed conversation that changed its id, with the hook's evidence (
       expect(result.warning).toContain("current conversation is unverified");
       expect(calls).toEqual(["text", "enter"]);
     });
+});
+
+// workspaces-msug (hkrk review F2): a recipient change after the paste leaves the text in the pane. The transport says so
+// (`sent: true`); the row's evidence must not claim a failed send, and the wake must not be retried, which would paste it again.
+describe("workspaces-msug: a recipient change after the paste is not a failed send", () => {
+  it("send: the row is unconfirmed, not send_failed", async () => {
+    const { result, calls, outboxRows } = await sendAfterHook("changed-after-paste");
+    expect(result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
+    expect(calls).toEqual(["text"]);
+    expect(outboxRows).toEqual([{ delivery_state: "indeterminate", delivery_path: "tmux", ack_evidence: "render_unconfirmed", ack_detail: "target_runtime_conflict" }]);
+  });
+
+  it("control: a recipient change before the paste is still send_failed", async () => {
+    const { result, calls } = await sendAfterHook("changed-pane");
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "target_runtime_conflict" });
+    expect(calls).toEqual([]);
+    expect(labelForTmuxSend(result)).toEqual({ path: "tmux", evidence: "send_failed", detail: "target_runtime_conflict" });
+  });
+
+  it("wake: the attempt is indeterminate, so the ladder never re-nudges it", async () => {
+    const { result, calls, wakeClassified } = await sendAfterHook("changed-after-paste", "wake");
+    expect(result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
+    expect(calls).toEqual(["text"]);
+    expect(wakeClassified).toBe("indeterminate");
+  });
+
+  it("wake control: a recipient change before the paste stays failed, so it may be retried", async () => {
+    const { calls, wakeClassified } = await sendAfterHook("changed-pane", "wake");
+    expect(calls).toEqual([]);
+    expect(wakeClassified).toBe("failed");
+  });
+
+  it("the label reads the transport's sent fact, whatever the reason", () => {
+    expect(labelForTmuxSend({ ok: false, sent: true, reason: "some_future_reason" })).toEqual({ path: "tmux", evidence: "render_unconfirmed", detail: "some_future_reason" });
+    expect(labelForTmuxSend({ ok: false, sent: false, reason: "some_future_reason" })).toEqual({ path: "tmux", evidence: "send_failed", detail: "some_future_reason" });
+    expect(labelForTmuxSend({ ok: false, reason: "some_future_reason" })).toEqual({ path: "tmux", evidence: "send_failed", detail: "some_future_reason" });
+  });
 });
