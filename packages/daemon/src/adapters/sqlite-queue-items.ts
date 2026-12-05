@@ -248,7 +248,11 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   claimsOfGeneration(generation: string): QitemId[] {
-    if (!this.columns.has("claimed_by_generation_uuid")) return [];
+    if (!this.columns.has("claimed_by_generation_uuid")) {
+      // A legacy store has the core columns; an absent or malformed store is an error.
+      this.db.prepare("SELECT qitem_id, state FROM queue_items LIMIT 0").all();
+      return [];
+    }
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
       .all(generation) as Array<{ qitem_id: string }>;
     return rows.map(row => mintQitemId(row.qitem_id));
