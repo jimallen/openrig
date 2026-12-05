@@ -173,7 +173,9 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
         expect(envelope["ok"]).toBe(false);
         const rows = envelope["results"] as Array<Record<string, unknown>>;
         expect(rows.find(row => row["sessionName"] === session)).toMatchObject({ ok: false, outcome: "capture-refused" });
-        expect(rows.find(row => row["sessionName"] === "cleared-recheck")).toMatchObject({ ok: false, outcome: "capture-unconfirmed", error: expect.stringContaining("not attempted") });
+        const unexamined = rows.find(row => row["sessionName"] === "cleared-recheck");
+        expect(unexamined).toMatchObject({ ok: false, outcome: "capture-unconfirmed" });
+        expect(unexamined?.["error"]).toContain("not attempted");
       } else expect(result.stdout.join("\n")).toMatch(/capture refused[\s\S]*not attempted/i);
       expect(result.exitCode).toBe(1);
     }
