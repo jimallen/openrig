@@ -14,7 +14,7 @@ function functionPaths(value: unknown, prefix = "plan"): string[] {
   return Object.entries(value).flatMap(([key, member]) => functionPaths(member, `${prefix}.${key}`));
 }
 function spec(home?: string) {
-  return RigSpecSchema.normalize({ version: "0.2", name: "domain-plan", pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/", ...(home ? { claude_config_dir: home } : {}) }], edges: [] }], edges: [] });
+  return RigSpecSchema.normalize({ version: "0.2", name: "domain-plan", pods: [{ id: "dev", label: "Dev", continuity_policy: { enabled: true, sync_triggers: ["manual"] }, members: [{ id: "impl", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/", ...(home ? { claude_config_dir: home } : {}) }], edges: [] }], edges: [] });
 }
 
 const conflicts: Array<{ conflict: MaterializeConflict; message: string }> = [
@@ -54,6 +54,7 @@ describe("topology planning through the domain port", () => {
     expect(received).toBeDefined();
     expect(functionPaths(received)).toEqual([]);
     expect(received?.pods[0]?.members[0]?.logicalId).toBe("dev.impl");
+    expect(received?.pods[0]?.continuityPolicy).toEqual({ enabled: true, syncTriggers: ["manual"], artifacts: undefined, restoreProtocol: undefined });
     if (home) {
       expect(result.ok).toBe(false);
       if (result.ok || !("message" in result)) throw new Error("expected Claude-home refusal");

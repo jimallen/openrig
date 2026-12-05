@@ -809,7 +809,8 @@ export class PodRigInstantiator {
         pods: rigSpec.pods.map((pod) => ({
           id: pod.id,
           label: pod.label,
-          options: deferMaterialization(() => ({ summary: pod.summary, continuityPolicyJson: pod.continuityPolicy ? JSON.stringify(pod.continuityPolicy) : undefined })),
+          summary: pod.summary,
+          continuityPolicy: pod.continuityPolicy,
           members: pod.members.map((member) => {
             const qualifiedId = qualifyLogicalId(pod.id, member.id);
             return {

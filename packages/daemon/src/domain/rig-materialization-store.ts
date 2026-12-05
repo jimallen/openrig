@@ -2,7 +2,6 @@ import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeOptions } from "./rig-repository.js";
 import type { Rig, RigSpec, RigSpecPod } from "./types.js";
-import type { PodOptions } from "./pod-repository.js";
 import type { ResolvedPolicyAttachment } from "./permission-policy/policy-ref.js";
 
 /** A domain decision, retaining the exact value thrown at its original transaction step. */
@@ -28,7 +27,7 @@ export interface TopologyMaterialization {
   workspace?: RigSpec["workspace"];
   managedBlocks?: RigSpec["managedBlocks"];
   rigPolicy?: { ref: string; declaringDir: string; attachment: DeferredMaterialization<ResolvedPolicyAttachment> };
-  pods: Array<{ id: string; label: string; options: DeferredMaterialization<PodOptions>; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
+  pods: Array<{ id: string; label: string; summary?: string; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
   edges: RigSpec["edges"];
 }
 

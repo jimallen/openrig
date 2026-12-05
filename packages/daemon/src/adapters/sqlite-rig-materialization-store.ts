@@ -58,7 +58,10 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
         for (const pod of plan.pods) {
           const existing = plan.existingPodNamespace === pod.id ? pods.getPodByNamespace(rigId, pod.id) : null;
           if (plan.existingPodNamespace === pod.id && !existing) throw new TopologyConflict({ kind: "existing_pod_missing", pod: pod.id, rig: current.rig.name });
-          const recorded = existing ?? pods.createPod(rigId, pod.id, pod.label, decided(pod.options));
+          const recorded = existing ?? pods.createPod(rigId, pod.id, pod.label, {
+            summary: pod.summary,
+            continuityPolicyJson: pod.continuityPolicy ? JSON.stringify(pod.continuityPolicy) : undefined,
+          });
           if (!existing) persisted.push(events.persistWithinTransaction({ type: "pod.created", rigId, podId: recorded.id, namespace: recorded.namespace, label: pod.label }));
           for (const member of pod.members) {
             const node = this.rigs.addNode(rigId, member.logicalId, { ...decided(member.options), podId: recorded.id });

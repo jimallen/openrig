@@ -22,7 +22,7 @@ function world() {
   return { db, rigs: setup.rigRepo, pods, store: new SqliteRigMaterializationStore(db, setup.rigRepo, pods, setup.eventBus) };
 }
 function plan(name: string): TopologyMaterialization {
-  return { name, version: "0.2", pods: [{ id: "dev", label: "Dev", options: { ok: true, value: {} },
+  return { name, version: "0.2", pods: [{ id: "dev", label: "Dev",
     members: [{ logicalId: logicalId("dev.impl"), options: { ok: true, value: { runtime: "terminal", cwd: "/" } }, attachment: { ok: true, value: undefined } }], edges: [] }], edges: [] };
 }
 function counts(db: Database.Database) { return ["rigs", "pods", "nodes", "edges", "events"].map((table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()); }
@@ -33,6 +33,15 @@ describe("SQLite topology store contract", () => {
     expect(result.ok).toBe(true); if (!result.ok) throw new Error("expected success");
     expect(rigs.getRig(result.rigId)?.nodes.map((node) => node.id)).toEqual(result.nodeIds);
     expect(db.prepare("SELECT type FROM events WHERE rig_id = ? ORDER BY seq").all(result.rigId)).toEqual(["rig.created", "pod.created", "node.added", "topology.roster_recorded", "rig.imported"].map((type) => ({ type })));
+  });
+
+  it("persists the domain continuity policy when creating a pod", () => {
+    const { pods, store } = world(); const request = plan("continuity");
+    const pod = request.pods[0]; if (!pod) throw new Error("missing fixture pod");
+    pod.continuityPolicy = { enabled: true, syncTriggers: ["manual"] };
+    const result = store.materializeTopology(request);
+    expect(result.ok).toBe(true); if (!result.ok) throw new Error("expected success");
+    expect(pods.getPodByNamespace(result.rigId, "dev")?.continuityPolicyJson).toBe(JSON.stringify({ enabled: true, syncTriggers: ["manual"] }));
   });
 
   it("checks a newly conflicting pod inside the transaction after the plan was made", () => {
