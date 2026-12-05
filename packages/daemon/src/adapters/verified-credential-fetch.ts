@@ -103,8 +103,15 @@ type RedirectHop = (url: URL, options: RequestInit, headers: Headers) => Promise
 
 /** A raw transport joins the same redirect loop using one manual hop at a time. */
 export function redirectPolicyFetch(transport: typeof fetch, policy: RedirectPolicy): typeof fetch {
-  return (input, init = {}) => followRedirects(input, init, (url, options, headers) =>
-    transport(url, { ...options, headers, redirect: "manual" }), transport, policy);
+  return (input, init = {}) => {
+    let firstHop = true;
+    return followRedirects(input, init, (url, options, headers) => {
+      // Preserve the caller's header representation for an injected first hop; subsequent hops use the stripped header set.
+      const hopHeaders = firstHop && init.headers !== undefined ? init.headers : headers;
+      firstHop = false;
+      return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
+    }, transport, policy);
+  };
 }
 
 function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality,

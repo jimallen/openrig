@@ -110,3 +110,26 @@ it.each(["local", "safe-global", "safe-injected"] as const)("%s builder passes t
     expect(await response.json()).toEqual({ what_to_do: "Reconnect." });
   } finally { await close(server); }
 });
+
+it("retains the caller's first-hop header representation for an injected transport", async () => {
+  const seen: RequestInit["headers"][] = [];
+  const transport: typeof fetch = (_url, init) => {
+    seen.push(init?.headers);
+    return Promise.resolve(new Response("{}"));
+  };
+  await redirectPolicyFetch(transport, guidedRedirectPolicy)("http://example.test/", { headers: { "X-OpenRig-Session": "seat@rig" } });
+  expect(seen).toEqual([{ "X-OpenRig-Session": "seat@rig" }]);
+});
+
+it("strips a caller's credential before an injected transport follows a cross-origin redirect", async () => {
+  const seen: Array<string | null> = [];
+  const transport: typeof fetch = (input, init) => {
+    seen.push(new Headers(init?.headers).get("authorization"));
+    const url = input instanceof Request ? input.url : String(input);
+    return Promise.resolve(url.startsWith("http://first.test/")
+      ? new Response("{}", { status: 302, headers: { location: "http://second.test/next" } })
+      : new Response("{}"));
+  };
+  await redirectPolicyFetch(transport, guidedRedirectPolicy)("http://first.test/", { headers: { Authorization: "Bearer synthetic" } });
+  expect(seen).toEqual(["Bearer synthetic", null]);
+});

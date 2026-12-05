@@ -268,7 +268,14 @@ var guidedRedirectPolicy = {
   }
 };
 function redirectPolicyFetch(transport, policy) {
-  return (input, init = {}) => followRedirects(input, init, (url, options, headers) => transport(url, { ...options, headers, redirect: "manual" }), transport, policy);
+  return (input, init = {}) => {
+    let firstHop = true;
+    return followRedirects(input, init, (url, options, headers) => {
+      const hopHeaders = firstHop && init.headers !== void 0 ? init.headers : headers;
+      firstHop = false;
+      return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
+    }, transport, policy);
+  };
 }
 function credentialFetch(fallback, ownership, locality, trustLoopback = false, policy) {
   return async (input, init = {}) => {
