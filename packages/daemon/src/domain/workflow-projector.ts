@@ -210,6 +210,10 @@ export interface WorkflowAmbient {
   txnHoldMs?: number;
 }
 
+/** Builds the projector a runtime runs (workspaces-fs3h): the runtime hands it the collaborators it constructs, and where the runtime is
+ *  composed over a connection this is adapters/sqlite-workflow-composition.ts composeWorkflowProjector, which checks them first. */
+export type WorkflowProjectorBuilder = (...parts: ConstructorParameters<typeof WorkflowProjector>) => WorkflowProjector;
+
 export class WorkflowProjector {
   constructor(
     /** The rigs, roles and node runtimes role resolution and the harness pins read (workspaces-pocg.9.52). */
@@ -238,9 +242,9 @@ export class WorkflowProjector {
     private readonly guidanceLibrary?: GuidanceInput["library"],
     private readonly ambient: WorkflowAmbient = {},
   ) {
-    // workspaces-pocg.9.52: the projector holds no connection. The runtime that builds it is composed at the edge
-    // (adapters/sqlite-workflow-composition.ts), which checks that the session names, the watchdog jobs, the inventory and this
-    // directory all read the runtime's own connection, so role resolution still reads assigned work inside the runtime's transaction.
+    // workspaces-pocg.9.52: the projector holds no connection. Where it is composed over one (composeWorkflowProjector,
+    // adapters/sqlite-workflow-composition.ts; workspaces-fs3h), the session names, the watchdog jobs and the inventory are checked to read
+    // that connection, so role resolution still reads assigned work inside the transaction.
   }
 
   private nodeRuntimeOf(session: string): string | null {

@@ -3,13 +3,35 @@
 // runtime's constructor checked them, that every store the runtime runs inside its own transaction reads this connection, then builds the
 // rig directory over it and constructs the runtime.
 import type Database from "better-sqlite3";
+import { WorkflowProjector } from "../domain/workflow-projector.js";
 import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow-runtime.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
 
-export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory"> & {
+export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector"> & {
   /** The connection the runtime's transaction runs on (eventBus.withNotifyEnvelope). */
   db: Database.Database;
 };
+
+/**
+ * workspaces-fs3h: the projector composed over one connection. The projector runs role resolution and the keepalive arming inside the
+ * transaction on db (eventBus.withNotifyEnvelope), so its session names, watchdog jobs and inventory must read that connection. These are
+ * the projector constructor's own checks before workspaces-pocg.9.52, moved here with their texts unchanged; the runtime composition below
+ * builds its projector through this function.
+ */
+export function composeWorkflowProjector(db: Database.Database, ...parts: ConstructorParameters<typeof WorkflowProjector>): WorkflowProjector {
+  const [, sessionNames, inventory, , , , , , , , watchdogJobsRepo] = parts;
+  if (!sessionNames.sharesConnectionWith(db)) {
+    throw new Error("WorkflowProjector: session names must read the same database connection as db");
+  }
+  if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
+    throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
+  }
+  // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
+  if (!inventory.sharesConnectionWith(db)) {
+    throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
+  }
+  return new WorkflowProjector(...parts);
+}
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {
   const { db, ...runtimeDeps } = deps;
@@ -39,5 +61,6 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   }
   // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
   // this one construction, as composeBootstrapOrchestrator does.
-  return new WorkflowRuntime({ ...runtimeDeps, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db) });
+  return new WorkflowRuntime({ ...runtimeDeps, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db),
+    buildProjector: (...parts) => composeWorkflowProjector(db, ...parts) });
 }

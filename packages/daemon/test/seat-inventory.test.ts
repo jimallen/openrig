@@ -25,7 +25,9 @@ import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService } from "../src/domain/node-inventory.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
-import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -287,6 +289,14 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const { a, b, deps } = workflowParts();
     expect(() => composeWorkflowRuntime({ ...deps, inventory: inventoryOver(b) })).toThrow(/WorkflowRuntime: inventory must read the same database connection as db/);
     expect(() => composeWorkflowRuntime({ ...deps, inventory: inventoryOver(a) })).not.toThrow();
+  });
+
+  it("WorkflowProjector refuses an inventory on another connection than its db, where it is composed (workspaces-fs3h)", () => {
+    const { a, b, bus, queueRepo, deps } = workflowParts();
+    const runtime = composeWorkflowRuntime({ ...deps, inventory: inventoryOver(a) });
+    const build = (inventory: ReturnType<typeof inventoryOver>) => composeWorkflowProjector(a, new SqliteWorkflowRigDirectory(a), new SqliteSessionNameLookup(a), inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY);
+    expect(() => build(inventoryOver(b))).toThrow(/WorkflowProjector: inventory must read the same database connection as db/);
+    expect(() => build(inventoryOver(a))).not.toThrow();
   });
 
   it("PodRigInstantiator refuses an inventory on another connection than its db (the running-session count runs inside its create transaction)", () => {

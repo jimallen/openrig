@@ -36,6 +36,7 @@ import type { WorkflowExceptionClass } from "./workflow-exception.js";
 import {
   WorkflowProjector,
   WorkflowProjectorError,
+  type WorkflowProjectorBuilder,
   compileGate,
   nodeRuntimeOf,
   reconcileExplicitOwnerHarness,
@@ -102,6 +103,9 @@ export interface WorkflowRuntimeDeps {
   workflowStepTrails: WorkflowStepTrails;
   /** workspaces-pocg.9.52: the rigs, roles, node runtimes and session statuses owner resolution reads (built over the runtime's connection where it is composed). */
   rigDirectory: WorkflowRigDirectory;
+  /** workspaces-fs3h: how the runtime builds its projector. Where the runtime is composed over a connection, the composition passes
+   *  composeWorkflowProjector, which checks the projector's collaborators against it; absent, the projector is constructed directly. */
+  buildProjector?: WorkflowProjectorBuilder;
   /** The stored workflow specs the spec cache reads and writes (wired over the runtime's connection where it is composed). */
   workflowSpecs: WorkflowSpecs;
   /** The seat inventory (U12d-3a): role resolution reads the seats of the bound rig. */
@@ -226,7 +230,8 @@ export class WorkflowRuntime {
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
     this.validator = new WorkflowValidator();
-    this.projector = new WorkflowProjector(
+    const buildProjector: WorkflowProjectorBuilder = deps.buildProjector ?? ((...parts) => new WorkflowProjector(...parts));
+    this.projector = buildProjector(
       this.rigDirectory,
       this.sessionNames,
       this.inventory,

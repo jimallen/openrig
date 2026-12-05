@@ -44,7 +44,10 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
-import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-directory.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import {
   findArmedKeepaliveJob,
   WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS,
@@ -135,13 +138,15 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     vi.restoreAllMocks();
   });
 
-  it("refuses a watchdog port on a different connection where the runtime is composed (the projector holds no connection: workspaces-pocg.9.52)", () => {
+  it("refuses a watchdog port on a different connection where the runtime and the projector are composed (workspaces-pocg.9.52, workspaces-fs3h)", () => {
     const other = createDb();
     try {
       const foreign = new WatchdogJobsRepository(other);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       expect(() => composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
         .toThrow("WorkflowRuntime: watchdog jobs must use the same database connection as db");
+      expect(() => composeWorkflowProjector(db, new SqliteWorkflowRigDirectory(db), new SqliteSessionNameLookup(db), inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
+        .toThrow("WorkflowProjector: watchdog jobs must use the same database connection as db");
     } finally { other.close(); }
   });
 

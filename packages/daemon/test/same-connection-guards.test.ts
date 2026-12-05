@@ -111,7 +111,7 @@ import { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
-import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { createApp } from "../src/server.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -541,6 +541,27 @@ const ROWS: Row[] = [
     site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,
     act: (db, other) => new SliceDetailProjector(partial<ConstructorParameters<typeof SliceDetailProjector>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  // workspaces-fs3h: the projector's own three checks, where it is composed over a connection (they were its constructor's before pocg.9.52).
+  ...([
+    ["watchdogJobs", "WorkflowProjector: watchdog jobs must use the same database connection as db"],
+    ["inventory", "WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)"],
+  ] as const).map(([member, text]): Row => ({
+    site: "adapters/sqlite-workflow-composition.ts", text,
+    act: (db, other) => {
+      type P = Parameters<typeof composeWorkflowProjector>;
+      const same = on(db);
+      const pick = member === "inventory" ? { inventory: on(other).inventory, jobs: same.watchdogJobs } : { inventory: same.inventory, jobs: on(other).watchdogJobs };
+      return composeWorkflowProjector(db, partial<P[1]>({}), same.sessionNames, pick.inventory, same.eventBus, same.queueRepo, partial<P[6]>({}), partial<P[7]>({}),
+        partial<P[8]>({}), () => new Date(), partial<P[10]>({}), pick.jobs);
+    },
+  })),
+  { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowProjector: session names must read the same database connection as db",
+    act: (db, other) => {
+      type P = Parameters<typeof composeWorkflowProjector>;
+      const same = on(db);
+      return composeWorkflowProjector(db, partial<P[1]>({}), new SqliteSessionNameLookup(other), same.inventory, same.eventBus, same.queueRepo, partial<P[6]>({}),
+        partial<P[7]>({}), partial<P[8]>({}), () => new Date(), partial<P[10]>({}));
+    } },
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: session names must read the same database connection as db",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({
       ...on(db), sessionNames: new SqliteSessionNameLookup(other),
