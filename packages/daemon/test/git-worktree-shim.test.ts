@@ -1602,6 +1602,46 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
     },
   );
 
+  it("real git: a sibling whose name begins with a linked tree's name is not inside that tree, so it is made", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const { main, linked, trees } = await mainAndLinked(20 + k, gitDir);
+      const sibling = `${linked}2`;
+      const r = runGit([...NOHOOKS, "worktree", "add", "--detach", sibling], [shim, gitDir, "/usr/bin", "/bin"], linked);
+      expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
+      expect(trees(), gitDir).toEqual([main, ...[linked, sibling].sort()]);
+    }
+  });
+
+  it("stand-in git: from a linked tree whose git cannot list its worktrees, the add is refused and git is not run", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const top = await fs.realpath(await fs.mkdtemp(path.join(tmp, "g6bt-unread-")));
+    const linked = path.join(top, ".rig-worktrees", "l");
+    const common = path.join(top, "gd");
+    await fs.mkdir(linked, { recursive: true });
+    await fs.mkdir(path.join(common, "worktrees", "l"), { recursive: true });
+    const dir = path.join(top, "standin");
+    const ran = path.join(top, "ran");
+    await fs.mkdir(dir);
+    await fs.writeFile(
+      path.join(dir, "git"),
+      "#!/bin/sh\n" +
+        "case \"$1 $2\" in\n" +
+        "  'rev-parse --show-toplevel') pwd -P; exit 0 ;;\n" +
+        `  'rev-parse --absolute-git-dir') echo '${common}/worktrees/l'; exit 0 ;;\n` +
+        `  'rev-parse --git-common-dir') echo '${common}'; exit 0 ;;\n` +
+        "  'worktree list') echo 'fatal: cannot list' >&2; exit 1 ;;\n" +
+        "esac\n" +
+        `printf '%s\\n' "$*" >> '${ran}'\n`,
+      { mode: 0o755 },
+    );
+    const target = path.join(top, ".rig-worktrees", "x");
+    const r = runGit(["worktree", "add", "--detach", target], [shim, dir, "/usr/bin", "/bin"], linked);
+    expect(r.status).toBe(128);
+    expect(r.stderr).toBe(`openrig git shim: refusing worktree path ${target}: git worktree list did not name the main working tree of this repository\n`);
+    expect(existsSync(ran), "git was run for the add").toBe(false);
+  });
+
   it("real git: a linked tree of a bare repository has no main working tree: every path is refused, fail closed", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
