@@ -613,4 +613,104 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("F3 + F5b (RestoreOrchestrator + startup.ts wiring pin): createDaemon wires seatHomeAgentsPath and seatHomeFs into RestoreOrchestrator so symlinked seat_home AGENTS.md is repaired atomically without mutating shared target", async () => {
+    const tmp = makeRealTempDir("openrig-u6-restore-wired-");
+    const dbFile = nodePath.join(tmp, "daemon.db");
+    const repoDir = nodePath.join(tmp, "repo");
+    const specDir = nodePath.join(tmp, "spec");
+    const sharedDir = nodePath.join(tmp, "shared");
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.mkdirSync(sharedDir, { recursive: true });
+
+    const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+    fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS\nNever touch.\n", "utf-8");
+    const roleSrc = nodePath.join(specDir, "role.md");
+    fs.writeFileSync(roleSrc, "Restored via RestoreOrchestrator", "utf-8");
+    const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+    fs.writeFileSync(sharedAgents, "# Shared Global Rules\n", "utf-8");
+
+    const rId = rigId(`rig-u6-rw-${process.pid}`);
+    const rigName = `u6-rw-${process.pid}`;
+    const nId = nodeId("node-u6-restore-wired");
+    const sName = sessionName(`dev-pi@${rigName}`);
+    const piStateDir = nodePath.join(OPENRIG_HOME, "state", "pi");
+    const paths = piSeatPaths(piStateDir, sName);
+    const seatAgents = nodePath.join(paths.agentDir, "AGENTS.md");
+    const sessionFile = nodePath.join(paths.sessionsDir, "wired-restore.jsonl");
+    fs.mkdirSync(paths.agentDir, { recursive: true });
+    fs.mkdirSync(paths.sessionsDir, { recursive: true });
+    fs.writeFileSync(sessionFile, '{"type":"session","id":"u6-wired-1"}\n', "utf-8");
+    if (fs.existsSync(seatAgents)) fs.unlinkSync(seatAgents);
+    fs.symlinkSync(sharedAgents, seatAgents);
+
+    const seeded = createDb(dbFile);
+    migrate(seeded, ALL_MIGRATIONS);
+    seeded.prepare("INSERT INTO rigs (id, name, pi_managed_block_destination) VALUES (?, ?, 'seat_home')").run(rId, rigName);
+    seeded.prepare("INSERT INTO pods (id, rig_id, label) VALUES ('pod-dev', ?, 'dev')").run(rId);
+    seeded.prepare("INSERT INTO nodes (id, rig_id, pod_id, logical_id, role, runtime, cwd) VALUES (?, ?, 'pod-dev', 'dev.pi', 'engineer', 'pi', ?)").run(nId, rId, repoDir);
+    seeded.prepare("INSERT INTO sessions (id, node_id, session_name, status, restore_policy, resume_type, resume_token, resume_provenance, created_at) VALUES ('s-u6r', ?, ?, 'running', 'resume_if_possible', 'pi_session_file', ?, 'hook', '2026-12-04 10:00:00')").run(nId, sName, sessionFile);
+    seeded.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'pi')").run(
+      nId,
+      JSON.stringify([{
+        path: "role.md",
+        absolutePath: roleSrc,
+        ownerRoot: specDir,
+        deliveryHint: "guidance_merge",
+        required: false,
+        appliesOn: ["fresh_start", "restore"],
+      }]),
+    );
+    seeded.close();
+
+    const createdSessions = new Set<string>();
+    const argvExec: ArgvExecFn = (argv) => {
+      const sub = argv[1];
+      if (sub === "has-session") {
+        const target = argv[3] ?? "";
+        if (createdSessions.has(target)) return Promise.resolve("");
+        return Promise.reject(new Error("can't find session"));
+      }
+      if (sub === "new-session") {
+        const idx = argv.indexOf("-s");
+        if (idx >= 0 && argv[idx + 1]) createdSessions.add(argv[idx + 1]!);
+        return Promise.resolve("");
+      }
+      if (sub === "list-sessions") return Promise.resolve([...createdSessions].join("\n"));
+      if (sub === "list-panes") return Promise.resolve(`%1|0|${repoDir}|1|120|40\n`);
+      if (sub === "display-message") {
+        const fmt = argv[argv.length - 1] ?? "";
+        if (fmt.includes("pane_pid")) return Promise.resolve("4242\n");
+        if (fmt.includes("pane_current_command")) return Promise.resolve("node\n");
+      }
+      if (sub === "capture-pane") return Promise.resolve("[pi-runner] READY\n");
+      return Promise.resolve("");
+    };
+
+    const daemon = await createDaemon({ dbPath: dbFile, argvExec });
+    try {
+      // Mark running for snapshot capture, then exited before restore (createDaemon's startup reconcile marked the absent session detached).
+      daemon.db.prepare("UPDATE sessions SET status = 'running' WHERE id = 's-u6r'").run();
+      const snap = daemon.deps.snapshotCapture.captureSnapshot(rId, "manual");
+      daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-u6r'").run();
+      const restored = await daemon.deps.restoreOrchestrator.restore(snap.id, { adapters: daemon.deps.runtimeAdapters });
+      expect(restored.ok, JSON.stringify(restored)).toBe(true);
+      if (restored.ok) {
+        expect((restored.result.warnings ?? []).join("\n")).not.toContain("skipped seat_home AGENTS.md repair");
+      }
+      expect(fs.lstatSync(seatAgents).isSymbolicLink()).toBe(false);
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe("# Shared Global Rules\n");
+      expect(fs.readFileSync(seatAgents, "utf-8")).toContain("# Shared Global Rules");
+      expect(fs.readFileSync(seatAgents, "utf-8")).toContain("Restored via RestoreOrchestrator");
+      expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS\nNever touch.\n");
+    } finally {
+      daemon.hcCoreWatch?.stop();
+      daemon.eventLoopMonitor.stop();
+      daemon.db.close();
+      if (fs.existsSync(seatAgents)) fs.unlinkSync(seatAgents);
+      if (fs.existsSync(sessionFile)) fs.unlinkSync(sessionFile);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
