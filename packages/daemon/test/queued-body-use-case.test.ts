@@ -4,7 +4,7 @@ import { readQueuedBody, type QueuedMessageReader } from "../src/domain/seat-mes
 describe("readQueuedBody", () => {
   it("denies before lookup, binds the requested seat and id, and redacts returned text", () => {
     const openBodyFor = vi.fn((_seat: string, id: string) => id === "open" ? `token sk-${"Q".repeat(12)}${"z".repeat(12)}` : null);
-    const reader: QueuedMessageReader = { openBodyFor, openRowsFor: () => ({ rows: [], total: 0 }), knownSeat: () => true, bodyOf: () => null, sharesConnectionWith: () => true };
+    const reader: QueuedMessageReader = { openBodyFor, openRowsFor: () => ({ rows: [], total: 0 }), knownSeat: () => true, bodyOf: () => null };
     const input = { actor: "outsider@else", seat: "worker@test", id: "open", operator: "operator@test", sharesRig: () => false };
     expect(readQueuedBody(reader, input)).toEqual({ kind: "forbidden" });
     expect(openBodyFor).not.toHaveBeenCalled();

@@ -30,6 +30,7 @@ interface Row {
 export class SqliteQueuedMessages implements QueuedMessageReader {
   constructor(private readonly db: Database.Database) {}
 
+  /** workspaces-pocg.9.11: asked only by createApp (the composition root), never through the domain port: true when this reader reads the given connection. */
   sharesConnectionWith(handle: object): boolean { return handle === this.db; }
 
   openRowsFor(seat: string, limit: number): { rows: QueuedRow[]; total: number } {

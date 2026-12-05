@@ -38,9 +38,6 @@ export interface QueuedMessageReader {
   knownSeat(seat: string): boolean;
   /** The stored body of the message with this id, whatever its state, or null when no such row is kept. */
   bodyOf(id: string): string | null;
-  /** TRANSITIONAL (workspaces-pocg.9.11, like SeatMessages.sharesConnectionWith; deleted with the guards by U12d): true when this reader reads the given database
-   *  connection. createApp refuses a reader on another connection from the outbox, whose open rows it must list. */
-  sharesConnectionWith(handle: object): boolean;
 }
 
 /** How long a preview may be, in characters, after redaction. */

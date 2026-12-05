@@ -330,8 +330,10 @@ export interface AppDeps {
   outboxHandler?: OutboxCustody;
   /** workspaces-pocg.9 U11a-1: the seat-message lane's port; routes read it from here, no longer from the outbox handler's db. */
   seatMessages?: SeatMessages;
-  /** workspaces-pocg.9 U13a: the open-rows reader behind GET /api/seat/queued/:seat; the composition root builds it, the route never builds one from a database handle. */
-  queuedMessages?: QueuedMessageReader;
+  /** workspaces-pocg.9 U13a: the open-rows reader behind GET /api/seat/queued/:seat; the composition root builds it, the route never builds one from a database handle.
+   *  workspaces-pocg.9.11 review F001: the composition root, not the domain port, asks which connection the reader's adapter reads (the guard below), so the
+   *  domain QueuedMessageReader carries no connection question; SqliteQueuedMessages answers it. */
+  queuedMessages?: QueuedMessageReader & { sharesConnectionWith(handle: object): boolean };
   /** workspaces-gy8r: every live seat with the open task that represents it (GET /api/seat/representation). */
   seatRepresentation?: SeatRepresentationReader;
   /** workspaces-gy8r PR-B: the add_member gate's tracker (members and fork routes). Absent refuses every add (fail closed). */
