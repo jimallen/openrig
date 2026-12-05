@@ -15,6 +15,9 @@ const CLEARED_PANE = "· processing: hello there\n❯ \n  ⏵⏵ accept edits on
 // The cleared claim itself, in both renderings: the single-send remedy line and the fan-out row.
 const CLEARED_CLAIM = /the staged text left the prompt|cleared by one guarded Enter/i;
 const FIXTURE_WHAT_TO_DO = "fixture: ask the far operator to admit this host, then run rig capture refused-recheck";
+const GUIDED200_WHAT_TO_DO = "fixture: a guided 200, admit this host, then run rig capture guided200-recheck";
+/** How many times `needle` occurs in `hay`. */
+const occurrences = (hay: string, needle: string): number => hay.split(needle).length - 1;
 
 describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitted-cleared", () => {
   let server: http.Server;
@@ -42,6 +45,8 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
               why_it_matters: "the pane could not be read", what_to_do: FIXTURE_WHAT_TO_DO });
           }
           if (session === "unreadable-recheck") return reply(500, { error: "capture failed: pane gone" });
+          // workspaces-b36y review F1: a guided body is a refusal at any status, even one that also carries a cleared pane.
+          if (session === "guided200-recheck") return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE, error: "unauthorized", what_to_do: GUIDED200_WHAT_TO_DO });
           return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE });
         }
         if (req.method === "POST" && req.url === "/api/transport/send") {
@@ -117,8 +122,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(captures["refused-recheck"]).toBe(2); // the detector, then the refused recheck
     expect(all).not.toMatch(CLEARED_CLAIM);
     expect(all).toMatch(/unconfirmed/i);
-    expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
-    expect(all).toContain("Verified: no");
+    expect(occurrences(all, `what to do: ${FIXTURE_WHAT_TO_DO}`)).toBe(1);
     expect(exitCode).toBe(1);
   });
 
@@ -185,5 +189,77 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     const checks = envelope["effectChecks"] as Array<{ sessionName: string; effect: Record<string, unknown> }>;
     expect(checks.find((c) => c.sessionName === "refused-recheck")?.effect).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: FIXTURE_WHAT_TO_DO });
     expect(exitCode).toBe(1);
+  });
+  // ---- workspaces-b36y review (verify-qa2): F1, a guided 200 recheck; F2, no success indicator beside an unconfirmed verdict ----
+
+  it("F1 human, guided 200 recheck with a cleared pane: unconfirmed, its what_to_do once, no cleared claim, exit 1", async () => {
+    const { stdout, stderr, exitCode } = await run(["guided200-recheck", "hello there", "--verify"]);
+    const all = [...stdout, ...stderr].join("\n");
+    expect(submits).toEqual(["guided200-recheck"]);
+    expect(all).not.toMatch(CLEARED_CLAIM);
+    expect(all).toMatch(/unconfirmed/i);
+    expect(occurrences(all, `what to do: ${GUIDED200_WHAT_TO_DO}`)).toBe(1);
+    expect(exitCode).toBe(1);
+  });
+
+  it("F1 json, guided 200 recheck: ok false, submit-unconfirmed, remedy submitted-unconfirmed with the what_to_do", async () => {
+    const { stdout, exitCode } = await run(["guided200-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(stdout);
+    expect(envelope).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
+    expect(envelope["effectCheck"]).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: GUIDED200_WHAT_TO_DO });
+    expect(JSON.stringify(envelope)).not.toContain("submitted-cleared");
+    expect(exitCode).toBe(1);
+  });
+
+  it("F1 fan-out, human and json: the guided 200 recipient is unconfirmed with its hint, never delivered; the aggregate ok is false", async () => {
+    const human = await run(["--to", "guided200-recheck,cleared-recheck", "hello there", "--verify"]);
+    const all = [...human.stdout, ...human.stderr].join("\n");
+    const line = human.stdout.filter((l) => l.startsWith("guided200-recheck:"));
+    expect(line).toHaveLength(1);
+    expect(line[0]).toMatch(/unconfirmed/i);
+    expect(line[0]).not.toMatch(CLEARED_CLAIM);
+    expect(occurrences(all, `what to do: ${GUIDED200_WHAT_TO_DO}`)).toBe(1);
+    expect(all).toContain("1/2 delivered, 1 unconfirmed");
+    expect(human.exitCode).toBe(1);
+    const json = await run(["--to", "guided200-recheck,cleared-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(json.stdout);
+    expect(envelope["ok"]).toBe(false);
+    expect((envelope["results"] as Array<Record<string, unknown>>).find((r) => r["sessionName"] === "guided200-recheck"))
+      .toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
+    expect(envelope["sent"]).toBe(1);
+    expect(json.exitCode).toBe(1);
+  });
+
+  it("F2 human, refused recheck: one submitted-and-unconfirmed line, then the hint; no bare success line", async () => {
+    const { stdout, exitCode } = await run(["refused-recheck", "hello there", "--verify"]);
+    expect(stdout.filter((l) => /^Sent to\b/.test(l))).toEqual([]);
+    expect(stdout.filter((l) => /\b(delivered|cleared)\b/i.test(l))).toEqual([]);
+    expect(stdout[0]).toMatch(/^Submitted to refused-recheck, unconfirmed\b/);
+    expect(stdout[1]).toBe(`what to do: ${FIXTURE_WHAT_TO_DO}`);
+    expect(exitCode).toBe(1);
+  });
+
+  it("F2 json, refused recheck: top-level ok is false, agreeing with exit 1; outcome and remedy still say unconfirmed (do not resend)", async () => {
+    const { stdout, exitCode } = await run(["refused-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(stdout);
+    expect(envelope).toMatchObject({ ok: false, outcome: "submit-unconfirmed" });
+    expect(envelope["effectCheck"]).toMatchObject({ remedy: "submitted-unconfirmed" });
+    expect(exitCode).toBe(1);
+  });
+
+  it("F2 fan-out json: the aggregate ok is false when a target is unconfirmed, and true when every target cleared", async () => {
+    const mixed = await run(["--to", "refused-recheck,cleared-recheck", "hello there", "--verify", "--json"]);
+    expect(envelopeOf(mixed.stdout)["ok"]).toBe(false);
+    expect(mixed.exitCode).toBe(1);
+    const clear = await run(["--to", "cleared-recheck", "hello there", "--verify", "--json"]);
+    expect(envelopeOf(clear.stdout)["ok"]).toBe(true);
+    expect(clear.exitCode).toBeUndefined();
+  });
+
+  it("control: a readable cleared single send keeps ok true and its success line", async () => {
+    const human = await run(["cleared-recheck", "hello there", "--verify"]);
+    expect(human.stdout[0]).toBe("Sent to cleared-recheck");
+    const json = await run(["cleared-recheck", "hello there", "--verify", "--json"]);
+    expect(envelopeOf(json.stdout)["ok"]).toBe(true);
   });
 });
