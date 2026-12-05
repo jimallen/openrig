@@ -51,11 +51,8 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
     return expression;
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RigRepository") {
-      // workspaces-yn3o.2: the repository holds its records port; the connection is the SqliteRigRepositoryRecords argument.
-      const records = node.arguments?.[0];
-      const handle = records && ts.isNewExpression(records) && ts.isIdentifier(records.expression) && records.expression.text === "SqliteRigRepositoryRecords" ? records.arguments?.[0] : undefined;
-      found.RigRepository!.push(connection(handle?.getText(source) ?? `not over SqliteRigRepositoryRecords: ${records?.getText(source) ?? "missing"}`));
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRigRepository") {
+      found.RigRepository!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
     }
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteSeatRehydrateCapture") {
       const arg = node.arguments?.[0];
@@ -72,6 +69,18 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
   };
   visit(source);
   expect(found).toEqual({ RigRepository: ["db"], SqliteSeatRehydrateCapture: ["db"], sqliteStartupReadPorts: ["db"], composeRestoreOrchestrator: ["db"] });
+  // Follow the composition: the checked records instance must be the one passed to the domain repository.
+  const rigComposition = ts.createSourceFile("compose-rig-repository.ts", readFileSync(path.resolve(import.meta.dirname, "../src/adapters/compose-rig-repository.ts"), "utf8"), ts.ScriptTarget.Latest, true);
+  const rigConstructors: string[] = [];
+  const findRigConstructors = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+        && ["RigRepository", "SqliteRigRepositoryRecords"].includes(node.expression.text)) {
+      rigConstructors.push(`${node.expression.text}:${node.arguments?.[0]?.getText(rigComposition) ?? "missing"}`);
+    }
+    ts.forEachChild(node, findRigConstructors);
+  };
+  findRigConstructors(rigComposition);
+  expect(rigConstructors).toEqual(["SqliteRigRepositoryRecords:db", "RigRepository:this.#connection"]);
   const composition = ts.createSourceFile("sqlite-restore-composition.ts", readFileSync(path.resolve(import.meta.dirname, "../src/adapters/sqlite-restore-composition.ts"), "utf8"), ts.ScriptTarget.Latest, true);
   const readers: string[] = [];
   const findReaders = (node: ts.Node): void => {

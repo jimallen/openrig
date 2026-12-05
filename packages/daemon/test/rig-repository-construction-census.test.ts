@@ -1,0 +1,66 @@
+import { readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const sourceRoot = fileURLToPath(new URL("../src/", import.meta.url));
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    return entry.isDirectory() ? sources(path) : path.endsWith(".ts") ? [path] : [];
+  });
+}
+
+function constructionSites(className: string, declarationSuffix: string): { population: number; paths: string[] } {
+  const files = sources(sourceRoot);
+  const configPath = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
+  const config = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, fileURLToPath(new URL("../", import.meta.url)));
+  const program = ts.createProgram(parsed.fileNames, parsed.options);
+  const checker = program.getTypeChecker();
+  const paths: string[] = [];
+  for (const path of files) {
+    const source = program.getSourceFile(path);
+    if (!source) throw new Error(`Production source missing from daemon program: ${path}`);
+    function visit(node: ts.Node): void {
+      if (ts.isNewExpression(node)) {
+        let symbol = checker.getSymbolAtLocation(node.expression);
+        if (symbol && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = checker.getAliasedSymbol(symbol);
+        if (symbol?.declarations?.some((declaration) => ts.isClassDeclaration(declaration)
+          && declaration.name?.text === className && declaration.getSourceFile().fileName.endsWith(declarationSuffix))) {
+          paths.push(relative(sourceRoot, path).split("\\").join("/"));
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return { population: files.length, paths: paths.sort() };
+}
+
+describe("rig repository construction census", () => {
+  it("reads the production source population and names every repository construction", () => {
+    const result = constructionSites("RigRepository", "/domain/rig-repository.ts");
+    console.log(`rig repository construction census: ${result.population} source files, ${result.paths.length} constructions`);
+    expect(result.population).toBeGreaterThanOrEqual(1333);
+    expect(result.paths).toEqual([
+      "adapters/compose-rig-repository.ts",
+      "adapters/sqlite-bundle-install-facts.ts",
+      "adapters/sqlite-seat-writer.ts",
+      "seed.ts",
+    ]);
+  });
+
+  it("finds the composition and the existing SQLite records constructors", () => {
+    const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
+    expect(result.paths).toEqual([
+      "adapters/compose-rig-repository.ts",
+      "adapters/sqlite-bundle-install-facts.ts",
+      "adapters/sqlite-rig-repository-records.ts",
+      "adapters/sqlite-rig-repository-records.ts",
+      "adapters/sqlite-seat-writer.ts",
+      "seed.ts",
+    ]);
+  });
+});

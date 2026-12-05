@@ -83,8 +83,7 @@ import { migrate } from "./db/migrate.js";
 // P8: apply the CANONICAL migration list — the single source of truth (db/all-migrations.ts),
 // never an inline copy that can drift out of sync with the daemon's schema.
 import { ALL_MIGRATIONS } from "./db/all-migrations.js";
-import { RigRepository } from "./domain/rig-repository.js";
-import { SqliteRigRepositoryRecords } from "./adapters/sqlite-rig-repository-records.js";
+import { composeRigRepository } from "./adapters/compose-rig-repository.js";
 import { SessionRegistry } from "./domain/session-registry.js";
 import { isHumanSeatSessionRef, parseSessionName, sessionName, type SessionName } from "./domain/session-name.js";
 import { resolveExternal } from "./domain/gateway/external-admission.js";
@@ -532,7 +531,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const daemonBootEpoch = mintBootEpoch(randomUUID());
   daemonLifecycleStore.recordBoot(daemonBootEpoch, instantOf(new Date()));
 
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db);
+  const rigRepo = composedRigRepo.repository;
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
   const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
@@ -3571,7 +3571,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.farDaemons = farDaemons;
   if (hcAdapter) deps.hcTerminal = { client: hcAdapter.client, ...(deliveryGuard ? { guard: deliveryGuard } : {}) };
   logStartupPhase("app creation begin");
-  const { app, listenerOptions } = createAppWithWebSocket(deps);
+  const { app, listenerOptions } = createAppWithWebSocket({ ...deps, composedRigRepo });
   logStartupPhase("create complete");
 
   const startupDeps = Object.assign(deps, { seatInventoryFacts });

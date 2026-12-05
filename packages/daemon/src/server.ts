@@ -21,6 +21,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { stampFields } from "./build-info.js";
+import type { ComposedRigRepository } from "./adapters/compose-rig-repository.js";
 import type { RigRepository } from "./domain/rig-repository.js";
 import type { RigRecords } from "./domain/rig-records.js";
 import type { SessionRegistry } from "./domain/session-registry.js";
@@ -228,7 +229,7 @@ export interface AppDeps {
   daemonBootEpoch: BootEpoch;
   eventBus: EventBus;
   /** The rig record's atomic writes (archive, unarchive, spec source). Absent: those routes answer 503, never a silent no-op. */
-  rigRecords?: RigRecords | undefined;
+  rigRecords?: (RigRecords & { sharesConnectionWith(handle: unknown): boolean }) | undefined;
   /** pocg.9.20: archive reconciles the archived rig's sessions through this port, built at the composition root. */
   archivedRigReconciler: import("./domain/rig-record-lifecycle.js").ArchivedRigReconciler;
   /** pocg.9.20: `rig edge add` (POST /api/rigs/:id/edges) writes edges through this service, built once at the composition root. */
@@ -603,7 +604,7 @@ function isUiAssetRequestPath(requestPath: string): boolean {
  * index.ts (heartbeat, clean stop); the routes never read the store and read the epoch as optional
  * (`/api/telemetry`, `deps.daemonBootEpoch ?? null`), so an app built without them is typed as it behaves.
  */
-export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch"> & { daemonBootEpoch?: BootEpoch };
+export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch" | "rigRepo"> & { daemonBootEpoch?: BootEpoch; composedRigRepo: ComposedRigRepository };
 
 export function createApp(deps: CreateAppDeps): Hono {
   // verify-sec2 F3, F4: the base's transport routes built their own message store over THE OUTBOX'S database, so a deps with an outbox and no
@@ -621,12 +622,12 @@ export function createApp(deps: CreateAppDeps): Hono {
   // The seat routes' launch-observation store, on the rig database the seat status read built it on before it was handed in (workspaces-yn3o.1).
   const launchObservations = new SqliteAppliedLaunchObservations(rigDb);
   // The bundle routes' live topology, on the rig database the route built it on before it was handed in (workspaces-yn3o.1).
-  const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.rigRepo);
+  const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.composedRigRepo.repository);
   if (deps.pendingRenewalRunner && (!deps.pendingRenewals || !deps.pendingRenewalRunner.servesStore(deps.pendingRenewals))) {
     throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
   }
   // The timer uses the same service composition as the route, but its final-check callback never crosses HTTP.
-  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
+  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, rigRepo: deps.composedRigRepo.repository, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
   deps.pendingRenewalRunner?.bind({
     hold: async (row) => {
       const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });
@@ -646,51 +647,51 @@ export function createApp(deps: CreateAppDeps): Hono {
     },
   });
   // Hard runtime invariant: all domain services must share the same db handle.
-  if (deps.pendingRenewals && !deps.rigRepo.isConnectionSharedBy(deps.pendingRenewals)) {
+  if (deps.pendingRenewals && !deps.composedRigRepo.connection.isConnectionSharedBy(deps.pendingRenewals)) {
     throw new Error("createApp: pendingRenewals must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.eventBus.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.eventBus.db)) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.sessionRegistry.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.sessionRegistry.db)) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
   if (deps.queueRepo !== undefined && !deps.attentionBoard.servesRepository(deps.queueRepo)) {
     throw new Error("createApp: attentionBoard and queueRepo must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.snapshotRepo)) {
     throw new Error("createApp: snapshotRepo must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotCapture)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.snapshotCapture)) {
     throw new Error("createApp: snapshotCapture must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.restoreOrchestrator)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.restoreOrchestrator)) {
     throw new Error("createApp: restoreOrchestrator must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecExporter)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigSpecExporter)) {
     throw new Error("createApp: rigSpecExporter must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecPreflight)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigSpecPreflight)) {
     throw new Error("createApp: rigSpecPreflight must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.rigInstantiator.db)) {
     throw new Error("createApp: rigInstantiator must share the same db handle");
   }
   if (!deps.packageRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
     throw new Error("createApp: packageRepo must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.installRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.installRepo)) {
     throw new Error("createApp: installRepo must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.bootstrapRepo.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.bootstrapRepo.db)) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
-  if (!deps.rigRepo.isConnectionSharedBy(deps.discoveryRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.discoveryRepo)) {
     throw new Error("createApp: discoveryRepo must share the same db handle");
   }
   // workspaces-pocg.9 U12a-2 (verify-screen2): the rig routes write through rigRecords and broadcast through eventBus; a rigRecords on another
   // connection would commit one database and tell subscribers of another. Optional, as in createApp's other partial compositions: absent stays absent.
-  if (deps.rigRecords !== undefined && !deps.rigRecords.servesRepository(deps.rigRepo)) {
+  if (deps.rigRecords !== undefined && !deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigRecords)) {
     throw new Error("createApp: rigRecords must share the same db handle");
   }
   // workspaces-pocg.9.2: the seat routes match a guard row to an outbox row (held-messages, retire-held-message, status heldCount), so a guard and an outbox
@@ -719,16 +720,16 @@ export function createApp(deps: CreateAppDeps): Hono {
       (typeof deps.queuedMessages.sharesConnectionWith !== "function" || !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages))) {
     throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.sessionReconciler.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.sessionReconciler.db)) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.psProjectionService.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.psProjectionService.db)) {
     throw new Error("createApp: psProjectionService must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.teardownOrchestrator.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.teardownOrchestrator.db)) {
     throw new Error("createApp: teardownOrchestrator must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.podInstantiator.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.podInstantiator.db)) {
     throw new Error("createApp: podInstantiator must share the same db handle");
   }
 
@@ -746,7 +747,7 @@ export function createApp(deps: CreateAppDeps): Hono {
 
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, deps.rigRepo);
+    c.set("rigRepo" as never, deps.composedRigRepo.repository);
     c.set("hostEnvironment" as never, deps.hostEnvironment);
     c.set("listProcesses" as never, deps.listProcesses);
     c.set("resolveHomeDirByPid" as never, deps.resolveHomeDirByPid);
@@ -1037,7 +1038,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/down", downRoutes);
   app.route("/api/kernel", kernelStatusRoutes);
   app.route("/api/startup", startupRoutes);
-  app.route("/api/transcripts", transcriptRoutes(rigDb ? new SqliteTranscriptSessions(rigDb, deps.rigRepo) : undefined));
+  app.route("/api/transcripts", transcriptRoutes(rigDb ? new SqliteTranscriptSessions(rigDb, deps.composedRigRepo.repository) : undefined));
   const hosts = deps.hostDirectory ?? new RegistryHostDirectory();
   app.route("/api/transport", transportRoutes({ hosts }));
   app.route("/api/messages", messageRoutes({ far: deps.farDaemons, hosts }));
@@ -1067,7 +1068,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // workspaces-gy8r: the rig a --keep-image fork admits its seat in, resolved as the add_member converge resolves it, with its seats
     // (workspaces-0zo6: whether a fork that failed after its capture created its seat).
     targetRig: (rigId) => {
-      const rig = deps.rigRepo.getRig(mintRigId(rigId));
+      const rig = deps.composedRigRepo.repository.getRig(mintRigId(rigId));
       return rig ? { name: rig.rig.name, seats: new Set<string>(rig.nodes.map((node) => node.logicalId)) } : null;
     },
   }));

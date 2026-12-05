@@ -151,6 +151,7 @@ import { TranscriptStore } from "../../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../../src/adapters/node-transcript-files.js";
 import { RigLifecycleService } from "../../src/domain/rig-lifecycle-service.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
+import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { QueueRepository } from "../../src/domain/queue-repository.js";
@@ -409,7 +410,8 @@ export function createTestApp(
      */
   },
 ) {
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db);
+  const rigRepo = composedRigRepo.repository;
   const seatLookup = new SqliteSeatLookup(db);
   const piUsage = () => new SqlitePiUsage(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -578,7 +580,7 @@ export function createTestApp(
     authStatusCommand: nodeAuthStatusCommand,
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },
-    rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
+    rigRepo, composedRigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator: composedRestore,
     archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
@@ -629,6 +631,7 @@ export function createTestApp(
   const app = built.app;
   return {
     appDependencies: testAppDeps,
+    composedRigRepo,
     seatLookup, piUsage, queueRepo,
     seatHandoverPersistence: testAppDeps.seatHandoverPersistence,
     seatLifecycleStore: testAppDeps.seatLifecycleStore,

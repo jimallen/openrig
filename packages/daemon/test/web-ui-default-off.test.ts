@@ -8,7 +8,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
-import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps } from "../src/server.js";
+import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps, type CreateAppDeps } from "../src/server.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><head><title>OpenRig UI</title></head><body><div id=\"root\"></div></body></html>";
@@ -21,10 +21,10 @@ function tempUiDist(): string {
   return dir;
 }
 
-function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: Partial<AppDeps>): AppDeps {
+function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: Partial<AppDeps>): CreateAppDeps {
   const s = createTestApp(db) as unknown as Record<string, unknown>;
   return {
-    rigRepo: s.rigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
+    composedRigRepo: s.composedRigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
     tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.composedRestore,
     rigEdges: s.rigEdges,
@@ -35,7 +35,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
     teardownOrchestrator: s.teardownOrchestrator, podInstantiator: s.podInstantiator, podBundleSourceResolver: s.podBundleSourceResolver,
     uiDistDir,
     ...extra,
-  } as AppDeps;
+  } as CreateAppDeps;
 }
 
 const cleanups: Array<() => void> = [];
@@ -48,7 +48,7 @@ function fixture(extra: Partial<AppDeps>) {
   return appDeps(db, dir, extra);
 }
 
-async function listen(deps: AppDeps): Promise<number> {
+async function listen(deps: CreateAppDeps): Promise<number> {
   const { app, listenerOptions } = createAppWithWebSocket(deps);
   let server: ServerType | undefined;
   const port = await new Promise<number>((resolve) => {
