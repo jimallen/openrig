@@ -6,7 +6,7 @@ import type { NativePermissionStore } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import type { PaneObservation, SessionControl, SessionLifecycle, TerminalClient, TerminalWindow } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import { SeatStatusService } from "./seat-status-service.js";
+import type { SeatStatusService } from "./seat-status-service.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
 import { sessionName as mintSessionName } from "./session-name.js";
@@ -84,22 +84,12 @@ export type SeatSwitchClientResult =
 export type SeatSwitchClientTerminal = Pick<SessionLifecycle, "hasSession"> & Pick<PaneObservation, "listWindows"> & Pick<SessionControl, "listClients" | "switchClient">;
 
 export class SeatSwitchClientService {
-  private rigRepo: RigRepository;
-  private readonly inventory: SeatInventory;
+  private readonly statusService: Pick<SeatStatusService, "getStatus">;
   private tmuxAdapter: SeatSwitchClientTerminal;
   private host: Pick<HostEnvironment, "hostKind">;
-  private eventLog: RigEventLog;
-  private readonly nativePermissions: NativePermissionStore;
-  private readonly launchObservations: AppliedLaunchObservationReads;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
-    this.rigRepo = deps.rigRepo;
-    this.nativePermissions = deps.nativePermissions;
-    this.launchObservations = deps.launchObservations;
-    this.inventory = deps.inventory;
-    this.eventLog = deps.eventLog;
-    if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatSwitchClientService: nativePermissions must share the same db handle");
-    if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatSwitchClientService: launchObservations must share the same db handle");
+  constructor(deps: { statusService: Pick<SeatStatusService, "getStatus">; rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
+    this.statusService = deps.statusService;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
   }
@@ -120,8 +110,7 @@ export class SeatSwitchClientService {
 
   async switchClient(req: SeatSwitchClientRequest): Promise<SeatSwitchClientResult> {
     // 1. Resolve seat -> canonical session, READ-ONLY (no binding mutation).
-    const statusService = new SeatStatusService({ rigRepo: this.rigRepo, eventLog: this.eventLog, inventory: this.inventory, nativePermissions: this.nativePermissions, launchObservations: this.launchObservations });
-    const status = statusService.getStatus(req.seatRef);
+    const status = this.statusService.getStatus(req.seatRef);
     if (!status.ok) {
       // Propagate the read-only resolution errors verbatim (seat_ref_required /
       // seat_not_found / seat_ambiguous, incl. the ambiguity match list).

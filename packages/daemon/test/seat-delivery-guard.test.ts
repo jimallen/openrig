@@ -469,6 +469,7 @@ function httpFixture(withOutbox = true) {
   app.use("*",async(c,next)=>{
     setContextValue(c,"rigEdges",rigEdges);
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new SqliteAppliedLaunchObservations(f.db));
+    setContextValue(c,"seatStatusService",new SeatStatusService({rigRepo:f.rigRepo,eventLog:f.bus.eventLog,inventory:inventoryOver(f.db),nativePermissions:new NativePermissionStore(new SqliteNativePermissionRecords(f.db)),launchObservations:new SqliteAppliedLaunchObservations(f.db)}));
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });
@@ -677,3 +678,4 @@ it("automatic reminder records retained custody and no delivered fire or input",
   await f.guard.set(mintNodeId("a"),true,"person","draft");await Promise.all([f.repo.drainPendingWakeIntents(),f.repo.drainPendingWakeIntents()]);
   expect(f.outbox.heldForNode(mintNodeId("a")).items.map(entry=>entry.outboxId)).toEqual([id]);expect(f.outbox.getById(id)).toMatchObject({body,deliveryState:"retained",deliveredAt:null});expect(f.writes).toEqual([]);f.db.close();
  });
+import { SeatStatusService } from "../src/domain/seat-status-service.js";

@@ -307,7 +307,6 @@ describe("no module-level session-records state in src", () => {
 const TAKERS: Array<[name: string, constructions: number, file: string]> = [
   ["RigLifecycleService", 1, "startup.ts"],
   ["RigTeardownOrchestrator", 1, "startup.ts"],
-  ["SeatHandoverService", 1, "routes/seat.ts"],
 ];
 
 describe("every production construction of an ownership reader hands it the session port", () => {
@@ -324,6 +323,19 @@ describe("every production construction of an ownership reader hands it the sess
     }
   });
 
+  it("the handover route passes session records through its edge composer to the service", () => {
+    const calls = callsOf("composeSeatHandoverService");
+    expect(calls.map((site) => site.rel)).toEqual(["routes/seat.ts"]);
+    const route = calls[0]!;
+    const value = propertyValue(optionsOf(route)!, "sessionRecords");
+    expect(value && namesRecords(value, route.source)).toBe(true);
+    const builds = constructionsOf("SeatHandoverService");
+    expect(builds.map((site) => site.rel)).toEqual(["adapters/sqlite-seat-services-composition.ts"]);
+    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("...deps");
+    const service = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
+    expect(service).toContain("this.sessionRecords = deps.sessionRecords");
+  });
+
   it("the lifecycle route receives the startup-composed store containing session records", () => {
     const sites = constructionsOf("SeatLifecycleService");
     expect(sites.map((site) => site.rel)).toEqual(["routes/seat.ts"]);
@@ -332,7 +344,9 @@ describe("every production construction of an ownership reader hands it the sess
     expect(store, "the lifecycle route supplies the checked store").not.toBeNull();
     expect(store!.getText(site.source)).toContain("seatLifecycleStore");
     const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
-    expect(startup).toContain("sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter })");
+    expect(startup).toContain("sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter })");
+    const adapter = readFileSync(nodePath.resolve(import.meta.dirname, "../src/adapters/sqlite-seat-lifecycle-ports.ts"), "utf-8");
+    expect(adapter).toContain("readonly rigRepo = deps.composedRigRepo.repository");
     const lifecycle = files.find((file) => file.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
     expect(lifecycle).toContain("deps.store.sessionRecords");
   });
@@ -447,7 +461,10 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const text = source.getFullText();
     expect(text).toContain('if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle")');
     const handover = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
-    expect(handover).toContain("deps.seatHandoverPersistence(deps)");
+    expect(handover).toContain("= deps.persistence");
+    const composer = files.find((f) => f.rel === "adapters/sqlite-seat-services-composition.ts")!.source.getFullText();
+    expect(composer).toContain("deps.seatHandoverPersistence({ ...deps, rigRepo: rig.repository })");
+    expect(composer).toContain("rigRepo: rig.repository, statusService, planner, persistence");
   });
   it("the seat lifecycle's required session-records guard lives in its ports factory (workspaces-pocg.9.25b2)", () => {
     const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-lifecycle-ports.ts")!;

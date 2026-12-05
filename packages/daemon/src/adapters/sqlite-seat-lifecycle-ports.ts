@@ -3,7 +3,7 @@
 // collaborator the service writes beside these ports must be on this store, refused at construction with the service's own error text.
 import type Database from "better-sqlite3";
 import { SeatLifecycleStore, type SeatLifecyclePorts } from "../domain/seat-lifecycle-ports.js";
-import type { RigRepository } from "../domain/rig-repository.js";
+import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
@@ -16,14 +16,14 @@ import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 
 /** The adapter owns the one lifecycle store and validates its collaborators before exposing it. */
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
-  rigRepo: RigRepository; sessionRecords: SessionRecords; eventBus: EventBus; seatWriter: SeatWriter;
+  composedRigRepo: ComposedRigRepository; sessionRecords: SessionRecords; eventBus: EventBus; seatWriter: SeatWriter;
 }): SeatLifecycleStore {
-  if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
   requireSameConnection(db, { connection: deps.eventBus.db }, "SeatLifecycleService: eventBus must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
   class CheckedLifecycleStore extends SeatLifecycleStore {
-    readonly rigRepo = deps.rigRepo;
+    readonly rigRepo = deps.composedRigRepo.repository;
     readonly sessionRecords = deps.sessionRecords;
     readonly eventBus = deps.eventBus;
     readonly seatWriter = deps.seatWriter;

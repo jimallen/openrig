@@ -52,6 +52,17 @@ describe("rig repository construction census", () => {
     ]);
   });
 
+  it.each([
+    ["SeatStatusService", "/domain/seat-status-service.ts"],
+    ["SeatSwitchClientService", "/domain/seat-switch-client-service.ts"],
+    ["SeatHandoverPlanner", "/domain/seat-handover-planner.ts"],
+    ["SeatHandoverService", "/domain/seat-handover-service.ts"],
+  ])("constructs %s only in the seat composition", (name, declaration) => {
+    const result = constructionSites(name, declaration);
+    expect(result.population).toBeGreaterThanOrEqual(1334);
+    expect(result.paths).toEqual(["adapters/sqlite-seat-services-composition.ts"]);
+  });
+
   it("finds the composition and the existing SQLite records constructors", () => {
     const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
     expect(result.paths).toEqual([

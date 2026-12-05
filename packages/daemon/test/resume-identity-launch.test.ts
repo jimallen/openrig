@@ -11,7 +11,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";

@@ -19,7 +19,7 @@ import { SessionRegistry, type WatchdogRegistrationObserver } from "../src/domai
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";

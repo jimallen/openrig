@@ -1,3 +1,4 @@
+import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { rigId as mintRigId } from "./domain/rig-id.js";
 import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
@@ -212,7 +213,7 @@ export interface AppDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The seat handover service's persistence ports, composed over the daemon's store (workspaces-pocg.9.25a). */
-  seatHandoverPersistence: import("./domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory;
+  seatHandoverPersistence: import("./domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean };
   /** The seat lifecycle service's outbound ports, over the daemon's store (workspaces-pocg.9.25b1). */
   seatLifecycleStore: import("./domain/seat-lifecycle-ports.js").SeatLifecycleStore;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
@@ -627,7 +628,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
   }
   // The timer uses the same service composition as the route, but its final-check callback never crosses HTTP.
-  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, rigRepo: deps.composedRigRepo.repository, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
+  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, rigRepo: deps.composedRigRepo.repository, seatStatusService, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
   deps.pendingRenewalRunner?.bind({
     hold: async (row) => {
       const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });
@@ -733,6 +734,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     throw new Error("createApp: podInstantiator must share the same db handle");
   }
 
+  const seatStatusService = composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations });
+
   const app = new Hono();
   // First, so it is outside every other middleware and route: no answer carries a message's native nonce (middleware/native-nonce-redaction.ts).
   installNativeNonceRedaction(app);
@@ -748,6 +751,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, deps.composedRigRepo.repository);
+    c.set("composedRigRepo" as never, deps.composedRigRepo);
+    c.set("seatStatusService" as never, seatStatusService);
     c.set("hostEnvironment" as never, deps.hostEnvironment);
     c.set("listProcesses" as never, deps.listProcesses);
     c.set("resolveHomeDirByPid" as never, deps.resolveHomeDirByPid);

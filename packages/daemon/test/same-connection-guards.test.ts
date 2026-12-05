@@ -1,4 +1,6 @@
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
@@ -88,7 +90,6 @@ import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
@@ -97,7 +98,6 @@ import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
-import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -107,9 +107,6 @@ import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
-import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
-import { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
@@ -122,7 +119,6 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -156,7 +152,8 @@ afterEach(() => {
 
 /** Everything a guard's owner may ask about, on one connection. A row overrides exactly one member with its counterpart on another. */
 function on(db: DB) {
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db);
+  const rigRepo = composedRigRepo.repository;
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   const eventLog = new SqliteRigEventLog(db);
@@ -164,7 +161,7 @@ function on(db: DB) {
   return {
     db,
     endpoints: new SqliteNativeEndpoints(db),
-    rigRepo,
+    composedRigRepo, rigRepo,
     sessionRecords,
     sessionNames: new SqliteSessionNameLookup(db),
     sessionRegistry,
@@ -254,7 +251,9 @@ const ROWS: Row[] = [
     text: "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
     act: (db, other) => new SqliteMissionControlWriteStore(partial<ConstructorParameters<typeof SqliteMissionControlWriteStore>[0]>({
       ...on(db), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(other)) })) },
-  ...(["rigRepo", "sessionRecords", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: rigRepo must share the same db handle",
+    act: (db, other) => composeSeatHandoverService(on(other).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions, launchObservations: on(other).launchObservations, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
+  ...(["sessionRecords", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-handover-persistence.ts", text: `SeatHandoverService: ${member} must share the same db handle`,
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -278,8 +277,8 @@ const ROWS: Row[] = [
     act: (db, other) => new ContextMonitor(db, partial<ConstructorParameters<typeof ContextMonitor>[1]>({}), on(db).sessionRecords, on(db).eventLog, new SqliteSeatStartupFacts(other)) },
   { site: "domain/event-bus.ts", text: "EventBus: the event log must write through the same database connection as the bus's own (db)",
     act: (db, other) => new EventBus(db, on(other).eventLog) },
-  { site: "domain/seat-status-service.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
-    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db) }) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
+    act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), eventLog: on(other).eventLog }) },
 
   // ---- watchdog jobs readers ----
   { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
@@ -445,27 +444,27 @@ const ROWS: Row[] = [
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: personaLaunchWriter must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
-  { site: "domain/seat-status-service.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
-    act: (db, other) => new SeatStatusService({ ...on(db), nativePermissions: on(other).nativePermissions }) },
-  { site: "domain/seat-switch-client-service.ts", text: "SeatSwitchClientService: nativePermissions must share the same db handle",
-    act: (db, other) => new SeatSwitchClientService(partial<ConstructorParameters<typeof SeatSwitchClientService>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
-  { site: "domain/seat-handover-planner.ts", text: "SeatHandoverPlanner: nativePermissions must share the same db handle",
-    act: (db, other) => new SeatHandoverPlanner({ ...on(db), nativePermissions: on(other).nativePermissions }) },
-  { site: "domain/seat-handover-service.ts", text: "SeatHandoverService: nativePermissions must share the same db handle",
-    act: (db, other) => new SeatHandoverService(partial<ConstructorParameters<typeof SeatHandoverService>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
+    act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), nativePermissions: on(other).nativePermissions }) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatSwitchClientService: nativePermissions must share the same db handle",
+    act: (db, other) => composeSeatSwitchClientService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatSwitchClientService>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverPlanner: nativePermissions must share the same db handle",
+    act: (db, other) => composeSeatHandoverPlanner(on(db).composedRigRepo, { ...on(db), nativePermissions: on(other).nativePermissions }) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: nativePermissions must share the same db handle",
+    act: (db, other) => composeSeatHandoverService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
   // workspaces-yn3o.1: the launch-observation store SeatStatusService read through rigRepo.db is handed in; each holder refuses one on another connection.
-  { site: "domain/seat-status-service.ts", text: "SeatStatusService: launchObservations must share the same db handle",
-    act: (db, other) => new SeatStatusService({ ...on(db), launchObservations: on(other).launchObservations }) },
-  { site: "domain/seat-switch-client-service.ts", text: "SeatSwitchClientService: launchObservations must share the same db handle",
-    act: (db, other) => new SeatSwitchClientService(partial<ConstructorParameters<typeof SeatSwitchClientService>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
-  { site: "domain/seat-handover-planner.ts", text: "SeatHandoverPlanner: launchObservations must share the same db handle",
-    act: (db, other) => new SeatHandoverPlanner({ ...on(db), launchObservations: on(other).launchObservations }) },
-  { site: "domain/seat-handover-service.ts", text: "SeatHandoverService: launchObservations must share the same db handle",
-    act: (db, other) => new SeatHandoverService(partial<ConstructorParameters<typeof SeatHandoverService>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: launchObservations must share the same db handle",
+    act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), launchObservations: on(other).launchObservations }) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatSwitchClientService: launchObservations must share the same db handle",
+    act: (db, other) => composeSeatSwitchClientService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatSwitchClientService>[1]>({ ...on(db), launchObservations: on(other).launchObservations })) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverPlanner: launchObservations must share the same db handle",
+    act: (db, other) => composeSeatHandoverPlanner(on(db).composedRigRepo, { ...on(db), launchObservations: on(other).launchObservations }) },
+  { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: launchObservations must share the same db handle",
+    act: (db, other) => composeSeatHandoverService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), launchObservations: on(other).launchObservations, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
-  ...(["rigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
-    site: "adapters/sqlite-seat-lifecycle-ports.ts", text: `SeatLifecycleService: ${member} must share the same db handle`,
+  ...(["composedRigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
+    site: "adapters/sqlite-seat-lifecycle-ports.ts", text: `SeatLifecycleService: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => sqliteSeatLifecycleStore(db, { ...on(db), [member]: on(other)[member] }),
   })),
 
@@ -963,7 +962,7 @@ describe("a native permission store on another database is refused before it dec
   it("a foreign store holding bypassPermissions for a seat with no selection here is refused at construction", () => {
     const db = database();
     const foreign = database();
-    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const repo = composeRigRepository(db).repository;
     const seat = repo.addNode(repo.createRig("home").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     foreign.pragma("foreign_keys = OFF");
     foreign.prepare("INSERT INTO node_permission_selections (node_id, runtime, mode, actor, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -1040,6 +1039,18 @@ describe("the table is the census of guards in src", () => {
     const coded = guards.filter((g) => g.code !== undefined);
     expect(coded.length).toBeGreaterThan(0);
     for (const g of coded) expect(ROWS.filter((r) => key(r) === key(g)).map((r) => r.code)).toEqual([g.code]);
+  });
+});
+
+describe("seat composers accept collaborators on the same connection", () => {
+  it.each(["status", "switch", "planner", "handover"] as const)("accepts %s", (service) => {
+    const db = database();
+    const deps = on(db);
+    const rig = deps.composedRigRepo;
+    if (service === "status") expect(() => composeSeatStatusService(rig, deps)).not.toThrow();
+    if (service === "switch") expect(() => composeSeatSwitchClientService(rig, partial<Parameters<typeof composeSeatSwitchClientService>[1]>(deps))).not.toThrow();
+    if (service === "planner") expect(() => composeSeatHandoverPlanner(rig, deps)).not.toThrow();
+    if (service === "handover") expect(() => composeSeatHandoverService(rig, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...deps, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) }))).not.toThrow();
   });
 });
 

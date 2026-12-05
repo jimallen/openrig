@@ -16,6 +16,7 @@ import { seatRoutes } from "../src/routes/seat.js";
 import { nodesRoutes } from "../src/routes/sessions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SeatStatusService } from "../src/domain/seat-status-service.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -27,8 +28,8 @@ function fixture() {
   for (const name of ["dev.%", "dev.%20", "dev. ", "dev.%2F", "dev./", "dev.é", "dev.normal"]) {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
-  const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: SqliteAppliedLaunchObservations; queueRepo: { itemReads: SqliteQueueItems } } }>();
-  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, new SqliteRigEventLog(db))); c.set("seatInventory", inventoryOver(db)); c.set("nativePermissions", new NativePermissionStore(new SqliteNativePermissionRecords(db))); c.set("launchObservations", new SqliteAppliedLaunchObservations(db)); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
+  const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: SqliteAppliedLaunchObservations; seatStatusService: SeatStatusService; queueRepo: { itemReads: SqliteQueueItems } } }>();
+  app.use("*", async (c, next) => { const eventLog = new SqliteRigEventLog(db); const inventory = inventoryOver(db); const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(db)); const launchObservations = new SqliteAppliedLaunchObservations(db); c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, eventLog)); c.set("seatInventory", inventory); c.set("nativePermissions", nativePermissions); c.set("launchObservations", launchObservations); c.set("seatStatusService", new SeatStatusService({ rigRepo: repo, eventLog, inventory, nativePermissions, launchObservations })); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
   app.route("/seat", seatRoutes);
   app.route("/rigs/:rigId/nodes", nodesRoutes);
   return { app, rig };

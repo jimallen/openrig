@@ -11,7 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { SEAT_HANDOVER_SOURCE_CAPABILITIES } from "../src/domain/seat-handover-planner.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";

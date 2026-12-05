@@ -8,7 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
+import { SeatSwitchClientService } from "./helpers/seat-services.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TmuxAdapter, type TmuxClient, type TmuxWindow, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

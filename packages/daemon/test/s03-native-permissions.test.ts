@@ -272,9 +272,15 @@ describe("the native permission store is handed in on the handle the domain used
     expect(server).toContain("const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));");
     expect(server).toMatch(/c\.set\("nativePermissions"[^)]*, nativePermissions\);/);
     const routes = src("routes/seat.ts");
-    const built = ["SeatStatusService", "SeatHandoverService", "SeatSwitchClientService"].flatMap((ctor) => constructions(routes, ctor));
-    expect(built).toHaveLength(4);
-    for (const one of built) expect(one).toContain("nativePermissions: nativePermissionsOf(c)");
+    expect(server).toContain("composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations })");
+    expect(server).toMatch(/c\.set\("seatStatusService" as\s+never, seatStatusService\)/);
+    expect(routes.match(/seatStatusService\(c\)/g)).toHaveLength(3);
+    expect(routes).toMatch(/c\.get\("seatStatusService" as\s+never\)/);
+    for (const name of ["composeSeatHandoverService", "composeSeatSwitchClientService"]) {
+      const calls = routes.match(new RegExp(`${name}\\(c\\.get\\([\\s\\S]*?\\n  \\}\\);`, "g")) ?? [];
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("nativePermissions: nativePermissionsOf(c)");
+    }
     expect(src("routes/native-permissions-of.ts")).toMatch(/c\.get\("nativePermissions"[^)]*\)/);
   });
 });

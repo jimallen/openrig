@@ -20,7 +20,8 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { resolveGuardTarget, SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
-import { HANDOVER_PACKET_WAIT_MS, SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { HANDOVER_PACKET_WAIT_MS } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump, PUMP_PAUSE_RECHECK_MS } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";

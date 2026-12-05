@@ -2082,7 +2082,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     reviewFiles: nodeReviewFiles,
     gatewayPersistence: { audit: nodeConnectionAuditLog, humans: nodeHumanRegistryFiles, buffer: nodeDispatchBufferFiles, state: nodeStateFs },
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
-    seatLifecycleStore: sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter }),
+    seatLifecycleStore: sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter }),
     fileIo,
     protectedPaths,
     authStatusCommand,

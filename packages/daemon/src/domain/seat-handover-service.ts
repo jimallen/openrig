@@ -18,8 +18,8 @@ import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-ter
 import type { HostEnvironment } from "./host-environment.js";
 import type { SuccessorTerminal } from "./successor-session-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
-import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
-import { SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
+import { type SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
+import { type SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
 import { resolveRebuildArtifacts } from "./session-source-rebuild-resolver.js";
 import { existsSync } from "node:fs";
 import { SuccessorSessionLauncher } from "./successor-session-launcher.js";
@@ -149,6 +149,8 @@ interface BindingOwnerRow {
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
 
 interface SeatHandoverServiceDeps {
+  statusService: Pick<SeatStatusService, "getStatus">;
+  planner: Pick<SeatHandoverPlanner, "plan">;
   /** The seat inventory (U12d-3a): the seat status the planner and the service read. */
   inventory: SeatInventory;
   /** The seat's native permission decisions (workspaces-pocg.15.4), for the seat status the planner and the service read. */
@@ -160,7 +162,7 @@ interface SeatHandoverServiceDeps {
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
-  seatHandoverPersistence: SeatHandoverPersistenceFactory;
+  persistence: ReturnType<SeatHandoverPersistenceFactory>;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** U12c-4c: the in-flight launch ledger's service, shared with NodeLauncher and the hook route (one instance, built in the composition root). */
@@ -268,8 +270,8 @@ interface SeatHandoverServiceDeps {
 export class SeatHandoverService {
   private readonly facts: SeatHandoverFacts;
   private readonly transitions: SeatHandoverTransitions;
-  private statusService: SeatStatusService;
-  private planner: SeatHandoverPlanner;
+  private statusService: Pick<SeatStatusService, "getStatus">;
+  private planner: Pick<SeatHandoverPlanner, "plan">;
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private rigRepo: RigRepository;
   private readonly sessionRecords: SessionRecords;
@@ -296,9 +298,7 @@ export class SeatHandoverService {
   private readonly readStartupFile: ((file: ResolvedStartupFile) => string) | undefined;
 
   constructor(deps: SeatHandoverServiceDeps) {
-    if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatHandoverService: nativePermissions must share the same db handle");
-    if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatHandoverService: launchObservations must share the same db handle");
-    ({ facts: this.facts, transitions: this.transitions } = deps.seatHandoverPersistence(deps));
+    ({ facts: this.facts, transitions: this.transitions } = deps.persistence);
     this.rigRepo = deps.rigRepo;
     this.launchGenerations = deps.launchGenerations;
     this.seatCredentials = deps.seatCredentials ?? null;
@@ -318,8 +318,8 @@ export class SeatHandoverService {
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
     this.startupRecords = deps.startupRecords;
     this.readStartupFile = deps.readStartupFile;
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
-    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
+    this.statusService = deps.statusService;
+    this.planner = deps.planner;
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {

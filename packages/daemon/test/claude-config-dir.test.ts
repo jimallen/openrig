@@ -223,11 +223,11 @@ describe("persistence and the fresh launch env", () => {
 
     // workspaces-o9o.10 review: a handover's successor is launched by SuccessorSessionLauncher, built inside
     // SeatHandoverService from its deps; the one production SeatHandoverService is the handover route's. Same instrument:
-    // a text scan of each construction (src census: one `new SeatHandoverService({` in routes/seat.ts, one
+    // a text scan of the route's edge-composer call (one in routes/seat.ts) and one
     // `new SuccessorSessionLauncher(` in seat-handover-service.ts).
     it("the handover route's successor launcher is wired with a Claude-home reader (workspaces-o9o.10)", () => {
       const route = fs.readFileSync(path.resolve(import.meta.dirname, "../src/routes/seat.ts"), "utf-8");
-      const handovers = route.match(/new SeatHandoverService\(\{[\s\S]*?\n  \}\);/g) ?? [];
+      const handovers = route.match(/composeSeatHandoverService\([\s\S]*?\n  \}\);/g) ?? [];
       expect(handovers).toHaveLength(1);
       expect(handovers[0]).toMatch(/\n    claudeHomeRead: \{ exists: /);
       const service = fs.readFileSync(path.resolve(import.meta.dirname, "../src/domain/seat-handover-service.ts"), "utf-8");

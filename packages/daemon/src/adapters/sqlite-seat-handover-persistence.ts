@@ -3,9 +3,8 @@ import type { SeatHandoverPersistenceFactory } from "../domain/seat-handover-per
 import { SqliteSeatHandoverFacts } from "./sqlite-seat-handover-facts.js";
 import { SqliteSeatHandoverTransitions } from "./sqlite-seat-handover-transitions.js";
 
-export function sqliteSeatHandoverPersistence(db: Database.Database): SeatHandoverPersistenceFactory {
-  return (deps) => {
-    if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
+export function sqliteSeatHandoverPersistence(db: Database.Database): SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean } {
+  const persistence: SeatHandoverPersistenceFactory = (deps) => {
     if (db !== deps.sessionRegistry.db) throw new Error("SeatHandoverService: sessionRegistry must share the same db handle");
     if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");
@@ -14,4 +13,5 @@ export function sqliteSeatHandoverPersistence(db: Database.Database): SeatHandov
     if (deps.occupantInvalidator && !deps.occupantInvalidator.sharesConnectionWith(db)) throw new Error("SeatHandoverService: occupantInvalidator must share the same db handle");
     return { facts: new SqliteSeatHandoverFacts(db), transitions: new SqliteSeatHandoverTransitions(db, deps) };
   };
+  return Object.assign(persistence, { sharesConnectionWith: (handle: unknown) => handle === db });
 }

@@ -71,9 +71,6 @@ export class SeatStatusService {
     this.launchObservations = deps.launchObservations;
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
-    if (!deps.rigRepo.isConnectionSharedBy(deps.eventLog)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
-    if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatStatusService: nativePermissions must share the same db handle");
-    if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatStatusService: launchObservations must share the same db handle");
   }
 
   getStatus(seatRef: string): SeatStatusResult {

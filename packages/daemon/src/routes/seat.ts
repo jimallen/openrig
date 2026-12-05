@@ -23,10 +23,11 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { observeClaudePaneStartedAt } from "../domain/native-process-lineage.js";
-import { SeatStatusService } from "../domain/seat-status-service.js";
+import type { SeatStatusService } from "../domain/seat-status-service.js";
+import type { ComposedRigRepository } from "../adapters/compose-rig-repository.js";
+import { composeSeatHandoverService, composeSeatSwitchClientService } from "../adapters/sqlite-seat-services-composition.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
-import { SeatHandoverService } from "../domain/seat-handover-service.js";
-import { SeatSwitchClientService } from "../domain/seat-switch-client-service.js";
+import type { SeatHandoverService } from "../domain/seat-handover-service.js";
 import { SeatLifecycleService } from "../domain/seat-lifecycle-service.js";
 import { makePredecessorRecapResolver } from "../domain/predecessor-recap-resolver.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
@@ -59,7 +60,7 @@ seatRoutes.post("/:seatRef/credential/revoke", (c) => {
   if (!credentials) return c.json({ error: "Seat credentials unavailable" }, 503);
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const bus = c.get("eventBus" as never) as EventBus;
-  const status = new SeatStatusService({ rigRepo, eventLog: bus.eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) }).getStatus(c.req.param("seatRef"));
+  const status = seatStatusService(c).getStatus(c.req.param("seatRef"));
   if (!status.ok) return c.json(status, status.code === "seat_ambiguous" ? 409 : 404);
   const node = rigRepo.getRig(status.status.rig_id)?.nodes.find((n) => n.logicalId === status.status.logical_id);
   if (!node) return c.json({ error: "Seat no longer exists" }, 404);
@@ -180,7 +181,7 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
 });
 
 function seatStatusService(c: { get(key: never): unknown }): SeatStatusService {
-  return new SeatStatusService({ rigRepo: c.get("rigRepo" as never) as RigRepository, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) });
+  return c.get("seatStatusService" as never) as SeatStatusService;
 }
 
 seatRoutes.get("/status/:seatRef", (c) => {
@@ -207,15 +208,13 @@ seatRoutes.get("/status/:seatRef", (c) => {
 
 /** One handover composition for the public route and the internal deferred executor. */
 export function seatHandoverService(c: { get(key: never): unknown }): SeatHandoverService {
-  const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
-  return new SeatHandoverService({
+  return composeSeatHandoverService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
-    seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory,
-    rigRepo,
+    seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean },
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
     launchGenerations: c.get("launchGenerations" as never) as LaunchGenerations,
@@ -686,10 +685,8 @@ seatRoutes.post("/clean/:seatRef", async (c) => {
 // binding, session, transcript, or identity mutation is possible here.
 seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
-  const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
-  const service = new SeatSwitchClientService({
-    rigRepo,
+  const service = composeSeatSwitchClientService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     eventLog: (c.get("eventBus" as never) as EventBus).eventLog,

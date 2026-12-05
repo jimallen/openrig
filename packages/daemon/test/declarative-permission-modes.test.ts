@@ -20,7 +20,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";

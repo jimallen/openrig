@@ -29,7 +29,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SeatHandoverService } from "./helpers/seat-services.js";
 import { resolveFreshSeatStartup } from "../src/domain/seat-startup-source.js";
 import { decideListedFreshSeat, predictListedSeatRefusals } from "../src/domain/fresh-seat-restore-decision.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";

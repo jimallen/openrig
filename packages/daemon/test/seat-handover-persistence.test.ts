@@ -15,6 +15,13 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+
+function partial<T>(members: Partial<T>): T { return members as T; }
 
 describe("handover persistence connection", () => {
   it.each(["watchdog", "queue", "both"] as const)("refuses the %s invalidator participant on another handle before any invalidation", (mismatch) => {
@@ -71,14 +78,16 @@ describe("handover persistence connection", () => {
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
       const mismatches = [
-        { ...deps, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(other)) },
         { ...deps, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) },
         { ...deps, sessionRecords: new SqliteSessionRecords(other) },
         { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) },
         { ...deps, eventBus: new EventBus(other, new SqliteRigEventLog(other)) },
         { ...deps, launchGenerations: testLaunchGenerations(other, new SessionRegistry(other, new SqliteSessionRecords(other))) },
       ];
-      const names = ["rigRepo", "sessionRegistry", "sessionRecords", "discoveryRepo", "eventBus", "launchGenerations"];
+      const names = ["sessionRegistry", "sessionRecords", "discoveryRepo", "eventBus", "launchGenerations"];
+      const foreign = composeRigRepository(other);
+      const foreignDeps = { ...deps, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(other)), launchObservations: new SqliteAppliedLaunchObservations(other), seatHandoverPersistence: make };
+      expect(() => composeSeatHandoverService(foreign, partial<Parameters<typeof composeSeatHandoverService>[1]>(foreignDeps))).toThrow("SeatHandoverService: rigRepo must share the same db handle");
       mismatches.forEach((mismatch, index) => {
         expect(() => make(mismatch)).toThrow(`SeatHandoverService: ${names[index]} must share the same db handle`);
       });

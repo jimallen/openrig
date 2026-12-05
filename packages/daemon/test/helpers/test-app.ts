@@ -557,7 +557,7 @@ export function createTestApp(
   const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
   const rigEdges = new RigEdgeService({ db, rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo) });
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
-  const persistence = seatPersistence(db);
+  const persistence = seatPersistence(db, composedRigRepo);
   const testAppDeps = {
     ...persistence,
     seatLifecycleStore: persistence.seatLifecycleStoreFor({ rigRepo, sessionRecords, eventBus, seatWriter }),

@@ -41,11 +41,13 @@ function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   app.use("*", seatWriterMiddleware(new InMemorySeats()));
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, { db: {} });
+    setContextValue(c, "composedRigRepo", { repository: {}, connection: { isConnectionSharedBy: () => true } });
+    setContextValue(c, "seatHandoverPersistence", Object.assign(() => ({ facts: {}, transitions: {} }), { sharesConnectionWith: () => true }));
     setContextValue(c, "nativePermissions", {});
     setContextValue(c, "launchObservations", {});
     c.set("sessionRegistry" as never, {});
     c.set("discoveryRepo" as never, {});
-    c.set("eventBus" as never, {});
+    c.set("eventBus" as never, { eventLog: {} });
     c.set("tmuxAdapter" as never, {});
     c.set("seatActivityService" as never, sentinelOracle);
     if (sentinelInvalidator) c.set("occupantInvalidator" as never, sentinelInvalidator);

@@ -1,15 +1,17 @@
 import type Database from "better-sqlite3";
+import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
+import type { RigRepository } from "../../src/domain/rig-repository.js";
 import { sqliteSeatHandoverPersistence } from "../../src/adapters/sqlite-seat-handover-persistence.js";
 import { sqliteSeatLifecycleStore } from "../../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { SeatLifecycleStore, type SeatLifecyclePorts } from "../../src/domain/seat-lifecycle-ports.js";
 import type { SeatLifecycleDeps } from "../../src/domain/seat-lifecycle-service.js";
 
-type LifecycleCollaborators = Parameters<typeof sqliteSeatLifecycleStore>[1];
+type LifecycleCollaborators = Omit<Parameters<typeof sqliteSeatLifecycleStore>[1], "composedRigRepo"> & { rigRepo: RigRepository };
 
 /** Compose the seat persistence adapters from the test's connection. */
-export function seatPersistence(db: Database.Database) {
+export function seatPersistence(db: Database.Database, rig = composeRigRepository(db)) {
   return { seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
-    seatLifecycleStoreFor: (deps: LifecycleCollaborators) => sqliteSeatLifecycleStore(db, deps) };
+    seatLifecycleStoreFor: (deps: LifecycleCollaborators) => sqliteSeatLifecycleStore(db, { ...deps, composedRigRepo: rig }) };
 }
 
 /** Bind a test service's own collaborators into the checked store. */
