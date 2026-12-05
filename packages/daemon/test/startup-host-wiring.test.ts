@@ -30,7 +30,7 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["PodBundleSourceResolver", 1],
   ["composeBootstrapOrchestrator", 1],
   ["routeBundleContents", 1],
-  ["RigSpecPreflight", 1],
+  ["composeRigSpecPreflight", 1],
   ["composePodRigInstantiator", 1],
   ["ProviderServiceImpl", 1],
   ["HistoryQuery", 1],
@@ -64,6 +64,8 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     const adapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-running-name-composition.ts", import.meta.url)), "utf8");
     expect(adapter).toMatch(/new PodRigInstantiator\(\{[^\n]*host: deps\.host,/);
     expect(adapter).toMatch(/new BootstrapOrchestrator\(\{[^\n]*host: deps\.host,/);
+    const rigSpecAdapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-rigspec-composition.ts", import.meta.url)), "utf8");
+    expect(rigSpecAdapter).toMatch(/new RigSpecPreflight\(\{[^\n]*host: deps\.host,/);
   });
   it.each(["createNodeCliProbe", "createNodeCodexAppServer"])("constructs the production %s adapter once", (name) => {
     expect(argumentTexts(name)).toHaveLength(1);

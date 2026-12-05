@@ -44,15 +44,15 @@ function sharesHandle(service: { db: unknown } | { sharesConnectionWith(handle: 
 describe("OF-168: every createApp same-handle guard is pinned by its own row", () => {
   it("control: the app built from services on one handle is created", () => {
     const { app: _app, ...setup } = createTestApp(createFullTestDb());
-    const services = { ...setup, restoreOrchestrator: setup.composedRestore };
+    const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     expect(() => createApp(services)).not.toThrow();
   });
 
   it.each(GUARDED)("throws, naming %s, when only that service sits on another handle", (key) => {
     const { app: _app, ...setup } = createTestApp(createFullTestDb());
-    const services = { ...setup, restoreOrchestrator: setup.composedRestore };
+    const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     const foreignSetup = createTestApp(createFullTestDb());
-    const foreign = { ...foreignSetup, restoreOrchestrator: foreignSetup.composedRestore };
+    const foreign = { ...foreignSetup, rigSpecExporter: foreignSetup.composedRigSpecExporter, rigSpecPreflight: foreignSetup.composedRigSpecPreflight, restoreOrchestrator: foreignSetup.composedRestore };
     expect(sharesHandle(foreign[key], services.db), "precondition: the foreign service really is on another handle").toBe(false);
     expect(sharesHandle(services[key], services.db), "control: the service built with the rest shares the handle").toBe(true);
     expect(() => createApp(Object.assign({ hostEnvironment: fixedHostEnvironment(),}, services, { [key]: foreign[key] }))).toThrow(MESSAGE[key]);

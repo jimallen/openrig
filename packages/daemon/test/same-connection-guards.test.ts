@@ -1,4 +1,5 @@
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
+import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
@@ -86,7 +87,6 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
-import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
@@ -94,7 +94,6 @@ import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
-import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -192,8 +191,8 @@ function on(db: DB) {
 }
 
 /** A preflight reading through the rig repository on `db`: the question RigInstantiator asks of it is answered by that repository. */
-function preflightOn(db: DB): RigSpecPreflight {
-  return new RigSpecPreflight(partial<ConstructorParameters<typeof RigSpecPreflight>[0]>({ rigRepo: on(db).rigRepo }));
+function preflightOn(db: DB): ReturnType<typeof composeRigSpecPreflight> {
+  return composeRigSpecPreflight(on(db).composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
 }
 
 interface Row {
@@ -381,8 +380,8 @@ const ROWS: Row[] = [
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
     act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ db, personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
-  { site: "domain/rigspec-exporter.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
-    act: (db, other) => new RigSpecExporter({ ...on(db), rigRepo: on(other).rigRepo }) },
+  { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
+    act: (db, other) => composeRigSpecExporter(on(other).composedRigRepo, { sessionRegistry: on(db).sessionRegistry, sessionRecords: on(db).sessionRecords }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
     act: (db, other) => new SqliteRigRecords(db, on(other).rigRepo) },
   { site: "adapters/sqlite-rig-materialization-store.ts", text: "RigInstantiator: rigRepo must share the same db handle",
@@ -392,7 +391,7 @@ const ROWS: Row[] = [
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: composeRigSpecPreflight(on(other).composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({})) })) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
     act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
@@ -406,8 +405,8 @@ const ROWS: Row[] = [
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
     act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
-  { site: "domain/rigspec-exporter.ts", text: "RigSpecExporter: podRepo must share the same db handle",
-    act: (db, other) => new RigSpecExporter({ ...on(db), podRepo: on(other).podRepo }) },
+  { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: podRepo must share the same db handle",
+    act: (db, other) => composeRigSpecExporter(on(db).composedRigRepo, { ...on(db), podRepo: on(other).podRepo }) },
   { site: "domain/session-registry.ts", text: "SessionRegistry: the session records must share the registry's db handle",
     act: (db, other) => new SessionRegistry(db, on(other).sessionRecords) },
   ...(["rigRepo", "sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({
@@ -1051,6 +1050,15 @@ describe("seat composers accept collaborators on the same connection", () => {
     if (service === "switch") expect(() => composeSeatSwitchClientService(rig, partial<Parameters<typeof composeSeatSwitchClientService>[1]>(deps))).not.toThrow();
     if (service === "planner") expect(() => composeSeatHandoverPlanner(rig, deps)).not.toThrow();
     if (service === "handover") expect(() => composeSeatHandoverService(rig, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...deps, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) }))).not.toThrow();
+  });
+});
+
+describe("rig spec instantiator composition", () => {
+  it("accepts a preflight composed on the same connection", () => {
+    const db = database();
+    const deps = on(db);
+    const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ db }), preflight }))).not.toThrow();
   });
 });
 

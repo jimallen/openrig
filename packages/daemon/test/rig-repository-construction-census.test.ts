@@ -63,6 +63,15 @@ describe("rig repository construction census", () => {
     expect(result.paths).toEqual(["adapters/sqlite-seat-services-composition.ts"]);
   });
 
+  it.each([
+    ["RigSpecExporter", "/domain/rigspec-exporter.ts"],
+    ["RigSpecPreflight", "/domain/rigspec-preflight.ts"],
+  ])("constructs %s only in the rig spec composition", (name, declaration) => {
+    const result = constructionSites(name, declaration);
+    expect(result.population).toBeGreaterThanOrEqual(1335);
+    expect(result.paths).toEqual(["adapters/sqlite-rigspec-composition.ts"]);
+  });
+
   it("finds the composition and the existing SQLite records constructors", () => {
     const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
     expect(result.paths).toEqual([

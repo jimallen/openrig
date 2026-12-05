@@ -10,11 +10,11 @@ const unconnected = { ...reader, sharesConnectionWith: (handle: object) => handl
 Reflect.deleteProperty(unconnected, "sharesConnectionWith");
 it("an unattested reader and a real outbox fail closed at composition", () => {
  const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
- try { const services = createTestApp(db); expect(() => createApp({ ...services, restoreOrchestrator: services.composedRestore, outboxHandler: new OutboxHandler(db), queuedMessages: unconnected })).toThrow("createApp: queuedMessages and outboxHandler must share the same db handle"); }
+ try { const services = createTestApp(db); expect(() => createApp({ ...services, rigSpecExporter: services.composedRigSpecExporter, rigSpecPreflight: services.composedRigSpecPreflight, restoreOrchestrator: services.composedRestore, outboxHandler: new OutboxHandler(db), queuedMessages: unconnected })).toThrow("createApp: queuedMessages and outboxHandler must share the same db handle"); }
  finally { db.close(); }
 });
 it("an unattested reader with no outbox constructs", () => {
  const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
- try { const services = createTestApp(db); expect(() => createApp({ ...services, restoreOrchestrator: services.composedRestore, queuedMessages: unconnected })).not.toThrow(); }
+ try { const services = createTestApp(db); expect(() => createApp({ ...services, rigSpecExporter: services.composedRigSpecExporter, rigSpecPreflight: services.composedRigSpecPreflight, restoreOrchestrator: services.composedRestore, queuedMessages: unconnected })).not.toThrow(); }
  finally { db.close(); }
 });

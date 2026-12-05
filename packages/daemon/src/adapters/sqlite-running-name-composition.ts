@@ -1,3 +1,4 @@
+import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import { SqliteRunningNameFacts } from "./sqlite-running-name-facts.js";
@@ -14,7 +15,7 @@ class ComposedRigInstantiator extends RigInstantiator {
 export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
-export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter"> & { db: Database.Database }): ComposedRigInstantiator {
+export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight"> & { db: Database.Database; preflight: ComposedRigSpecPreflight }): ComposedRigInstantiator {
   if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: rigRepo must share the same db handle");
   }
@@ -30,8 +31,8 @@ export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof R
   if (!deps.preflight.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: preflight must share the same db handle");
   }
-  const { db, ...domainDeps } = deps;
-  return new ComposedRigInstantiator({ ...domainDeps, runningNameFacts: new SqliteRunningNameFacts(db, db), materialization: new SqliteRigMaterializationStore(db, deps.rigRepo), restorePolicyWriter: new SqliteSessionRecords(db) }, db);
+  const { db, preflight, ...domainDeps } = deps;
+  return new ComposedRigInstantiator({ ...domainDeps, preflight: preflight.service, runningNameFacts: new SqliteRunningNameFacts(db, db), materialization: new SqliteRigMaterializationStore(db, deps.rigRepo), restorePolicyWriter: new SqliteSessionRecords(db) }, db);
 }
 
 export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts">): PodRigInstantiator {

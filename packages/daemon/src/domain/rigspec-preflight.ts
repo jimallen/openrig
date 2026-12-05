@@ -37,12 +37,6 @@ export class RigSpecPreflight {
   private probeSeatRuntime?: SeatRuntimeProbe;
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
 
-  /** The same-connection question RigInstantiator and createApp ask of the preflight: it reads through the rig repository it was
-   *  given, so it answers for that repository (workspaces-yn3o.1; it held the repository's handle as `db` before). */
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.rigRepo.sharesConnectionWith(handle);
-  }
-
   constructor(deps: RigSpecPreflightDeps) {
     this.host = deps.host;
     this.rigRepo = deps.rigRepo;

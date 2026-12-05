@@ -28,7 +28,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
     tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.composedRestore,
     rigEdges: s.rigEdges,
-    rigSpecExporter: s.rigSpecExporter, rigSpecPreflight: s.rigSpecPreflight, rigInstantiator: s.rigInstantiator,
+    rigSpecExporter: s.composedRigSpecExporter, rigSpecPreflight: s.composedRigSpecPreflight, rigInstantiator: s.rigInstantiator,
     packageRepo: s.packageRepo, installRepo: s.installRepo, installEngine: s.installEngine, installVerifier: s.installVerifier,
     bootstrapOrchestrator: s.bootstrapOrchestrator, bootstrapRepo: s.bootstrapRepo,
     discoveryRepo: s.discoveryRepo, sessionReconciler: s.sessionReconciler, psProjectionService: s.psProjectionService, upRouter: s.upRouter,

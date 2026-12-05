@@ -1,3 +1,5 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -256,10 +258,10 @@ describe("RigSpecExporter", () => {
 
   it("constructor throws on mismatched db handles", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
+    const otherRepo = composeRigRepository(otherDb);
 
-    expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) }))
-      .toThrow(/same db handle/);
+    expect(() => composeRigSpecExporter(otherRepo, { sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) }))
+      .toThrow("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
 
     otherDb.close();
   });

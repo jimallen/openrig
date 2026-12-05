@@ -1,3 +1,5 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -12,11 +14,8 @@ import { migrate } from "../src/db/migrate.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createDaemon } from "../src/startup.js";
-import { RigSpecExporter as RigSpecExporterClass } from "../src/domain/rigspec-exporter.js";
 import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
-import { RigRepository as RigRepoClass } from "../src/domain/rig-repository.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -231,9 +230,8 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched exporter db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    const otherRepo = new RigRepoClass(new SqliteRigRepositoryRecords(db2));
     const otherRegistry = new SessionRegistry(db2, new SqliteSessionRecords(db2));
-    const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db) });
+    const badExporter = composeRigSpecExporter(composeRigRepository(db2), { sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db) });
 
     expect(() => createTestApp(db1, { appDeps: { rigSpecExporter: badExporter } })).toThrow(/rigSpecExporter.*same db handle/);
     db1.close();
@@ -251,7 +249,7 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched preflight db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    expect(() => createTestApp(db1, { appDeps: { rigSpecPreflight: createTestApp(db2).rigSpecPreflight } })).toThrow(/rigSpecPreflight.*same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { rigSpecPreflight: createTestApp(db2).composedRigSpecPreflight } })).toThrow(/rigSpecPreflight.*same db handle/);
     db1.close();
     db2.close();
   });

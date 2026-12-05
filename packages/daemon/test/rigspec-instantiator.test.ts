@@ -1,4 +1,6 @@
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -15,7 +17,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { rigInstantiatorOverSqlite } from "./helpers/rig-instantiator.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -72,12 +73,14 @@ function validSpec(overrides?: Partial<RigSpec>): RigSpec {
 describe("RigInstantiator", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
@@ -89,7 +92,7 @@ describe("RigInstantiator", () => {
   function createInstantiator(opts?: { tmux?: TmuxAdapter }) {
     const tmux = opts?.tmux ?? mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
+    const preflight = composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: async () => "" });
     return rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
   }
 
@@ -271,14 +274,14 @@ describe("RigInstantiator", () => {
         const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
         const otherRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
         const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux });
-        const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: () => Promise.resolve("") });
+        const preflight = composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: () => Promise.resolve("") });
         const deps = { db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, nodeLauncher, preflight };
         const foreignDeps = {
           rigRepo: { rigRepo: otherRepo },
           sessionRegistry: { sessionRegistry: otherRegistry },
           eventBus: { eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)) },
           nodeLauncher: { nodeLauncher: { db: otherDb } as NodeLauncher },
-          preflight: { preflight: new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: () => Promise.resolve("") }) },
+          preflight: { preflight: composeRigSpecPreflight(composeRigRepository(otherDb), { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: () => Promise.resolve("") }) },
         };
         expect(() => composeRigInstantiator(deps)).not.toThrow();
         expect(() => composeRigInstantiator({ ...deps, ...foreignDeps[foreign] })).toThrow(`RigInstantiator: ${foreign} must share the same db handle`);
@@ -297,7 +300,7 @@ describe("RigInstantiator", () => {
       const read = vi.spyOn(foreignReader, "sessionsOfRig").mockImplementation((id) => localSessions.sessionsOfRig(id));
       const foreignWrite = vi.spyOn(foreignReader, "setRestorePolicy");
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: localSessions, eventBus, tmuxAdapter: tmux });
-      const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: () => Promise.resolve("") });
+      const preflight = composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: () => Promise.resolve("") });
       const inst = composeRigInstantiator({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: foreignReader, eventBus, nodeLauncher, preflight });
       const result = await inst.instantiate(validSpec({ nodes: validSpec().nodes.map((node) => ({ ...node, restorePolicy: "checkpoint_only" })) }));
       if (!result.ok) throw new Error(`expected successful materialization: ${JSON.stringify(result)}`);
@@ -338,7 +341,7 @@ describe("RigInstantiator", () => {
       const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
       const otherBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux });
-      const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: () => Promise.resolve("") });
+      const preflight = composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: () => Promise.resolve("") });
       expect(() => composeRigInstantiator({ db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus: otherBus, nodeLauncher, preflight }))
         .toThrow("RigInstantiator: rigRepo must share the same db handle");
     } finally {
@@ -353,21 +356,21 @@ describe("RigInstantiator", () => {
     expect(() => composeRigInstantiator({
       db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      preflight: new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" }),
+      preflight: composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: async () => "" }),
     })).toThrow(/same db handle/);
     otherDb.close();
   });
 
   it("constructor throws on mismatched preflight db handle", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
+    const otherRepo = composeRigRepository(otherDb);
     const tmux = mockTmux();
-    const otherPreflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: async () => "" });
+    const otherPreflight = composeRigSpecPreflight(otherRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: async () => "" });
     expect(() => composeRigInstantiator({
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       preflight: otherPreflight,
-    })).toThrow(/preflight.*same db handle/);
+    })).toThrow("RigInstantiator: preflight must share the same db handle");
     otherDb.close();
   });
 
@@ -636,7 +639,7 @@ describe("RigInstantiator", () => {
       return result;
     });
 
-    const preflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo, tmuxAdapter: tmux, exec: async () => "" });
+    const preflight = composeRigSpecPreflight(composedRigRepo, { host: fixedHostEnvironment(), tmuxAdapter: tmux, exec: async () => "" });
     const inst = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight });
     const result = await inst.instantiate(validSpec());
 

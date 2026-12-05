@@ -171,10 +171,9 @@ import { resolvePiLaunchMode } from "./domain/pi-launch-mode.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
-import { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import { nodeSeatHomeAgentsFsOps } from "./adapters/node-seat-home-files.js";
+import { composeRigSpecExporter, composeRigSpecPreflight } from "./adapters/sqlite-rigspec-composition.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
-import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import { Reconciler } from "./domain/reconciler.js";
 import { RigEdgeService } from "./domain/rig-edge-service.js";
 import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
@@ -1158,13 +1157,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } catch { /* logging must never throw */ }
   }
 
-  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords, podRepo });
+  const rigSpecExporter = composeRigSpecExporter(composedRigRepo, { sessionRegistry, sessionRecords, podRepo });
   // workspaces-o9o.65, reconciled in o9o.11: the Pi a seat launches, resolved on the PATH of a login shell started the way a seat's is
   // (hostReadiness's probe terminal, defined below; read only when a preflight runs). A test that injects its own exec gets no probe
   // (the daemon-PATH notice, which says so).
   const probeSeatRuntime = opts?.tmuxExec ? undefined : seatRuntimeProbe({ seatPath: () => hostReadiness.seatPath() });
-  const rigSpecPreflight = new RigSpecPreflight({
-    rigRepo, tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
+  const rigSpecPreflight = composeRigSpecPreflight(composedRigRepo, {
+    tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = composeRigInstantiator({
     db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,

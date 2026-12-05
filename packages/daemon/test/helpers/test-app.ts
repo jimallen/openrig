@@ -158,8 +158,7 @@ import { QueueRepository } from "../../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../../src/adapters/sqlite-queue-ports.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
-import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
-import { RigSpecPreflight } from "../../src/domain/rigspec-preflight.js";
+import { composeRigSpecExporter, composeRigSpecPreflight } from "../../src/adapters/sqlite-rigspec-composition.js";
 import { rigInstantiatorOverSqlite } from "./rig-instantiator.js";
 import { PodRigInstantiator } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
@@ -440,10 +439,12 @@ export function createTestApp(
   }));
   const restoreOrchestrator = composedRestore.orchestrator;
   const podRepo = new SqlitePodRepository(db);
-  const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
+  const composedRigSpecExporter = composeRigSpecExporter(composedRigRepo, { sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
+  const rigSpecExporter = composedRigSpecExporter.service;
   const exec: ExecFn = async () => "";
-  const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
-  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: rigSpecPreflight });
+  const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
+  const rigSpecPreflight = composedRigSpecPreflight.service;
+  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
@@ -583,7 +584,7 @@ export function createTestApp(
     rigRepo, composedRigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator: composedRestore,
     archivedRigReconciler, rigEdges,
-    rigSpecExporter, rigSpecPreflight, rigInstantiator,
+    rigSpecExporter: composedRigSpecExporter, rigSpecPreflight: composedRigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
     bootstrapOrchestrator, bootstrapRepo, bundleIo,
     discoveryRepo, sessionReconciler, rigExpansionService,
@@ -639,7 +640,7 @@ export function createTestApp(
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator, composedRestore,
     archivedRigReconciler, rigEdges,
-    rigSpecExporter, rigSpecPreflight, rigInstantiator,
+    rigSpecExporter, rigSpecPreflight, composedRigSpecExporter, composedRigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
     bootstrapOrchestrator, bootstrapRepo,
     discoveryRepo, sessionReconciler, rigExpansionService,

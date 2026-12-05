@@ -35,8 +35,7 @@ import type { TmuxAdapter } from "./adapters/tmux.js";
 import type { SnapshotCapture } from "./domain/snapshot-capture.js";
 import type { SnapshotRepository } from "./domain/snapshot-repository.js";
 import type { ComposedRestore } from "./adapters/sqlite-restore-composition.js";
-import type { RigSpecExporter } from "./domain/rigspec-exporter.js";
-import type { RigSpecPreflight } from "./domain/rigspec-preflight.js";
+import type { ComposedRigSpecExporter, ComposedRigSpecPreflight } from "./adapters/sqlite-rigspec-composition.js";
 import type { PodRigInstantiator } from "./domain/rigspec-instantiator.js";
 import type { ComposedRigInstantiator } from "./adapters/sqlite-running-name-composition.js";
 import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
@@ -257,8 +256,8 @@ export interface AppDeps {
   restoreOrchestrator: ComposedRestore;
   // OPR.0.4.3.20 FR-4 — for refresh-before-serialize on the manual snapshot route.
   resumeMetadataRefresher?: import("./domain/resume-metadata-refresher.js").ResumeMetadataRefresher;
-  rigSpecExporter: RigSpecExporter;
-  rigSpecPreflight: RigSpecPreflight;
+  rigSpecExporter: ComposedRigSpecExporter;
+  rigSpecPreflight: ComposedRigSpecPreflight;
   rigInstantiator: ComposedRigInstantiator;
   packageRepo: PackageRepository;
   installRepo: InstallRepository;
@@ -789,8 +788,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("providerService" as never, deps.providerService);
     c.set("restoreOrchestrator" as never, deps.restoreOrchestrator.orchestrator);
     c.set("resumeMetadataRefresher" as never, deps.resumeMetadataRefresher);
-    c.set("rigSpecExporter" as never, deps.rigSpecExporter);
-    c.set("rigSpecPreflight" as never, deps.rigSpecPreflight);
+    c.set("rigSpecExporter" as never, deps.rigSpecExporter.service);
+    c.set("rigSpecPreflight" as never, deps.rigSpecPreflight.service);
     c.set("rigInstantiator" as never, deps.rigInstantiator);
     c.set("packageRepo" as never, deps.packageRepo);
     c.set("installRepo" as never, deps.installRepo);

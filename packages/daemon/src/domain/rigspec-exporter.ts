@@ -23,19 +23,10 @@ export class RigSpecExporter {
   private podRepo: PodRepository | null;
 
   constructor(deps: RigSpecExporterDeps) {
-    if (!deps.rigRepo.isConnectionSharedBy(deps.sessionRegistry)) {
-      throw new Error("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
-    }
-    if (deps.podRepo && !deps.rigRepo.isConnectionSharedBy(deps.podRepo)) {
-      throw new Error("RigSpecExporter: podRepo must share the same db handle");
-    }
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.podRepo = deps.podRepo ?? null;
   }
-
-  /** Transitional connection identity for createApp's same-connection guard. */
-  sharesConnectionWith(handle: unknown): boolean { return this.rigRepo.sharesConnectionWith(handle); }
 
   exportRig(rigId: RigId): LegacyRigSpec | RigSpec {
     const rig = this.rigRepo.getRig(rigId);
