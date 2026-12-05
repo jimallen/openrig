@@ -1914,45 +1914,54 @@
     {
       "file": "packages/cli/src/commands/send.ts",
       "line": 654,
-      "site": "sendCommand:classifyDeliveryEffect",
+      "site": "sendCommand:localPaneEffectTransport",
       "verdict": "effect-check wrapper reaches capture and submit paths that reduce refusals to error/status",
-      "evidence": "packages/cli/src/commands/send.ts:654 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
+      "evidence": "packages/cli/src/commands/send.ts:654 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:654 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
       "follow_up_surface": "cli-communication"
     },
     {
       "file": "packages/cli/src/commands/send.ts",
-      "line": 771,
-      "site": "classifyDeliveryEffect:detectStagedAtPrompt",
-      "verdict": "capture probe failure returns error/status and omits what_to_do",
-      "evidence": "packages/cli/src/commands/send.ts:771 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
-      "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
-    },
-    {
-      "file": "packages/cli/src/commands/send.ts",
-      "line": 774,
-      "site": "classifyDeliveryEffect:post",
+      "line": 787,
+      "site": "submitStaged:post",
       "verdict": "submit retry refusal returns error/status only and omits what_to_do",
-      "evidence": "packages/cli/src/commands/send.ts:774 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
+      "evidence": "packages/cli/src/commands/send.ts:787 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:774 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
       "follow_up_surface": "cli-communication"
     },
     {
       "file": "packages/cli/src/commands/send.ts",
-      "line": 783,
-      "site": "classifyDeliveryEffect:detectStagedAtPrompt",
-      "verdict": "capture probe failure returns error/status and omits what_to_do",
-      "evidence": "packages/cli/src/commands/send.ts:783 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
+      "line": 800,
+      "site": "capture:runRemoteHttpOp",
+      "verdict": "workspaces-pna8: the http host adapter's capture; a refused or failed capture becomes an unreadable pane whose detail is the error or failed step, the same mapping as the local adapter's capture:post, so what_to_do is omitted on the first capture",
+      "evidence": "packages/cli/src/commands/send.ts:797-810 httpHostPaneEffectTransport; packages/cli/src/commands/send.ts:920-940 detectStagedAtPrompt reads only body.error and detail",
       "classification": "hint lost",
       "follow_up_surface": "cli-communication"
     },
     {
       "file": "packages/cli/src/commands/send.ts",
-      "line": 828,
-      "site": "detectStagedAtPrompt:post",
+      "line": 804,
+      "site": "submitStaged:runRemoteHttpOp",
+      "verdict": "workspaces-pna8: the http host adapter's guarded Enter; a refusal returns error/status only (refused), a request with no answer returns unanswered; what_to_do is omitted, the same as the local adapter's submitStaged:post",
+      "evidence": "packages/cli/src/commands/send.ts:797-810 httpHostPaneEffectTransport; packages/cli/src/commands/send.ts:812-836 classifyDeliveryEffect",
+      "classification": "hint lost",
+      "follow_up_surface": "cli-communication"
+    },
+    {
+      "file": "packages/cli/src/commands/send.ts",
+      "line": 1240,
+      "site": "runHttpHostSend:httpHostPaneEffectTransport",
+      "verdict": "workspaces-pna8: effect check on the http host, reaching the remote capture and guarded Enter paths that reduce refusals to error/status (the recheck shows what_to_do once, as the local path does)",
+      "evidence": "packages/cli/src/commands/send.ts:1240 and packages/cli/src/commands/send.ts:797-810",
+      "classification": "hint lost",
+      "follow_up_surface": "cli-communication"
+    },
+    {
+      "file": "packages/cli/src/commands/send.ts",
+      "line": 780,
+      "site": "capture:post",
       "verdict": "capture refusal returns error/status and omits what_to_do",
-      "evidence": "packages/cli/src/commands/send.ts:828 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
+      "evidence": "packages/cli/src/commands/send.ts:780 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:828 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
       "follow_up_surface": "cli-communication"
     },
@@ -1998,10 +2007,10 @@
     },
     {
       "file": "packages/cli/src/commands/send.ts",
-      "line": 1272,
-      "site": "runFanOutSend:classifyDeliveryEffect",
+      "line": 1379,
+      "site": "runFanOutSend:localPaneEffectTransport",
       "verdict": "effect-check wrapper reaches capture and submit paths that reduce refusals to error/status",
-      "evidence": "packages/cli/src/commands/send.ts:1272 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
+      "evidence": "packages/cli/src/commands/send.ts:1379 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:1272 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
       "follow_up_surface": "cli-communication"
     },

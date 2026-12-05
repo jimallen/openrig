@@ -696,8 +696,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(counts).toEqual(census);
 
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
+    // workspaces-pna8 re-keyed the send.ts effect-check sites the PaneEffectTransport port moved (verdicts carried over)
+    // and classified its three http host sites; the digest before that, at release-7 f9bd22cc0, was 9e1d1f506cd76734165e233d304b97e9e670cbff3d6b07e2d2c49330cd867332.
     expect(auditDigest(rows))
-      .toBe("9e1d1f506cd76734165e233d304b97e9e670cbff3d6b07e2d2c49330cd867332");
+      .toBe("f528840a158429400994cb3ce7d7998b981c83ff810f13b13bc6240694d75e5a");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
@@ -1058,7 +1060,8 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     "packages/cli/src/commands/specs.ts:specsCommand:get": "packages/cli/src/commands/specs.ts",
     "packages/cli/src/commands/spec-source.ts:specSourceCommand:get": "packages/cli/src/commands/spec-source.ts",
     "packages/cli/src/commands/seat.ts:seatCommand:get": "packages/cli/src/commands/seat.ts",
-    "packages/cli/src/commands/send.ts:classifyDeliveryEffect:post": "packages/cli/src/commands/send.ts",
+    // workspaces-pna8: the guarded Enter moved from classifyDeliveryEffect into the local PaneEffectTransport adapter.
+    "packages/cli/src/commands/send.ts:submitStaged:post": "packages/cli/src/commands/send.ts",
     "packages/cli/src/commands/start.ts:startCommand:get": "packages/cli/src/commands/start.ts",
     "packages/cli/src/commands/status.ts:statusCommand:get": "packages/cli/src/commands/status.ts",
     "packages/cli/src/commands/stream.ts:streamCommand:get": "packages/cli/src/commands/stream.ts",
