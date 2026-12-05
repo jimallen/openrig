@@ -7140,7 +7140,7 @@
       "verdict": "terminal read records thrown error message, while shared TUI get adapter drops what_to_do",
       "evidence": "packages/tui/src/terminals/terminal-model.ts:41-57; packages/tui/src/daemon-client.ts:139-152",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/terminals/terminal-model.ts",
@@ -7149,7 +7149,7 @@
       "verdict": "terminal read records thrown error message, while shared TUI get adapter drops what_to_do",
       "evidence": "packages/tui/src/terminals/terminal-model.ts:41-57; packages/tui/src/daemon-client.ts:139-152",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7166,7 +7166,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; humanUpdates() { return this.get(\"/api/queue/human-updates?limit=20\"); }",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7175,7 +7175,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; connections() { return this.get(\"/api/gateway/connections\"); }",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7184,7 +7184,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; slackManifest() { return this.get(\"/api/gateway/slack/manifest\"); }",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7193,7 +7193,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; fileRoots() { return this.get(\"/api/files/roots\") as Promise<{ roots: import(\"./reading.js\").FileRoot[]; hint?: string }>; }",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7210,7 +7210,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/health?limit=${limit}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7219,7 +7219,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.post(\"/api/crash-cart/restore-fleet\", {}) as Promise<{ fleetAttemptId: string; status: string }>;",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7228,7 +7228,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/crash-cart/restore-fleet/${encodeURIComponent(id)}`) as Promise<RestoreFleetStatus>;",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7237,7 +7237,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.post(`/api/crash-cart/restore-fleet/${encodeURIComponent(id)}/cancel`, {}) as Promise<{",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7246,7 +7246,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/rigs/${encodeURIComponent(rigId)}/graph`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7255,7 +7255,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/ps`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7264,7 +7264,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/rigs/summary`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7273,7 +7273,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7282,7 +7282,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/review/agents?scope=${scope}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7291,7 +7291,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/specs/library${kind ? `?kind=${encodeURIComponent(kind)}` : \"\"}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7300,7 +7300,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/rigs/${encodeURIComponent(rigId)}/spec.json`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7309,7 +7309,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/specs/library/${encodeURIComponent(id)}/review`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7318,7 +7318,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; projects() { return this.get(\"/api/scopes/projects\"); }",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7327,7 +7327,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/scopes?detail=1${this.projectQuery(project)}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7352,7 +7352,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/views/execution${query ? \"?\" + query.slice(1) : \"\"}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7369,7 +7369,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/slices/${encodeURIComponent(directory)}${query ? \"?\" + query.slice(1) : \"\"}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7378,7 +7378,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/recent-transitions?${query}&limit=${limit}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7387,7 +7387,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/list?attention=1`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7396,7 +7396,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/list?state=blocked`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7405,7 +7405,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/list?state=in-progress`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7414,7 +7414,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/list?state=pending&limit=${limit}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7423,7 +7423,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/list?state=done,handed-off&limit=${limit}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7432,7 +7432,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : \"\"}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7441,7 +7441,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/${encodeURIComponent(qitemId)}`, options.optional ? this.optionalFetchImpl : this.fetchImpl);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7450,7 +7450,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/review/rig`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7459,7 +7459,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/review/fleet`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7468,7 +7468,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/queue/attention-aggregate`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7477,7 +7477,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/activity/parked?rig=${encodeURIComponent(rigName)}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7486,7 +7486,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/rigs/${encodeURIComponent(rigId)}/status`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7495,7 +7495,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/stream/list?limit=${limit}${afterSortKey ? `&afterSortKey=${encodeURIComponent(afterSortKey)}` : \"\"}`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7504,7 +7504,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return this.get(`/api/stream/list?limit=${limit}&direction=latest`);",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7513,7 +7513,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return await this.get(\"/api/terminal/views\") as { saved: Array<{ id: string; name: string; members: Array<{ seat: string }> }>; rigs: string[] };",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7522,7 +7522,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return await this.get(`/api/terminal/preview?view=${encodeURIComponent(view)}&provider=herdr${viewport}`) as import(\"./terminals/terminal-model.js\").TerminalPreview;",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7531,7 +7531,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; const result = (await this.post(`/api/terminal/open`, { view, ...(expectedPlan !== undefined ? { expectedPlan } : {}) })) as TerminalOpenResult;",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7540,7 +7540,7 @@
       "verdict": "discarded at shared TUI transport: non-OK response retains error/status but drops what_to_do",
       "evidence": "packages/tui/src/daemon-client.ts:139-177; return (await this.post(`/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/launch`, {})) as LaunchNodeResult;",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -7565,7 +7565,7 @@
       "verdict": "readFile converts non-OK response to error/message result and drops what_to_do; hydration carries that result",
       "evidence": "packages/tui/src/daemon-client.ts:208-219; packages/tui/src/hydrate.ts:418-425",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/hydrate.ts",
@@ -7654,7 +7654,7 @@
       "verdict": "terminal read records thrown error message, while shared TUI get adapter drops what_to_do",
       "evidence": "packages/tui/src/terminals/terminal-model.ts:41-57; packages/tui/src/daemon-client.ts:139-152",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/hydrate.ts",
@@ -7711,7 +7711,7 @@
       "verdict": "passive wrapper reduces rejection to unavailable, losing thrown detail",
       "evidence": "packages/tui/src/hydrate.ts:510 and enclosing branch",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/hydrate.ts",
@@ -7848,7 +7848,7 @@
       "verdict": "optional manifest read maps rejection to null, discarding detail",
       "evidence": "packages/tui/src/hydrate.ts:560 and enclosing branch",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/hydrate.ts",
@@ -7865,7 +7865,7 @@
       "verdict": "optional enrichment catches any failure as null, discarding detail",
       "evidence": "packages/tui/src/hydrate.ts:590 and enclosing branch",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/hydrate.ts",
@@ -7954,7 +7954,7 @@
       "verdict": "refresh reads rigsSummary; generic TUI client discards what_to_do before notice uses error message",
       "evidence": "packages/tui/src/startup.ts:49-72; packages/tui/src/daemon-client.ts:139-152,320",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -7963,7 +7963,7 @@
       "verdict": "refresh reads rigsSummary; generic TUI client discards what_to_do before notice uses error message",
       "evidence": "packages/tui/src/startup.ts:49-72; packages/tui/src/daemon-client.ts:139-152,320",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -7972,7 +7972,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 83; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -7981,7 +7981,7 @@
       "verdict": "403 constructs StartupRequestError retaining result but message omits what_to_do; visible handlers use message",
       "evidence": "packages/tui/src/daemon-client.ts:23-30,467-483; packages/tui/src/startup.ts:32-43 and call 96",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -7990,7 +7990,7 @@
       "verdict": "refresh reads rigsSummary; generic TUI client discards what_to_do before notice uses error message",
       "evidence": "packages/tui/src/startup.ts:49-72; packages/tui/src/daemon-client.ts:139-152,320",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -7999,7 +7999,7 @@
       "verdict": "refresh reads rigsSummary; generic TUI client discards what_to_do before notice uses error message",
       "evidence": "packages/tui/src/startup.ts:49-72; packages/tui/src/daemon-client.ts:139-152,320",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8008,7 +8008,7 @@
       "verdict": "403 constructs StartupRequestError retaining result but message omits what_to_do; visible handlers use message",
       "evidence": "packages/tui/src/daemon-client.ts:23-30,467-483; packages/tui/src/startup.ts:32-43 and call 158",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8017,7 +8017,7 @@
       "verdict": "403 constructs StartupRequestError retaining result but message omits what_to_do; visible handlers use message",
       "evidence": "packages/tui/src/daemon-client.ts:23-30,467-483; packages/tui/src/startup.ts:32-43 and call 164",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8026,7 +8026,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 165; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8035,7 +8035,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 170; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8044,7 +8044,7 @@
       "verdict": "403 constructs StartupRequestError retaining result but message omits what_to_do; visible handlers use message",
       "evidence": "packages/tui/src/daemon-client.ts:23-30,467-483; packages/tui/src/startup.ts:32-43 and call 176",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8053,7 +8053,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 177; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8062,7 +8062,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 185; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8071,7 +8071,7 @@
       "verdict": "launch reaches startupRequest, whose error message omits what_to_do before notice",
       "evidence": "packages/tui/src/startup.ts:207-223; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8080,7 +8080,7 @@
       "verdict": "launch reaches startupRequest, whose error message omits what_to_do before notice",
       "evidence": "packages/tui/src/startup.ts:207-223; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8089,7 +8089,7 @@
       "verdict": "launch reaches startupRequest, whose error message omits what_to_do before notice",
       "evidence": "packages/tui/src/startup.ts:207-223; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8098,7 +8098,7 @@
       "verdict": "403 constructs StartupRequestError retaining result but message omits what_to_do; visible handlers use message",
       "evidence": "packages/tui/src/daemon-client.ts:23-30,467-483; packages/tui/src/startup.ts:32-43 and call 211",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8107,7 +8107,7 @@
       "verdict": "post-failure reread is explicitly swallowed",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 218; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/startup.ts",
@@ -8116,7 +8116,7 @@
       "verdict": "readRig delegates to startupRequest; StartupRequestError message omits what_to_do; caller handles message or propagates error",
       "evidence": "packages/tui/src/startup.ts:32-43,95-104 and caller 223; packages/tui/src/daemon-client.ts:23-30,467-483",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/main.ts",
@@ -8165,7 +8165,7 @@
       "verdict": "non-OK event stream response is cancelled and reduced to null; refusal body discarded",
       "evidence": "packages/tui/src/daemon-client.ts:118-135",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/main.ts",
@@ -8390,7 +8390,7 @@
       "verdict": "launchNode uses shared post adapter that drops what_to_do; caller displays error message",
       "evidence": "packages/tui/src/daemon-client.ts:154-177,464; packages/tui/src/main.ts:430-437",
       "classification": "hint lost",
-      "follow_up_surface": "tui"
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/main.ts",
@@ -8777,8 +8777,8 @@
       "verdict": "Forwards the response; the page error path records status without the refusal guidance.",
       "evidence": "packages/tui/src/page-read.ts:33 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8787,8 +8787,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:126 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8797,8 +8797,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:143 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8807,8 +8807,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:160 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8817,8 +8817,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:182 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8827,8 +8827,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:212 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8837,8 +8837,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:232 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8847,8 +8847,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:251 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8857,8 +8857,8 @@
       "verdict": "The refusal path omits the body guidance from its resulting error or status.",
       "evidence": "packages/tui/src/daemon-client.ts:272 and subsequent response handling",
       "classification": "hint lost",
-      "follow_up_surface": "tui",
-      "status": "open"
+      "status": "resolved",
+      "resolution": "workspaces-opho: guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
@@ -8888,6 +8888,186 @@
       "evidence": "packages/cli/src/host-readiness.ts:188-195,203-215; packages/cli/src/commands/doctor.ts:465-469",
       "classification": "hint lost",
       "follow_up_surface": "shared-cli",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 169,
+      "site": "fetchForPage:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:169",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 227,
+      "site": "openFleetEvents:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:227",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 250,
+      "site": "get:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:250",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 272,
+      "site": "post:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:272",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 294,
+      "site": "configBrowser:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:294",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 317,
+      "site": "readFile:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:317",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 341,
+      "site": "providerStatus:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:341",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 361,
+      "site": "usageAcrossHosts:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:361",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 383,
+      "site": "usageCost:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:383",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 589,
+      "site": "startupRequest:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:589",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/hydrate.ts",
+      "line": 422,
+      "site": "hydrateSnapshot:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/hydrate.ts:422",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/hydrate.ts",
+      "line": 504,
+      "site": "hydrateSnapshot:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/hydrate.ts:504",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 105,
+      "site": "readRig:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/startup.ts:105",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 168,
+      "site": "key:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/startup.ts:168",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 174,
+      "site": "key:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/startup.ts:174",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 186,
+      "site": "key:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/startup.ts:186",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/startup.ts",
+      "line": 221,
+      "site": "launch:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/startup.ts:221",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/main.ts",
+      "line": 508,
+      "site": "run:draw",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/main.ts:508",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/main.ts",
+      "line": 287,
+      "site": "pollRestore:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/main.ts:287",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/main.ts",
+      "line": 434,
+      "site": "executeAct:forAction",
+      "verdict": "Creates an action-origin client or draws an action notice; response handling occurs at the daemon transport.",
+      "evidence": "packages/tui/src/main.ts:434",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 150,
+      "site": "<module>:fetch#stored",
+      "verdict": "Forwards the daemon request; refusal handling occurs in the receiving transport.",
+      "evidence": "packages/tui/src/daemon-client.ts:150",
+      "classification": "not applicable",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 165,
+      "site": "fetchForPage:fetch#stored",
+      "verdict": "Forwards the daemon request; refusal handling occurs in the receiving transport.",
+      "evidence": "packages/tui/src/daemon-client.ts:165",
+      "classification": "not applicable",
+      "follow_up_surface": "tui",
       "status": "open"
     }
   ]

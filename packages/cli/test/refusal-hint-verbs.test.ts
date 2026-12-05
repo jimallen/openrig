@@ -676,8 +676,13 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       counts[key] = (counts[key] ?? 0) + 1;
       expect(["hint kept", "hint lost", "not applicable"]).toContain(row.classification);
       if (row.site.endsWith(":fetch#stored")) {
-        expect(row.status).toBe("open");
-        expect(row.follow_up_surface).toEqual(expect.any(String));
+        if (row.resolution !== undefined) {
+          expect(row.status).toBe("resolved");
+          expect(row.resolution).toEqual(expect.any(String));
+        } else {
+          expect(row.status).toBe("open");
+          expect(row.follow_up_surface).toEqual(expect.any(String));
+        }
       }
       if (row.classification === "hint lost") {
         const surface = Object.hasOwn(row, "follow_up_surface");
@@ -692,7 +697,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
 
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
     expect(auditDigest(rows))
-      .toBe("0679a951d48d6da7955d7db8eecea88de3294fabb1f4e37866724f117e2890ed");
+      .toBe("65674a0f0e2fd696dc8871a692348963fb59c9cbb25bc108e660005bea5b669c");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
@@ -700,6 +705,82 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const seat = "packages/cli/src/commands/seat.ts";
     const rig = "packages/cli/src/commands/rig.ts";
     expect(resolved).toEqual([
+      "packages/tui/src/terminals/terminal-model.ts:46:readTerminals:terminalViews",
+      "packages/tui/src/terminals/terminal-model.ts:53:readTerminals:previewTerminal",
+      "packages/tui/src/daemon-client.ts:202:humanUpdates:get",
+      "packages/tui/src/daemon-client.ts:203:connections:get",
+      "packages/tui/src/daemon-client.ts:204:slackManifest:get",
+      "packages/tui/src/daemon-client.ts:206:fileRoots:get",
+      "packages/tui/src/daemon-client.ts:290:healthFindings:get",
+      "packages/tui/src/daemon-client.ts:298:restoreFleet:post",
+      "packages/tui/src/daemon-client.ts:302:restoreFleetStatus:get",
+      "packages/tui/src/daemon-client.ts:306:cancelRestoreFleet:post",
+      "packages/tui/src/daemon-client.ts:314:rigGraph:get",
+      "packages/tui/src/daemon-client.ts:317:ps:get",
+      "packages/tui/src/daemon-client.ts:320:rigsSummary:get",
+      "packages/tui/src/daemon-client.ts:323:rigNodes:get",
+      "packages/tui/src/daemon-client.ts:326:reviewAgents:get",
+      "packages/tui/src/daemon-client.ts:331:specsLibrary:get",
+      "packages/tui/src/daemon-client.ts:334:rigSpec:get",
+      "packages/tui/src/daemon-client.ts:339:specLibraryReview:get",
+      "packages/tui/src/daemon-client.ts:344:projects:get",
+      "packages/tui/src/daemon-client.ts:349:scopesDetailed:get",
+      "packages/tui/src/daemon-client.ts:355:execution:get",
+      "packages/tui/src/daemon-client.ts:360:sliceDetail:get",
+      "packages/tui/src/daemon-client.ts:368:queueRecentTransitions:get",
+      "packages/tui/src/daemon-client.ts:372:queueAttention:get",
+      "packages/tui/src/daemon-client.ts:379:queueBlocked:get",
+      "packages/tui/src/daemon-client.ts:386:queueInProgress:get",
+      "packages/tui/src/daemon-client.ts:394:queuePending:get",
+      "packages/tui/src/daemon-client.ts:402:queueRecentlyFinished:get",
+      "packages/tui/src/daemon-client.ts:409:humanAttention:get",
+      "packages/tui/src/daemon-client.ts:412:queueItem:get",
+      "packages/tui/src/daemon-client.ts:415:reviewRig:get",
+      "packages/tui/src/daemon-client.ts:418:reviewFleet:get",
+      "packages/tui/src/daemon-client.ts:421:attentionAggregate:get",
+      "packages/tui/src/daemon-client.ts:425:parkedDiagnosis:get",
+      "packages/tui/src/daemon-client.ts:428:rigStatus:get",
+      "packages/tui/src/daemon-client.ts:434:streamList:get",
+      "packages/tui/src/daemon-client.ts:438:streamLatest:get",
+      "packages/tui/src/daemon-client.ts:444:terminalViews:get",
+      "packages/tui/src/daemon-client.ts:453:previewTerminal:get",
+      "packages/tui/src/daemon-client.ts:456:openTerminal:post",
+      "packages/tui/src/daemon-client.ts:464:launchNode:post",
+      "packages/tui/src/hydrate.ts:420:hydrateSnapshot:readFile",
+      "packages/tui/src/hydrate.ts:464:hydrateSnapshot:readTerminals",
+      "packages/tui/src/hydrate.ts:510:hydrateSnapshot:connections",
+      "packages/tui/src/hydrate.ts:560:hydrateSnapshot:slackManifest",
+      "packages/tui/src/hydrate.ts:590:hydrateSnapshot:queueItem",
+      "packages/tui/src/startup.ts:49:open:refresh",
+      "packages/tui/src/startup.ts:60:refresh:rigsSummary",
+      "packages/tui/src/startup.ts:83:refresh:readRig",
+      "packages/tui/src/startup.ts:96:readRig:startupRequest",
+      "packages/tui/src/startup.ts:133:key:refresh",
+      "packages/tui/src/startup.ts:153:key:refresh",
+      "packages/tui/src/startup.ts:158:key:startupRequest",
+      "packages/tui/src/startup.ts:164:key:startupRequest",
+      "packages/tui/src/startup.ts:165:key:readRig",
+      "packages/tui/src/startup.ts:170:key:readRig",
+      "packages/tui/src/startup.ts:176:key:startupRequest",
+      "packages/tui/src/startup.ts:177:key:readRig",
+      "packages/tui/src/startup.ts:185:key:readRig",
+      "packages/tui/src/startup.ts:190:key:launch",
+      "packages/tui/src/startup.ts:198:key:launch",
+      "packages/tui/src/startup.ts:202:key:launch",
+      "packages/tui/src/startup.ts:211:launch:startupRequest",
+      "packages/tui/src/startup.ts:218:launch:readRig",
+      "packages/tui/src/startup.ts:223:launch:readRig",
+      "packages/tui/src/main.ts:154:enableLive:openFleetEvents",
+      "packages/tui/src/main.ts:430:executeAct:launchNode",
+      "packages/tui/src/page-read.ts:33:fetch:fetch#stored",
+      "packages/tui/src/daemon-client.ts:126:openFleetEvents:fetch#stored",
+      "packages/tui/src/daemon-client.ts:143:get:fetch#stored",
+      "packages/tui/src/daemon-client.ts:160:post:fetch#stored",
+      "packages/tui/src/daemon-client.ts:182:configBrowser:fetch#stored",
+      "packages/tui/src/daemon-client.ts:212:readFile:fetch#stored",
+      "packages/tui/src/daemon-client.ts:232:providerStatus:fetch#stored",
+      "packages/tui/src/daemon-client.ts:251:usageAcrossHosts:fetch#stored",
+      "packages/tui/src/daemon-client.ts:272:usageCost:fetch#stored",
       `packages/cli/src/mcp-server.ts:351:createMcpServer:get`, `packages/cli/src/mcp-server.ts:385:createMcpServer:get`,
       "packages/cli/src/commands/edge.ts:25:connect:resolveRigHandle",
       "packages/cli/src/commands/edge.ts:43:edgeCommand:connect",
