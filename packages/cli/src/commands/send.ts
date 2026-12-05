@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -660,7 +660,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         const envelope = !effect
           ? res.data
           : effectUnresolved(effect)
-            ? { ...res.data, verified: false, outcome: "staged-not-consumed", effectCheck: effect }
+            ? { ...res.data, verified: false, outcome: unresolvedOutcome(effect), effectCheck: effect }
             : { ...res.data, effectCheck: effect };
         console.log(JSON.stringify(envelope));
         if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
@@ -724,7 +724,12 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
  * recheck, then stops. Pure classification: no printing here.
  */
 type EffectCheck =
-  | { checked: true; state: "staged"; remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused"; detail?: string }
+  | {
+    checked: true; state: "staged"; remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused" | "submitted-unconfirmed";
+    detail?: string;
+    /** workspaces-b36y: a refused recheck's own next step (the daemon body's what_to_do), shown with the unconfirmed verdict */
+    whatToDo?: string;
+  }
   | { checked: true; state: "no-staged-residual" }
   | { checked: false; why: string };
 
@@ -781,9 +786,13 @@ async function classifyDeliveryEffect(
     return { checked: true, state: "staged", remedy: "submit-refused", detail: (enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}` };
   }
   const recheck = await detectStagedAtPrompt(client, session, identity);
-  return recheck.state === "staged"
-    ? { checked: true, state: "staged", remedy: "submitted-still-staged" }
-    : { checked: true, state: "staged", remedy: "submitted-cleared" };
+  if (recheck.state === "staged") return { checked: true, state: "staged", remedy: "submitted-still-staged" };
+  // workspaces-b36y: a recheck that could not read the pane (refused, or no readable pane) proves nothing about
+  // whether the Enter consumed the text, so the delivery is unconfirmed, never cleared.
+  if (recheck.state === "unchecked") {
+    return { checked: true, state: "staged", remedy: "submitted-unconfirmed", detail: recheck.why, ...(recheck.whatToDo ? { whatToDo: recheck.whatToDo } : {}) };
+  }
+  return { checked: true, state: "staged", remedy: "submitted-cleared" };
 }
 
 /** Renders an EffectCheck on the human surface — shared wording across the
@@ -796,12 +805,26 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
   const out = ["Delivery: staged, not consumed (checked: post-send pane capture; observed: the sent text is still at the prompt — typed, never submitted)"];
   if (effect.remedy === "submitted-cleared") {
     out.push("Remedy: one guarded Enter submitted — the staged text left the prompt.");
+  } else if (effect.remedy === "submitted-unconfirmed") {
+    out.push(unconfirmedRemedyLine(effect.detail, session));
+    const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+    if (hint !== null) out.push(hint);
   } else if (effect.remedy === "submitted-still-staged") {
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`);
   } else {
     out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`);
   }
   return out;
+}
+
+/** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines. */
+function unconfirmedRemedyLine(detail: string | undefined, session: string): string {
+  return `Remedy: one guarded Enter submitted, but the recheck could not read the pane (${detail ?? "no reason given"}); whether the text left the prompt is UNCONFIRMED — stopping here (one submit is the contract). Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`;
+}
+
+/** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
+function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" {
+  return effect && effect.checked && effect.state === "staged" && effect.remedy === "submitted-unconfirmed" ? "submit-unconfirmed" : "staged-not-consumed";
 }
 
 /** True when a staged detection did not end consumed — a non-silent failure. */
@@ -822,7 +845,7 @@ async function detectStagedAtPrompt(
   client: DaemonClient,
   session: string,
   identity: StagedIdentity,
-): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string }> {
+): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string; whatToDo?: string }> {
   let cap: { status: number; data: Record<string, unknown> };
   try {
     cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines: 50 });
@@ -831,7 +854,12 @@ async function detectStagedAtPrompt(
   }
   const pane = cap.data?.["content"] as string | undefined;
   if (cap.status !== 200 || typeof pane !== "string") {
-    return { state: "unchecked", why: (cap.data?.["error"] as string | undefined) ?? `capture HTTP ${cap.status}` };
+    const todo = cap.data?.["what_to_do"];
+    return {
+      state: "unchecked",
+      why: (cap.data?.["error"] as string | undefined) ?? `capture HTTP ${cap.status}`,
+      ...(typeof todo === "string" && todo.trim() !== "" ? { whatToDo: todo.trim() } : {}),
+    };
   }
   // r2 F3: isolate the CURRENT input region FIRST — from the LAST prompt-marker
   // line to the end of the pane. Everything above it is history; a stale
@@ -1279,11 +1307,13 @@ async function runFanOutSend(params: {
     // Round-2 F1: ONE verdict per recipient — a staged-unresolved recipient's
     // row is not a delivery claim in any encoding.
     const rawResults = (res.data["results"] as Array<{ sessionName: string; ok: boolean; outcome?: string }> | undefined) ?? [];
-    const encodedResults = rawResults.map((r) =>
-      effectUnresolved(effectBySeat.get(r.sessionName))
-        ? { ...r, ok: false, verified: false, outcome: "staged-not-consumed", error: "staged, not consumed (pane effect); the one guarded submit did not clear it" }
-        : r
-    );
+    const encodedResults = rawResults.map((r) => {
+      const effect = effectBySeat.get(r.sessionName);
+      if (!effectUnresolved(effect)) return r;
+      return unresolvedOutcome(effect) === "submit-unconfirmed"
+        ? { ...r, ok: false, verified: false, outcome: "submit-unconfirmed", error: "staged; the one guarded submit fired, but the recheck could not read the pane, so consumption is unconfirmed" }
+        : { ...r, ok: false, verified: false, outcome: "staged-not-consumed", error: "staged, not consumed (pane effect); the one guarded submit did not clear it" };
+    });
     // Round-3 (r2 row 00fb3a68): the machine-readable AGGREGATE derives from
     // the classified encoded outcomes, never the raw transport counts — a
     // staged-unresolved recipient is not sent/delivered in any field.
@@ -1321,6 +1351,10 @@ async function runFanOutSend(params: {
     if (ec && ec.checked && ec.state === "staged") {
       if (ec.remedy === "submitted-cleared") {
         console.log(`${r.sessionName}: sent — staged at the prompt, cleared by one guarded Enter (consumed)`);
+      } else if (ec.remedy === "submitted-unconfirmed") {
+        console.log(`${r.sessionName}: unconfirmed — ${unconfirmedRemedyLine(ec.detail, r.sessionName)}`);
+        const hint = refusalHintLine({ what_to_do: ec.whatToDo });
+        if (hint !== null) console.log(`  ${hint}`);
       } else {
         console.log(`${r.sessionName}: staged, not consumed — ${effectHumanLines(ec, r.sessionName).slice(-1)[0]}`);
       }
@@ -1332,7 +1366,9 @@ async function runFanOutSend(params: {
   }
   // The delivered count never includes a staged-unresolved recipient.
   const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
-  console.log(`${deliveredCount}/${data["total"]} delivered${unresolvedCount > 0 ? `, ${unresolvedCount} staged-not-consumed` : ""}`);
+  const unconfirmedCount = (effects ?? []).filter((e) => unresolvedOutcome(e.effect) === "submit-unconfirmed" && effectUnresolved(e.effect)).length;
+  const notConsumedCount = unresolvedCount - unconfirmedCount;
+  console.log(`${deliveredCount}/${data["total"]} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
   const fanoutAdvisory = data["warning"] as string | undefined;

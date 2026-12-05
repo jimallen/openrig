@@ -12,6 +12,8 @@ import type { StatusDeps } from "../src/commands/status.js";
 
 const STAGED_PANE = "❯ hello there\n  ⏵⏵ accept edits on (shift+tab to cycle)";
 const CLEARED_PANE = "· processing: hello there\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)";
+// The cleared claim itself, in both renderings: the single-send remedy line and the fan-out row.
+const CLEARED_CLAIM = /the staged text left the prompt|cleared by one guarded Enter/i;
 const FIXTURE_WHAT_TO_DO = "fixture: ask the far operator to admit this host, then run rig capture refused-recheck";
 
 describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitted-cleared", () => {
@@ -113,7 +115,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     const all = [...stdout, ...stderr].join("\n");
     expect(submits).toEqual(["refused-recheck"]); // the one guarded Enter fired, and only one
     expect(captures["refused-recheck"]).toBe(2); // the detector, then the refused recheck
-    expect(all).not.toMatch(/left the prompt|cleared/i);
+    expect(all).not.toMatch(CLEARED_CLAIM);
     expect(all).toMatch(/unconfirmed/i);
     expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
     expect(all).toContain("Verified: no");
@@ -135,7 +137,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   it("human and json, unreadable (500, no pane) recheck: unconfirmed with the capture's own reason, no what_to_do invented", async () => {
     const human = await run(["unreadable-recheck", "hello there", "--verify"]);
     const all = [...human.stdout, ...human.stderr].join("\n");
-    expect(all).not.toMatch(/left the prompt|cleared/i);
+    expect(all).not.toMatch(CLEARED_CLAIM);
     expect(all).toMatch(/unconfirmed/i);
     expect(all).toContain("capture failed: pane gone");
     expect(all).not.toContain("what to do:");
