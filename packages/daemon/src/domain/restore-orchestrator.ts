@@ -33,6 +33,7 @@ import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "./native-process-lineage.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import { seatGuidance, restoreMissingGuidance, missingGuidanceBlocks } from "./restore-guidance.js";
+import { createSeatHomeManagedBlockFsOps, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
 import type { NodeWithBinding, Edge, Session, Checkpoint } from "./types.js";
 import type { RestoreRigResult, RestoreResult, RestoreNodeResult, RestoreSnapshotSelection, RestoreStartupSource } from "./restore-result.js";
 import type { Snapshot, SnapshotData, NodeStartupSnapshot } from "./snapshot-repository.js";
@@ -210,6 +211,8 @@ export interface RestoreOrchestratorDeps {
   piIdentityReader?: PiSeatIdentityReader;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for restore guidance repair/check. */
   seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
+  /** #64 / U6 F3: symlink-safe atomic file operations port for seat_home guidance repair (wired at startup.ts). */
+  seatHomeFs?: SeatHomeAgentsFsOps;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
@@ -261,6 +264,7 @@ export class RestoreOrchestrator {
   private piResume: PiSeatResume | null;
   private readonly piIdentityReader: PiSeatIdentityReader | undefined;
   private readonly seatHomeAgentsPath: ((runtime: string, sessionName: SessionName) => string | null) | undefined;
+  private readonly seatHomeFs: SeatHomeAgentsFsOps | undefined;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
@@ -301,6 +305,7 @@ export class RestoreOrchestrator {
     this.piResume = deps.piResume ?? null;
     this.piIdentityReader = deps.piIdentityReader;
     this.seatHomeAgentsPath = deps.seatHomeAgentsPath;
+    this.seatHomeFs = deps.seatHomeFs;
     this.seatLeases = deps.seatLeases ?? null;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
@@ -1577,6 +1582,7 @@ export class RestoreOrchestrator {
     // seat came back with no role, culture or SOP. Existing blocks are never refreshed; nothing
     // reaches the conversation; no action, skill or plugin runs. Never blocks the resume.
     if (resumeRequested && resumeToken && launchResult) {
+      const seatHomePath = this.seatHomeAgentsPathFor(rigId, resumeCtx?.runtime, sessionName);
       let guidance: ReturnType<typeof seatGuidance> = null;
       try {
         guidance = seatGuidance(
@@ -1586,24 +1592,33 @@ export class RestoreOrchestrator {
           existsSync,
           (path) => readFileSync(path, "utf-8"),
           RESTORE_GUARDED_READ,
-          this.seatHomeAgentsPathFor(rigId, resumeCtx?.runtime, sessionName),
+          seatHomePath,
         );
       } catch (err) {
         // Guidance never blocks the exact resume; the post-launch check discloses the gap.
         warnings?.push(`Restore guidance: ${node.logicalId}: could not read its saved guidance selection: ${(err as Error).message}`);
       }
       if (guidance && guidance.items.length > 0) {
-        const repair = restoreMissingGuidance(guidance, {
+        const baseRepairFs = {
           exists: existsSync,
-          readFile: (path) => readFileSync(path, "utf-8"),
-          writeFile: (path, content) => writeFileSync(path, content, "utf-8"),
-          mkdirp: (path) => mkdirSync(path, { recursive: true }),
-        }, RESTORE_GUARDED_READ, this.workspaceRepository);
-        // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
-        // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
-        // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,
-        // here as a gap and again by checkRestoredGuidance on the file as it stands once the seat is up.
-        for (const gap of repair.gaps) warnings?.push(`Restore guidance: ${node.logicalId}: ${gap}`);
+          readFile: (path: string) => readFileSync(path, "utf-8"),
+          writeFile: (path: string, content: string) => writeFileSync(path, content, "utf-8"),
+          mkdirp: (path: string) => { mkdirSync(path, { recursive: true }); },
+        };
+        const isSeatHomeTarget = seatHomePath !== null && guidance.targetPath === seatHomePath;
+        if (isSeatHomeTarget && !this.seatHomeFs) {
+          warnings?.push(`Restore guidance: ${node.logicalId}: skipped seat_home AGENTS.md repair because no symlink-safe seatHomeFs port is wired`);
+        } else {
+          const repairFs = isSeatHomeTarget && this.seatHomeFs
+            ? createSeatHomeManagedBlockFsOps(this.seatHomeFs, seatHomePath, baseRepairFs)
+            : baseRepairFs;
+          const repair = restoreMissingGuidance(guidance, repairFs, RESTORE_GUARDED_READ, this.workspaceRepository);
+          // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
+          // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
+          // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,
+          // here as a gap and again by checkRestoredGuidance on the file as it stands once the seat is up.
+          for (const gap of repair.gaps) warnings?.push(`Restore guidance: ${node.logicalId}: ${gap}`);
+        }
       }
     }
 

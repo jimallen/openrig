@@ -26,6 +26,8 @@ import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
+import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
+import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
@@ -227,8 +229,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
           case "guidance_merge": {
             // ADDITIVE context-file merge (never replace Pi's default system prompt).
             // #64: `seat_home` writes into PI_CODING_AGENT_DIR/AGENTS.md so tracked repo AGENTS.md stays clean.
-            const targetPath = this.resolvePiGuidanceTarget(binding);
-            const merged = this.mergeGuidance(targetPath, file.path, content, warnings);
+            const target = this.resolvePiGuidanceTarget(binding);
+            const merged = this.mergeGuidance(target.path, file.path, content, warnings, target.isSeatHome);
             if (!merged) continue; // rig-role skip: do not count as delivered
             break;
           }
@@ -608,19 +610,28 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
-  /** #64: resolve where Pi managed guidance blocks land (`<cwd>/AGENTS.md` or `<PI_CODING_AGENT_DIR>/AGENTS.md`). */
-  private resolvePiGuidanceTarget(binding: NodeBinding): string {
+  private seatHomeOps(): SeatHomeAgentsFsOps {
+    return nodeSeatHomeAgentsFsOps;
+  }
+
+  /** #64: resolve where Pi managed guidance blocks land (`<cwd>/AGENTS.md` or `<PI_CODING_AGENT_DIR>/AGENTS.md`).
+   *  When `seat_home` is selected, refuses any symlinked ancestor directory and materializes any leaf symlink
+   *  into a seat-owned regular file via atomic temp-file + rename so shared files are never mutated. */
+  private resolvePiGuidanceTarget(binding: NodeBinding): { path: string; isSeatHome: boolean } {
     if (binding.piManagedBlockDestination === "seat_home" && binding.tmuxSession) {
-      return nodePath.join(piSeatPaths(this.stateRoot, binding.tmuxSession).agentDir, "AGENTS.md");
+      const seatAgents = nodePath.join(piSeatPaths(this.stateRoot, binding.tmuxSession).agentDir, "AGENTS.md");
+      const prep = prepareSeatHomeAgentsFile(this.seatHomeOps(), seatAgents, this.stateRoot);
+      if (!prep.ok) throw new Error(prep.error);
+      return { path: seatAgents, isSeatHome: true };
     }
-    return nodePath.join(binding.cwd, "AGENTS.md");
+    return { path: nodePath.join(binding.cwd, "AGENTS.md"), isSeatHome: false };
   }
 
   private projectEntry(entry: ProjectionEntry, binding: NodeBinding, warnings: string[]): boolean {
     if (entry.category === "guidance" && entry.mergeStrategy === "managed_block") {
-      const targetPath = this.resolvePiGuidanceTarget(binding);
+      const target = this.resolvePiGuidanceTarget(binding);
       const content = this.fs.readFile(entry.absolutePath);
-      return this.mergeGuidance(targetPath, entry.effectiveId, content, warnings);
+      return this.mergeGuidance(target.path, entry.effectiveId, content, warnings, target.isSeatHome);
     }
 
     if (entry.category === "skill") {
@@ -664,7 +675,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     if (this.fs.statMode && this.fs.chmod) this.fs.chmod(target, this.fs.statMode(source) & 0o777);
   }
 
-  private mergeGuidance(targetPath: string, blockId: string, content: string, warnings: string[]): boolean {
+  private mergeGuidance(targetPath: string, blockId: string, content: string, warnings: string[], isSeatHome = false): boolean {
     // Mirrors the Claude/Codex adapters: per-seat `rig-role` content collides
     // across pod-mates when merged into a shared cwd file; it is delivered via
     // send_text instead. See ADR-0006.
@@ -674,7 +685,18 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       );
       return false;
     }
-    mergeManagedBlock(this.fs, targetPath, blockId, content, {
+    const mergeFs = isSeatHome
+      ? {
+          exists: (p: string) => this.seatHomeOps().lstat(p) !== "missing",
+          readFile: (p: string) => this.seatHomeOps().readFile(p),
+          mkdirp: (p: string) => this.seatHomeOps().mkdirp(p),
+          writeFile: (p: string, next: string) => {
+            const wrote = writeSeatHomeAgentsAtomic(this.seatHomeOps(), p, next, this.stateRoot);
+            if (!wrote.ok) throw new Error(wrote.error);
+          },
+        }
+      : this.fs;
+    mergeManagedBlock(mergeFs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,

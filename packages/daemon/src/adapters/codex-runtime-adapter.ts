@@ -40,6 +40,8 @@ import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requir
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
 import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/provider/codex/codex-git-add-dirs.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
+import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
+import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
 import { codexQueueStateRoot, codexTeamWorkspaceRoots, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
@@ -459,8 +461,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
         switch (hint) {
           case "guidance_merge": {
-            const targetPath = this.resolveCodexGuidanceTarget(binding);
-            const merged = this.mergeGuidance(targetPath, file.path, content, warnings);
+            const target = this.resolveCodexGuidanceTarget(binding);
+            const merged = this.mergeGuidance(target.path, file.path, content, warnings, target.isSeatHome);
             if (!merged) continue; // rig-role skip: do not count as delivered
             break;
           }
@@ -894,22 +896,21 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.provisionWorkspaceTrust(binding.cwd ?? null);
   }
 
+  private seatHomeOps(): SeatHomeAgentsFsOps {
+    return nodeSeatHomeAgentsFsOps;
+  }
+
   /** #64: resolve where Codex managed guidance blocks land (`<cwd>/AGENTS.md` or `<CODEX_HOME>/AGENTS.md`).
-   *  When `seat_home` is selected and `<CODEX_HOME>/AGENTS.md` is currently a symlink to the shared `~/.codex/AGENTS.md`,
-   *  materialize a seat-local copy first so the shared file is never mutated through a symlink. */
-  private resolveCodexGuidanceTarget(binding: NodeBinding): string {
+   *  When `seat_home` is selected, refuses any symlinked ancestor directory and materializes any leaf symlink
+   *  into a seat-owned regular file via atomic temp-file + rename so shared files are never mutated. */
+  private resolveCodexGuidanceTarget(binding: NodeBinding): { path: string; isSeatHome: boolean } {
     if (binding.codexManagedBlockDestination === "seat_home" && this.stateDir && binding.tmuxSession) {
       const seatAgents = nodePath.join(codexSeatHomePath(this.stateDir, binding.tmuxSession), "AGENTS.md");
-      if (this.fs.lstat?.(seatAgents) === "symlink") {
-        let seeded = "";
-        try { seeded = this.fs.readFile(seatAgents); } catch { /* dangling or unreadable shared link */ }
-        this.fs.removeFile?.(seatAgents);
-        this.fs.mkdirp(nodePath.dirname(seatAgents));
-        this.fs.writeFile(seatAgents, seeded);
-      }
-      return seatAgents;
+      const prep = prepareSeatHomeAgentsFile(this.seatHomeOps(), seatAgents, this.stateDir);
+      if (!prep.ok) throw new Error(prep.error);
+      return { path: seatAgents, isSeatHome: true };
     }
-    return nodePath.join(binding.cwd, "AGENTS.md");
+    return { path: nodePath.join(binding.cwd, "AGENTS.md"), isSeatHome: false };
   }
 
   private projectEntry(entry: ProjectionEntry, binding: NodeBinding, warnings: string[], owner?: string): boolean {
@@ -921,9 +922,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
 
     if (entry.category === "guidance" && entry.mergeStrategy === "managed_block") {
-      const targetPath = this.resolveCodexGuidanceTarget(binding);
+      const target = this.resolveCodexGuidanceTarget(binding);
       const content = this.fs.readFile(entry.absolutePath);
-      return this.mergeGuidance(targetPath, entry.effectiveId, content, warnings);
+      return this.mergeGuidance(target.path, entry.effectiveId, content, warnings, target.isSeatHome);
     }
 
     // HG-1.3 plugin runtime applicability filter (per DESIGN.md §5.1):
@@ -1069,7 +1070,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    * propagate the skip signal so ProjectionResult and StartupDeliveryResult
    * report honest counts.
    */
-  private mergeGuidance(targetPath: string, blockId: string, content: string, warnings: string[]): boolean {
+  private mergeGuidance(targetPath: string, blockId: string, content: string, warnings: string[], isSeatHome = false): boolean {
     // Mirrors Claude Code adapter: the `rig-role` managed block collides across
     // pod-mates because the regenerator pairs (target-file × spec) without
     // seat correlation. Per-seat role content is delivered through `send_text`
@@ -1081,7 +1082,18 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       );
       return false;
     }
-    mergeManagedBlock(this.fs, targetPath, blockId, content, {
+    const mergeFs = isSeatHome
+      ? {
+          exists: (p: string) => this.seatHomeOps().lstat(p) !== "missing",
+          readFile: (p: string) => this.seatHomeOps().readFile(p),
+          mkdirp: (p: string) => this.seatHomeOps().mkdirp(p),
+          writeFile: (p: string, next: string) => {
+            const wrote = writeSeatHomeAgentsAtomic(this.seatHomeOps(), p, next, this.stateDir);
+            if (!wrote.ok) throw new Error(wrote.error);
+          },
+        }
+      : this.fs;
+    mergeManagedBlock(mergeFs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,

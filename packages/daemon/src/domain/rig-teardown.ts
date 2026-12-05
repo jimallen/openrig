@@ -10,6 +10,7 @@ import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "./managed-blocks.js";
+import { stripSeatHomeManagedBlocks, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
 import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
@@ -58,6 +59,8 @@ interface TeardownDeps {
   simulatorLifecycle?: SimulatorLifecycle;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for managed-block cleanup. */
   seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
+  /** #64 / U6: symlink-safe atomic file operations port for seat_home cleanup (wired at startup.ts). */
+  seatHomeFs?: SeatHomeAgentsFsOps;
 }
 
 interface LatestNodeSession {
@@ -414,14 +417,14 @@ export class RigTeardownOrchestrator {
     const targets = new Set<string>();
     for (const row of rows) {
       for (const target of this.guidanceTargetPaths(row.rig_id, row.runtime, row.cwd, row.session_name)) {
-        targets.add(this.guidancePathKey(target));
+        targets.add(this.guidancePathKey(target.path));
       }
     }
     // A failed kill or inconclusive probe leaves this rig's session live.
     // Its file may also be shared with a sibling that stopped successfully.
     for (const session of [...this.getLatestLiveSessions(rigId), ...this.sessionRecords.olderLiveSessionsOfRig(rigId)]) {
       for (const target of this.guidanceTargetPaths(rigId, session.runtime, session.cwd, session.sessionName)) {
-        targets.add(this.guidancePathKey(target));
+        targets.add(this.guidancePathKey(target.path));
       }
     }
     return targets;
@@ -439,23 +442,25 @@ export class RigTeardownOrchestrator {
     }
   }
 
-  private guidanceTargetPaths(rigId: RigId, runtime: string | null, cwd: string | null, sessionName?: SessionName | null): string[] {
+  private guidanceTargetPaths(rigId: RigId, runtime: string | null, cwd: string | null, sessionName?: SessionName | null): Array<{ path: string; isSeatHome: boolean }> {
     if (!runtime) return [];
-    // #25 + #64: clean the rig's selected managed-block file; for Codex and Pi,
-    // treat BOTH `<cwd>/AGENTS.md` and `<seat_home>/AGENTS.md` as owned for
-    // managed-block stripping (a no-op when a file is absent or carries no OpenRig markers).
+    // #25 + #64 (U6 F2): clean ONLY the rig's selected managed-block destination.
+    // A legacy-destination rig (`AGENTS.md` or null) NEVER touches `<seat_home>/AGENTS.md`
+    // (which on Codex defaults to a symlink to shared `~/.codex/AGENTS.md`).
     if (runtime === "claude-code") {
       if (!cwd) return [];
-      return [nodePath.join(cwd, this.deps.rigRepo.getRigClaudeManagedBlockFile(rigId) ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE)];
+      return [{ path: nodePath.join(cwd, this.deps.rigRepo.getRigClaudeManagedBlockFile(rigId) ?? DEFAULT_CLAUDE_MANAGED_BLOCK_FILE), isSeatHome: false }];
     }
     if (runtime === "codex" || runtime === "pi") {
-      const paths: string[] = [];
-      if (cwd) paths.push(nodePath.join(cwd, "AGENTS.md"));
-      if (sessionName && this.deps.seatHomeAgentsPath) {
-        const seatAgents = this.deps.seatHomeAgentsPath(runtime, sessionName);
-        if (seatAgents) paths.push(seatAgents);
+      const dest = this.deps.rigRepo.getRigManagedBlockDestination(rigId, runtime);
+      if (dest === "seat_home") {
+        if (sessionName && this.deps.seatHomeAgentsPath) {
+          const seatAgents = this.deps.seatHomeAgentsPath(runtime, sessionName);
+          if (seatAgents) return [{ path: seatAgents, isSeatHome: true }];
+        }
+        return [];
       }
-      return paths;
+      return cwd ? [{ path: nodePath.join(cwd, "AGENTS.md"), isSeatHome: false }] : [];
     }
     return [];
   }
@@ -476,14 +481,19 @@ export class RigTeardownOrchestrator {
   }
 
   private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>, sessionName?: SessionName | null): void {
-    for (const targetPath of this.guidanceTargetPaths(rigId, runtime, cwd, sessionName)) {
-      if (liveGuidanceTargets.has(this.guidancePathKey(targetPath))) continue;
+    for (const target of this.guidanceTargetPaths(rigId, runtime, cwd, sessionName)) {
+      if (liveGuidanceTargets.has(this.guidancePathKey(target.path))) continue;
+      if (target.isSeatHome) {
+        if (!this.deps.seatHomeFs) continue;
+        stripSeatHomeManagedBlocks(this.deps.seatHomeFs, target.path);
+        continue;
+      }
       removeManagedBlocksFromFile({
         exists: (path) => fs.existsSync(path),
         readFile: (path) => fs.readFileSync(path, "utf-8"),
         writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
         deleteFile: (path) => fs.unlinkSync(path),
-      }, targetPath);
+      }, target.path);
     }
   }
 }

@@ -173,6 +173,7 @@ import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
+import { nodeSeatHomeAgentsFsOps } from "./adapters/node-seat-home-files.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import { Reconciler } from "./domain/reconciler.js";
@@ -1090,6 +1091,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
     seatHomeAgentsPath,
+    seatHomeFs: nodeSeatHomeAgentsFsOps,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
     // OF-32: a seat restored fresh re-reads its rig's spec through the same reader `rig seat launch --fresh` uses.
@@ -2193,7 +2195,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath,
+      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps,
     }),
     podInstantiator,
     podBundleSourceResolver,

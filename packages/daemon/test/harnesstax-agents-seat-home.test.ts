@@ -7,7 +7,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
-import { seatGuidance } from "../src/domain/restore-guidance.js";
+import { restoreMissingGuidance, seatGuidance } from "../src/domain/restore-guidance.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -22,7 +22,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
-import type { GuardedReadOps } from "../src/domain/credential-file.js";
+import { guardedReadOpsFrom, type GuardedReadOps } from "../src/domain/credential-file.js";
 import type { NodeStartupSnapshot } from "../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -31,8 +31,55 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { nodeSeatHomeAgentsFsOps } from "../src/adapters/node-seat-home-files.js";
+import { createSeatHomeManagedBlockFsOps } from "../src/domain/seat-home-agents.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
+import { createDaemon } from "../src/startup.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { OPENRIG_HOME } from "../src/openrig-compat.js";
+import type { ArgvExecFn } from "../src/adapters/tmux.js";
 
-describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Codex & Pi", () => {
+const realFsOps = {
+  readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+  writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
+  exists: (p: string) => fs.existsSync(p),
+  mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
+};
+
+function makeRealTempDir(prefix: string): string {
+  return fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), prefix)));
+}
+
+function makeBinding(id: string, sName: ReturnType<typeof sessionName>, cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
+  return {
+    id: `b-${id}`,
+    nodeId: nodeId(id),
+    tmuxSession: sName,
+    tmuxWindow: null,
+    tmuxPane: null,
+    updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
+    cwd,
+    ...extra,
+  };
+}
+
+function makeGuidanceFile(ownerRoot: string, filename: string, content: string): ResolvedStartupFile {
+  const absolutePath = nodePath.join(ownerRoot, filename);
+  fs.mkdirSync(ownerRoot, { recursive: true });
+  fs.writeFileSync(absolutePath, content, "utf-8");
+  return {
+    path: filename,
+    absolutePath,
+    ownerRoot,
+    deliveryHint: "guidance_merge",
+    required: true,
+    appliesOn: ["fresh_start"],
+  };
+}
+
+describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation for Codex & Pi", () => {
   it("schema accepts codex and pi seat_home / AGENTS.md and rejects AGENTS.override.md and unknown runtimes", () => {
     const base = {
       version: "0.2",
@@ -66,105 +113,182 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
     }
   });
 
-  it("Codex seat_home writes managed guidance to CODEX_HOME/AGENTS.md, materializes symlinks safely, and leaves repo AGENTS.md untouched", async () => {
-    const repoAgents = "/repo/AGENTS.md";
-    const sharedGlobal = "Global operator Codex rules";
-    const repoContent = "# Tracked Repo AGENTS.md\nDo not touch.";
-    const sName = sessionName("dev-codex@demo");
-    const stateDir = "/openrig-home";
-    const seatAgents = `${codexSeatHomePath(stateDir, sName)}/AGENTS.md`;
-    const files: Record<string, string> = {
-      [repoAgents]: repoContent,
-      [seatAgents]: sharedGlobal,
-      "/spec/role.md": "You are the Codex reviewer.",
-    };
-    const symlinks = new Set<string>([seatAgents]);
+  it("F1 (Codex leaf symlink): atomically replaces leaf symlink with seat-owned regular file without mutating shared target or repo AGENTS.md", async () => {
+    const tmp = makeRealTempDir("openrig-u6-codex-leaf-");
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const stateDir = nodePath.join(tmp, "state");
+      const sharedDir = nodePath.join(tmp, "shared");
+      const specDir = nodePath.join(tmp, "spec");
+      fs.mkdirSync(repoDir, { recursive: true });
+      fs.mkdirSync(sharedDir, { recursive: true });
 
-    const adapter = new CodexRuntimeAdapter({
-      tmux: mockTmuxAdapter(),
-      stateDir,
-      fsOps: {
-        readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT ${p}`); return files[p]!; },
-        writeFile: (p, c) => { files[p] = c; },
-        exists: (p) => p in files,
-        mkdirp: () => undefined,
-        lstat: (p) => (symlinks.has(p) ? "symlink" : p in files ? "file" : null),
-        removeFile: (p) => { symlinks.delete(p); delete files[p]; },
-      },
-    });
+      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+      const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+      fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS.md\nDo not touch.\n", "utf-8");
+      fs.writeFileSync(sharedAgents, "Global operator Codex rules\n", "utf-8");
 
-    const binding: NodeBinding = {
-      id: "b-codex",
-      nodeId: nodeId("n-codex"),
-      tmuxSession: sName,
-      tmuxWindow: null,
-      tmuxPane: null,
-      updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
-      cwd: "/repo",
-      codexManagedBlockDestination: "seat_home",
-    };
-    const startupFile: ResolvedStartupFile = {
-      path: "role.md",
-      absolutePath: "/spec/role.md",
-      ownerRoot: "/spec",
-      deliveryHint: "guidance_merge",
-      required: true,
-      appliesOn: ["fresh_start"],
-    };
+      const sName = sessionName("dev-codex@demo");
+      const seatHome = codexSeatHomePath(stateDir, sName);
+      fs.mkdirSync(seatHome, { recursive: true });
+      const seatAgents = nodePath.join(seatHome, "AGENTS.md");
+      fs.symlinkSync(sharedAgents, seatAgents);
 
-    const res = await adapter.deliverStartup([startupFile], binding);
-    expect(res.delivered).toBe(1);
-    // Tracked repo AGENTS.md is untouched!
-    expect(files[repoAgents]).toBe(repoContent);
-    // Symlink was broken into a real seat-local file preserving global rules + managed block!
-    expect(symlinks.has(seatAgents)).toBe(false);
-    expect(files[seatAgents]).toContain(sharedGlobal);
-    expect(files[seatAgents]).toContain("You are the Codex reviewer.");
+      const adapter = new CodexRuntimeAdapter({ tmux: mockTmuxAdapter(), stateDir, fsOps: realFsOps });
+      const startupFile = makeGuidanceFile(specDir, "role.md", "You are the Codex reviewer.");
+      const res = await adapter.deliverStartup([startupFile], makeBinding("n-codex", sName, repoDir, { codexManagedBlockDestination: "seat_home" }));
+
+      expect(res.delivered).toBe(1);
+      expect(res.failed).toHaveLength(0);
+      expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS.md\nDo not touch.\n");
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe("Global operator Codex rules\n");
+      expect(fs.lstatSync(seatAgents).isSymbolicLink()).toBe(false);
+      expect(fs.lstatSync(seatAgents).isFile()).toBe(true);
+      const seatText = fs.readFileSync(seatAgents, "utf-8");
+      expect(seatText).toContain("Global operator Codex rules");
+      expect(seatText).toContain("You are the Codex reviewer.");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("F1 (Codex ancestor symlink): refuses to write through a symlinked seat-home directory", async () => {
+    const tmp = makeRealTempDir("openrig-u6-codex-anc-");
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const stateDir = nodePath.join(tmp, "state");
+      const outsideDir = nodePath.join(tmp, "outside");
+      const specDir = nodePath.join(tmp, "spec");
+      fs.mkdirSync(repoDir, { recursive: true });
+      fs.mkdirSync(outsideDir, { recursive: true });
+
+      const sName = sessionName("dev-codex-anc@demo");
+      const seatHome = codexSeatHomePath(stateDir, sName);
+      fs.mkdirSync(nodePath.dirname(seatHome), { recursive: true });
+      fs.symlinkSync(outsideDir, seatHome);
+
+      const adapter = new CodexRuntimeAdapter({ tmux: mockTmuxAdapter(), stateDir, fsOps: realFsOps });
+      const startupFile = makeGuidanceFile(specDir, "role.md", "Should never escape.");
+      const res = await adapter.deliverStartup([startupFile], makeBinding("n-codex-anc", sName, repoDir, { codexManagedBlockDestination: "seat_home" }));
+
+      expect(res.delivered).toBe(0);
+      expect(res.failed.length).toBeGreaterThan(0);
+      expect(res.failed[0]?.error).toMatch(/symlinked directory/i);
+      expect(fs.existsSync(nodePath.join(outsideDir, "AGENTS.md"))).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("F1 (Pi leaf symlink): atomically replaces leaf symlink with seat-owned regular file without mutating shared target or repo AGENTS.md", async () => {
+    const tmp = makeRealTempDir("openrig-u6-pi-leaf-");
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const stateRoot = nodePath.join(tmp, "state", "pi");
+      const sharedDir = nodePath.join(tmp, "shared");
+      const specDir = nodePath.join(tmp, "spec");
+      fs.mkdirSync(repoDir, { recursive: true });
+      fs.mkdirSync(sharedDir, { recursive: true });
+
+      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+      const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+      fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS.md\nKeep clean.\n", "utf-8");
+      fs.writeFileSync(sharedAgents, "Global operator Pi rules\n", "utf-8");
+
+      const sName = sessionName("dev-pi-leaf@demo");
+      const agentDir = piSeatPaths(stateRoot, sName).agentDir;
+      fs.mkdirSync(agentDir, { recursive: true });
+      const seatAgents = nodePath.join(agentDir, "AGENTS.md");
+      fs.symlinkSync(sharedAgents, seatAgents);
+
+      const adapter = new PiRuntimeAdapter({
+        tmux: mockTmuxAdapter(),
+        stateRoot,
+        runnerEntryPath: "/fake/pi-runner.js",
+        fsOps: realFsOps,
+      });
+      const startupFile = makeGuidanceFile(specDir, "role.md", "You are the Pi architect.");
+      const res = await adapter.deliverStartup([startupFile], makeBinding("n-pi-leaf", sName, repoDir, { piManagedBlockDestination: "seat_home" }));
+
+      expect(res.delivered).toBe(1);
+      expect(res.failed).toHaveLength(0);
+      expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS.md\nKeep clean.\n");
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe("Global operator Pi rules\n");
+      expect(fs.lstatSync(seatAgents).isSymbolicLink()).toBe(false);
+      expect(fs.lstatSync(seatAgents).isFile()).toBe(true);
+      const seatText = fs.readFileSync(seatAgents, "utf-8");
+      expect(seatText).toContain("Global operator Pi rules");
+      expect(seatText).toContain("You are the Pi architect.");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("F1 (Pi ancestor symlink): refuses to write through a symlinked agent dir or seat root", async () => {
+    const tmp = makeRealTempDir("openrig-u6-pi-anc-");
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const stateRoot = nodePath.join(tmp, "state", "pi");
+      const outsideDir = nodePath.join(tmp, "outside");
+      const specDir = nodePath.join(tmp, "spec");
+      fs.mkdirSync(repoDir, { recursive: true });
+      fs.mkdirSync(outsideDir, { recursive: true });
+
+      const sName = sessionName("dev-pi-anc@demo");
+      const paths = piSeatPaths(stateRoot, sName);
+      fs.mkdirSync(paths.seatRoot, { recursive: true });
+      fs.symlinkSync(outsideDir, paths.agentDir);
+
+      const adapter = new PiRuntimeAdapter({
+        tmux: mockTmuxAdapter(),
+        stateRoot,
+        runnerEntryPath: "/fake/pi-runner.js",
+        fsOps: realFsOps,
+      });
+      const startupFile = makeGuidanceFile(specDir, "role.md", "Must not escape Pi seat home.");
+      const res = await adapter.deliverStartup([startupFile], makeBinding("n-pi-anc", sName, repoDir, { piManagedBlockDestination: "seat_home" }));
+
+      expect(res.delivered).toBe(0);
+      expect(res.failed.length).toBeGreaterThan(0);
+      expect(res.failed[0]?.error).toMatch(/symlinked directory/i);
+      expect(fs.existsSync(nodePath.join(outsideDir, "AGENTS.md"))).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it("Pi seat_home isolates each seat into its own PI_CODING_AGENT_DIR/AGENTS.md and leaves repo AGENTS.md untouched", async () => {
-    const repoAgents = "/repo/AGENTS.md";
-    const repoContent = "# Tracked Repo AGENTS.md\nKeep clean.";
-    const stateRoot = "/openrig-home/state/pi";
-    const seatA = sessionName("dev-a@demo");
-    const seatB = sessionName("dev-b@demo");
-    const files: Record<string, string> = {
-      [repoAgents]: repoContent,
-      "/spec/role-a.md": "Role A guidance",
-      "/spec/role-b.md": "Role B guidance",
-    };
-    const adapter = new PiRuntimeAdapter({
-      tmux: mockTmuxAdapter(),
-      stateRoot,
-      runnerEntryPath: "/fake/pi-runner.js",
-      fsOps: {
-        readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT ${p}`); return files[p]!; },
-        writeFile: (p, c) => { files[p] = c; },
-        exists: (p) => p in files,
-        mkdirp: () => undefined,
-      },
-    });
-    const makeBinding = (id: string, sName: ReturnType<typeof sessionName>): NodeBinding => ({
-      id: `b-${id}`,
-      nodeId: nodeId(id),
-      tmuxSession: sName,
-      tmuxWindow: null,
-      tmuxPane: null,
-      updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
-      cwd: "/repo",
-      piManagedBlockDestination: "seat_home",
-    });
+    const tmp = makeRealTempDir("openrig-u6-pi-iso-");
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const stateRoot = nodePath.join(tmp, "state", "pi");
+      const specDir = nodePath.join(tmp, "spec");
+      fs.mkdirSync(repoDir, { recursive: true });
+      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+      fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS.md\nKeep clean.\n", "utf-8");
 
-    await adapter.deliverStartup([{ path: "role-a.md", absolutePath: "/spec/role-a.md", ownerRoot: "/spec", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.a", seatA));
-    await adapter.deliverStartup([{ path: "role-b.md", absolutePath: "/spec/role-b.md", ownerRoot: "/spec", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }], makeBinding("dev.b", seatB));
+      const seatA = sessionName("dev-a@demo");
+      const seatB = sessionName("dev-b@demo");
+      const adapter = new PiRuntimeAdapter({
+        tmux: mockTmuxAdapter(),
+        stateRoot,
+        runnerEntryPath: "/fake/pi-runner.js",
+        fsOps: realFsOps,
+      });
 
-    expect(files[repoAgents]).toBe(repoContent);
-    const agentsA = `${piSeatPaths(stateRoot, seatA).agentDir}/AGENTS.md`;
-    const agentsB = `${piSeatPaths(stateRoot, seatB).agentDir}/AGENTS.md`;
-    expect(files[agentsA]).toContain("Role A guidance");
-    expect(files[agentsA]).not.toContain("Role B guidance");
-    expect(files[agentsB]).toContain("Role B guidance");
-    expect(files[agentsB]).not.toContain("Role A guidance");
+      await adapter.deliverStartup([makeGuidanceFile(specDir, "role-a.md", "Role A guidance")], makeBinding("dev.a", seatA, repoDir, { piManagedBlockDestination: "seat_home" }));
+      await adapter.deliverStartup([makeGuidanceFile(specDir, "role-b.md", "Role B guidance")], makeBinding("dev.b", seatB, repoDir, { piManagedBlockDestination: "seat_home" }));
+
+      expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS.md\nKeep clean.\n");
+      const agentsA = nodePath.join(piSeatPaths(stateRoot, seatA).agentDir, "AGENTS.md");
+      const agentsB = nodePath.join(piSeatPaths(stateRoot, seatB).agentDir, "AGENTS.md");
+      expect(fs.readFileSync(agentsA, "utf-8")).toContain("Role A guidance");
+      expect(fs.readFileSync(agentsA, "utf-8")).not.toContain("Role B guidance");
+      expect(fs.readFileSync(agentsB, "utf-8")).toContain("Role B guidance");
+      expect(fs.readFileSync(agentsB, "utf-8")).not.toContain("Role A guidance");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it("seatGuidance resolves seatHomeAgentsPath for both Codex and Pi restores", () => {
@@ -194,38 +318,50 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
     expect(piRes?.targetPath).toBe("/openrig-home/state/pi/dev-a@demo/agent/AGENTS.md");
   });
 
-  it("RigTeardownOrchestrator strips managed blocks from seat_home AGENTS.md on rig down without modifying tracked repo AGENTS.md", async () => {
-    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-seat-home-td-"));
+  it("F2 (legacy-rig teardown regression pin): legacy rig NEVER strips through symlinked CODEX_HOME/AGENTS.md -> shared ~/.codex/AGENTS.md", async () => {
+    const tmp = makeRealTempDir("openrig-u6-td-legacy-");
     const db = createFullTestDb();
     try {
       const repoDir = nodePath.join(tmp, "repo");
-      const piAgentDir = nodePath.join(tmp, "pi-seat", "agent");
+      const sharedDir = nodePath.join(tmp, "shared-codex");
+      const codexSeatDir = nodePath.join(tmp, "codex-homes", "dev-codex@legacy");
       fs.mkdirSync(repoDir, { recursive: true });
-      fs.mkdirSync(piAgentDir, { recursive: true });
-      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
-      const seatAgents = nodePath.join(piAgentDir, "AGENTS.md");
-      fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS\nNever touch.\n", "utf-8");
-      const fsOps = {
+      fs.mkdirSync(sharedDir, { recursive: true });
+      fs.mkdirSync(codexSeatDir, { recursive: true });
+
+      const rawFs = {
         exists: (p: string) => fs.existsSync(p),
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
         writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
       };
-      fs.writeFileSync(seatAgents, "# Seat Local Header\n", "utf-8");
-      mergeManagedBlock(fsOps, seatAgents, "role.md", "OpenRig managed role block");
-      expect(fs.readFileSync(seatAgents, "utf-8")).toContain("OpenRig managed role block");
+      // Shared ~/.codex/AGENTS.md contains a foreign managed block that legacy teardown must NEVER touch!
+      const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+      fs.writeFileSync(sharedAgents, "# Shared Operator Rules\n", "utf-8");
+      mergeManagedBlock(rawFs, sharedAgents, "foreign.md", "Foreign managed block in shared ~/.codex/AGENTS.md");
+      const sharedBefore = fs.readFileSync(sharedAgents, "utf-8");
 
-      const rId = rigId("rig-td-64");
-      const nId = nodeId("node-pi-64");
-      const sName = sessionName("dev-pi@demo");
-      db.prepare("INSERT INTO rigs (id, name, created_at) VALUES (?, ?, ?)").run(rId, "demo", "2026-12-04T00:00:00Z");
+      const seatAgentsLink = nodePath.join(codexSeatDir, "AGENTS.md");
+      fs.symlinkSync(sharedAgents, seatAgentsLink);
+
+      // Repo AGENTS.md has this legacy rig's block (which SHOULD be stripped)
+      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+      fs.writeFileSync(repoAgents, "# Repo Rules\n", "utf-8");
+      mergeManagedBlock(rawFs, repoAgents, "role.md", "Legacy rig block in repo");
+
+      const rId = rigId("rig-td-legacy");
+      const nId = nodeId("node-codex-legacy");
+      const sName = sessionName("dev-codex@legacy");
+      db.prepare("INSERT INTO rigs (id, name, created_at) VALUES (?, ?, ?)").run(rId, "legacy", "2026-12-04T00:00:00Z");
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-        nId, rId, "dev.pi", "engineer", "pi", repoDir, "2026-12-04T00:00:00Z",
+        nId, rId, "dev.codex", "engineer", "codex", repoDir, "2026-12-04T00:00:00Z",
       );
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)").run(
-        "sess-64", nId, sName, "exited", "2026-12-04T00:00:00Z",
+        "sess-legacy", nId, sName, "exited", "2026-12-04T00:00:00Z",
       );
 
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      // Destination stays null (legacy) — NOT seat_home!
+      expect(rigRepo.getRigManagedBlockDestination(rId, "codex")).toBeNull();
       const sessionRecords = new SqliteSessionRecords(db);
       const rigRecords = new SqliteRigRecords(db, rigRepo);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -249,7 +385,106 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
         eventBus,
         snapshotCapture,
         tmuxAdapter: mockTmuxAdapter(),
-        seatHomeAgentsPath: (rt, sess) => (rt === "pi" && sess === sName ? seatAgents : null),
+        seatHomeAgentsPath: (rt, sess) => (rt === "codex" && sess === sName ? seatAgentsLink : null),
+        seatHomeFs: nodeSeatHomeAgentsFsOps,
+      });
+
+      const res = await teardown.teardown(rId);
+      expect(res.alreadyStopped).toBe(true);
+      // Shared file and symlink are 100% untouched!
+      expect(fs.lstatSync(seatAgentsLink).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe(sharedBefore);
+      // Repo AGENTS.md had its legacy block stripped cleanly
+      expect(fs.readFileSync(repoAgents, "utf-8")).toContain("# Repo Rules");
+      expect(fs.readFileSync(repoAgents, "utf-8")).not.toContain("Legacy rig block in repo");
+    } finally {
+      db.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("F2 (seat_home teardown): strips managed blocks from seat-owned regular file, refuses leaf/ancestor symlinks, leaves repo AGENTS.md untouched", async () => {
+    const tmp = makeRealTempDir("openrig-u6-td-seathome-");
+    const db = createFullTestDb();
+    try {
+      const repoDir = nodePath.join(tmp, "repo");
+      const piAgentDir = nodePath.join(tmp, "pi-seat", "agent");
+      const sharedDir = nodePath.join(tmp, "shared-pi");
+      const linkedSeatDir = nodePath.join(tmp, "pi-seat-linked", "agent");
+      fs.mkdirSync(repoDir, { recursive: true });
+      fs.mkdirSync(piAgentDir, { recursive: true });
+      fs.mkdirSync(sharedDir, { recursive: true });
+      fs.mkdirSync(linkedSeatDir, { recursive: true });
+
+      const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+      const seatAgents = nodePath.join(piAgentDir, "AGENTS.md");
+      const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+      const linkedSeatAgents = nodePath.join(linkedSeatDir, "AGENTS.md");
+      fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS\nNever touch.\n", "utf-8");
+
+      const rawFs = {
+        exists: (p: string) => fs.existsSync(p),
+        readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+      };
+      fs.writeFileSync(seatAgents, "# Seat Local Header\n", "utf-8");
+      mergeManagedBlock(rawFs, seatAgents, "role.md", "OpenRig managed role block");
+      fs.writeFileSync(sharedAgents, "# Shared Pi Header\n", "utf-8");
+      mergeManagedBlock(rawFs, sharedAgents, "shared.md", "Foreign block must survive");
+      const sharedBefore = fs.readFileSync(sharedAgents, "utf-8");
+      fs.symlinkSync(sharedAgents, linkedSeatAgents);
+
+      const rId = rigId("rig-td-64");
+      const nRegular = nodeId("node-pi-regular");
+      const nSymlink = nodeId("node-pi-symlink");
+      const sRegular = sessionName("dev-pi@demo");
+      const sSymlink = sessionName("dev-pi-link@demo");
+      db.prepare("INSERT INTO rigs (id, name, created_at) VALUES (?, ?, ?)").run(rId, "demo", "2026-12-04T00:00:00Z");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        nRegular, rId, "dev.pi", "engineer", "pi", repoDir, "2026-12-04T00:00:00Z",
+      );
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        nSymlink, rId, "dev.pi-link", "engineer", "pi", repoDir, "2026-12-04T00:00:00Z",
+      );
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)").run(
+        "sess-64-a", nRegular, sRegular, "exited", "2026-12-04T00:00:00Z",
+      );
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, ?, ?)").run(
+        "sess-64-b", nSymlink, sSymlink, "exited", "2026-12-04T00:00:00Z",
+      );
+
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      rigRepo.setRigManagedBlockDestination(rId, "pi", "seat_home");
+      const sessionRecords = new SqliteSessionRecords(db);
+      const rigRecords = new SqliteRigRecords(db, rigRepo);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const sessionRegistry = new SessionRegistry(db, sessionRecords);
+      const snapshotCapture = new SnapshotCapture({
+        store: new SqliteSnapshotCaptureStore(db),
+        podRepo: new SqlitePodRepository(db),
+        rigRepo,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(db),
+        checkpointStore: new SqliteCheckpointStore(db),
+        continuityStates: new SqliteContinuityStates(db),
+      });
+      const teardown = new RigTeardownOrchestrator({
+        db,
+        rigRepo,
+        sessionRecords,
+        rigRecords,
+        eventBus,
+        snapshotCapture,
+        tmuxAdapter: mockTmuxAdapter(),
+        seatHomeAgentsPath: (rt, sess) => {
+          if (rt !== "pi") return null;
+          if (sess === sRegular) return seatAgents;
+          if (sess === sSymlink) return linkedSeatAgents;
+          return null;
+        },
+        seatHomeFs: nodeSeatHomeAgentsFsOps,
       });
 
       const res = await teardown.teardown(rId);
@@ -257,9 +492,125 @@ describe("Roadmap #64 (HarnessTax 3E.2) — AGENTS.md seat_home isolation for Co
       expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS\nNever touch.\n");
       expect(fs.readFileSync(seatAgents, "utf-8")).toContain("# Seat Local Header");
       expect(fs.readFileSync(seatAgents, "utf-8")).not.toContain("OpenRig managed role block");
+      // Symlinked leaf was NOT stripped and shared target was NOT mutated!
+      expect(fs.lstatSync(linkedSeatAgents).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe(sharedBefore);
     } finally {
       db.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("F3 (restore guidance repair): replaces leaf symlink atomically without mutating shared target and refuses symlinked ancestors", () => {
+    const tmp = makeRealTempDir("openrig-u6-restore-");
+    try {
+      const specDir = nodePath.join(tmp, "spec");
+      const sharedDir = nodePath.join(tmp, "shared");
+      const outsideDir = nodePath.join(tmp, "outside");
+      const leafSeatDir = nodePath.join(tmp, "state", "seat-leaf", "agent");
+      const ancSeatRoot = nodePath.join(tmp, "state", "seat-anc");
+      fs.mkdirSync(specDir, { recursive: true });
+      fs.mkdirSync(sharedDir, { recursive: true });
+      fs.mkdirSync(outsideDir, { recursive: true });
+      fs.mkdirSync(leafSeatDir, { recursive: true });
+      fs.mkdirSync(ancSeatRoot, { recursive: true });
+
+      const roleSrc = nodePath.join(specDir, "role.md");
+      fs.writeFileSync(roleSrc, "Restored role guidance", "utf-8");
+
+      const sharedAgents = nodePath.join(sharedDir, "AGENTS.md");
+      fs.writeFileSync(sharedAgents, "Shared global rules\n", "utf-8");
+      const leafSeatAgents = nodePath.join(leafSeatDir, "AGENTS.md");
+      fs.symlinkSync(sharedAgents, leafSeatAgents);
+
+      const baseFs = {
+        exists: (p: string) => fs.existsSync(p),
+        readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
+      };
+      const guardedRead = guardedReadOpsFrom(fs);
+
+      // 1. Leaf symlink case: replaced atomically with regular seat-owned file, shared untouched
+      const leafRepair = restoreMissingGuidance(
+        { targetPath: leafSeatAgents, items: [{ blockId: "role.md", sourcePath: roleSrc }] },
+        createSeatHomeManagedBlockFsOps(nodeSeatHomeAgentsFsOps, leafSeatAgents, baseFs),
+        guardedRead,
+        UNAVAILABLE_WORKSPACE_REPOSITORY,
+      );
+      expect(leafRepair.restored).toEqual(["role.md"]);
+      expect(leafRepair.gaps).toHaveLength(0);
+      expect(fs.readFileSync(sharedAgents, "utf-8")).toBe("Shared global rules\n");
+      expect(fs.lstatSync(leafSeatAgents).isSymbolicLink()).toBe(false);
+      expect(fs.readFileSync(leafSeatAgents, "utf-8")).toContain("Shared global rules");
+      expect(fs.readFileSync(leafSeatAgents, "utf-8")).toContain("Restored role guidance");
+
+      // 2. Ancestor symlink case: refused with gap, outside directory untouched
+      const ancAgentDir = nodePath.join(ancSeatRoot, "agent");
+      fs.symlinkSync(outsideDir, ancAgentDir);
+      const ancSeatAgents = nodePath.join(ancAgentDir, "AGENTS.md");
+      const ancRepair = restoreMissingGuidance(
+        { targetPath: ancSeatAgents, items: [{ blockId: "role.md", sourcePath: roleSrc }] },
+        createSeatHomeManagedBlockFsOps(nodeSeatHomeAgentsFsOps, ancSeatAgents, baseFs),
+        guardedRead,
+        UNAVAILABLE_WORKSPACE_REPOSITORY,
+      );
+      expect(ancRepair.restored).toHaveLength(0);
+      expect(ancRepair.gaps.join("\n")).toMatch(/symlinked directory/i);
+      expect(fs.existsSync(nodePath.join(outsideDir, "AGENTS.md"))).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("F5 (startup.ts wiring pin): production createDaemon wires seatHomeAgentsPath and seatHomeFs into RigTeardownOrchestrator", async () => {
+    const tmp = makeRealTempDir("openrig-u6-startup-");
+    const dbFile = nodePath.join(tmp, "daemon.db");
+    const repoDir = nodePath.join(tmp, "repo");
+    fs.mkdirSync(repoDir, { recursive: true });
+    const repoAgents = nodePath.join(repoDir, "AGENTS.md");
+    fs.writeFileSync(repoAgents, "# Tracked Repo AGENTS\nNever touch.\n", "utf-8");
+
+    const rId = rigId("rig-u6-wired");
+    const nId = nodeId("node-u6-wired");
+    const sName = sessionName(`dev-pi-u6-${process.pid}@wired`);
+    const piStateDir = nodePath.join(OPENRIG_HOME, "state", "pi");
+    const seatAgents = nodePath.join(piSeatPaths(piStateDir, sName).agentDir, "AGENTS.md");
+    fs.mkdirSync(nodePath.dirname(seatAgents), { recursive: true });
+    fs.writeFileSync(seatAgents, "# Seat Local Header\n", "utf-8");
+    mergeManagedBlock(
+      {
+        exists: (p) => fs.existsSync(p),
+        readFile: (p) => fs.readFileSync(p, "utf-8"),
+        writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+      },
+      seatAgents,
+      "role.md",
+      "Wired teardown managed block",
+    );
+    expect(fs.readFileSync(seatAgents, "utf-8")).toContain("Wired teardown managed block");
+
+    const seeded = createDb(dbFile);
+    migrate(seeded, ALL_MIGRATIONS);
+    seeded.prepare("INSERT INTO rigs (id, name, pi_managed_block_destination) VALUES (?, 'u6-wired', 'seat_home')").run(rId);
+    seeded.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, 'dev.pi', 'engineer', 'pi', ?)").run(nId, rId, repoDir);
+    seeded.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-u6', ?, ?, 'exited', '2026-12-04 10:00:00')").run(nId, sName);
+    seeded.close();
+
+    const argvExec: ArgvExecFn = () => Promise.resolve("");
+    const daemon = await createDaemon({ dbPath: dbFile, argvExec });
+    try {
+      const res = await daemon.deps.teardownOrchestrator.teardown(rId);
+      expect(res.alreadyStopped).toBe(true);
+      expect(fs.readFileSync(repoAgents, "utf-8")).toBe("# Tracked Repo AGENTS\nNever touch.\n");
+      expect(fs.readFileSync(seatAgents, "utf-8")).toContain("# Seat Local Header");
+      expect(fs.readFileSync(seatAgents, "utf-8")).not.toContain("Wired teardown managed block");
+    } finally {
+      daemon.hcCoreWatch?.stop();
+      daemon.eventLoopMonitor.stop();
+      daemon.db.close();
+      if (fs.existsSync(seatAgents)) fs.unlinkSync(seatAgents);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
