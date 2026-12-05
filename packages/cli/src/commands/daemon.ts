@@ -110,13 +110,14 @@ export function realDeps(): LifecycleDeps {
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
       // workspaces-8m9u: through DaemonClient, the one chokepoint (since workspaces-06u5 it adds no token).
-      const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, {
+      const controller = new AbortController();
+      const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, { signal: controller.signal }, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
       });
       // OPR.0.4.3.21 — expose json() so getDaemonStatus can read the enriched
       // /healthz event-loop evidence. Bound to this Response instance.
-      return { ok: res.ok, json: () => res.json() };
+      return { ok: res.ok, json: () => res.json(), cancel: () => controller.abort() };
     },
     fetchOwnedStartup: async (url) => {
       const target = new URL(url);

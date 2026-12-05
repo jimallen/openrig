@@ -242,7 +242,7 @@ export interface LifecycleDeps {
   // OPR.0.4.3.21 — optional `json` lets getDaemonStatus read the enriched
   // /healthz body (event-loop evidence). Optional so existing mocks that
   // return `{ ok }` are unchanged; production (realDeps) supplies it.
-  fetch: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
+  fetch: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }>;
   /** Only for the child just spawned under the start lock and its reported listeners. */
   fetchOwnedStartup?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
   /** Unauthenticated reachability for a non-loopback listener, after loopback proved the child's identity. */
@@ -1162,8 +1162,7 @@ export async function getDaemonStatus(
     if (explicit.kind === "none") return { state: "stopped", noHomeDaemon: explicit.reason, noHomeDaemonAction: explicit.action ?? NO_HOME_DAEMON_ACTION };
     const openrigUrl = explicit.kind === "configured" ? `http://${formatDaemonHostForUrl(explicit.host)}:${explicit.port}` : explicit.url;
     try {
-      const res = await probeHealthzWithSettle(deps, `${openrigUrl}/healthz`);
-      const ev = await readHealthEvidence(res);
+      const ev = await readStatusHealthEvidence(deps, `${openrigUrl}/healthz`);
       const url = new URL(openrigUrl);
       return { state: "running", port: Number(url.port) || DEFAULT_PORT, host: url.hostname || DEFAULT_HOST, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
     } catch (err) {
@@ -1185,8 +1184,7 @@ export async function getDaemonStatus(
       return siblingHint ? { state: "unverified", siblingHint, noHomeDaemon } : { state: "stopped", noHomeDaemon };
     }
     try {
-      const res = await probeHealthzWithSettle(deps, `http://${formatDaemonHostForUrl(configured.host)}:${configured.port}/healthz`);
-      const ev = await readHealthEvidence(res);
+      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(configured.host)}:${configured.port}/healthz`);
       return {
         state: "running",
         port: configured.port,
@@ -1223,8 +1221,7 @@ export async function getDaemonStatus(
     // #275: this shell can neither signal nor inspect the recorded PID (a sandbox, or another
     // user's process). Never call that stale; let the daemon answer, and touch no state file.
     try {
-      const res = await probeHealthzWithSettle(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
-      const ev = await readHealthEvidence(res);
+      const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
       return { state: "running", port: state.port, host, pid: state.pid, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
     } catch (err) {
       // 1ae863d2: refusal = positive down; anything else (timeout/wedged/blocked) = unverified.
@@ -1239,8 +1236,7 @@ export async function getDaemonStatus(
   let healthRefusal: DaemonStatus["healthRefusal"];
   let probeFailure: Pick<DaemonStatus, "probeErrorCode"> = {};
   try {
-    const res = await probeHealthzWithSettle(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
-    const ev = await readHealthEvidence(res);
+    const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
     healthy = ev.healthy;
     reason = ev.reason;
     eventLoop = ev.eventLoop;
@@ -1291,21 +1287,24 @@ export function tailLogs(deps: LifecycleDeps, opts: { follow: boolean }): void {
  * process-present/unhealthy with the loop-lag evidence attached).
  */
 async function readHealthEvidence(
-  res: { ok: boolean; json?: () => Promise<unknown> },
+  res: { ok: boolean; json?: () => Promise<unknown>; cancel?: () => void },
+  deadline: number,
 ): Promise<{ healthy: boolean; reason?: DaemonStatus["reason"]; eventLoop?: DaemonEventLoopEvidence; healthRefusal?: Record<string, unknown> }> {
-  if (!res.ok) {
-    try {
-      const body = await res.json?.();
-      if (refusalHintLine(body) !== null) return { healthy: false, healthRefusal: body as Record<string, unknown> };
-    } catch {
-      // An unreadable failure remains unhealthy without refusal guidance.
-    }
-    return { healthy: false };
-  }
-  if (!res.json) return { healthy: true };
+  if (!res.json) return { healthy: res.ok };
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const body = (await res.json()) as { eventLoop?: Partial<DaemonEventLoopEvidence> } | null;
-    const el = body?.eventLoop;
+    const body = await Promise.race([
+      res.json(),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => { res.cancel?.(); resolve(undefined); }, Math.max(0, deadline - Date.now()));
+      }),
+    ]);
+    if (!res.ok) {
+      if (refusalHintLine(body) !== null) return { healthy: false, healthRefusal: body as Record<string, unknown> };
+      return { healthy: false };
+    }
+    const health = body as { eventLoop?: Partial<DaemonEventLoopEvidence> } | null | undefined;
+    const el = health?.eventLoop;
     if (el && typeof el.healthy === "boolean" && typeof el.lagMeanMs === "number") {
       const eventLoop: DaemonEventLoopEvidence = {
         lagMeanMs: el.lagMeanMs,
@@ -1319,12 +1318,14 @@ async function readHealthEvidence(
         : { healthy: false, reason: "event-loop-starved", eventLoop };
     }
   } catch {
-    // Body absent / not JSON — treat as plain healthy (res.ok already true).
+    // An unreadable body keeps the response's original health verdict.
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return { healthy: true };
+  return { healthy: res.ok };
 }
 
-async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: number): Promise<{ ok: boolean; json?: () => Promise<unknown> }> {
+async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: number): Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -1404,7 +1405,13 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
  * masked, never an unbounded wait. Used ONLY by getDaemonStatus; start/stop/checkPid keep their own
  * timing (start already has its own poll loop, whose 250 ms pause also goes through deps.sleep).
  */
-async function probeHealthzWithSettle(deps: LifecycleDeps, url: string): Promise<{ ok: boolean; json?: () => Promise<unknown> }> {
+async function readStatusHealthEvidence(deps: LifecycleDeps, url: string): ReturnType<typeof readHealthEvidence> {
+  const deadline = Date.now() + STATUS_PROBE_DEADLINE_MS;
+  const response = await probeHealthzWithSettle(deps, url, deadline);
+  return readHealthEvidence(response, deadline);
+}
+
+async function probeHealthzWithSettle(deps: LifecycleDeps, url: string, deadline: number): Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }> {
   const sleep = deps.sleep ?? defaultSleep;
   // ONE ~5s deadline for the whole status probe. Each attempt gets the REMAINING
   // budget (never a fresh 5s), so a slow-but-answering /healthz is observed within
@@ -1412,7 +1419,6 @@ async function probeHealthzWithSettle(deps: LifecycleDeps, url: string): Promise
   // only IMMEDIATE connection errors (the post-restart bind window) retry, bounded by
   // BOTH the attempt cap and the deadline. Genuine connection-refusal exhausts the
   // bounded retries and is rethrown (reported stopped/unhealthy) — never masked.
-  const deadline = Date.now() + STATUS_PROBE_DEADLINE_MS;
   let lastErr: unknown;
   for (let attempt = 1; attempt <= STATUS_PROBE_MAX_ATTEMPTS; attempt++) {
     const remaining = deadline - Date.now();

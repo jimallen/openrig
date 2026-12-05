@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { ChildProcess } from "node:child_process";
+import { createServer } from "node:http";
+import { realDeps } from "../src/commands/daemon.js";
 import {
   getDaemonStatus,
   daemonStatusGuard,
@@ -46,6 +48,50 @@ function runningDeps(fetchImpl: (url: string) => Promise<{ ok: boolean; json?: (
 }
 
 describe("getDaemonStatus — event-loop evidence", () => {
+  it("returns an unhealthy status within the existing deadline when a 403 body never completes", async () => {
+    let requests = 0;
+    let markClosed: () => void = () => {};
+    const closed = new Promise<void>((resolve) => { markClosed = resolve; });
+    const server = createServer((_request, response) => {
+      requests++;
+      response.once("close", markClosed);
+      response.writeHead(403, { "content-type": "application/json" });
+      response.flushHeaders();
+      response.write("{");
+    });
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected a private TCP port");
+    vi.stubEnv("OPENRIG_URL", "");
+    vi.stubEnv("OPENRIG_PORT", String(address.port));
+    vi.stubEnv("OPENRIG_HOST", "127.0.0.1");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const deps = mockDeps({ fetch: realDeps().fetch });
+      const result = await Promise.race([
+        getDaemonStatus(deps).then((status) => ({ kind: "done" as const, status })),
+        new Promise<{ kind: "late" }>((resolve) => { timer = setTimeout(() => resolve({ kind: "late" }), 5500); }),
+      ]);
+      expect(result.kind).toBe("done");
+      if (result.kind !== "done") throw new Error("The health body exceeded the deadline");
+      expect(result.status).toMatchObject({ state: "running", healthy: false });
+      expect(result.status.healthRefusal).toBeUndefined();
+      expect(requests).toBe(1);
+      let closeTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const closedInTime = await Promise.race([
+          closed.then(() => true),
+          new Promise<false>((resolve) => { closeTimer = setTimeout(() => resolve(false), 500); }),
+        ]);
+        expect(closedInTime).toBe(true);
+      } finally { if (closeTimer) clearTimeout(closeTimer); }
+    } finally {
+      if (timer) clearTimeout(timer);
+      vi.unstubAllEnvs();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, 10_000);
   it.each(["explicit URL", "configured endpoint", "unknown PID", "alive PID"]) (
     "%s keeps guided health refusal for its caller", async (path) => {
       const refusal = { error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet.", detail: "health" };
@@ -64,6 +110,32 @@ describe("getDaemonStatus — event-loop evidence", () => {
         expect(status).toMatchObject({ state: "running", healthy: false, healthRefusal: refusal });
         expect(deps.fetch).toHaveBeenCalledTimes(1);
       } finally { vi.unstubAllEnvs(); }
+    },
+  );
+  it.each(["explicit URL", "configured endpoint", "unknown PID", "alive PID"].flatMap((path) => [false, true].map((ok) => ({ path, ok })))) (
+    "$path shares one deadline between headers and a stalled body (ok=$ok)", async ({ path, ok }) => {
+      vi.useFakeTimers();
+      vi.stubEnv("OPENRIG_URL", path === "explicit URL" ? "http://192.0.2.1:7555" : "");
+      vi.stubEnv("OPENRIG_PORT", "7555");
+      vi.stubEnv("OPENRIG_HOST", "127.0.0.1");
+      const hasState = path === "unknown PID" || path === "alive PID";
+      const cancel = vi.fn();
+      const deps = mockDeps({
+        exists: vi.fn((p: string) => hasState && p === STATE_FILE),
+        readFile: vi.fn((p: string) => hasState && p === STATE_FILE ? JSON.stringify(RUNNING_STATE) : null),
+        processLiveness: () => path === "unknown PID" ? "unknown" : "alive",
+        fetch: () => new Promise((resolve) => setTimeout(() => resolve({ ok, json: () => new Promise(() => {}), cancel }), 4000)),
+      });
+      try {
+        let settled = false;
+        const operation = getDaemonStatus(deps).then((status) => { settled = true; return status; });
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(settled).toBe(true);
+        expect(await operation).toMatchObject({ state: "running", healthy: ok });
+        expect(cancel).toHaveBeenCalledOnce();
+      } finally { vi.unstubAllEnvs(); vi.useRealTimers(); }
     },
   );
   it.each([
