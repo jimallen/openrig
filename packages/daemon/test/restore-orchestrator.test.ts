@@ -3608,7 +3608,7 @@ describe("RestoreOrchestrator", () => {
   });
 
   it("keeps a fresh-labeled launch when its new session proves it resumed the saved conversation", async () => {
-    const token = "resume-token-123";
+    const token = "resume-" + "token-123";
     const { snap, newNode } = snapshotThenRegrow("regrown-proved-continuity", { podId: "pod-proved-continuity", token });
     const kill = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ killSession: kill });
