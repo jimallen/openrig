@@ -937,7 +937,9 @@ async function detectStagedAtPrompt(
     return {
       state: "unchecked",
       why: (cap.body["error"] as string | undefined) ?? cap.detail,
-      ...(hint !== null ? { whatToDo: hint.slice("what to do: ".length) } : {}),
+      // pna8 N1: refusalHintLine decides THAT the body is guided (and trims it for the human line); JSON carries the
+      // field byte for byte, so the effect keeps the raw what_to_do.
+      ...(hint !== null && typeof cap.body["what_to_do"] === "string" ? { whatToDo: cap.body["what_to_do"] } : {}),
     };
   }
   // r2 F3: isolate the CURRENT input region FIRST — from the LAST prompt-marker

@@ -12,6 +12,8 @@ const REMOTE = "http://vps-b:7433";
 const REGISTRY: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "vps-b", transport: "http", url: REMOTE }] } };
 const STAGED_PANE = "❯ hello there\n  ⏵⏵ accept edits on (shift+tab to cycle)";
 const CLEARED_PANE = "· processing: hello there\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)";
+// pna8 N1 (verify-qa, rebase review): JSON carries the refusal's what_to_do byte for byte; the human line may trim it.
+const SPACED_WHAT_TO_DO = "  Fixture: connect to the trusted tailnet.  ";
 const RECHECK_WHAT_TO_DO = "fixture: admit this host on vps-b, then run rig capture refused-recheck --host vps-b";
 
 interface Call { url: string; path: string; body: Record<string, unknown> }
@@ -28,6 +30,7 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       if (session === "unreadable-capture") return { status: 500, data: { error: "capture failed: pane gone" } };
       if (session === "unreachable-capture") throw new DaemonConnectionError("connect ECONNREFUSED vps-b:7433");
       if (session === "guided-capture") return { status: 200, data: { error: "fixture: capture needs admission", what_to_do: "fixture: admit this host" } };
+      if (session === "guided-spaced") return { status: 403, data: { error: "outside_tailnet", what_to_do: SPACED_WHAT_TO_DO } };
       if (session === "paneless-capture") return { status: 200, data: { ok: true } };
       if (session === "not-staged") return { status: 200, data: { ok: true, content: CLEARED_PANE } };
       if (seen === 1) return { status: 200, data: { ok: true, sessionName: session, content: STAGED_PANE } };
@@ -227,6 +230,16 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     const env = envelope(json.stdout);
     expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, verified: false, outcome: "capture-refused" } });
     expect(env["effectCheck"]).toEqual({ checked: false, why: "fixture: capture needs admission", whatToDo: "fixture: admit this host" });
+    expect(json.exitCode).toBe(1);
+  });
+
+  it("pna8 N1: a guided refusal's what_to_do reaches JSON byte for byte; the human hint line is trimmed", async () => {
+    const human = await run(remote().deps, ["guided-spaced", "hello there", "--verify"]);
+    expect(human.stdout.split("\n")).toContain(`what to do: ${SPACED_WHAT_TO_DO.trim()}`);
+    const json = await run(remote().deps, ["guided-spaced", "hello there", "--verify", "--json"]);
+    const env = envelope(json.stdout);
+    expect(resultOf(env)).toMatchObject({ ok: false, data: { outcome: "capture-refused" } });
+    expect((env["effectCheck"] as { whatToDo?: unknown }).whatToDo).toBe(SPACED_WHAT_TO_DO);
     expect(json.exitCode).toBe(1);
   });
 
