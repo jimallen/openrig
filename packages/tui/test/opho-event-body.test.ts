@@ -63,6 +63,26 @@ describe("bounded event-stream refusal body", () => {
     expect(cancel).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
   });
+  it("cancels an endless 200 JSON body within the default budget without reporting", async () => {
+    const report = vi.fn();
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream<Uint8Array>({ cancel }), { status: 200, headers: { "content-type": "application/json" } });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: () => Promise.resolve(response) });
+    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => resolve("pending"), 1_000))]);
+    expect(result).toBeNull();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("accepts a complete guided JSON body exactly at the size limit", async () => {
+    const report = vi.fn();
+    const prefix = JSON.stringify({ error: "denied", what_to_do: "" });
+    const body = JSON.stringify({ error: "denied", what_to_do: "x".repeat(65_536 - new TextEncoder().encode(prefix).byteLength) });
+    expect(new TextEncoder().encode(body).byteLength).toBe(65_536);
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report },
+      fetchImpl: () => Promise.resolve(new Response(body, { status: 503, headers: { "content-type": "application/json" } })) });
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(report).toHaveBeenCalledOnce();
+  });
   it("cancels an oversized JSON refusal without claiming a refusal", async () => {
     const report = vi.fn();
     const cancel = vi.fn();
