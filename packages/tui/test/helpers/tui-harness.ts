@@ -26,7 +26,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { parse as parseYaml } from "yaml";
-import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
+import { HcAttach, type HcAttachment, type HcAttachEnd } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
 import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js";
 import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
@@ -129,6 +129,9 @@ export interface TuiHarness {
   readonly answers: Pick<DaemonAnswerServer, "url" | "served" | "forwarded"> | null;
   /** The TUI's process id, as hc reports it. */
   pid(): number | null;
+  /** Bytes and termination observed on the harness's private attachment. */
+  output(): string;
+  waitForEnd(baseMs: number): Promise<HcAttachEnd>;
   /** The screen as text. */
   screen(): string;
   /** Presses keys in the TUI's terminal (hc key names: enter, esc, up, ctrl+c, a, ...), after checking it is still exactly its own. */
@@ -871,7 +874,11 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     const own = terminalInfo(hcJson(core, ["get", terminal]));
     if (own.argv.length !== 1 || own.argv[0] !== launcher) throw new Error(`tui harness: the terminal it started runs ${JSON.stringify(own.argv)}, not its launcher`);
     const createdMs = own.created_ms;
-    attachment = await new HcAttach(core.socketPath).open({ terminal, cols: opts.cols, rows: opts.rows }, { onData: () => undefined, onEnd: () => undefined });
+    let captured = "";
+    const observed: { end: HcAttachEnd | null } = { end: null };
+    attachment = await new HcAttach(core.socketPath).open({ terminal, cols: opts.cols, rows: opts.rows }, {
+      onData: (bytes) => { captured = (captured + bytes.toString("utf8")).slice(-65_536); }, onEnd: (end) => { observed.end = end; },
+    });
     const scratch = core;
 
     const guard = (address: string): void => {
@@ -898,6 +905,15 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),
       privateRoots: [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), scratch.root],
       pid: () => terminalInfo(hcJson(scratch, ["get", terminal])).pid ?? null,
+      output: () => captured,
+      waitForEnd: async (baseMs) => {
+        const bound = waitBound(baseMs);
+        while (!observed.end) {
+          if (bound.expired()) throw waitTimedOut("tui harness: terminal did not end", bound, captured.slice(-2000));
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return observed.end;
+      },
       screen,
       keys: (...keys: string[]) => keysTo(terminal, keys),
       keysTo,

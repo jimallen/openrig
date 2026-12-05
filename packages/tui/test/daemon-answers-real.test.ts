@@ -2,15 +2,14 @@
 // startTuiHarness started its own private daemon and nothing could make that daemon give a malformed, refused, guided or missing answer, so no reviewer
 // could check the TUI's handling of a daemon answer end to end (the opho review, 2026-12-05).
 //
-// The real row pins what release-7 does with a malformed 200 for the startup rig list: the TUI stays open on the unavailable page, which names the
-// unusable rig list. workspaces-opho makes a failed required read stop the TUI; when it lands, it flips this row to "exits non-zero, the terminal
-// restored" (CoS ruling, 2026-12-05).
+// A malformed 200 for the startup rig list stops the TUI with the terminal restored (workspaces-opho).
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 import { checkDaemonAnswers, DaemonAnswersRefused, startDaemonAnswerServer, type DaemonAnswerServer } from "./helpers/daemon-answers.js";
 import { canRunTuiHarness, startTuiHarness, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
+import type { HcAttachEnd } from "../../daemon/src/adapters/hc-attach.js";
 
 const RIG_LIST = "GET /api/rigs/summary";
 const HEALTHZ = "GET /healthz";
@@ -112,10 +111,10 @@ async function diagnostics(h: TuiHarness): Promise<string> {
 
 describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the startup rig list, in the real TUI", () => {
   let h: TuiHarness;
-  let screen = "";
+  let end: HcAttachEnd;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: MALFORMED_RIG_LIST } });
-    screen = await h.waitForScreen(/usable rig list/, SCREEN_WAIT_MS, "the unavailable page naming the unusable rig list");
+    end = await h.waitForEnd(SCREEN_WAIT_MS);
   }, ROW_MS);
   afterAll(async () => { await h?.stop(); }, ROW_MS);
 
@@ -126,13 +125,20 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the s
     expect(h.answers!.served(RIG_LIST), "the TUI asked for the rig list and got the malformed answer").toBeGreaterThan(0);
   });
 
-  it("release-7: the TUI stays open on the unavailable page, which names the unusable rig list (opho flips this to an exit)", () => {
-    expect(screen).toContain("did not return a usable rig list");
-    expect(screen).not.toMatch(/Daemon connected/);
-    expect(h.pid(), "the TUI is still running").toBeGreaterThan(0);
+  it("exits with code 1 and restores the terminal", () => {
+    expect(end).toMatchObject({ reason: "program_ended", exitCode: 1 });
+    expect(h.output()).toContain("\x1b[?25h\x1b[?1049l");
   });
+});
 
-  it("control for the no-answer row: with /healthz forwarded, the crash cart's probe is answered", async () => {
+describe.skipIf(!canRunTuiHarness())("workspaces-2avb: the recovery probe is answered", () => {
+  let h: TuiHarness;
+  beforeAll(async () => {
+    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: "no-answer" } });
+    await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
+  }, ROW_MS);
+  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  it("with /healthz forwarded, the crash cart's probe is answered", async () => {
     expect(await diagnostics(h)).toContain("Crash cart: the daemon answered its recovery probe.");
   }, SCREEN_WAIT_MS * MAX_LOAD_SCALE);
 });
@@ -140,8 +146,8 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the s
 describe.skipIf(!canRunTuiHarness())("workspaces-2avb: \"no-answer\" for /healthz reaches the TUI's crash-cart CLI child", () => {
   let h: TuiHarness;
   beforeAll(async () => {
-    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: MALFORMED_RIG_LIST, [HEALTHZ]: "no-answer" } });
-    await h.waitForScreen(/usable rig list/, SCREEN_WAIT_MS, "the unavailable page naming the unusable rig list");
+    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: "no-answer", [HEALTHZ]: "no-answer" } });
+    await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
   }, ROW_MS);
   afterAll(async () => { await h?.stop(); }, ROW_MS);
 
