@@ -229,7 +229,7 @@ describe("send --host (cross-host short-circuit)", () => {
   });
 
   it.each(["", "remote diagnostic"])("keeps the complete recheck hint after a long remote reason (stderr %j)", async (stderr) => {
-    const hint = `what to do: ${"inspect the target ".repeat(30)}before sending again`;
+    const hint = `what to do: ${"inspect the target ".repeat(30)}before sending again\nThen verify the receipt.`;
     const stdout = `Submitted, unconfirmed — ${"recheck failed ".repeat(40)}\n${hint}\n`;
     const cmd = sendCommand(deps({ run: async () => ({ ok: false, failedStep: "remote-command-failed", stdout, stderr, remoteExitCode: 1 }) }));
     await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--verify"], { from: "user" });

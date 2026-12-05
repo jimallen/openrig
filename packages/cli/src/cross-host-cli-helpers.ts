@@ -92,9 +92,18 @@ export function formatCrossHostFailure(
 
 /** Preserve the remote refusal's next step even when its reason is long or stderr is populated. */
 function remoteDetail(stdout: string, stderr: string): string {
-  const isHint = (line: string) => line.trim().startsWith("what to do: ");
-  const hints = [...new Set([stdout, stderr].flatMap((stream) => stream.split("\n").map((line) => line.trim()).filter(isHint)))];
-  const reason = oneLine((stderr || stdout).split("\n").filter((line) => !isHint(line)).join("\n"));
+  const split = (stream: string) => {
+    const lines = stream.split("\n");
+    const start = lines.findIndex((line) => line.trim().startsWith("what to do: "));
+    return start < 0 ? { reason: stream, hint: "" } : {
+      reason: lines.slice(0, start).join("\n"),
+      hint: lines.slice(start).join("\n").trim(),
+    };
+  };
+  const out = split(stdout);
+  const err = split(stderr);
+  const hints = [...new Set([out.hint, err.hint].filter(Boolean))];
+  const reason = oneLine((stderr ? err : out).reason);
   return [reason, ...hints].filter(Boolean).join(" | ");
 }
 
