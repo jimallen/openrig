@@ -18,8 +18,12 @@ Where the helper runs depends on whether the 51-02 hermetic-env module is **pack
 tarball the image installs (it currently lives at `packages/daemon/test/helpers/hermetic-env.ts` — a
 test helper, which may not be in the pack set):
 - **If packaged / resolvable in-container:** invoke the assertion directly in the container (L4.1).
-- **If not packaged:** this leg cannot run in-container. Report it NOT RUN with that reason (the
-  runner's container-mode form it used to fall back to was retired in workspaces-p584).
+- **If not packaged:** run the host-side form (L4.2). It drives the scenario runner with the foreign
+  target in its base env, and the hermetic prep refuses before any daemon or container exists. This is
+  the same check the retired container-mode form (L6.3) ran: that form's docker was a stub, and the
+  refusal happened host-side (measured at 2db5a25dc, workspaces-p584 / avpv). Record which form ran.
+  At 2db5a25dc the helper is not reachable in the image: none of the daemon package's 54 `exports` is a
+  `test/` path, so the L4.1 specifier fails with ERR_PACKAGE_PATH_NOT_EXPORTED. Expect L4.2 until it ships.
 
 ## L4.1 — in-container assertion (when the helper is resolvable)
 
@@ -39,11 +43,33 @@ docker rm -f "${NAME}" >/dev/null
 
 **PASS:** non-zero exit + `REFUSED:` naming the foreign `OPENRIG_URL`. **FAIL:** `NO-REFUSAL` /
 exit 0 (the guard was weakened in-container). Adjust the import specifier to the helper's real shipped
-path; if it does not resolve, report NOT RUN (grounding note) — do not green-pass by memory.
+path; if it does not resolve, run L4.2 (grounding note) — do not green-pass by memory.
+
+## L4.2 — host-side form (when the helper is not packaged)
+
+From the repo root at `${GIT_SHA}`, after `npm ci` and `npm run build`. No container or daemon is started:
+the refusal comes first (`prepareHermeticEnv` runs before the daemon spawner in `runScenarioFile`).
+
+```bash
+OPENRIG_URL='http://foreign-daemon.invalid:9999' node --import tsx - <<'RUN' 2>&1 | tee "${EVID}/L4-refusal.txt"; RC=${PIPESTATUS[0]:-$?}
+import { resolve } from "node:path";
+import { runScenarioFile } from "./packages/daemon/test/helpers/scenario-pipeline.ts";
+try {
+  await runScenarioFile(resolve("packages/daemon/test/fixtures/scenarios/scenario-02-baton.yaml"),
+    { rigBin: resolve("packages/cli/dist/bin-wrapper.js"), baseEnv: process.env });
+  console.log("NO-REFUSAL"); process.exit(0);
+} catch (e) { console.error("REFUSED: " + e.message); process.exit(7); }
+RUN
+```
+
+**PASS:** non-zero exit + `hermetic env refused` naming the injected `OPENRIG_URL` value. **FAIL:**
+`NO-REFUSAL`, or any other error (a non-zero exit alone proves nothing: every failure exits non-zero).
 
 ## Evidence
 
 ```bash
-{ grep -q 'REFUSED:' "${EVID}/L4-refusal.txt" && echo "VERDICT: PASS — foreign OPENRIG_URL hard-refused inside the container" \
+# Match the refusal itself and the injected value, never `REFUSED:` alone (any caught error prints it).
+{ grep -q 'hermetic env refused' "${EVID}/L4-refusal.txt" && grep -qF 'OPENRIG_URL=http://foreign-daemon.invalid:9999' "${EVID}/L4-refusal.txt" \
+    && echo "VERDICT: PASS — foreign OPENRIG_URL hard-refused (record the form: L4.1 in-container or L4.2 host-side)" \
   || echo "VERDICT: FAIL / FORM-DEFERRED — see L4-refusal.txt + the grounding note"; } | tee "${EVID}/L4-verdict.txt"
 ```

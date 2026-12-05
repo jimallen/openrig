@@ -16,8 +16,8 @@ that caught the Apple-container premise): run it, capture the real bytes, verdic
 | L4 | the 51-02 hermetic contract: the env-helper still REFUSES a foreign `OPENRIG_URL` **inside** the container (fail-closed not weakened by "we're in a container anyway") | `L4-hermetic-fail-closed.md` |
 
 Sequencing: **L0 → build → L1 → L2 → L4**. L4 depends on the 51-02 hermetic env-helper being present in
-the packaged image (it ships in the openrig package the Dockerfile installs); if it is NOT packaged, L4
-reports NOT RUN with that reason.
+the packaged image (at 2db5a25dc it is not: the daemon package exports no `test/` path); if it is NOT packaged, L4
+runs its host-side form (L4.2), the same check the retired container-mode form ran.
 
 **Retired legs (workspaces-p584, 2026-12-05).** The legs that needed a daemon listening inside a container
 (daemon-in-container, multi-host over a docker network, the container-mode scenario runner, and the 51-09
