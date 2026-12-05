@@ -714,7 +714,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.seatMessages !== undefined && deps.outboxHandler !== undefined && !deps.outboxHandler.isConnectionSharedBy(deps.seatMessages)) {
     throw new Error("createApp: seatMessages and outboxHandler must share the same db handle");
   }
-  if (deps.queuedMessages !== undefined && deps.outboxHandler !== undefined && !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages)) {
+  if (deps.queuedMessages !== undefined && deps.outboxHandler !== undefined &&
+      (typeof deps.queuedMessages.sharesConnectionWith !== "function" || !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages))) {
     throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
   }
   if (!deps.rigRepo.sharesConnectionWith(deps.sessionReconciler.db)) {
