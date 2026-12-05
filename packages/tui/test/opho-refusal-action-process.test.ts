@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -34,7 +34,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
-  Object.assign(env, { HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
+  Object.assign(env, { TSX_DISABLE_CACHE: "1", TMPDIR: root, TMP: root, TEMP: root, HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho-action", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", "pipe", "pipe"] });
   let output = "", errors = "";
   child.stdout.on("data", chunk => { output += String(chunk); });
@@ -67,6 +67,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
     expect(child.signalCode).toBeNull();
     if (action === "launch") expect(requests.filter(route => route === "GET /api/startup/r1")).toHaveLength(readsBefore);
     expect(output.slice(output.lastIndexOf(hint))).not.toContain("Launch finished");
+    expect((await readdir(root)).filter(name => name.startsWith("tsx-"))).toEqual([]);
   } finally {
     child.kill("SIGKILL");
     await exit;

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -55,7 +55,7 @@ it.each([
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
-  Object.assign(env, { HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
+  Object.assign(env, { TSX_DISABLE_CACHE: "1", TMPDIR: root, TMP: root, TEMP: root, HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
   const outputPath = path.join(root, "output.txt");
   const outputFd = openSync(outputPath, "a");
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
@@ -73,6 +73,7 @@ it.each([
     }
     if (afterRefusal.length) console.log(`requests after server answered: ${JSON.stringify(afterRefusal)}\n${await readFile(tracePath, "utf8")}`);
     if (surface === "startup") expect(output).not.toContain("Daemon connected. Choose what to bring back.");
+    expect((await readdir(root)).filter(name => name.startsWith("tsx-"))).toEqual([]);
   } finally {
     child.kill("SIGKILL");
     await exit;
