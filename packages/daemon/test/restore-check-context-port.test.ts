@@ -19,12 +19,28 @@ const probe = (value: RestoreContextFields | null) => probeStoredStartupContext(
 describe("restore-check stored context", () => {
   it("production composes both readers with the rig database and the route reads no handle", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain("const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db))");
+    expect(startup).toContain("const composedRigRepo = composeRigRepository(db)");
+    expect(startup).toContain("const rigRepo = composedRigRepo.repository");
+    const composition = readFileSync(new URL("../src/adapters/compose-rig-repository.ts", import.meta.url), "utf8");
+    expect(composition).toContain("this.#connection = new SqliteRigRepositoryRecords(db)");
+    expect(composition).toContain("this.repository = new RigRepository(this.#connection)");
+    expect(composition).toContain("return new ComposedRigRepository(db)");
+    expect(composition).toContain("return ComposedRigRepository.compose(db)");
     expect(startup).toContain("const sessionRecords = new SqliteSessionRecords(db,");
     expect(startup).toContain("const startupStore = sqliteStartupReadPorts(db)");
     const route = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
     expect(route).not.toMatch(/rigRepo\s*\.\s*db\b/);
     expect(route).not.toContain('"better-sqlite3"');
+  });
+  it("restore-check receives the repository composed by startup", () => {
+    const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+    const server = readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
+    const route = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
+    expect(startup).toContain("createAppWithWebSocket({ ...deps, composedRigRepo })");
+    expect(server).toContain("const app = createApp(deps)");
+    expect(server).toMatch(/c\.set\("rigRepo" as\s+never, deps\.composedRigRepo\.repository\)/);
+    expect(route).toContain('rigRepo: c.get("rigRepo") as RigRepository');
+    expect(route).toContain("createRestoreCheckService(deps.rigRepo,");
   });
   it("keeps missing and unreadable-store evidence", () => {
     expect(probe(null)).toEqual({ status: "missing", evidence: "Persisted startup context missing for node seat-1" });

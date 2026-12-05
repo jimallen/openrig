@@ -382,7 +382,8 @@ describe("every production construction of an ownership reader hands it the sess
     const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
     const server = files.find((file) => file.rel === "server.ts")!.source.getFullText();
     const read = files.find((file) => file.rel === "routes/seat-inventory-of.ts")!.source.getFullText();
-    expect(startup).toMatch(/const rigRepo = new RigRepository\(new SqliteRigRepositoryRecords\(db\)\)/);
+    expect(startup).toContain("const composedRigRepo = composeRigRepository(db)");
+    expect(startup).toContain("const rigRepo = composedRigRepo.repository");
     expect(startup).toMatch(/const seatInventory = new SeatInventoryService\(/);
     expect(startup).toMatch(/\bseatInventory,\s*\n\s*seatWriter/);
     expect(server).toMatch(/c\.set\("seatInventory" as\s+never, deps\.seatInventory\)/);
@@ -401,15 +402,16 @@ describe("every production construction of an ownership reader hands it the sess
     expect(options && propertyValue(options, "restorePolicyWriter")).toBe(policyWriter.node);
     const built = builds.find((s) => s.rel === "startup.ts")!;
     expect(built.node.arguments?.map((a) => a.getText(built.source))).toEqual(["db", "() => watchdogSlot.observer"]);
-    const rigBuilds = constructionsOf("RigRepository").filter((site) => site.rel === "startup.ts");
+    const rigBuilds = constructionsOf("RigRepository").filter((site) => site.rel === "adapters/compose-rig-repository.ts");
     expect(rigBuilds).toHaveLength(1);
-    // The rig repository's records adapter is built once in startup.ts, over the one daemon db, and is the repository's argument.
+    // The edge composer binds the repository to its own records, created over the daemon db.
     const records = rigBuilds[0]!.node.arguments?.[0];
-    expect(records && ts.isNewExpression(records) && records.expression.getText(rigBuilds[0]!.source), "RigRepository is built over its records adapter").toBe("SqliteRigRepositoryRecords");
-    expect((records as ts.NewExpression).arguments?.map((a) => a.getText(rigBuilds[0]!.source))).toEqual(["db"]);
-    const recordBuilds = constructionsOf("SqliteRigRepositoryRecords").filter((site) => site.rel === "startup.ts");
+    expect(records?.getText(rigBuilds[0]!.source)).toBe("this.#connection");
+    const recordBuilds = constructionsOf("SqliteRigRepositoryRecords").filter((site) => site.rel === "adapters/compose-rig-repository.ts");
     expect(recordBuilds).toHaveLength(1);
-    expect(recordBuilds[0]!.node).toBe(records);
+    expect(recordBuilds[0]!.node.arguments?.map((a) => a.getText(recordBuilds[0]!.source))).toEqual(["db"]);
+    expect(recordBuilds[0]!.source.getFullText()).toContain("this.#connection = new SqliteRigRepositoryRecords(db)");
+    expect(files.find((f) => f.rel === "startup.ts")!.source.getFullText()).toContain("const composedRigRepo = composeRigRepository(db)");
     const startup = files.find((f) => f.rel === "startup.ts")!;
     let appDeps: ts.ObjectLiteralExpression | null = null;
     const visit = (n: ts.Node): void => {
