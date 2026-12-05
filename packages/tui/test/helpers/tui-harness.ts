@@ -31,6 +31,7 @@ import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/hel
 import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js";
 import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../../daemon/test/helpers/wait-timeout.js";
+import { checkDaemonAnswers, startDaemonAnswerServer, type DaemonAnswer, type DaemonAnswerServer } from "./daemon-answers.js";
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
 export const RIG_BIN = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
@@ -86,9 +87,14 @@ export interface StartTuiHarnessOptions {
    *  database, so the mission's motion read (queue_transitions) has a claimed row to ask about; an unclaimed row is never asked. Applied after the daemon is up
    *  and BEFORE breakReads. Needs projectFixture and sliceQitem. */
   claimSliceQitem?: boolean;
+  /** workspaces-2avb: answers the TUI gets instead of the private daemon's, by route (`GET /api/rigs/summary`): a status with a text body, or
+   *  "no-answer" (the connection closes with nothing written). The harness then starts a loopback answer server in front of the private daemon
+   *  (daemon-answers.ts) and points the TUI's OPENRIG_URL at it, so the CLI children the TUI starts (its crash-cart probe) reach it too; every
+   *  route not listed is forwarded unchanged. Checked before anything starts (checkDaemonAnswers). Without it nothing changes. */
+  daemonAnswers?: Readonly<Record<string, DaemonAnswer>>;
 }
 /** The options startTuiHarness takes; any other key is refused (verify-sec2 F3: the process root is not a caller's to choose). */
-const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads", "boundWorkflow", "claimSliceQitem"]);
+const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads", "boundWorkflow", "claimSliceQitem", "daemonAnswers"]);
 
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
 export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
@@ -118,6 +124,9 @@ export interface TuiHarness {
   readonly coreEnv: Readonly<Record<string, string | undefined>>;
   /** The launcher the TUI's terminal runs: its whole argv is [launcher]. */
   readonly launcher: string;
+  /** workspaces-2avb: the answer server the TUI talks to, or null without daemonAnswers. served(route) counts the answers it gave for a route, forwarded(route)
+   *  the requests it passed to the daemon. */
+  readonly answers: Pick<DaemonAnswerServer, "url" | "served" | "forwarded"> | null;
   /** The TUI's process id, as hc reports it. */
   pid(): number | null;
   /** The screen as text. */
@@ -732,6 +741,13 @@ export async function stopHarnesses(harnesses: ReadonlyArray<Pick<TuiHarness, "s
   if (errors.length > 0) throw new AggregateError(errors, "tui harness: a harness did not stop cleanly");
 }
 
+/** workspaces-2avb: the daemonAnswers option, checked (checkDaemonAnswers) and refused as the harness refuses (TuiHarnessRefused); null when absent. */
+function checkHarnessAnswers(answers: unknown): ReadonlyMap<string, DaemonAnswer> | null {
+  if (answers === undefined) return null;
+  try { return checkDaemonAnswers(answers); }
+  catch (e) { throw new TuiHarnessRefused(e instanceof Error ? e.message : String(e), { cause: e }); }
+}
+
 export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<TuiHarness> {
   // Every refusal comes before anything is started or written, and the topology's before any file is read.
   for (const k of Object.keys(opts)) {
@@ -748,6 +764,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   if (opts.boundWorkflow !== undefined && (opts.boundWorkflow !== true || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)"); // sliceQitem itself needs a projectFixture, refused above
   if (opts.claimSliceQitem !== undefined && (opts.claimSliceQitem !== true || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: claimSliceQitem needs a projectFixture and sliceQitem (and is true)");
   const breaks = opts.breakReads === undefined ? [] : checkBreakReads(opts.breakReads);
+  const answerList = checkHarnessAnswers(opts.daemonAnswers);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
@@ -768,6 +785,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   }
   let core: HcScratch | null = null;
   let attachment: HcAttachment | null = null;
+  let answerServer: DaemonAnswerServer | null = null;
   let stopped = false;
   const stopAll = async (): Promise<void> => {
     if (stopped) return;
@@ -775,6 +793,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     const errors: unknown[] = [];
     if (attachment) await attachment.detach().catch((e: unknown) => errors.push(e));
     if (core) { try { core.cleanup(); } catch (e) { errors.push(e); } }
+    if (answerServer) await answerServer.close().catch((e: unknown) => errors.push(e));
     await daemon.stop().catch((e: unknown) => errors.push(e));
     // Nothing of it may outlive it: no process may still carry any of its private roots (a core restarted under the seats' core's
     // identity outlived its watchdog in a mutant run, workspaces-caj battery C11). Waited for, bounded, and named if it stays.
@@ -839,6 +858,12 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     // that names a display, a session bus or another terminal server, plus a terminal type.
     const env: Record<string, string> = { TERM: "xterm-256color" };
     for (const [k, v] of Object.entries(daemon.readEnv)) if (v !== undefined && !NEVER_PASSED.test(k)) env[k] = v;
+    // workspaces-2avb: with daemonAnswers the TUI's daemon is the answer server in front of the private one. OPENRIG_URL is the one variable
+    // that names the daemon here (the scenario daemon sets no OPENRIG_PORT or host), and the TUI's CLI children inherit it (main.ts execFile).
+    if (answerList !== null) {
+      answerServer = await startDaemonAnswerServer(answerList, daemon.baseUrl);
+      env.OPENRIG_URL = answerServer.url;
+    }
     const launcher = join(core.root, "tui-launcher.sh");
     const assigns = Object.entries(env).map(([k, v]) => `'${k}=${v.replace(/'/g, "'\\''")}'`).join(" ");
     writeFileSync(launcher, `#!/bin/sh\nexec env -i ${assigns} '${process.execPath}' '${RIG_BIN}' tui\n`, { mode: 0o700 });
@@ -866,6 +891,9 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     const screen = (): string => text(hcJson(scratch, ["read", terminal]), "text", "read");
     return {
       id, projectRoot, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
+      answers: answerServer === null ? null : {
+        url: answerServer.url, served: (route: string) => answerServer?.served(route) ?? 0, forwarded: (route: string) => answerServer?.forwarded(route) ?? 0,
+      },
       coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),
       privateRoots: [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), scratch.root],
