@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
-it("shows a refused launch in the real TUI and stays open without rereading", async () => {
+it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and stays open", async action => {
   const root = await mkdtemp(path.join(tmpdir(), "opho-action-"));
   const cli = path.join(root, "rig.mjs");
   await writeFile(cli, "console.log(JSON.stringify({ value: 'UTC', state: 'up' }));\n");
@@ -21,7 +21,7 @@ it("shows a refused launch in the real TUI and stays open without rereading", as
   const server = createServer((req, res) => {
     const route = new URL(req.url ?? "/", "http://fixture").pathname;
     requests.push(`${req.method} ${route}`);
-    const refused = req.method === "POST" && route === "/api/startup/r1/operator.agent";
+    const refused = action === "launch" ? req.method === "POST" && route === "/api/startup/r1/operator.agent" : route === "/api/config";
     const body = refused ? { error: "outside_tailnet", what_to_do: hint }
       : route === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }]
       : route === "/api/startup/r1" ? { rigId: "r1", rigName: "kernel", seats: [seat] }
@@ -49,16 +49,23 @@ it("shows a refused launch in the real TUI and stays open without rereading", as
   }
   try {
     await until(() => requests.includes("GET /api/rigs/summary") && output.includes("OpenRig"));
-    child.stdin.write("S");
-    await until(() => requests.filter(route => route === "GET /api/rigs/summary").length >= 2 && output.includes("Choose what to bring back"));
-    child.stdin.write("\r");
-    await until(() => requests.includes("GET /api/startup/r1") && output.includes("operator.agent"));
-    const readsBefore = requests.filter(route => route === "GET /api/startup/r1").length;
-    child.stdin.write("\r");
-    await until(() => requests.includes("POST /api/startup/r1/operator.agent") && output.includes(hint));
+    let readsBefore = 0;
+    if (action === "launch") {
+      child.stdin.write("S");
+      await until(() => requests.filter(route => route === "GET /api/rigs/summary").length >= 2 && output.includes("Choose what to bring back"));
+      child.stdin.write("\r");
+      await until(() => requests.includes("GET /api/startup/r1") && output.includes("operator.agent"));
+      readsBefore = requests.filter(route => route === "GET /api/startup/r1").length;
+      child.stdin.write("\r");
+      await until(() => requests.includes("POST /api/startup/r1/operator.agent") && output.includes(hint));
+    } else {
+      await until(() => requests.includes("GET /api/events"));
+      child.stdin.write("config\r");
+      await until(() => requests.includes("GET /api/config") && output.includes(hint));
+    }
     expect(child.exitCode).toBeNull();
     expect(child.signalCode).toBeNull();
-    expect(requests.filter(route => route === "GET /api/startup/r1")).toHaveLength(readsBefore);
+    if (action === "launch") expect(requests.filter(route => route === "GET /api/startup/r1")).toHaveLength(readsBefore);
     expect(output.slice(output.lastIndexOf(hint))).not.toContain("Launch finished");
   } finally {
     child.kill("SIGKILL");
