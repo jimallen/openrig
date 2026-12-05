@@ -47,10 +47,17 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
           if (session === "unreadable-recheck") return reply(500, { error: "capture failed: pane gone" });
           // workspaces-b36y review F1: a guided body is a refusal at any status, even one that also carries a cleared pane.
           if (session === "guided200-recheck") return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE, error: "unauthorized", what_to_do: GUIDED200_WHAT_TO_DO });
+          // workspaces-b36y review N7: the Enter fired but the text is still at the prompt (a readable staged recheck).
+          if (session === "still-staged-recheck") return reply(200, { ok: true, sessionName: session, content: STAGED_PANE });
           return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE });
         }
         if (req.method === "POST" && req.url === "/api/transport/send") {
-          if (parsed["submitOnly"]) { submits.push(session); return reply(200, { ok: true, sessionName: session }); }
+          if (parsed["submitOnly"]) {
+            submits.push(session);
+            // workspaces-b36y review N7: the one guarded Enter is refused, so the text stays staged.
+            if (session === "refused-submit") return reply(409, { error: "fixture: submit refused" });
+            return reply(200, { ok: true, sessionName: session });
+          }
           return reply(200, { ok: true, sessionName: session, verified: true, outcome: "delivered" });
         }
         if (req.method === "POST" && req.url === "/api/transport/broadcast") {
@@ -261,5 +268,59 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(human.stdout[0]).toBe("Sent to cleared-recheck");
     const json = await run(["cleared-recheck", "hello there", "--verify", "--json"]);
     expect(envelopeOf(json.stdout)["ok"]).toBe(true);
+  });
+
+  // workspaces-b36y review N7 (exec-cos ruling 03:35Z): a staged-not-consumed send is the same class as F2. The recheck read
+  // the pane and the text is still there (or the one Enter was refused), so "Sent to" would be a false success claim.
+  const STILL_STAGED_HEAD = (seat: string): string => `Typed to ${seat}, still staged (not submitted)`;
+
+  it("S1 human, Enter sent but the text is still at the prompt: one still-staged line, then the remedy; no Sent to, no Verified", async () => {
+    const { stdout, stderr, exitCode } = await run(["still-staged-recheck", "hello there", "--verify"]);
+    expect(submits).toEqual(["still-staged-recheck"]);
+    expect(stdout[0]).toBe(STILL_STAGED_HEAD("still-staged-recheck"));
+    expect(stdout[1]).toMatch(/^Remedy: one guarded Enter submitted, but the text is STILL at the prompt/);
+    expect(stdout).toHaveLength(2);
+    expect([...stdout, ...stderr].filter((l) => /^(Sent to|Verified:)/.test(l))).toEqual([]);
+    expect(exitCode).toBe(1);
+  });
+
+  it("S2 human, the one guarded Enter refused: one still-staged line, then the remedy; no Sent to, no Verified", async () => {
+    const { stdout, stderr, exitCode } = await run(["refused-submit", "hello there", "--verify"]);
+    expect(submits).toEqual(["refused-submit"]);
+    expect(stdout[0]).toBe(STILL_STAGED_HEAD("refused-submit"));
+    expect(stdout[1]).toMatch(/^Remedy: the single guarded Enter \(submit path\) was refused \(fixture: submit refused\)/);
+    expect(stdout).toHaveLength(2);
+    expect([...stdout, ...stderr].filter((l) => /^(Sent to|Verified:)/.test(l))).toEqual([]);
+    expect(exitCode).toBe(1);
+  });
+
+  it("S3 json, both staged-not-consumed shapes: ok false with exit 1; outcome and remedy kept", async () => {
+    for (const [seat, remedy] of [["still-staged-recheck", "submitted-still-staged"], ["refused-submit", "submit-refused"]] as const) {
+      const { stdout, exitCode } = await run([seat, "hello there", "--verify", "--json"]);
+      const envelope = envelopeOf(stdout);
+      expect(envelope).toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
+      expect(envelope["effectCheck"]).toMatchObject({ state: "staged", remedy });
+      expect(exitCode).toBe(1);
+    }
+  });
+
+  it("S4 fan-out, per row: a staged-not-consumed row is never sent or delivered; json rows and the aggregate ok are false", async () => {
+    const human = await run(["--to", "still-staged-recheck,refused-submit,cleared-recheck", "hello there", "--verify"]);
+    for (const seat of ["still-staged-recheck", "refused-submit"]) {
+      const rows = human.stdout.filter((l) => l.startsWith(`${seat}:`));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatch(new RegExp(`^${seat}: staged, not consumed — Remedy: `));
+    }
+    expect(human.stdout).toContain("cleared-recheck: sent — staged at the prompt, cleared by one guarded Enter (consumed)");
+    expect(human.stdout.join("\n")).toContain("1/3 delivered, 2 staged-not-consumed");
+    expect(human.exitCode).toBe(1);
+    const json = await run(["--to", "still-staged-recheck,refused-submit,cleared-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(json.stdout);
+    expect(envelope["ok"]).toBe(false);
+    for (const seat of ["still-staged-recheck", "refused-submit"]) {
+      expect((envelope["results"] as Array<Record<string, unknown>>).find((r) => r["sessionName"] === seat))
+        .toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
+    }
+    expect(json.exitCode).toBe(1);
   });
 });
