@@ -21,6 +21,16 @@ type FieldRules<T> = { [K in keyof T]-?: {
   required: undefined extends T[K] ? false : true;
   valid: (value: unknown) => value is Exclude<T[K], undefined>;
 } };
+// A type guard for a narrower type is assignable to one for a wider type. Require
+// both directions so a widened declaration cannot outgrow its validator.
+type ExactFieldRules<T, R extends FieldRules<T>> = { [K in keyof R]: K extends keyof T
+  ? R[K] extends { valid: (value: unknown) => value is infer V }
+    ? [Exclude<T[K], undefined>] extends [V] ? unknown : { readonly __validator_must_match_field__: K }
+    : never
+  : never };
+function exactFields<T>() {
+  return <R extends FieldRules<T>>(rules: R & ExactFieldRules<T, R>): R => rules;
+}
 const stringField = (value: unknown): value is string => typeof value === "string";
 const booleanField = (value: unknown): value is boolean => typeof value === "boolean";
 const nullableStringField = (value: unknown): value is string | null => value === null || typeof value === "string";
@@ -33,26 +43,26 @@ function matchesFields<T>(value: unknown, rules: FieldRules<T>): value is T {
   }
   return true;
 }
-const observedRules = {
+const observedRules = exactFields<StartupObserved>()({
   state: { required: true, valid: stringField }, detail: { required: true, valid: stringField }, sessionName: { required: true, valid: stringField },
-} satisfies FieldRules<StartupObserved>;
+} satisfies FieldRules<StartupObserved>);
 export function isStartupObserved(value: unknown): value is StartupObserved { return matchesFields<StartupObserved>(value, observedRules); }
-const seatRules = {
+const seatRules = exactFields<StartupSeat>()({
   logicalId: { required: true, valid: stringField }, nodeId: { required: true, valid: stringField }, runtime: { required: true, valid: nullableStringField },
   model: { required: true, valid: nullableStringField }, revision: { required: true, valid: stringField }, hasHistory: { required: true, valid: booleanField },
   intendedAction: { required: true, valid: stringField }, reason: { required: false, valid: stringField }, freshRequired: { required: true, valid: booleanField },
   tokenState: { required: true, valid: stringField }, freshAllowed: { required: false, valid: booleanField }, prerequisite: { required: false, valid: stringField },
   contextPending: { required: false, valid: booleanField }, observed: { required: true, valid: isStartupObserved },
-} satisfies FieldRules<StartupSeat>;
+} satisfies FieldRules<StartupSeat>);
 export function isStartupSeat(value: unknown): value is StartupSeat { return matchesFields<StartupSeat>(value, seatRules); }
 const seatArray = (value: unknown): value is StartupSeat[] => Array.isArray(value) && value.every(isStartupSeat);
-const rigRules = {
+const rigRules = exactFields<StartupRig>()({
   rigId: { required: true, valid: stringField }, rigName: { required: true, valid: stringField }, seats: { required: true, valid: seatArray },
-} satisfies FieldRules<StartupRig>;
+} satisfies FieldRules<StartupRig>);
 export function isStartupRig(value: unknown): value is StartupRig { return matchesFields<StartupRig>(value, rigRules); }
-const prerequisiteRules = {
+const prerequisiteRules = exactFields<StartupPrerequisites>()({
   codex: { required: true, valid: stringField }, claudeCode: { required: true, valid: stringField },
-} satisfies FieldRules<StartupPrerequisites>;
+} satisfies FieldRules<StartupPrerequisites>);
 export function isStartupPrerequisites(value: unknown): value is StartupPrerequisites { return matchesFields<StartupPrerequisites>(value, prerequisiteRules); }
 export interface StartupState {
   connection: "probing" | "up" | "down" | "unverified";
