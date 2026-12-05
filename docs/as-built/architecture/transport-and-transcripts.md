@@ -145,7 +145,12 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    sent one. The human line says the text was submitted and that whether it
    left the prompt is unknown, with no `Sent to` line; in JSON the top-level
    `ok` is `false`, and a fan-out's aggregate `ok` is `false` when any target
-   is unconfirmed. The outcome tells a caller not to resend.
+   is unconfirmed. The outcome tells a caller not to resend. A send that ends
+   `staged-not-consumed` (the text still at the prompt after the Enter, or the
+   Enter refused) is no success either: the human output is one line,
+   `Typed to <seat>, still staged (not submitted)`, then the remedy, with no
+   `Sent to` or `Verified` line; JSON `ok` is `false`; a fan-out row reads
+   `staged, not consumed` and is never counted delivered.
 7. Honest result with reason on failure. Reasons missing from the send
    route's status map (among them the runtime-identity refusals) are returned
    with HTTP 500 (`routes/transport.ts:118`–`140`).

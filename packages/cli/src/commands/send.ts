@@ -679,9 +679,10 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         return;
       }
 
-      // workspaces-b36y review F2: the text was typed and one Enter sent, but whether it left the prompt is unknown. One line
-      // that says so, then the hint; no "Sent to", delivered or cleared line beside it.
-      if (effect && unresolvedOutcome(effect) === "submit-unconfirmed") {
+      // workspaces-b36y review F2 and N7: a send that did not end consumed is no success. Unconfirmed (the recheck could not
+      // read the pane): one line that says so, then the hint. Still staged (the text is at the prompt, or the one Enter was
+      // refused): one line that says so, then the remedy. No "Sent to", "Verified", delivered or cleared line beside either.
+      if (effect && effectUnresolved(effect)) {
         for (const line of effectHumanLines(effect, session)) console.log(line);
         const unconfirmedAdvisory = res.data["warning"] as string | undefined;
         if (unconfirmedAdvisory) console.log(`Advisory: ${unconfirmedAdvisory}`);
@@ -702,9 +703,9 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         // a residual proves nothing (a redrawn pane reads absent), so the
         // transport's verdict stands unchanged in that case.
         if (effect.checked && effect.state === "staged") {
+          // Only a cleared staged effect reaches here: an unresolved one returned above (b36y review N7).
           console.log("Verified: no");
           for (const line of effectHumanLines(effect, session)) console.log(line);
-          if (effectUnresolved(effect)) process.exitCode = 1;
         } else {
           // Legacy line preserved verbatim (existing scripts grep `Verified:`);
           // the Delivery line below carries the honest three-outcome vocabulary
@@ -813,7 +814,11 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
   }
   if (effect.state === "no-staged-residual") return [];
   if (effect.remedy === "submitted-unconfirmed") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session);
-  const out = ["Delivery: staged, not consumed (checked: post-send pane capture; observed: the sent text is still at the prompt — typed, never submitted)"];
+  // workspaces-b36y review N7: a send left at the prompt says so in its first line, never "Sent to"; a cleared one keeps the
+  // Delivery line its Remedy explains.
+  const out = [effect.remedy === "submitted-cleared"
+    ? "Delivery: staged, not consumed (checked: post-send pane capture; observed: the sent text is still at the prompt — typed, never submitted)"
+    : `Typed to ${session}, still staged (not submitted)`];
   if (effect.remedy === "submitted-cleared") {
     out.push("Remedy: one guarded Enter submitted — the staged text left the prompt.");
   } else if (effect.remedy === "submitted-still-staged") {
