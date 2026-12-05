@@ -1,3 +1,4 @@
+import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./seat-history.js";
@@ -191,13 +192,13 @@ export function createRestoreHarness(): RestoreHarness {
     tmuxAdapter: tmux,
     onboardingEnabledResolver: () => false,
   } as never));
-  const restore = new RestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
     claudeResume: { canResume: () => false, resume: vi.fn() } as never,
     codexResume: { canResume: () => false, resume: vi.fn() } as never,
     listProcesses: async () => [],
     seatStartupSource: inst,
-  } as never));
+  } as never)).orchestrator;
   const harness: RestoreHarness = {
     root, current, linkSpec, workdir, db, rigRepo, snapshotRepo, sessionRegistry, snapshotCapture, tmux, adapter, inst, restore, delivered, specSourceTrust,
     async launchRig(opts) {

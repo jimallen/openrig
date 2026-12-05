@@ -27,7 +27,7 @@ describe("restore-check current-state eligibility correction", () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "restore-eligibility-"));
     vi.stubEnv("OPENRIG_HOME", home);
     setup = createTestApp(createFullTestDb(), { tmux: mockTmuxAdapterProbing("absent") });
-    app = createApp(setup);
+    app = createApp(setup.appDependencies);
   });
   afterEach(() => {
     vi.restoreAllMocks();

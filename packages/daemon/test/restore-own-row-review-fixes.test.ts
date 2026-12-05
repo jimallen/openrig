@@ -153,9 +153,27 @@ describe("F4: the copy pre-restore validation chose is the copy the seat starts 
 
     expect(r.outcome).toBe("failed");
     expect(r.text).toMatch(new RegExp(`^Fresh start refused: dev\\.impl: snapshot ${s0}, whose copy of its startup files this restore checked before it started, was removed before the seat's launch`));
+    expect(r.text).toContain("the saved row has to be repaired outside restore");
     expect(h.delivered).toEqual([]);
     // Re-check G3: the pre-validation warning that it replays that copy is withdrawn when the seat is refused.
     expect(r.warnings.join("\n")).not.toContain("This fresh start replays the copy");
+  });
+
+  it("a pruned chosen copy with no saved row reports that there is no row to repair", async () => {
+    h = createRestoreHarness();
+    const seat = await h.launchRig({ record: false });
+    policyFresh(seat.nodeId);
+    const s0 = await h.down(seat.rigId);
+    h.db.prepare("UPDATE snapshots SET kind = 'auto-periodic' WHERE id = ?").run(s0);
+    const s1 = capture(seat.rigId);
+    h.db.prepare("UPDATE snapshots SET data = json_set(data, ?, json('{}')) WHERE id = ?")
+      .run(`$.nodeStartupContext."${seat.nodeId}".resolvedStartupFiles`, s1);
+    h.db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.nodeId);
+    pruneAtPreRestore();
+    const r = await runRestore(s1, false);
+    expect(r.outcome).toBe("failed");
+    expect(r.text).toContain("it has no saved startup context of its own");
+    expect(h.delivered).toEqual([]);
   });
 
   it("A14: with an older survivor, the seat is not started from that unchecked copy; the refusal names it as the way back", async () => {

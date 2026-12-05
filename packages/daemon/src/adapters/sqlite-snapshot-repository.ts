@@ -25,6 +25,10 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
     return handle === this.db;
   }
 
+  hasSnapshot(id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM snapshots WHERE id = ?").get(id) !== undefined;
+  }
+
   createSnapshot(rigId: RigId, kind: string, data: SnapshotData): Snapshot {
     const id = ulid();
     this.db

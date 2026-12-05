@@ -90,20 +90,20 @@ describe("the routes read the seat-message lane through its port", () => {
   it("GET /api/messages/:id answers a cross-host id from the lane port: no outbox handler, no database handle borrowed from one", async () => {
     const id = crossHostMessageId("far-host", "m1");
     const fake = new FakeSeatMessages(new Map([[messageId(id), "received"]]));
-    const app = createApp({ ...createTestApp(db), seatMessages: fake });
+    const app = createApp({ ...createTestApp(db).appDependencies, seatMessages: fake });
     const res = await app.request(`/api/messages/${id}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id, state: "received" });
   });
 
   it("the same route says not found for a cross-host id the lane does not know (the port's own answer, not an absent outbox)", async () => {
-    const app = createApp({ ...createTestApp(db), seatMessages: new FakeSeatMessages(new Map()) });
+    const app = createApp({ ...createTestApp(db).appDependencies, seatMessages: new FakeSeatMessages(new Map()) });
     const res = await app.request(`/api/messages/${crossHostMessageId("far-host", "unknown")}`);
     expect(res.status).toBe(404);
   });
 
   it("with no lane wired the route says the outbox is unavailable, as it did without an outbox", async () => {
-    const res = await createApp({ ...createTestApp(db) }).request(`/api/messages/${crossHostMessageId("far-host", "m1")}`);
+    const res = await createApp({ ...createTestApp(db).appDependencies }).request(`/api/messages/${crossHostMessageId("far-host", "m1")}`);
     expect(res.status).toBe(503);
   });
 });
@@ -204,14 +204,14 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
   const stateIn = (d: Database.Database, id: string) => (d.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string } | undefined)?.s;
 
   it("no outbox and no lane dep: both routes answer 503 (unchanged from the base)", async () => {
-    const app = createApp({ ...createTestApp(db) });
+    const app = createApp({ ...createTestApp(db).appDependencies });
     expect((await post(app, "cancel-redeliveries/worker@r")).status).toBe(503);
     expect((await post(app, "cancel-message/worker@r/m-f4-0")).status).toBe(503);
   });
 
   for (const [label, outboxDb] of [["the app's own connection", () => db], ["ANOTHER connection (a split composition)", () => other]] as const) {
     it(`an outbox on ${label}: cancel-redeliveries answers 200 with nothing cancelled, as the base did`, async () => {
-      const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(outboxDb()) });
+      const app = createApp({ ...createTestApp(db).appDependencies, outboxHandler: new OutboxHandler(outboxDb()) });
       const res = await post(app, "cancel-redeliveries/worker@r");
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
@@ -221,7 +221,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
       const target = outboxDb();
       const outbox = new OutboxHandler(target);
       seed(outbox, "m-f4-1");
-      const app = createApp({ ...createTestApp(db), outboxHandler: outbox });
+      const app = createApp({ ...createTestApp(db).appDependencies, outboxHandler: outbox });
       expect(stateIn(target, "m-f4-1"), "positive control: the row is open before the call").toBe("accepted");
       const res = await post(app, "cancel-message/worker@r/m-f4-1");
       expect(res.status, await res.clone().text()).toBe(200);
@@ -298,16 +298,16 @@ describe("the seat routes read the outbox and the open rows through their ports 
   afterEach(() => { if (db.open) db.close(); });
 
   it("GET queued answers 503 where the reader is not wired", async () => {
-    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db) });
+    const app = createApp({ ...createTestApp(db).appDependencies, outboxHandler: new OutboxHandler(db) });
     const res = await app.request(PATH);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "Queued messages unavailable" });
   });
 
   it("GET queued still answers the outbox as unavailable first, and lists once both are wired (control)", async () => {
-    const bare = createApp({ ...createTestApp(db) });
+    const bare = createApp({ ...createTestApp(db).appDependencies });
     expect(await (await bare.request(PATH)).json()).toEqual({ error: "Outbox unavailable" });
-    const wired = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), queuedMessages: new SqliteQueuedMessages(db) });
+    const wired = createApp({ ...createTestApp(db).appDependencies, outboxHandler: new OutboxHandler(db), queuedMessages: new SqliteQueuedMessages(db) });
     expect((await wired.request(PATH)).status).toBe(200);
   });
 });

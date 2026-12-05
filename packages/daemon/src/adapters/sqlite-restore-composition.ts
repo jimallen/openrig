@@ -1,0 +1,75 @@
+import nodeFs from "node:fs";
+import type Database from "better-sqlite3";
+import { guardedReadOpsFrom } from "../domain/credential-file.js";
+import { assertOutboxPortsShare } from "../domain/outbox-ports.js";
+import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
+import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
+import { readSeatMcpServers } from "../domain/seat-mcp-servers.js";
+import { writeStartupContext } from "../domain/startup-orchestrator.js";
+import { SqliteSeatInventoryFacts } from "./sqlite-seat-inventory-facts.js";
+import { SqliteSeatReader } from "./sqlite-seat-reader.js";
+import { SqliteSeatStartupRecords } from "./sqlite-seat-startup-records.js";
+import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
+
+type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext";
+export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts> {
+  db: Database.Database;
+  seatHistory: SeatHistory;
+  seatInventoryFacts: import("../domain/seat/seat-inventory-facts.js").SeatInventoryFacts;
+  personaLaunchWriter?: import("../domain/persona-release-drift.js").PersonaLaunchWriter;
+  personaDeliveryEvidence?: import("../domain/persona-release-drift.js").PersonaDeliveryEvidence;
+  outboxPorts: import("../domain/outbox-ports.js").OutboxPorts;
+  startupSleep?: (ms: number) => Promise<void>;
+  settings?: import("../domain/user-settings/settings-store.js").SettingsReader;
+  launchLines?: import("../domain/launch-line-observation.js").LaunchLineObservation;
+}
+
+/** Connection identity is a composition fact, not a property of the domain service. */
+export interface ComposedRestore {
+  readonly orchestrator: RestoreOrchestrator;
+  sharesConnectionWith(handle: unknown): boolean;
+}
+
+/** Bind restore's aggregate ports and its startup/pane adapters to one checked connection. */
+export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): ComposedRestore {
+  const { db } = deps;
+  if (!deps.seatEffortReads.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
+  if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+  if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
+  if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
+  if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
+  if (db !== deps.eventBus.db) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
+  if (!deps.snapshotRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
+  if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
+  if (!deps.snapshotCapture.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
+  if (db !== deps.nodeLauncher.db) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
+  assertOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
+  if (!deps.launchObservations.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
+  const orchestrator = new RestoreOrchestrator({
+    seatEffortReads: deps.seatEffortReads, notifyHeldSeats: deps.notifyHeldSeats, workspaceRepository: deps.workspaceRepository,
+    launchObservations: deps.launchObservations, nativePermissions: deps.nativePermissions, continuityStates: deps.continuityStates,
+    startupStore: deps.startupStore, rigRepo: deps.rigRepo, sessionRecords: deps.sessionRecords, seatWriter: deps.seatWriter,
+    eventBus: deps.eventBus, snapshotRepo: deps.snapshotRepo, snapshotCapture: deps.snapshotCapture, checkpointStore: deps.checkpointStore,
+    nodeLauncher: deps.nodeLauncher, tmuxAdapter: deps.tmuxAdapter, claudeResume: deps.claudeResume, codexResume: deps.codexResume,
+    piResume: deps.piResume, ompResume: deps.ompResume, seatLeases: deps.seatLeases, transcriptStore: deps.transcriptStore,
+    serviceOrchestrator: deps.serviceOrchestrator, listProcesses: deps.listProcesses, seatStartupSource: deps.seatStartupSource,
+    host: deps.host,
+    startupLaunch: { start: async (input) => {
+      const { StartupOrchestrator } = await import("../domain/startup-orchestrator.js");
+      const startup = new StartupOrchestrator({ launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
+        seatWriter: deps.seatWriter, guardedRead: guardedReadOpsFrom(nodeFs), readinessSettings: deps.settings, db,
+        nativePermissions: deps.nativePermissions, rigRepo: deps.rigRepo, sessionRecords: deps.sessionRecords, eventBus: deps.eventBus,
+        tmuxAdapter: deps.tmuxAdapter, host: deps.host, launchLines: deps.launchLines,
+        personaLaunchWriter: deps.personaLaunchWriter, personaDeliveryEvidence: deps.personaDeliveryEvidence,
+        outboxPorts: deps.outboxPorts, ...(deps.startupSleep ? { sleep: deps.startupSleep } : {}),
+        ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}), seatHistory: deps.seatHistory });
+      return startup.startNode(input);
+    } },
+    startupContext: { record: (input) => writeStartupContext(db, input) },
+    paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, db }) },
+    seatMcpSelection: { selection: (node) => readSeatMcpServers(db, node) },
+    restoreSeatFacts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
+    restoreStartupContext: new SqliteSeatStartupRecords(db),
+  });
+  return Object.freeze({ orchestrator, sharesConnectionWith: (handle: unknown) => handle === db });
+}

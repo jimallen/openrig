@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-it("has one production constructor and one composition-root call for the startup reader pair", () => {
+it("accounts for each production startup reader constructor and composition-root call", () => {
   const root = path.resolve(import.meta.dirname, "../../..");
   const files = execFileSync("git", ["ls-files", "packages"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter((file) => /^packages\/[^/]+\/src\/.*\.[cm]?[jt]sx?$/.test(file));
   expect(files.length).toBeGreaterThan(0);
@@ -20,6 +20,7 @@ it("has one production constructor and one composition-root call for the startup
   }
   console.log(`startup reader census population=${files.length} constructors=${constructors.length} calls=${factoryCalls.length}`);
   expect(constructors).toEqual([
+    "packages/daemon/src/adapters/sqlite-restore-composition.ts:new SqliteSeatStartupRecords(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteRehydrateSnapshotFacts(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteSeatStartupRecords(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteStartupRigNames(",
@@ -28,9 +29,9 @@ it("has one production constructor and one composition-root call for the startup
   expect(factoryCalls).toEqual(["packages/daemon/src/startup.ts"]);
 });
 
-it("builds rig repository, snapshot capture and startup readers on the same production connection", () => {
+it("builds rig repository, snapshot capture and both startup-reader paths on the same production connection", () => {
   const source = ts.createSourceFile("startup.ts", readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf8"), ts.ScriptTarget.Latest, true);
-  const found: Record<string, string[]> = { RigRepository: [], SqliteSeatRehydrateCapture: [], sqliteStartupReadPorts: [] };
+  const found: Record<string, string[]> = { RigRepository: [], SqliteSeatRehydrateCapture: [], sqliteStartupReadPorts: [], composeRestoreOrchestrator: [] };
   const aliases = new Map<string, string>();
   const ambiguous = new Set<string>();
   const collectAliases = (node: ts.Node): void => {
@@ -62,8 +63,22 @@ it("builds rig repository, snapshot capture and startup readers on the same prod
       found.SqliteSeatRehydrateCapture!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") found.sqliteStartupReadPorts!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") {
+      const arg = node.arguments[0];
+      const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
+      found.composeRestoreOrchestrator!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+    }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  expect(found).toEqual({ RigRepository: ["db"], SqliteSeatRehydrateCapture: ["db"], sqliteStartupReadPorts: ["db"] });
+  expect(found).toEqual({ RigRepository: ["db"], SqliteSeatRehydrateCapture: ["db"], sqliteStartupReadPorts: ["db"], composeRestoreOrchestrator: ["db"] });
+  const composition = ts.createSourceFile("sqlite-restore-composition.ts", readFileSync(path.resolve(import.meta.dirname, "../src/adapters/sqlite-restore-composition.ts"), "utf8"), ts.ScriptTarget.Latest, true);
+  const readers: string[] = [];
+  const findReaders = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteSeatStartupRecords") readers.push(node.arguments?.[0]?.getText(composition) ?? "missing");
+    ts.forEachChild(node, findReaders);
+  };
+  findReaders(composition);
+  expect(composition.text).toContain("const { db } = deps;");
+  expect(readers).toEqual(["db"]);
 });

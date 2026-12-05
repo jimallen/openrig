@@ -21,7 +21,7 @@ function compose(db: Database.Database, guardDb?: Database.Database, outboxDb?: 
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   if (guardDb) tmux.deliveryGuard = new SeatDeliveryGuard(guardDb, (name) => resolveGuardTarget(guardDb, name));
   const setup = createTestApp(db, { tmux });
-  return () => createApp({ ...setup, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
+  return () => createApp({ ...setup.appDependencies, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }
 
 describe("createApp: a delivery guard and an outbox must share one connection", () => {

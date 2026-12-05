@@ -40,7 +40,7 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
+  const app = createApp({ ...setup.appDependencies, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}), ...(terminalToken ? { authorization: `Bearer ${terminalToken}` } : {}) },

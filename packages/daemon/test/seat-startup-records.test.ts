@@ -27,6 +27,7 @@ describe("seat startup records", () => {
       expect(records.restoreContextFields(seat.id)).toEqual({ projectionEntries: { ok: true, value: [] }, resolvedFiles: { ok: true, value: [] }, startupActions: { ok: true, value: [] }, runtime: row.runtime });
       expect(records.ownSnapshot(seat.id)).toEqual({ projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" });
       db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{bad", seat.id);
+      expect(records.hasContext(seat.id)).toBe(true);
       let reason = "";
       try { JSON.parse("{bad"); } catch (error) { reason = error instanceof Error ? error.message : String(error); }
       expect(records.launchContext(seat.id)).toEqual({ kind: "unreadable", reason });

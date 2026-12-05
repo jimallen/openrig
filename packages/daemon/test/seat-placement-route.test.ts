@@ -11,7 +11,7 @@ import { createTestApp } from "./helpers/test-app.js";
 describe("GET /api/seat/placement (workspaces-rang)", () => {
   const app = (reader?: SeatPlacementReader) => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    return createApp({ ...createTestApp(db), ...(reader ? { seatPlacement: reader } : {}) });
+    return createApp({ ...createTestApp(db).appDependencies, ...(reader ? { seatPlacement: reader } : {}) });
   };
 
   it("lists each seat with its state and where, or why unknown, and passes ?rig through", async () => {

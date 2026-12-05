@@ -55,7 +55,7 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
   outboxDb.prepare("UPDATE outbox_entries SET message_redelivery_of = ? WHERE outbox_id = ?").run("original-message", MESSAGE_ID);
   // A request with no seat identity from a trusted peer (in-process here) is the person at the shell (workspaces-06u5: no bearer); the matrix
   // still compares compositions.
-  const app = createApp({ ...appDeps, outboxHandler: outbox });
+  const app = createApp({ ...appDeps.appDependencies, outboxHandler: outbox });
   const path = route === "cancel-message" ? `/api/transport/cancel-message/${WORKER}/${MESSAGE_ID}` : `/api/transport/cancel-redeliveries/${WORKER}`;
   const response = await app.request(path, {
     method: "POST",

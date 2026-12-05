@@ -60,7 +60,7 @@ describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
 describe("GET /api/seat/representation (workspaces-gy8r)", () => {
   const app = (reader?: SeatRepresentationReader) => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
-    return createApp({ ...createTestApp(db), ...(reader ? { seatRepresentation: reader } : {}) });
+    return createApp({ ...createTestApp(db).appDependencies, ...(reader ? { seatRepresentation: reader } : {}) });
   };
 
   it("lists each seat with its state, tasks or reasons, and passes ?rig through", async () => {

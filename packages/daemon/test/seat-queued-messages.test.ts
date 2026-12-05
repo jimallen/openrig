@@ -39,7 +39,7 @@ function fixture() {
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const store = new MessageStore(db);
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) } } as never);
+  const app = createApp({ ...setup.appDependencies, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) } } as never);
   const get = async (path: string, headers: Record<string, string> = {}, env?: object) => { const res = await app.request(path, { headers }, env); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };
 }

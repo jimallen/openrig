@@ -1,3 +1,4 @@
+import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
 import { SqliteRunningNameFacts } from "../../src/adapters/sqlite-running-name-facts.js";
 import { testContextUsageStore } from "./context-usage-store.js";
 import { withSeatEffortReads } from "./seat-effort-reads.js";
@@ -154,7 +155,6 @@ import { QueueRepository } from "../../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../../src/adapters/sqlite-queue-ports.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
-import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
 import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
 import { RigSpecPreflight } from "../../src/domain/rigspec-preflight.js";
 import { RigInstantiator } from "../../src/domain/rigspec-instantiator.js";
@@ -427,13 +427,14 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+  const composedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
     ...(opts?.notifyHeldSeats ? { notifyHeldSeats: opts.notifyHeldSeats } : {}),
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
   }));
+  const restoreOrchestrator = composedRestore.orchestrator;
   const podRepo = new SqlitePodRepository(db);
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   const exec: ExecFn = async () => "";
@@ -576,7 +577,7 @@ export function createTestApp(
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },
     rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
-    snapshotCapture, snapshotRepo, restoreOrchestrator,
+    snapshotCapture, snapshotRepo, restoreOrchestrator: composedRestore,
     archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
@@ -625,12 +626,13 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
+    appDependencies: testAppDeps,
     seatLookup, piUsage, queueRepo,
     seatHandoverPersistence: testAppDeps.seatHandoverPersistence,
     seatLifecycleStore: testAppDeps.seatLifecycleStore,
     seatLifecycleStoreFor: persistence.seatLifecycleStoreFor,
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
-    snapshotCapture, checkpointStore, restoreOrchestrator,
+    snapshotCapture, checkpointStore, restoreOrchestrator, composedRestore,
     archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

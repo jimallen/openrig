@@ -121,6 +121,17 @@ interface BindingRow {
 }
 
 export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
+  restoreSpecVersion(node: NodeId): string | null {
+    return (this.db.prepare("SELECT resolved_spec_version AS version FROM nodes WHERE id = ?").get(node) as { version: string | null } | undefined)?.version ?? null;
+  }
+
+  restoreRig(node: NodeId): RigId | null {
+    return (this.db.prepare("SELECT rig_id AS rig FROM nodes WHERE id = ?").get(node) as { rig: RigId } | undefined)?.rig ?? null;
+  }
+
+  restoreSeatIdentity(node: NodeId): { runtime: string | null; logicalId: LogicalId } | null {
+    return this.db.prepare("SELECT runtime, logical_id AS logicalId FROM nodes WHERE id = ?").get(node) as { runtime: string | null; logicalId: LogicalId } | undefined ?? null;
+  }
   /**
    * The seat reader owns the seats' identity observations; this adapter answers them inside its own snapshot (`inSnapshot`), so the reader
    * must read the same connection: one on another would answer from a different moment than the rows it gates (workspaces-apx4, the

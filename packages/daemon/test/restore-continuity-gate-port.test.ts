@@ -21,7 +21,7 @@ describe("restore continuity gate port", () => {
   it("production restore and route readers compose continuity on their own rig database", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     const server = readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
-    expect(startup).toMatch(/new RestoreOrchestrator\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
+    expect(startup).toMatch(/composeRestoreOrchestrator\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
     // workspaces-pocg.15.2: snapshot capture reads the continuity rows it copies through the port, on the same rig database.
     expect(startup).toMatch(/new SqliteSeatRehydrateCapture\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
     expect(server).toContain("const rigDb = deps.eventBus.db;");

@@ -145,7 +145,7 @@ describe("createDaemon startup composition", () => {
     try {
       const instantiator = (deps as unknown as { podInstantiator: { readSeatStartupFromSpec: (input: unknown) => Promise<unknown> } }).podInstantiator;
       const read = vi.spyOn(instantiator, "readSeatStartupFromSpec").mockResolvedValue({ kind: "unrecorded" });
-      const reader = (deps.restoreOrchestrator as unknown as { seatStartupSource: { readSeatStartupFromSpec: (input: unknown) => Promise<unknown> } | null }).seatStartupSource;
+      const reader = (deps.restoreOrchestrator.orchestrator as unknown as { seatStartupSource: { readSeatStartupFromSpec: (input: unknown) => Promise<unknown> } | null }).seatStartupSource;
       const input = { rigId: "r", nodeId: "n", adapter: {}, sessionName: "dev-impl@r" };
       await expect(reader?.readSeatStartupFromSpec(input)).resolves.toEqual({ kind: "unrecorded" });
       expect(read).toHaveBeenCalledWith(input);

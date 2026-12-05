@@ -71,7 +71,7 @@ describe("POST /api/down route", () => {
 
     expect(() => {
       createApp({
-        ...testApp1,
+        ...testApp1.appDependencies,
         teardownOrchestrator: foreignTeardown,
       });
     }).toThrow(/teardownOrchestrator must share the same db handle/);

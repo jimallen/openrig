@@ -44,7 +44,7 @@ function app() {
   tmux.deliveryGuard = guard;
   const store = new MessageStore(db);
   const setup = createTestApp(db, { tmux });
-  const server = createApp({ ...setup, outboxHandler: new OutboxHandler(db), seatMessages: store, queuedMessages: new SqliteQueuedMessages(db) });
+  const server = createApp({ ...setup.appDependencies, outboxHandler: new OutboxHandler(db), seatMessages: store, queuedMessages: new SqliteQueuedMessages(db) });
   const send = (method: string, path: string, h: { session?: string; extra?: Record<string, string> }, body?: unknown, peer?: Peer) => server.request(path, {
     method, headers: { "content-type": "application/json", ...(h.session ? { "x-openrig-session": h.session } : {}), ...(h.extra ?? {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

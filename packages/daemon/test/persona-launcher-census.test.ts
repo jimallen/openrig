@@ -53,6 +53,8 @@ describe("persona launch writer census", () => {
     const restart = readFileSync(join(root, "domain/seat-restart-in-place.ts"), "utf8");
     const paneRebind = readFileSync(join(root, "domain/seat-attention-reconciler.ts"), "utf8");
     const restore = readFileSync(join(root, "domain/restore-orchestrator.ts"), "utf8");
+    const restoreComposition = readFileSync(join(root, "adapters/sqlite-restore-composition.ts"), "utf8");
+    const daemonStartup = readFileSync(join(root, "startup.ts"), "utf8");
     expect(classified(node, ["beginOccupant"])).toBe(true);
     expect(classified(node.replaceAll(".beginOccupant(", ".bypassed("), ["beginOccupant"])).toBe(false); // writer-bypass control
     expect(classified(startup, ["nonceForSession", "recordDelivered"])).toBe(true);
@@ -62,7 +64,9 @@ describe("persona launch writer census", () => {
     expect(restart).toContain('"seat.restart_in_place_started"'); // the old record stays unknown through a restart
     expect(restart).toContain("personaLaunch:");
     expect(classified(paneRebind, ["bindOccupant"])).toBe(true);
-    expect(restore.includes("personaLaunchWriter: this.personaLaunchWriter")).toBe(true);
-    expect(restore.includes("personaDeliveryEvidence: this.personaDeliveryEvidence")).toBe(true);
+    expect(restore).toContain("this.startupLaunch.start(");
+    expect(restoreComposition).toContain("personaLaunchWriter: deps.personaLaunchWriter");
+    expect(restoreComposition).toContain("personaDeliveryEvidence: deps.personaDeliveryEvidence");
+    expect(daemonStartup).toMatch(/composeRestoreOrchestrator\(\{[^}]*personaLaunchWriter, personaDeliveryEvidence/s);
   });
 });

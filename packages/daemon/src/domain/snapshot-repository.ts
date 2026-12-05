@@ -60,6 +60,8 @@ export interface SnapshotRepository {
    * createApp refuse a store for which this is false.
    */
   sharesConnectionWith(handle: unknown): boolean;
+  /** Whether a snapshot exists, including an unreadable saved snapshot. */
+  hasSnapshot(id: string): boolean;
   /** Save a snapshot of the rig and return it as stored. */
   createSnapshot(rigId: RigId, kind: string, data: SnapshotData): Snapshot;
   /** Throws `UnreadableSnapshotError` when the row exists but its saved data is damaged. */

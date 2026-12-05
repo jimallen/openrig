@@ -1,3 +1,4 @@
+import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -31,7 +32,6 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { claudeConflictTargetPath } from "../src/domain/projection-planner.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
@@ -361,14 +361,14 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const s2 = wire(db2, f.home);
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const orch = new RestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: s2.rigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
       snapshotCapture: new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
-    }));
+    })).orchestrator;
     const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: [mintLogicalId("dev.impl")] }) });
     expect(restored, JSON.stringify(restored)).toMatchObject({ ok: true });
     db2.close();

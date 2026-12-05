@@ -17,7 +17,7 @@ describe("queue route reads require the queue aggregate", () => {
     setup.sessionRegistry.registerSession(node.id, sessionName("dev-impl@queue-route"));
     const url = `/api/rigs/${rig.id}/nodes/dev.impl`;
     expect((await setup.app.request(url)).status).toBe(200);
-    const withoutQueue = createApp({ ...setup, queueRepo: undefined });
+    const withoutQueue = createApp({ ...setup.appDependencies, queueRepo: undefined });
     const response = await withoutQueue.request(url);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "queue_store_unavailable" });
@@ -30,7 +30,7 @@ describe("queue route reads require the queue aggregate", () => {
     setup.sessionRegistry.registerSession(node.id, sessionName("dev-impl@queue-graph"));
     const url = `/api/rigs/${rig.id}/graph`;
     expect((await setup.app.request(url)).status).toBe(200);
-    const withoutQueue = createApp({ ...setup, queueRepo: undefined });
+    const withoutQueue = createApp({ ...setup.appDependencies, queueRepo: undefined });
     const response = await withoutQueue.request(url);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "queue_store_unavailable" });
@@ -119,7 +119,7 @@ describe("queue route reads require the queue aggregate", () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("queue-restore");
     setup.rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "claude-code" });
-    const withoutQueue = createApp({ ...setup, queueRepo: undefined });
+    const withoutQueue = createApp({ ...setup.appDependencies, queueRepo: undefined });
     const response = await withoutQueue.request("/api/restore-check?noHooks=true");
     expect(response.status).toBe(200);
     const body = await response.json() as { checks: Array<{ check: string; status: string }> };

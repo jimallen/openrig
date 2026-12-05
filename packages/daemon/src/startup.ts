@@ -1,3 +1,4 @@
+import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
 import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrchestrator } from "./adapters/sqlite-running-name-composition.js";
 import { assertNativeInboxConnections } from "./adapters/native-inbox-connections.js";
 import { SqliteContextUsageRecords } from "./adapters/sqlite-context-usage-records.js";
@@ -142,7 +143,6 @@ import { SqliteSnapshotRepository } from "./adapters/sqlite-snapshot-repository.
 import { SqliteQueuedMessages } from "./adapters/sqlite-queued-messages.js";
 import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
 import { SqliteSeatRehydrateCapture } from "./adapters/sqlite-seat-rehydrate-capture.js";
-import { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
 import { ClaudeManagedLaunch } from "./domain/provider/claude/claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "./adapters/claude-resume.js";
 import { CodexResumeAdapter } from "./adapters/codex-resume.js";
@@ -1086,7 +1086,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { startupRecords } = startupStore;
   const seatHistory = new SqliteSeatHistoryFacts(db);
   const launchObservations = new SqliteAppliedLaunchObservations(db);
-  const restoreOrchestrator = new RestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
+  const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1101,6 +1101,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       projectSeatSkills: (skills) => podInstantiator.projectSeatSkills(skills),
     },
   });
+  const restoreOrchestrator = composedRestore.orchestrator;
 
   // Reconcile all managed rigs — marks stale sessions as detached.
   // Capture aggregate counts and log a compact summary so cold-start truth
@@ -2149,7 +2150,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
       readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
     }),
-    restoreOrchestrator,
+    restoreOrchestrator: composedRestore,
     resumeMetadataRefresher, // OPR.0.4.3.20 FR-4 — manual snapshot refresh-before-serialize
     rigSpecExporter,
     rigSpecPreflight,

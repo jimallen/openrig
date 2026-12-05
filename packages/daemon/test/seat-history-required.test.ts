@@ -9,15 +9,16 @@ const constructors = ["SessionTransport", "StartupOrchestrator", "RestoreOrchest
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(path.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [path.join(dir, entry.name)] : []);
 
-it("all three lifecycle constructors require SeatHistory and every production construction supplies it", () => {
+it("lifecycle startup and transport require SeatHistory, including restore's composed startup", () => {
   const declarations: string[] = [];
   const sites: string[] = [];
   const missing: string[] = [];
+  const compositionSites: string[] = [];
   for (const file of files(root)) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const relative = path.relative(root, file);
     const visit = (node: ts.Node): void => {
-      if (ts.isInterfaceDeclaration(node) && constructors.some((name) => node.name.text === `${name}Deps`)) {
+      if (ts.isInterfaceDeclaration(node) && ["SessionTransportDeps", "StartupOrchestratorDeps", "RestoreCompositionDeps"].includes(node.name.text)) {
         const history = node.members.filter((member) => member.name?.getText(source) === "seatHistory");
         const property = history[0];
         declarations.push(node.name.text);
@@ -26,13 +27,20 @@ it("all three lifecycle constructors require SeatHistory and every production co
       if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && constructors.includes(node.expression.text)) {
         sites.push(`${relative}:${node.expression.text}`);
         const options = node.arguments?.[0];
-        if (!options || !ts.isObjectLiteralExpression(options) || !options.properties.some((property) => property.name?.getText(source) === "seatHistory")) missing.push(`${relative}:${node.expression.text}: seatHistory`);
+        const required = node.expression.text === "RestoreOrchestrator" ? "startupLaunch" : "seatHistory";
+        if (!options || !ts.isObjectLiteralExpression(options) || !options.properties.some((property) => property.name?.getText(source) === required)) missing.push(`${relative}:${node.expression.text}: ${required}`);
+      }
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") {
+        compositionSites.push(relative);
+        const options = node.arguments[0];
+        if (!options || !ts.isObjectLiteralExpression(options) || !options.properties.some((property) => property.name?.getText(source) === "seatHistory")) missing.push(`${relative}:composeRestoreOrchestrator: seatHistory`);
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  expect(declarations.sort()).toEqual(constructors.map((name) => `${name}Deps`).sort());
+  expect(declarations.sort()).toEqual(["SessionTransportDeps", "StartupOrchestratorDeps", "RestoreCompositionDeps"].sort());
   expect(sites).toHaveLength(5);
+  expect(compositionSites).toEqual(["startup.ts"]);
   expect(missing).toEqual([]);
 });

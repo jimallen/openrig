@@ -54,7 +54,7 @@ function fixture(operatorSeat = "") {
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const store = new MessageStore(db);
-  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat) });
+  const app = createApp({ ...setup.appDependencies, outboxHandler: outbox, seatMessages: store, settingsStore: settingsWith(operatorSeat) });
   const send = (path: string, session: string | null, body?: unknown) => app.request(path, {
     method: "POST",
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },

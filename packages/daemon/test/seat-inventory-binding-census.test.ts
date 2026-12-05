@@ -12,6 +12,7 @@ const inventoryNames = [
   "sessionClaudeConfigDir", "startupCompletedAt", "bindingAttachmentType", "bindingId", "bindingTmuxPane", "bindingTerminalAddress",
 ];
 const portNames = [
+  "restoreSpecVersion", "restoreRig", "restoreSeatIdentity",
   "sharesConnectionWith", "inSnapshot", "activitySamplingSeats", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
   "restoreEvents", "restartResults", "orientedSeats", "latestStartupFailure", "latestHeldEvent", "restoreReceiptsAfter", "latestSessionCodeMode",
   "latestSessionClaudeConfigDir", "nodeIdOf", "seatOfNode", "nodeIdsOfRig", "binding", "startupContext", "seatRecordColumns", "recentEvents", "edgesOf",

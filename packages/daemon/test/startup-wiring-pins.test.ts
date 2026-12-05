@@ -370,7 +370,7 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
     registry.registerSession(bare.id, mintSessionName("verify-sec@of270wire"));
 
     const launch = priv<(s: string) => unknown>(deps.runtimeAdapters!["pi"], "modelOverridesFor");
-    const resume = priv<(s: string) => unknown>(priv(priv(deps.restoreOrchestrator, "piResume"), "options"), "modelOverridesFor");
+    const resume = priv<(s: string) => unknown>(priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options"), "modelOverridesFor");
     expect(launch, "PiRuntimeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
     expect(resume, "PiResumeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
     for (const [name, lookup] of [["launch adapter", launch], ["resume adapter", resume]] as const) {
@@ -394,7 +394,7 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
     registry.registerSession(bare.id, mintSessionName("verify-sec@of279wire"));
 
     const launchOptions = deps.runtimeAdapters!["pi"];
-    const resumeOptions = priv(priv(deps.restoreOrchestrator, "piResume"), "options");
+    const resumeOptions = priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options");
     const dirs = [["launch adapter", priv<() => unknown>(launchOptions, "operatorLoginDirFor")], ["resume adapter", priv<() => unknown>(resumeOptions, "operatorLoginDirFor")]] as const;
     const links = [["launch adapter", priv<(s: string) => unknown>(launchOptions, "linkOperatorModelsFor")], ["resume adapter", priv<(s: string) => unknown>(resumeOptions, "linkOperatorModelsFor")]] as const;
     const saved = process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR;

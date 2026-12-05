@@ -131,7 +131,35 @@ export interface RunningTranscriptCapture {
   sessionName: SessionName;
 }
 
+/** Facts a restore rechecks after awaiting the pane; null fields retain their stored meaning. */
+export interface RestoreSession {
+  nodeId: NodeId;
+  sessionName: SessionName;
+  status: string;
+  resumeToken: string | null;
+}
+
+export interface LatestRestoreSession {
+  sessionName: SessionName;
+  resumeType: string | null;
+  resumeToken: string | null;
+  resumeProvenance: string | null;
+  resumeRotatedFrom: string | null;
+  resumeRotatedProcess: string | null;
+  resumeLaunchProcess: string | null;
+}
+
 export interface SessionRecords {
+  /** The bound terminal name for restore, or null if no name is bound. */
+  restoreBindingName(seat: NodeId): SessionName | null;
+  /** Exact session, read now, or null when removed. */
+  restoreSession(id: string): RestoreSession | null;
+  /** Latest session identity by creation time, with descending id breaking ties. */
+  latestRestoreIdentity(seat: NodeId): { id: string; sessionName: SessionName; status: string } | null;
+  /** The session's exact recorded resume type and token, or null if absent. */
+  restoreResume(id: string): { resumeType: string | null; resumeToken: string | null } | null;
+  /** Latest session's resume facts by creation time, with descending id breaking ties. */
+  latestRestoreSession(seat: NodeId): LatestRestoreSession | null;
   /**
    * Running newest sessions attached to a tmux or hc binding, for transcript resumption.
    * Results are unordered; callers must not rely on their order.
@@ -300,6 +328,11 @@ export class SessionRecordsUnavailableError extends Error {
 
 /** The honest "no port" value: it answers nothing and writes nothing. It shares every connection only because it uses none. */
 export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
+  restoreBindingName: () => { throw new SessionRecordsUnavailableError("restoreBindingName"); },
+  restoreSession: () => { throw new SessionRecordsUnavailableError("restoreSession"); },
+  latestRestoreIdentity: () => { throw new SessionRecordsUnavailableError("latestRestoreIdentity"); },
+  restoreResume: () => { throw new SessionRecordsUnavailableError("restoreResume"); },
+  latestRestoreSession: () => { throw new SessionRecordsUnavailableError("latestRestoreSession"); },
   claimedSessions: () => { throw new SessionRecordsUnavailableError("claimedSessions"); },
   rigsWithLatestRunningSessions: () => { throw new SessionRecordsUnavailableError("rigsWithLatestRunningSessions"); },
   runningTranscriptCaptures: () => { throw new SessionRecordsUnavailableError("runningTranscriptCaptures"); },

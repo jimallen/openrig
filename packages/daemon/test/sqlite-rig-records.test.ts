@@ -355,9 +355,9 @@ describe("createApp: the same-connection guard on rigRecords (U12a-2, verify-scr
     const other = fresh();
     opened.push(own);
     const setup = createTestApp(own);
-    expect(() => createApp({ ...setup, rigRecords: other.records })).toThrow("createApp: rigRecords must share the same db handle");
-    expect(() => createApp({ ...setup })).not.toThrow();
-    expect(() => createApp({ ...setup, rigRecords: undefined })).not.toThrow();
+    expect(() => createApp({ ...setup.appDependencies, rigRecords: other.records })).toThrow("createApp: rigRecords must share the same db handle");
+    expect(() => createApp({ ...setup.appDependencies })).not.toThrow();
+    expect(() => createApp({ ...setup.appDependencies, rigRecords: undefined })).not.toThrow();
   });
 });
 

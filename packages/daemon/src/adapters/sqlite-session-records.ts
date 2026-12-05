@@ -10,7 +10,7 @@ import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
-import type { ClaimedSession, FallbackSession, MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, SessionOwner, SessionRecords } from "../domain/session-records.js";
+import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, RestoreSession, SessionOwner, SessionRecords } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
@@ -157,6 +157,30 @@ function callerFrame(stack: string | undefined): string {
 }
 
 export class SqliteSessionRecords implements SessionRecords {
+  restoreBindingName(seat: NodeId): SessionName | null {
+    return (this.db.prepare("SELECT tmux_session FROM bindings WHERE node_id = ?").get(seat) as { tmux_session: SessionName | null } | undefined)?.tmux_session ?? null;
+  }
+  restoreSession(id: string): RestoreSession | null {
+    return this.db.prepare("SELECT node_id AS nodeId, session_name AS sessionName, status, resume_token AS resumeToken FROM sessions WHERE id = ?")
+      .get(id) as RestoreSession | undefined ?? null;
+  }
+
+  latestRestoreIdentity(seat: NodeId): { id: string; sessionName: SessionName; status: string } | null {
+    return this.db.prepare("SELECT id, session_name AS sessionName, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+      .get(seat) as { id: string; sessionName: SessionName; status: string } | undefined ?? null;
+  }
+
+  restoreResume(id: string): { resumeType: string | null; resumeToken: string | null } | null {
+    return this.db.prepare("SELECT resume_type AS resumeType, resume_token AS resumeToken FROM sessions WHERE id = ?")
+      .get(id) as { resumeType: string | null; resumeToken: string | null } | undefined ?? null;
+  }
+
+  latestRestoreSession(seat: NodeId): LatestRestoreSession | null {
+    return this.db.prepare(`SELECT session_name AS sessionName,
+      resume_type AS resumeType, resume_token AS resumeToken, resume_provenance AS resumeProvenance,
+      resume_rotated_from AS resumeRotatedFrom, resume_rotated_process AS resumeRotatedProcess,
+      resume_launch_process AS resumeLaunchProcess FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`).get(seat) as LatestRestoreSession | undefined ?? null;
+  }
   statusOfSession(id: string): string | undefined {
     return (this.db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: string } | undefined)?.status;
   }

@@ -11,7 +11,7 @@ it("the real daemon restore-check reads startup facts from its own store", async
   const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: (cmd) => cmd.includes("has-session") ? Promise.reject(new Error("can't find session")) : Promise.resolve("") });
   try {
     const rig = daemon.deps.rigRepo.createRig("bundle-wiring");
-    expect(daemon.deps.restoreOrchestrator.startupStore.rigNames.nameOf(rig.id)).toBe("bundle-wiring");
+    expect(daemon.deps.restoreOrchestrator.orchestrator.startupStore.rigNames.nameOf(rig.id)).toBe("bundle-wiring");
     const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("seat"), { runtime: "claude-code" });
     daemon.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("seat@bundle-wiring"));
@@ -24,7 +24,7 @@ it("the real daemon restore-check reads startup facts from its own store", async
       activeSessionIdByNode: Object.fromEntries(sessions.map((entry) => [entry.nodeId, entry.id])),
     });
     const inventory = vi.spyOn(daemon.deps.seatInventory, "ofRig");
-    const read = vi.spyOn(daemon.deps.restoreOrchestrator.startupStore.startupRecords, "launchContext");
+    const read = vi.spyOn(daemon.deps.restoreOrchestrator.orchestrator.startupStore.startupRecords, "launchContext");
     const res = await daemon.app.request("/api/restore-check?rig=bundle-wiring&fresh=seat&noQueue=true&noHooks=true");
     expect(res.status).toBe(200);
     expect(inventory).toHaveBeenCalledWith(rig.id);

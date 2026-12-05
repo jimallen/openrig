@@ -1,6 +1,5 @@
 import type { SeatEffortReads } from "./seat/seat-reader.js";
 import { isRetiredRuntime } from "./runtime.js";
-import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -10,11 +9,12 @@ import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence } from "./seat-effort.js";
-import { readSeatMcpServers } from "./seat-mcp-servers.js";
+import type { SeatMcpSelection } from "./provider/codex/codex-mcp-servers.js";
 import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { guardedReadOpsFrom } from "./credential-file.js";
 import { join } from "node:path";
-import type Database from "better-sqlite3";
+import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
+import type { StartupInput, StartupResult } from "./startup-orchestrator.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { resolvePermissionPolicyAttachment } from "./permission-policy/policy-ref.js";
@@ -27,7 +27,6 @@ import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { LaunchLineObservation } from "./launch-line-observation.js";
 import type { ClaudeSeatResume, CodexSeatResume, PiSeatResume } from "./seat-resume-ports.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
@@ -40,11 +39,9 @@ import type { Snapshot, SnapshotData, NodeStartupSnapshot } from "./snapshot-rep
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-drift.js";
 import { projectRereadSkills, readSnapshotStartupCopy, skillsAfterLaunch, specSourceUntrusted, startupFromSnapshotId, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import { asReplayContext, decideListedFreshSeat, startupToValidateForSeat } from "./fresh-seat-restore-decision.js";
-import { writeStartupContext } from "./startup-orchestrator.js";
 import type { AppliedLaunchObservationWriter } from "./applied-launch-observation-store.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { validatePreRestore, startupInputFindings, type FreshSeatStartupOverride } from "./restore-preconditions.js";
@@ -95,9 +92,7 @@ import { rigAdviceHandle } from "./rig-ref.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
-import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
-import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -173,29 +168,22 @@ export interface NarrowLaunchResult {
   };
 }
 
-interface RestoreOrchestratorDeps {
+export interface RestoreOrchestratorDeps {
+  startupLaunch: { start(input: StartupInput): Promise<StartupResult> };
+  startupContext: SeatStartupContextWriter;
+  paneIdentity: SeatPaneIdentity;
+  seatMcpSelection: { selection(node: NodeId): SeatMcpSelection };
+  restoreSeatFacts: Pick<import("./seat/seat-inventory-facts.js").SeatInventoryFacts, "restoreSpecVersion" | "restoreRig" | "restoreSeatIdentity">;
+  restoreStartupContext: Pick<SeatStartupRecords, "hasContext">;
   seatEffortReads: SeatEffortReads;
-  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
-  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
-  seatHistory: SeatHistory;
-  seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
   notifyHeldSeats?: (rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => void | Promise<void>;
-  /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to every StartupOrchestrator a restore builds (and so to its SessionTransport). */
-  outboxPorts: OutboxPorts;
-  /** workspaces-pocg.17 (the seam oa25b measured: 52 tests pay RESUME_SETTLE_MS in real time through the StartupOrchestrator a restore builds): handed on to it; its own
-   *  default when absent. */
-  startupSleep?: (ms: number) => Promise<void>;
-  /** The daemon's settings, for the startup orchestrator a restore builds (the readiness window); DEFAULT_SETTINGS when absent
-   *  (workspaces-6ul). */
-  settings?: SettingsReader;
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
-  db: Database.Database;
-  /** Generation-scoped launch evidence, on this orchestrator's connection. */
+  /** Generation-scoped launch evidence for resumed seats. */
   launchObservations: AppliedLaunchObservationWriter;
-  /** The seat's native permission decisions (workspaces-pocg.15.4): handed in and passed on to the StartupOrchestrator a restore builds, never built from a database handle in the domain. */
+  /** The seat's native permission decisions for a resume. */
   nativePermissions: NativePermissionStore;
   continuityStates: ContinuityStates;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
@@ -210,8 +198,6 @@ interface RestoreOrchestratorDeps {
   checkpointStore: CheckpointStore;
   nodeLauncher: NodeLauncher;
   tmuxAdapter: SeatTerminalSurface;
-  /** workspaces-sgoa: whether a seat's launch line is still pending in its shell (the host implements it). Absent: never told. */
-  launchLines?: LaunchLineObservation;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
   claudeResume: ClaudeSeatResume;
@@ -245,9 +231,12 @@ type RestoreSeatOpts = {
 };
 
 export class RestoreOrchestrator {
-  private readonly personaLaunchWriter: RestoreOrchestratorDeps["personaLaunchWriter"];
-  private readonly personaDeliveryEvidence: RestoreOrchestratorDeps["personaDeliveryEvidence"];
-  readonly db: Database.Database;
+  private readonly startupLaunch: RestoreOrchestratorDeps["startupLaunch"];
+  private readonly startupContext: SeatStartupContextWriter;
+  private readonly paneIdentity: SeatPaneIdentity;
+  private readonly seatMcpSelection: RestoreOrchestratorDeps["seatMcpSelection"];
+  private readonly restoreSeatFacts: RestoreOrchestratorDeps["restoreSeatFacts"];
+  private readonly restoreStartupContext: RestoreOrchestratorDeps["restoreStartupContext"];
   private readonly nativePermissions: NativePermissionStore;
   private readonly continuityStates: ContinuityStates;
   readonly startupStore: StartupReadPorts;
@@ -263,7 +252,6 @@ export class RestoreOrchestrator {
   private nodeLauncher: NodeLauncher;
   private tmuxAdapter: SeatTerminalSurface;
   private host: Pick<HostEnvironment, "hostKind">;
-  private launchLines: LaunchLineObservation | undefined;
   private claudeResume: ClaudeSeatResume;
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
@@ -272,11 +260,6 @@ export class RestoreOrchestrator {
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
   private listProcesses: NativeProcessLister | undefined;
-  private readonly seatHistory: SeatHistory;
-  private readonly seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
-  private readonly outboxPorts: OutboxPorts;
-  private readonly startupSleep: ((ms: number) => Promise<void>) | undefined;
-  private readonly settings: SettingsReader | undefined;
   private seatStartupSource: SeatStartupSpecReader | null;
   private appliedLaunchStore: AppliedLaunchObservationWriter;
 
@@ -286,43 +269,18 @@ export class RestoreOrchestrator {
   private readonly seatEffortReads: SeatEffortReads;
 
   constructor(deps: RestoreOrchestratorDeps) {
-    if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
-    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+    this.startupLaunch = deps.startupLaunch;
+    this.startupContext = deps.startupContext;
+    this.paneIdentity = deps.paneIdentity;
+    this.seatMcpSelection = deps.seatMcpSelection;
+    this.restoreSeatFacts = deps.restoreSeatFacts;
+    this.restoreStartupContext = deps.restoreStartupContext;
     this.seatEffortReads = deps.seatEffortReads;
-    this.personaLaunchWriter = deps.personaLaunchWriter;
-    this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
     this.continuityStates = deps.continuityStates;
     this.startupStore = deps.startupStore;
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
-    this.settings = deps.settings;
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
-    }
-    if (!deps.nativePermissions.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
-    }
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
-    }
-    if (deps.db !== deps.eventBus.db) {
-      throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
-    }
-    if (!deps.snapshotRepo.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
-    }
-    if (!deps.checkpointStore.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
-    }
-    if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) {
-      throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
-    }
-    if (deps.db !== deps.nodeLauncher.db) {
-      throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
-    }
-
-    this.db = deps.db;
     this.nativePermissions = deps.nativePermissions;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
@@ -333,7 +291,6 @@ export class RestoreOrchestrator {
     this.nodeLauncher = deps.nodeLauncher;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
-    this.launchLines = deps.launchLines;
     this.claudeResume = deps.claudeResume;
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
@@ -342,14 +299,8 @@ export class RestoreOrchestrator {
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
     this.listProcesses = deps.listProcesses;
-    assertOutboxPortsShare(deps.db, deps.outboxPorts, "RestoreOrchestrator");   // checked here, not at the first restore that builds a StartupOrchestrator
-    this.seatHistory = deps.seatHistory;
-    this.seatInventoryFacts = deps.seatInventoryFacts;
-    this.outboxPorts = deps.outboxPorts;
     this.notifyHeldSeats = deps.notifyHeldSeats;
-    this.startupSleep = deps.startupSleep;
     this.seatStartupSource = deps.seatStartupSource ?? null;
-    if (!deps.launchObservations.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
     this.appliedLaunchStore = deps.launchObservations;
   }
 
@@ -1284,7 +1235,7 @@ export class RestoreOrchestrator {
       // a `rig launch` target has no pre-restore validation, so this is where it is refused.
       // Review F4: a copy pre-restore validation chose is replayed exactly; if its snapshot is gone the seat is refused.
       const carried = opts?.preValidatedCopies?.get(node.logicalId);
-      if (carried && !this.db.prepare("SELECT 1 FROM snapshots WHERE id = ?").get(carried.snapshotId)) {
+      if (carried && !this.snapshotRepo.hasSnapshot(carried.snapshotId)) {
         this.restoreNodeState(nodeId, priorState);
         // Re-check G3: the pre-validation warning said this seat replays that copy; it does not.
         const said = carried.warning ? warnings?.indexOf(carried.warning) ?? -1 : -1;
@@ -1294,7 +1245,7 @@ export class RestoreOrchestrator {
         const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
         const next = now
           ? `To start it from the newest snapshot copy that can be used now (snapshot ${now.snapshotId}, ${now.kind}, taken ${now.createdAt}): rig seat launch ${quote(`${node.logicalId}@${rigName}`)} --fresh --startup-from snapshot:${now.snapshotId} --reason "<why>".${unreadableSnapshotsNote(now)}`
-          : noUsableCopyRemedy({ scope: "seat", rigName, logicalId: node.logicalId, specRecorded: !!this.rigRepo.getRigSpecSource(rigId), ownRow: this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(nodeId) !== undefined, ...(specSourceUntrusted(this.seatStartupSource, rigId) ? { specUntrusted: { rigId } } : {}) });
+          : noUsableCopyRemedy({ scope: "seat", rigName, logicalId: node.logicalId, specRecorded: !!this.rigRepo.getRigSpecSource(rigId), ownRow: this.restoreStartupContext.hasContext(nodeId), ...(specSourceUntrusted(this.seatStartupSource, rigId) ? { specUntrusted: { rigId } } : {}) });
         return { nodeId, logicalId: node.logicalId, status: "failed", error: `Fresh start refused: ${node.logicalId}: snapshot ${carried.snapshotId}, whose copy of its startup files this restore checked before it started, was removed before the seat's launch, so restore does not choose another copy unchecked. ${next} No session was started.` };
       }
       const pick: SeatStartupForRestore = carried
@@ -1343,10 +1294,9 @@ export class RestoreOrchestrator {
         for (const warning of decided.context.sourceWarnings) warnings?.push(`Restore: ${node.logicalId}: ${warning}`);
         const source = decided.context.source;
         if (source.kind === "spec") {
-          const previous = this.db.prepare("SELECT resolved_spec_version AS version FROM nodes WHERE id = ?").get(nodeId) as { version: string | null } | undefined;
           startupReport = {
             kind: "spec", specSource: source.specSource, specPath: source.specPath,
-            previousSpecVersion: previous?.version ?? null, specVersion: decided.context.resolvedSpec?.version ?? "",
+            previousSpecVersion: this.restoreSeatFacts.restoreSpecVersion(nodeId), specVersion: decided.context.resolvedSpec?.version ?? "",
           };
         } else if (source.kind === "snapshot") {
           startupReport = { kind: "snapshot", reason: "requested", snapshotId: source.snapshotId };
@@ -1855,14 +1805,9 @@ export class RestoreOrchestrator {
           };
 
           try {
-            const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ launchObservations: this.appliedLaunchStore, seatInventoryFacts: this.seatInventoryFacts, seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, rigRepo: this.rigRepo, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
-              personaLaunchWriter: this.personaLaunchWriter, personaDeliveryEvidence: this.personaDeliveryEvidence,
-              outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
-              ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;
-            const startupResult = await startupOrch.startNode({
+            const startupResult = await this.startupLaunch.start({
               rigId,
               nodeId: node.id,
               sessionId: launchResult.session.id,
@@ -1887,7 +1832,7 @@ export class RestoreOrchestrator {
             const tailField = startupPaneTail ? { paneTail: startupPaneTail } : {};
             if (!replayContained && (startupResult.ok || startupResult.startupStatus === "attention_required")) {
               try {
-                writeStartupContext(this.db, {
+                this.startupContext.record({
                   nodeId: node.id, entries: plan.entries, resolvedStartupFiles: filteredFiles, startupActions: sourceActions,
                   runtime: adapter.runtime, ...(fresh?.provenance ? { provenance: fresh.provenance } : {}),
                 });
@@ -2017,8 +1962,7 @@ export class RestoreOrchestrator {
     sessionId?: string,
     managedClaudeResume = false,
   ): Promise<RestoreNodeResult> {
-    const identity = await rebindAndVerifyPaneIdentity({
-      db: this.db,
+    const identity = await this.paneIdentity.rebindAndVerify({
       sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
@@ -2034,10 +1978,8 @@ export class RestoreOrchestrator {
       if (!managedClaudeResume || !sessionId) return;
       // The join awaits native observations. Only the exact launched row, still
       // current and running, owns this readiness write after those awaits.
-      const current = this.db.prepare(
-        "SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-      ).get(node.id) as { id: string; session_name: SessionName; status: string } | undefined;
-      if (current?.id === sessionId && current.session_name === sessionName && current.status === "running") {
+      const current = this.sessionRecords.latestRestoreIdentity(node.id);
+      if (current?.id === sessionId && current.sessionName === sessionName && current.status === "running") {
         this.sessionRecords.transitionStartup(sessionId, "attention_required");
       }
     };
@@ -2056,9 +1998,8 @@ export class RestoreOrchestrator {
       && classifyPaneRuntimeMatch(identity.command, node.runtime) === "mismatch"
       && isShellForeground(identity.command?.trim().toLowerCase() ?? "");
     if ((node.runtime === "codex" || provedClaudeWrapper || managedClaudeResume) && sessionId && resumeToken) {
-      const current = this.db.prepare("SELECT node_id, session_name, status, resume_token FROM sessions WHERE id = ?").get(sessionId) as
-        { node_id: NodeId; session_name: SessionName; status: string; resume_token: string | null } | undefined;
-      const sameSession = current?.node_id === node.id && current.session_name === sessionName && current.status === "running";
+      const current = this.sessionRecords.restoreSession(sessionId);
+      const sameSession = current?.nodeId === node.id && current.sessionName === sessionName && current.status === "running";
       // Startup already retained the managed token. Recheck after the awaited
       // join; a hook/operator may have changed it meanwhile. Never backfill here.
       const fillable = observedResumeTokenToWrite(node.runtime, resumeToken);
@@ -2066,10 +2007,10 @@ export class RestoreOrchestrator {
         ? this.sessionRecords.resumeTokenMatches(sessionId, "claude_id", resumeToken)
           // Claude continued the resumed conversation under a new id (its hook said so).
           || this.sessionRecords.claudeResumeRotatedFrom(sessionId, resumeToken)
-        : current.resume_token === resumeToken
+        : current.resumeToken === resumeToken
           || (node.runtime === "claude-code" && this.sessionRecords.claudeResumeRotatedFrom(sessionId, resumeToken))
           // OF-75: the token is checked against the runtime's format before it fills the empty slot.
-          || (!current.resume_token && fillable !== null && this.sessionRecords.writeResumeToken(sessionId, node.runtime === "codex" ? "codex_id" : "claude_id", fillable, "scrape").written));
+          || (!current.resumeToken && fillable !== null && this.sessionRecords.writeResumeToken(sessionId, node.runtime === "codex" ? "codex_id" : "claude_id", fillable, "scrape").written));
       if (!retained) {
         markManagedResumeAttention();
         // Overwrites the stored observation's verdict and reason only; a seat with no observation gets none invented (the port's noop).
@@ -2087,11 +2028,9 @@ export class RestoreOrchestrator {
     resumeToken: string | null,
   ): boolean {
     if (!resumeType || !resumeToken) return false;
-    const row = this.db.prepare("SELECT resume_type, resume_token FROM sessions WHERE id = ?").get(sessionId) as
-      | { resume_type: string | null; resume_token: string | null }
-      | undefined;
-    if (!row?.resume_type || !row.resume_token) return false;
-    return row.resume_type === resumeType && row.resume_token === resumeToken;
+    const row = this.sessionRecords.restoreResume(sessionId);
+    if (!row?.resumeType || !row.resumeToken) return false;
+    return row.resumeType === resumeType && row.resumeToken === resumeToken;
   }
 
   /**
@@ -2182,8 +2121,8 @@ export class RestoreOrchestrator {
     | { kind: "attention_required"; message: string; evidence?: string }
   > {
     const launchGeneration = this.sessionRecords.currentTenureOf(nodeId)?.generationUuid;
-    const node = this.db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(nodeId) as { rig_id: RigId } | undefined;
-    const nonInterruptive = node ? this.rigRepo.getRigNonInterruptive(node.rig_id) : false;
+    const nodeRig = this.restoreSeatFacts.restoreRig(nodeId);
+    const nonInterruptive = nodeRig !== null ? this.rigRepo.getRigNonInterruptive(nodeRig) : false;
     let kernelAuthority = false;
     let teamPermissionDefault = false;
     let permissionMode: string | undefined;
@@ -2235,7 +2174,7 @@ export class RestoreOrchestrator {
       // A seat with a switched-on Codex MCP server gets the full tail plus its selection; every other seat keeps
       // the exact call shape. launchOverride keeps kernelAuthority and teamPermissionDefault exclusive, so the
       // full tail equals launchTail's precedence (the same reasoning as the Claude remote_control tail above).
-      const mcp = readSeatMcpServers(this.db, nodeId);
+      const mcp = this.seatMcpSelection.selection(nodeId);
       const result = mcp.ok && mcp.servers.length === 0
         ? await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model, ...launchTail)
         : await this.codexResume.resume(sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model,
@@ -2372,25 +2311,22 @@ export class RestoreOrchestrator {
     }
 
     // Resolve canonical session name for this node so we can probe tmux/pane.
-    const bindingRow = this.db.prepare(
-      "SELECT tmux_session FROM bindings WHERE node_id = ?"
-    ).get(nodeId) as { tmux_session: SessionName | null } | undefined;
-    const sessionName = bindingRow?.tmux_session ?? null;
+    const sessionName = this.sessionRecords.restoreBindingName(nodeId);
     if (!sessionName) {
       return { ok: false, code: "tmux_session_missing", detail: "No tmux session bound for this node." };
     }
 
-    const sessRow = this.db.prepare(
-      "SELECT session_name, resume_type, resume_token, resume_provenance, resume_rotated_from, resume_rotated_process, resume_launch_process FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-    ).get(nodeId) as { session_name: SessionName; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null } | undefined;
-    if (!sessRow || sessRow.session_name !== sessionName) {
+    const sessRow = this.sessionRecords.latestRestoreSession(nodeId);
+    if (!sessRow || sessRow.sessionName !== sessionName) {
       return { ok: false, code: "binding_mismatch", detail: `Canonical binding ${sessionName} does not match the latest session row.` };
     }
-    const expectedResumeToken = sessRow.resume_token;
-    // The one alternative argv may carry: the token OpenRig launched this row to resume, when the
-    // first hook after that launch recorded Claude continuing it as the stored token (#1077), and
-    // only in the process that sent that hook.
-    const rotation = sessRow.resume_type === "claude_id" ? claudeResumeRotation(sessRow) : null;
+    const expectedResumeToken = sessRow.resumeToken;
+    // Preserve the recorded rotation proof fields used by the existing verifier.
+    const rotation = sessRow.resumeType === "claude_id" ? claudeResumeRotation({
+      resume_token: sessRow.resumeToken, resume_provenance: sessRow.resumeProvenance,
+      resume_rotated_from: sessRow.resumeRotatedFrom, resume_rotated_process: sessRow.resumeRotatedProcess,
+      resume_launch_process: sessRow.resumeLaunchProcess,
+    }) : null;
     if (!expectedResumeToken) {
       return { ok: false, code: "resume_token_not_used", detail: "No resume token recorded on the latest session row." };
     }
@@ -2413,18 +2349,15 @@ export class RestoreOrchestrator {
 
     // Resolve runtime and prove exact native-token process lineage. Executable
     // basename alone is never sufficient for no-input recovery.
-    const nodeRow = this.db.prepare(
-      "SELECT runtime, logical_id FROM nodes WHERE id = ?"
-    ).get(nodeId) as { runtime: string | null; logical_id: LogicalId } | undefined;
+    const nodeRow = this.restoreSeatFacts.restoreSeatIdentity(nodeId);
     const runtime = nodeRow?.runtime ?? null;
     if (!nodeRow) return { ok: false, code: "node_not_found", detail: `Node ${nodeId} no longer exists.` };
     // One exact-lineage check per process, accepting the stored token or the recorded rotation.
-    const identity = await rebindAndVerifyPaneIdentity({
-      db: this.db,
+    const identity = await this.paneIdentity.rebindAndVerify({
       sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
-      seat: seatId(rigId, nodeRow.logical_id),
+      seat: seatId(rigId, nodeRow.logicalId),
       nodeId,
       sessionName,
       runtime,

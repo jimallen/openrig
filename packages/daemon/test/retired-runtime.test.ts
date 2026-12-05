@@ -68,7 +68,7 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
       const snapshot = daemon.deps.snapshotRepo.createSnapshot(current.rig.id, "auto-pre-down", {
         rig: current.rig, nodes: current.nodes, edges: current.edges, sessions: [], checkpoints: {},
       });
-      const outcome = await daemon.deps.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
+      const outcome = await daemon.deps.restoreOrchestrator.orchestrator.restore(snapshot.id, { adapters: {} });
       expect(JSON.stringify(outcome)).toMatch(/unsupported.*pda|pda.*unsupported/i);
       expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-legacy'").get()).toEqual({ count: 0 });
       expect(daemon.db.prepare("SELECT pda_binding FROM nodes WHERE id = 'node-legacy'").get()).toEqual({ pda_binding: '{"agent":"legacy"}' });

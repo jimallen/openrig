@@ -131,6 +131,12 @@ export interface ActivitySamplingSeat {
 }
 
 export interface SeatInventoryFacts {
+  /** The stored version used by a restore report, or null when absent or unknown. */
+  restoreSpecVersion(node: NodeId): string | null;
+  /** The rig to which this stored seat belongs, or null if the seat was removed. */
+  restoreRig(node: NodeId): RigId | null;
+  /** The seat's saved runtime and logical identity, or null if the seat was removed. */
+  restoreSeatIdentity(node: NodeId): { runtime: string | null; logicalId: LogicalId } | null;
   /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is. */
   sharesConnectionWith(handle: unknown): boolean;
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */

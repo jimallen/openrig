@@ -132,7 +132,7 @@ describe("Restore check routes", () => {
 
     db = createFullTestDb();
     const setup = createTestApp(db, { tmux: mockTmuxAdapterProbing("absent") });
-    app = createApp(setup);
+    app = createApp(setup.appDependencies);
     rigRepo = setup.rigRepo;
     sessionRegistry = setup.sessionRegistry;
     snapshotRepo = setup.snapshotRepo;
@@ -240,7 +240,7 @@ describe("Restore check routes", () => {
     // seat is live in the tmux double (default double: session absent).
     const liveTmux = mockTmuxAdapterProbing("present");
     const liveSetup = createTestApp(db, { tmux: liveTmux });
-    const liveApp = createApp(liveSetup);
+    const liveApp = createApp(liveSetup.appDependencies);
     const selection = vi.spyOn(liveSetup.snapshotRepo, "selectRestoreUsable");
     try {
       expect((await liveApp.request(`/api/rigs/${rig.id}/status`)).status).toBe(200);

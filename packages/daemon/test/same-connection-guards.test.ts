@@ -1,3 +1,4 @@
+import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
@@ -81,7 +82,6 @@ import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
-import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -213,7 +213,7 @@ interface Row {
 
 const ROWS: Row[] = [
   { site: "domain/package-install-service.ts", text: "PackageInstallService: installRepo must share the same db handle",
-    act: (db, other) => new PackageInstallService({ ...createTestApp(db), packageRepo: createTestApp(other).packageRepo }) },
+    act: (db, other) => new PackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
   { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
     act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ db, identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
@@ -393,8 +393,8 @@ const ROWS: Row[] = [
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
     act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
-  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
+  { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
+    act: (db, other) => composeRestoreOrchestrator(partial<RestoreCompositionDeps>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })).orchestrator },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: projectionManifest must share the same db handle",
     act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
@@ -416,13 +416,13 @@ const ROWS: Row[] = [
   // workspaces-yn3o.2: the orchestrators no longer build a RigRepository from their handle; each takes one and refuses one on another connection.
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: launchObservations must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
-  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: launchObservations must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
+  { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: launchObservations must share the same db handle",
+    act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), launchObservations: on(other).launchObservations, outboxPorts: testOutboxPorts(db),
-      startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}),
+      startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
       snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      nodeLauncher: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["nodeLauncher"]>({ db }),
-    }))) },
+      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ db }),
+    }))).orchestrator },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), rigRepo: on(other).rigRepo })) },
   { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: runtimeVerifier must share the same db handle",
@@ -468,20 +468,20 @@ const ROWS: Row[] = [
 
   // ---- rig records, teardown, snapshot and restore ----
   ...(["rigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
-    site: "domain/restore-orchestrator.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
-    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
-      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] }))),
+    site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
+    act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] }))).orchestrator,
   })),
-  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
-      ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
+  { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
+    act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
   { site: "domain/rig-teardown.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
     act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
-  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
-    act: (db, other) => new RestoreOrchestrator(withSeatEffortReads(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) }))) },
+  { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
+    act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) }))).orchestrator },
   ...(["rigRepo", "sessionRegistry", "eventBus", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
@@ -583,43 +583,43 @@ const ROWS: Row[] = [
 
   // ---- createApp ----
   { site: "server.ts", text: "createApp: pendingRenewals must share the same db handle",
-    act: (db, other) => createApp({ ...createTestApp(db), pendingRenewals: new SqlitePendingRenewal(other) }) },
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, pendingRenewals: new SqlitePendingRenewal(other) }) },
   { site: "server.ts", text: "createApp: pendingRenewalRunner must use the pendingRenewals store",
-    act: (db, other) => createApp({ ...createTestApp(db), pendingRenewals: new SqlitePendingRenewal(db), pendingRenewalRunner: new PendingRenewalRunner(new SqlitePendingRenewal(other), () => Promise.resolve(null)) }) },
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, pendingRenewals: new SqlitePendingRenewal(db), pendingRenewalRunner: new PendingRenewalRunner(new SqlitePendingRenewal(other), () => Promise.resolve(null)) }) },
   ...(["snapshotRepo", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
-    act: (db, other) => createApp({ ...createTestApp(db), [member]: on(other)[member] }),
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, [member]: on(other)[member] }),
   })),
   // workspaces-yn3o.1: these compared each member's handle with rigRepo.db; they ask the repository now. The member is the test app's own, on the other database.
   ...(["eventBus", "sessionRegistry"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: rigRepo and ${member} must share the same db handle`,
-    act: (db, other) => createApp({ ...createTestApp(db), [member]: createTestApp(other)[member] }),
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, [member]: createTestApp(other).appDependencies[member] }),
   })),
   ...(["snapshotCapture", "restoreOrchestrator", "rigSpecExporter", "rigSpecPreflight", "rigInstantiator", "packageRepo", "installRepo", "bootstrapRepo",
     "sessionReconciler", "psProjectionService", "teardownOrchestrator", "podInstantiator"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
-    act: (db, other) => createApp({ ...createTestApp(db), [member]: createTestApp(other)[member] }),
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, [member]: createTestApp(other).appDependencies[member] }),
   })),
   { site: "server.ts", text: "createApp: attentionBoard and queueRepo must share the same db handle",
-    act: (db, other) => createApp({ ...createTestApp(db), attentionBoard: new SqliteAttentionBoard(other) }) },
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, attentionBoard: new SqliteAttentionBoard(other) }) },
   { site: "server.ts", text: "createApp: deliveryGuard and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      return createApp({ ...createTestApp(db, { tmux }), outboxHandler: new OutboxHandler(other) });
+      return createApp({ ...createTestApp(db, { tmux }).appDependencies, outboxHandler: new OutboxHandler(other) });
     } },
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const sessionTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
-      return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
+      return createApp({ ...createTestApp(db, { tmux }).appDependencies, sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },  // workspaces-pocg.9.11: a seat-message lane and a queued-message reader on another connection from the outbox (route behaviour at base:
   // create-app-message-lane-outbox-connection.test.ts).
   { site: "server.ts", text: "createApp: seatMessages and outboxHandler must share the same db handle",
-    act: (db, other) => createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(other) }) },
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(other) }) },
   { site: "server.ts", text: "createApp: queuedMessages and outboxHandler must share the same db handle",
-    act: (db, other) => createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(other) }) },
+    act: (db, other) => createApp({ ...createTestApp(db).appDependencies, outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(other) }) },
 ];
 
 /**

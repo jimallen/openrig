@@ -32,7 +32,7 @@ import type { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js
 import type { TmuxAdapter } from "./adapters/tmux.js";
 import type { SnapshotCapture } from "./domain/snapshot-capture.js";
 import type { SnapshotRepository } from "./domain/snapshot-repository.js";
-import type { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
+import type { ComposedRestore } from "./adapters/sqlite-restore-composition.js";
 import type { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import type { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import type { RigInstantiator, PodRigInstantiator } from "./domain/rigspec-instantiator.js";
@@ -251,7 +251,7 @@ export interface AppDeps {
   snapshotRepo: SnapshotRepository;
   /** Slice-04 OPR.0.5.0.4: the provider read-model/precheck/switch service. Routes 503 honestly if absent. */
   providerService?: ProviderService;
-  restoreOrchestrator: RestoreOrchestrator;
+  restoreOrchestrator: ComposedRestore;
   // OPR.0.4.3.20 FR-4 — for refresh-before-serialize on the manual snapshot route.
   resumeMetadataRefresher?: import("./domain/resume-metadata-refresher.js").ResumeMetadataRefresher;
   rigSpecExporter: RigSpecExporter;
@@ -625,7 +625,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
   }
   // The timer uses the same service composition as the route, but its final-check callback never crosses HTTP.
-  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.startupStore } as Record<string, unknown>)[key] };
+  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
   deps.pendingRenewalRunner?.bind({
     hold: async (row) => {
       const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });
@@ -663,7 +663,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotCapture)) {
     throw new Error("createApp: snapshotCapture must share the same db handle");
   }
-  if (!deps.rigRepo.sharesConnectionWith(deps.restoreOrchestrator.db)) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.restoreOrchestrator)) {
     throw new Error("createApp: restoreOrchestrator must share the same db handle");
   }
   if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecExporter)) {
@@ -756,7 +756,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("nativePermissions" as never, nativePermissions);
     c.set("launchObservations" as never, launchObservations);
     c.set("liveRigTopology" as never, liveRigTopology);
-    c.set("startupReadPorts" as never, deps.restoreOrchestrator.startupStore);
+    c.set("startupReadPorts" as never, deps.restoreOrchestrator.orchestrator.startupStore);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
     c.set("launchGenerations" as never, deps.launchGenerations);
@@ -780,7 +780,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("snapshotCapture" as never, deps.snapshotCapture);
     c.set("snapshotRepo" as never, deps.snapshotRepo);
     c.set("providerService" as never, deps.providerService);
-    c.set("restoreOrchestrator" as never, deps.restoreOrchestrator);
+    c.set("restoreOrchestrator" as never, deps.restoreOrchestrator.orchestrator);
     c.set("resumeMetadataRefresher" as never, deps.resumeMetadataRefresher);
     c.set("rigSpecExporter" as never, deps.rigSpecExporter);
     c.set("rigSpecPreflight" as never, deps.rigSpecPreflight);

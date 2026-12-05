@@ -44,7 +44,7 @@ function openMessage(db: Database.Database, id: string): void {
 type Lanes = { seatMessages?: MessageStore; queuedMessages?: SqliteQueuedMessages };
 function compose(db: Database.Database, outboxDb: Database.Database | undefined, lanes: Lanes): () => ReturnType<typeof createApp> {
   const setup = createTestApp(db, { tmux: new TmuxAdapter(() => Promise.resolve("")) });
-  return () => createApp({ ...setup, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}), ...lanes });
+  return () => createApp({ ...setup.appDependencies, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}), ...lanes });
 }
 
 const cancel = (app: ReturnType<typeof createApp>, id: string) => app.request(`/api/transport/cancel-message/worker%40test/${id}`, {

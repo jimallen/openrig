@@ -883,7 +883,7 @@ describe("Session routes", () => {
     setup.sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test-rig"));
 
     // Build a minimal app with TranscriptStore wired
-    const appWithTranscript = createApp({ ...setup, transcriptStore });
+    const appWithTranscript = createApp({ ...setup.appDependencies, transcriptStore });
 
     const res = await appWithTranscript.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     const body = await res.json();
@@ -902,7 +902,7 @@ describe("Session routes", () => {
     const pollOnceSpy = vi.fn(async () => {});
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
-    const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
+    const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("refresh-rig");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
@@ -917,7 +917,7 @@ describe("Session routes", () => {
     const pollOnceSpy = vi.fn(async () => {});
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
-    const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
+    const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("no-refresh-rig");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
@@ -932,7 +932,7 @@ describe("Session routes", () => {
     const pollOnceSpy = vi.fn(async () => { throw new Error("statusline read failed"); });
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
-    const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
+    const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("fail-refresh-rig");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
@@ -949,7 +949,7 @@ describe("Session routes", () => {
     const db2 = createFullTestDb();
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
-    const appNoMonitor = createApp({ ...setup }); // no contextMonitor
+    const appNoMonitor = createApp({ ...setup.appDependencies }); // no contextMonitor
     const rig = setup.rigRepo.createRig("no-monitor-rig");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
