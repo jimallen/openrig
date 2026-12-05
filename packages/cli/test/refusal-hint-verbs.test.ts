@@ -93,6 +93,16 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
             checker.getSymbolAtLocation(node.initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
         if (target && "initializer" in node && node.initializer) assignments.push({ target, value: node.initializer });
       }
+      if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && ts.isIdentifier(node.name)) {
+        const owner = node.parent.parent;
+        const propertyName = node.propertyName ?? node.name;
+        if ((ts.isParameter(owner) || ts.isVariableDeclaration(owner)) && ts.isIdentifier(propertyName)) {
+          const property = checker.getPropertyOfType(checker.getTypeAtLocation(owner), propertyName.text);
+          const target = symbolOf(node.name);
+          if (target && property?.declarations?.some((declaration) =>
+            ts.isPropertySignature(declaration) && declaration.type !== undefined && hasFetchType(declaration.type))) storedFetch.add(target);
+        }
+      }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
         const target = symbolOf(node.left);
         if (target) assignments.push({ target, value: node.right });
@@ -100,6 +110,31 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
       ts.forEachChild(node, collect);
     };
     collect(file);
+  }
+  // A directly injected DaemonClient.homeFetch may cross one module boundary.
+  // Mark the receiving parameter using the resolved declarations, not its name.
+  const daemonInjected = new Set<ts.Symbol>();
+  for (const file of scanFiles) {
+    const collectInjections = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const target = checker.getResolvedSignature(node)?.declaration;
+        if (target && ts.isFunctionLike(target)) {
+          node.arguments.forEach((argument, index) => {
+            if (!ts.isCallExpression(argument)) return;
+            const supplied = checker.getResolvedSignature(argument)?.declaration;
+            const owner = supplied?.parent;
+            const source = supplied ? path.relative(root, supplied.getSourceFile().fileName).split(path.sep).join("/") : "";
+            const method = supplied && "name" in supplied ? supplied.name?.getText() : undefined;
+            if (!isDaemonMethod(source, owner && ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) || method !== "homeFetch") return;
+            const parameter = target.parameters[index];
+            const symbol = parameter && symbolOf(parameter.name);
+            if (symbol) { daemonInjected.add(symbol); storedFetch.add(symbol); }
+          });
+        }
+      }
+      ts.forEachChild(node, collectInjections);
+    };
+    collectInjections(file);
   }
   const referencesFetch = (node: ts.Node): boolean => {
     const symbol = symbolOf(node);
@@ -347,7 +382,9 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
       }
       return false;
     };
-    const literalApi = argument && apiRoute(argument);
+    const calleeSymbol = symbolOf(node.expression);
+    const literalApi = argument && (apiRoute(argument) ||
+      (calleeSymbol !== undefined && daemonInjected.has(calleeSymbol) && argument.getText().includes("/api/")));
     const healthRoute = argument && /\/healthz/.test(argument.getText());
     const externalUrl = argument && /https?:\/\//.test(argument.getText());
     if (literalApi || (!healthRoute && (isClient(node) || (!externalUrl && inDaemonWrapper(node))))) {
@@ -941,6 +978,23 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(counts).toEqual(expected.map((name) => [name, 1]));
     expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     expect(unrelated).toEqual([0, 0, 0, 0, 0]);
+  });
+  it("counts a destructured injected fetch saved for a daemon request", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    const count = sites.get(`${fixture}:reviewDestructured:fetch#stored`) ?? 0;
+    console.log(`owfo destructured injected callback census: ${count} / 1 site`);
+    expect(count).toBe(1);
+    expect(sites.get(`${fixture}:reviewRenamed:fetch#stored`)).toBe(1);
+    expect(sites.get(`${fixture}:unrelatedDestructured:fetch#stored`) ?? 0).toBe(0);
+    expect(sites.get(`${fixture}:foreignReceiver:fetch#stored`) ?? 0).toBe(0);
+  });
+  it("counts the doctor host-readiness injected callback invocation", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const count = daemonCalls(root).sites.get("packages/cli/src/host-readiness.ts:fetchDaemonHostRows:fetch#stored") ?? 0;
+    console.log(`owfo host-readiness callback census: ${count} / 1 site`);
+    expect(count).toBe(1);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");

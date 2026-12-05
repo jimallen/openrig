@@ -394,6 +394,7 @@
   "packages/cli/src/fetch-with-timeout.ts:fetchWithTimeout:fetch#stored": 1,
   "packages/cli/src/fresh-seat-accept.ts:launchAcceptedFreshSeats:post": 1,
   "packages/cli/src/front-door.ts:probeFrontDoor:get": 1,
+  "packages/cli/src/host-readiness.ts:fetchDaemonHostRows:fetch#stored": 1,
   "packages/cli/src/index.ts:<module>:createProgram": 1,
   "packages/cli/src/index.ts:createProgram:addMemberCommand": 1,
   "packages/cli/src/index.ts:createProgram:agentCommand": 1,

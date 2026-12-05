@@ -8879,6 +8879,16 @@
       "classification": "not applicable",
       "follow_up_surface": "tui",
       "status": "open"
+    },
+    {
+      "file": "packages/cli/src/host-readiness.ts",
+      "line": 188,
+      "site": "fetchDaemonHostRows:fetch#stored",
+      "verdict": "A 403 body carries what_to_do into the host-check fix; other non-OK responses do not read the body and can lose guidance.",
+      "evidence": "packages/cli/src/host-readiness.ts:188-195,203-215; packages/cli/src/commands/doctor.ts:465-469",
+      "classification": "hint lost",
+      "follow_up_surface": "shared-cli",
+      "status": "open"
     }
   ]
 }

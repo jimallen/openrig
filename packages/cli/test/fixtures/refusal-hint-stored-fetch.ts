@@ -79,3 +79,26 @@ export function tuiModuleDaemon(injected: typeof fetch) {
   const daemonBase = defaultDaemonUrl([]);
   return saved(`${daemonBase}/api/tui-module-route`);
 }
+
+export function reviewDestructured({ injected }: { injected: typeof fetch }) {
+  const saved = injected;
+  return saved("/api/review-probe");
+}
+
+export function reviewRenamed({ injected: renamed }: { injected: typeof fetch }) {
+  const saved = renamed;
+  return saved("/api/renamed-probe");
+}
+
+export function unrelatedDestructured({ operation }: { operation: (url: string) => string }) {
+  const saved = operation;
+  return saved("/api/unrelated-probe");
+}
+
+export function foreignReceiver(callback: (url: string) => Promise<Response>) {
+  return callback("/api/foreign-probe");
+}
+
+export function foreignProvider(provider: { homeFetch(): (url: string) => Promise<Response> }) {
+  return foreignReceiver(provider.homeFetch());
+}
