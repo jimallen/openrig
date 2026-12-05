@@ -222,7 +222,7 @@ export class StartupController {
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         // Read effects after every failed/lost response. Never automatically replay a POST.
-        await this.readRig(rigId, true).catch(() => {});
+        await this.readRig(rigId, true).catch((readError: unknown) => { if (readError instanceof DaemonRefusalError) throw readError; });
         throw error;
       }
       const notice = this.state.notice;
