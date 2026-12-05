@@ -210,8 +210,8 @@ export interface WorkflowAmbient {
   txnHoldMs?: number;
 }
 
-/** Builds the projector a runtime runs (workspaces-fs3h): the runtime hands it the collaborators it constructs, and where the runtime is
- *  composed over a connection this is adapters/sqlite-workflow-composition.ts composeWorkflowProjector, which checks them first. */
+/** Builds the projector a runtime runs (workspaces-fs3h): the runtime hands it the collaborators it constructs. The runtime composition
+ *  (adapters/sqlite-workflow-composition.ts) supplies composeWorkflowProjector, which checks them against the connection first. */
 export type WorkflowProjectorBuilder = (...parts: ConstructorParameters<typeof WorkflowProjector>) => WorkflowProjector;
 
 export class WorkflowProjector {

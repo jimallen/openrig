@@ -19,7 +19,8 @@ export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" |
  * builds its projector through this function.
  */
 export function composeWorkflowProjector(db: Database.Database, ...parts: ConstructorParameters<typeof WorkflowProjector>): WorkflowProjector {
-  const [, sessionNames, inventory, , , , , , , , watchdogJobsRepo] = parts;
+  const [rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository, watchdogJobsRepo,
+    exceptionDial, guidanceLibrary, ambient] = parts;
   if (!sessionNames.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: session names must read the same database connection as db");
   }
@@ -30,7 +31,9 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
   if (!inventory.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
   }
-  return new WorkflowProjector(...parts);
+  // The one construction of the projector in src, with its arguments named: workspace-repository-wiring.test.ts reads the repository here.
+  return new WorkflowProjector(rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository,
+    watchdogJobsRepo, exceptionDial, guidanceLibrary, ambient);
 }
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {
