@@ -1,3 +1,4 @@
+import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
@@ -90,7 +91,7 @@ import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -385,11 +386,13 @@ const ROWS: Row[] = [
     act: (db, other) => new RigSpecExporter({ ...on(db), rigRepo: on(other).rigRepo }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
     act: (db, other) => new SqliteRigRecords(db, on(other).rigRepo) },
-  { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: rigRepo must share the same db handle",
-    act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
+  { site: "adapters/sqlite-rig-materialization-store.ts", text: "RigInstantiator: rigRepo must share the same db handle",
+    act: (db, other) => new SqliteRigMaterializationStore(db, on(other).rigRepo) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: rigRepo must share the same db handle",
+    act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },
-  { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: preflight must share the same db handle",
-    act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
+  { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: preflight must share the same db handle",
+    act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
     act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },

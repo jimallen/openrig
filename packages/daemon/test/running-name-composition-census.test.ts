@@ -26,18 +26,29 @@ const compositions = [
 describe("running-name service construction stays at the SQLite edge", () => {
   it.each(compositions)("%s is built only by its composition function", (service, factory) => {
     const constructions: string[] = [];
+    const edgeConstructions: string[] = [];
+    const edgeSubclasses: string[] = [];
     const factoryCalls: string[] = [];
     const paths = sourceRoots.flatMap(files);
     for (const path of paths) {
       const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
       const construction = constructorMatcher(file, service, nodes);
+      const edgeConstruction = constructorMatcher(file, "ComposedRigInstantiator", nodes);
       for (const node of nodes(file)) {
         if (construction(node)) constructions.push(relative(packagesRoot, path));
+        if (service === "RigInstantiator" && edgeConstruction(node)) edgeConstructions.push(relative(packagesRoot, path));
+        if (service === "RigInstantiator" && ts.isClassDeclaration(node) && node.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword && clause.types.some((type) => ts.isIdentifier(type.expression) && type.expression.text === service))) edgeSubclasses.push(relative(packagesRoot, path));
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === factory) factoryCalls.push(relative(packagesRoot, path));
       }
     }
     expect(paths.length).toBeGreaterThan(500);
-    expect(constructions).toEqual(["daemon/src/adapters/sqlite-running-name-composition.ts"]);
+    if (service === "RigInstantiator") {
+      expect(constructions).toEqual([]);
+      expect(edgeSubclasses).toEqual(["daemon/src/adapters/sqlite-running-name-composition.ts"]);
+      expect(edgeConstructions).toEqual(["daemon/src/adapters/sqlite-running-name-composition.ts"]);
+    } else {
+      expect(constructions).toEqual(["daemon/src/adapters/sqlite-running-name-composition.ts"]);
+    }
     expect(factoryCalls).toEqual(["daemon/src/startup.ts"]);
   });
 });

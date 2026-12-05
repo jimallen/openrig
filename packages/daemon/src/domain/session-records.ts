@@ -200,6 +200,8 @@ export interface SessionRecords {
   bind(seat: NodeId, fields: BindingFields): Binding;
   /** Every session row of the rig, oldest first (by creation time), whatever its status. */
   sessionsOfRig(rig: RigId): Session[];
+  /** Records the restore policy on an existing session, if it still exists. */
+  setRestorePolicy(sessionId: string, policy: string): void;
   /** Rows in this rig ended by an intentional stop. Production uses the rig database; a hand-built app can inject a different store without a guard. */
   deliberatelyStoppedIdsOfRig(rig: RigId): ReadonlySet<string>;
   /** Live rows for the selected seats in the restore-preview base query order. */
@@ -366,6 +368,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
   bind: () => { throw new SessionRecordsUnavailableError("bind"); },
   sessionsOfRig: () => { throw new SessionRecordsUnavailableError("sessionsOfRig"); },
+  setRestorePolicy: () => { throw new SessionRecordsUnavailableError("setRestorePolicy"); },
   deliberatelyStoppedIdsOfRig: () => { throw new SessionRecordsUnavailableError("deliberatelyStoppedIdsOfRig"); },
   previewSessionsOfNodes: () => { throw new SessionRecordsUnavailableError("previewSessionsOfNodes"); },
   currentGenerationsOfRig: () => { throw new SessionRecordsUnavailableError("currentGenerationsOfRig"); },

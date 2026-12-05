@@ -35,7 +35,8 @@ import type { SnapshotRepository } from "./domain/snapshot-repository.js";
 import type { ComposedRestore } from "./adapters/sqlite-restore-composition.js";
 import type { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import type { RigSpecPreflight } from "./domain/rigspec-preflight.js";
-import type { RigInstantiator, PodRigInstantiator } from "./domain/rigspec-instantiator.js";
+import type { PodRigInstantiator } from "./domain/rigspec-instantiator.js";
+import type { ComposedRigInstantiator } from "./adapters/sqlite-running-name-composition.js";
 import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import type { BundleIo } from "./domain/bundle/bundle-io.js";
 import type { PackageRepository } from "./domain/package-repository.js";
@@ -256,7 +257,7 @@ export interface AppDeps {
   resumeMetadataRefresher?: import("./domain/resume-metadata-refresher.js").ResumeMetadataRefresher;
   rigSpecExporter: RigSpecExporter;
   rigSpecPreflight: RigSpecPreflight;
-  rigInstantiator: RigInstantiator;
+  rigInstantiator: ComposedRigInstantiator;
   packageRepo: PackageRepository;
   installRepo: InstallRepository;
   installEngine: InstallEngine;

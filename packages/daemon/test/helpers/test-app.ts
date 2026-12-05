@@ -159,7 +159,7 @@ import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
 import { RigSpecPreflight } from "../../src/domain/rigspec-preflight.js";
-import { RigInstantiator } from "../../src/domain/rigspec-instantiator.js";
+import { rigInstantiatorOverSqlite } from "./rig-instantiator.js";
 import { PodRigInstantiator } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
@@ -441,7 +441,7 @@ export function createTestApp(
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   const exec: ExecFn = async () => "";
   const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
-  const rigInstantiator = new RigInstantiator({ runningNameFacts: new SqliteRunningNameFacts(db, db), db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: rigSpecPreflight });
+  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: rigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);

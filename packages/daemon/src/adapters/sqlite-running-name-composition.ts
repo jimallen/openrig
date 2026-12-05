@@ -1,10 +1,37 @@
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import { SqliteRunningNameFacts } from "./sqlite-running-name-facts.js";
+import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-store.js";
+import { SqliteSessionRecords } from "./sqlite-session-records.js";
+import type Database from "better-sqlite3";
+
+/** Connection identity belongs to the composition edge, not the domain service. */
+class ComposedRigInstantiator extends RigInstantiator {
+  constructor(deps: ConstructorParameters<typeof RigInstantiator>[0], readonly db: Database.Database) {
+    super(deps);
+  }
+}
+export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
-export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts">): RigInstantiator {
-  return new RigInstantiator({ ...deps, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter"> & { db: Database.Database }): ComposedRigInstantiator {
+  if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
+    throw new Error("RigInstantiator: rigRepo must share the same db handle");
+  }
+  if (deps.db !== deps.sessionRegistry.db) {
+    throw new Error("RigInstantiator: sessionRegistry must share the same db handle");
+  }
+  if (deps.db !== deps.eventBus.db) {
+    throw new Error("RigInstantiator: eventBus must share the same db handle");
+  }
+  if (deps.db !== deps.nodeLauncher.db) {
+    throw new Error("RigInstantiator: nodeLauncher must share the same db handle");
+  }
+  if (!deps.preflight.sharesConnectionWith(deps.db)) {
+    throw new Error("RigInstantiator: preflight must share the same db handle");
+  }
+  const { db, ...domainDeps } = deps;
+  return new ComposedRigInstantiator({ ...domainDeps, runningNameFacts: new SqliteRunningNameFacts(db, db), materialization: new SqliteRigMaterializationStore(db, deps.rigRepo), restorePolicyWriter: new SqliteSessionRecords(db) }, db);
 }
 
 export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts">): PodRigInstantiator {

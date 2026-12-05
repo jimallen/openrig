@@ -496,6 +496,10 @@ export class SqliteSessionRecords implements SessionRecords {
 
   // READS (U12c-5a): SessionRegistry's read methods, their SQL moved here verbatim (option (a): the registry keeps its copies until U12c-6, and
   // session-records-reads.test.ts runs both on one fixture so they cannot drift).
+  setRestorePolicy(sessionId: string, policy: string): void {
+    this.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(policy, sessionId);
+  }
+
   sessionsOfRig(rig: RigId): Session[] {
     const rows = this.db
       .prepare(

@@ -40,7 +40,7 @@ const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materialize::admitNewSeats": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materializeStructured::admitNewSeats": ["GUARDED", 1],
-  "domain/rigspec-instantiator.ts::instantiate::addNode": ["REPORTED", 1],
+  "adapters/sqlite-rig-materialization-store.ts::createRigWithTopology::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::instantiateOnce::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::processTerminalMember::addNode": ["REPORTED", 1],
   "seed.ts::<module>::addNode": ["REPORTED", 4],

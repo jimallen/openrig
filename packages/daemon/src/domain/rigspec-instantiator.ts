@@ -1,3 +1,4 @@
+import type { RigMaterializationStore } from "./rig-materialization-store.js";
 import type { SeatEffortReads } from "./seat/seat-reader.js";
 import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
@@ -33,7 +34,8 @@ import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice } from "./cwd-resol
 const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
 
 interface RigInstantiatorDeps {
-  db: Database.Database;
+  materialization: RigMaterializationStore;
+  restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   runningNameFacts: RunningNameFacts;
@@ -47,7 +49,8 @@ interface RigInstantiatorDeps {
 }
 
 export class RigInstantiator {
-  readonly db: Database.Database;
+  private materialization: RigMaterializationStore;
+  private restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
   private inventory: SeatInventory;
   private runningNameFacts: RunningNameFacts;
   private rigRepo: RigRepository;
@@ -59,23 +62,8 @@ export class RigInstantiator {
   private tmuxAdapter?: SeatTerminal;
 
   constructor(deps: RigInstantiatorDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
-      throw new Error("RigInstantiator: rigRepo must share the same db handle");
-    }
-    if (deps.db !== deps.sessionRegistry.db) {
-      throw new Error("RigInstantiator: sessionRegistry must share the same db handle");
-    }
-    if (deps.db !== deps.eventBus.db) {
-      throw new Error("RigInstantiator: eventBus must share the same db handle");
-    }
-    if (deps.db !== deps.nodeLauncher.db) {
-      throw new Error("RigInstantiator: nodeLauncher must share the same db handle");
-    }
-    if (!deps.preflight.sharesConnectionWith(deps.db)) {
-      throw new Error("RigInstantiator: preflight must share the same db handle");
-    }
-
-    this.db = deps.db;
+    this.materialization = deps.materialization;
+    this.restorePolicyWriter = deps.restorePolicyWriter;
     this.inventory = deps.inventory;
     this.runningNameFacts = deps.runningNameFacts;
     this.rigRepo = deps.rigRepo;
@@ -127,36 +115,18 @@ export class RigInstantiator {
     let rigId: RigId;
     const nodeIdMap: Record<string, NodeId> = {}; // logicalId -> DB id
     try {
-      const txn = this.db.transaction(() => {
-        const rig = this.rigRepo.createRig(spec.name);
-        rigId = rig.id;
-        if (opts?.nonInterruptive !== undefined) this.rigRepo.setRigNonInterruptive(rig.id, opts.nonInterruptive);
-
-        for (const specNode of spec.nodes) {
-          const node = this.rigRepo.addNode(rig.id, mintLogicalId(specNode.id), {
-            role: specNode.role,
-            runtime: specNode.runtime,
-            model: specNode.model,
-            effort: specNode.effort,
-            cwd: specNode.cwd,
-            surfaceHint: specNode.surfaceHint,
-            workspace: specNode.workspace,
-            restorePolicy: specNode.restorePolicy,
-            packageRefs: specNode.packageRefs,
-          });
-          nodeIdMap[specNode.id] = node.id;
-        }
-
-        for (const specEdge of spec.edges) {
-          this.rigRepo.addEdge(
-            rig.id,
-            nodeIdMap[specEdge.from]!,
-            nodeIdMap[specEdge.to]!,
-            specEdge.kind
-          );
-        }
+      const materialized = this.materialization.createRigWithTopology({
+        name: spec.name,
+        ...(opts?.nonInterruptive !== undefined ? { nonInterruptive: opts.nonInterruptive } : {}),
+        nodes: spec.nodes.map((node) => ({ logicalId: mintLogicalId(node.id), options: {
+          role: node.role, runtime: node.runtime, model: node.model, effort: node.effort,
+          cwd: node.cwd, surfaceHint: node.surfaceHint, workspace: node.workspace,
+          restorePolicy: node.restorePolicy, packageRefs: node.packageRefs,
+        } })),
+        edges: spec.edges.map((edge) => ({ from: edge.from, to: edge.to, kind: edge.kind })),
       });
-      txn();
+      rigId = materialized.rigId;
+      Object.assign(nodeIdMap, materialized.nodeIds);
     } catch (err) {
       return {
         ok: false,
@@ -213,8 +183,7 @@ export class RigInstantiator {
         const nodeDbId = nodeIdMap[specNode.id];
         const session = sessions.find((s) => s.nodeId === nodeDbId);
         if (session) {
-          this.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?")
-            .run(restorePolicy, session.id);
+          this.restorePolicyWriter.setRestorePolicy(session.id, restorePolicy);
         }
       }
     } catch {

@@ -77,6 +77,17 @@ function world(db: Database.Database): World {
 const ids = (xs: Array<{ sessionId: string }>): string[] => xs.map((x) => x.sessionId);
 
 describe("session reads: the port and the registry's copy answer alike, and both answer what is expected", () => {
+  it("records the restore policy only on the requested session", () => {
+    const w = world(createFullTestDb());
+    const before = w.records.sessionsOfRig(w.rigA);
+    expect(before.find((session) => session.id === "a1")).toBeDefined();
+    const other = before.find((session) => session.id === "a2")!.restorePolicy;
+    w.records.setRestorePolicy("a1", "checkpoint_only");
+    w.records.setRestorePolicy("missing", "relaunch_fresh");
+    const after = w.records.sessionsOfRig(w.rigA);
+    expect(after.find((session) => session.id === "a1")?.restorePolicy).toBe("checkpoint_only");
+    expect(after.find((session) => session.id === "a2")?.restorePolicy).toBe(other);
+  });
   it("returns only intentionally stopped exited sessions in the requested rig", () => {
     const w = world(createFullTestDb());
     w.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id IN ('a1', 'b3')").run();
