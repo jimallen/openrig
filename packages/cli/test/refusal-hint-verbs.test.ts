@@ -80,10 +80,17 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
     if (ts.isIdentifier(node)) return checker.getSymbolAtLocation(node);
     return undefined;
   };
-  const hasFetchType = (node: ts.Node): boolean => {
+  const hasFetchType = (node: ts.Node, visited = new Set<ts.Node>()): boolean => {
+    if (visited.has(node)) return false;
+    visited.add(node);
     if (ts.isTypeQueryNode(node) && node.exprName.getText() === "fetch") return true;
-    if (ts.isParenthesizedTypeNode(node)) return hasFetchType(node.type);
-    return ts.isUnionTypeNode(node) && node.types.some(hasFetchType);
+    if (ts.isParenthesizedTypeNode(node)) return hasFetchType(node.type, visited);
+    if (ts.isUnionTypeNode(node)) return node.types.some((type) => hasFetchType(type, visited));
+    if (ts.isTypeReferenceNode(node)) {
+      const declaration = checker.getSymbolAtLocation(node.typeName)?.declarations?.find(ts.isTypeAliasDeclaration);
+      return !!declaration && declaration.getSourceFile() === node.getSourceFile() && hasFetchType(declaration.type, visited);
+    }
+    return false;
   };
   for (const file of scanFiles) {
     const collect = (node: ts.Node): void => {
@@ -400,9 +407,20 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
       }
       return false;
     };
+    const externalBase = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
+      if (visited.has(value)) return false;
+      visited.add(value);
+      if (ts.isStringLiteralLike(value)) return /^https?:\/\//.test(value.text);
+      if (ts.isIdentifier(value)) {
+        const declaration = symbolOf(value)?.valueDeclaration;
+        return !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer && externalBase(declaration.initializer, visited);
+      }
+      return ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.PlusToken && externalBase(value.left, visited);
+    };
     const apiRoute = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
       if (visited.has(value)) return false;
       visited.add(value);
+      if (externalBase(value)) return false;
       if (ts.isTemplateExpression(value) && value.head.text === "" && value.templateSpans[0]?.literal.text.startsWith("/api/")) {
         return daemonBase(value.templateSpans[0].expression);
       }
@@ -425,7 +443,7 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
         argument.templateSpans[0]?.literal.text.startsWith("/api/") &&
         (() => { const base = symbolOf(argument.templateSpans[0].expression); return base !== undefined && daemonBaseParameters.has(base); })()));
     const healthRoute = argument && /\/healthz/.test(argument.getText());
-    const externalUrl = argument && /https?:\/\//.test(argument.getText());
+    const externalUrl = argument && (externalBase(argument) || /https?:\/\//.test(argument.getText()));
     if (literalApi || (!healthRoute && (isClient(node) || (!externalUrl && inDaemonWrapper(node))))) {
       recordSite(node, source, "fetch#stored");
       files.add(source);
@@ -439,6 +457,24 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return { ...actual, getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })), getDaemonUrl: vi.fn(() => "http://fixture") };
+});
+
+it("counts an injected callback with a named fetch type", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+  const text = fs.readFileSync(path.join(root, file), "utf8") + `\ntype ReviewFetch = typeof fetch; export function reviewAlias(injected: ReviewFetch) { const saved = injected; return saved("/api/alias-probe"); }\ntype Unrelated = (value: string) => string; export function reviewUnrelated(injected: Unrelated) { const saved = injected; return saved("/api/not-a-fetch"); }\n`;
+  const sites = daemonCalls(root, file, { file, text }).sites;
+  expect(sites.get(`${file}:reviewAlias:fetch#stored`) ?? 0).toBe(1);
+  expect(sites.get(`${file}:reviewUnrelated:fetch#stored`) ?? 0).toBe(0);
+});
+
+it("excludes an external base concatenated with an API path", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+  const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewExternalConcat(injected: typeof fetch) { const saved = injected; const endpoint = "https://example.invalid"; return saved(endpoint + "/api/external"); }\nexport function reviewRelative(injected: typeof fetch) { const saved = injected; return saved("/api/internal"); }\n`;
+  const sites = daemonCalls(root, file, { file, text }).sites;
+  expect(sites.get(`${file}:reviewExternalConcat:fetch#stored`) ?? 0).toBe(0);
+  expect(sites.get(`${file}:reviewRelative:fetch#stored`) ?? 0).toBe(1);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 
