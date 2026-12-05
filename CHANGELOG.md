@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The seats' `git` shim takes `<repo>` as the main working tree, so a linked worktree can add seat worktrees (workspaces-g6bt)
+
+- Symptom: `git worktree add <main>/.rig-worktrees/<name>` run from inside a linked worktree (eztrack's `<main>/.rig-worktrees/ui-baseline`) was refused with `seat worktrees go in <linked>/.rig-worktrees/<name>`: the shim took the linked tree as `<repo>` and asked for a nested tree. Measured at release-7 `195a231c9`.
+- Now `<repo>` is the main working tree of the repository's shared git directory: the first record of `git worktree list`, as `rig worktree gc` reads it. From a linked worktree (or `git -C <linked>`), `<main>/.rig-worktrees/<name>` is made, and the refusal line names `<main>/.rig-worktrees`.
+- A path inside another linked worktree is refused like a path outside `.rig-worktrees`, from any tree: `<linked>/.rig-worktrees/<name>` no longer nests a tree inside a tree. A plain folder under `.rig-worktrees` that is not itself a worktree still holds trees (`.rig-worktrees/<group>/<name>`).
+- A linked worktree of a bare repository has no main working tree, so no `.rig-worktrees`: its `worktree add` is refused (`openrig git shim: refusing worktree path <path>: this repository has no main working tree, so it has no .rig-worktrees`), and so is one where `git worktree list` names no main working tree. A main checkout whose git cannot answer `git worktree list --porcelain -z` is judged as before, without the linked-tree check.
+
 ### The daemon removes the database ownership lock files nobody holds (workspaces-lwpv)
 
 - **Behaviour change.** Once per start, after it has claimed its own database and opened its listeners, the daemon sweeps the identity lock root `~/.local/state/openrig/db-owner` (in the account's passwd home) and deletes every `<device>-<inode>.owner` file that no process holds, with its `-journal`. It logs one line: `[db-owner] lock sweep: removed N, held by another process N, left N (reasons)`. Before, these files were only ever created, one per database identity claimed, and accumulated.

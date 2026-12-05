@@ -1477,3 +1477,149 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     expect(existsSync(path.join(gd, "openrig-owner"))).toBe(false);
   });
 });
+
+// workspaces-g6bt: called from a linked worktree, <repo> is the main working tree of the shared git common dir, not the linked
+// tree. eztrack's case: a linked tree at <main>/.rig-worktrees/ui-baseline demanded <linked>/.rig-worktrees/<name>, nested.
+describe("worktree add from a linked worktree: <repo> is the main working tree (workspaces-g6bt)", () => {
+  const NOHOOKS = ["-c", "core.hooksPath=/dev/null"];
+  const realGits = () => [...new Set([realGitDir(), ...(existsSync("/usr/bin/git") ? ["/usr/bin"] : [])])];
+  const NO_MAIN = (target: string) =>
+    `openrig git shim: refusing worktree path ${target}: this repository has no main working tree, so it has no .rig-worktrees\n`;
+
+  async function mainAndLinked(k: number, gitDir: string) {
+    const git = path.join(gitDir, "git");
+    const main = path.join(tmp, `g6bt-${k}`);
+    await fs.mkdir(main, { recursive: true });
+    expect(spawnSync(git, ["init", "-q", main]).status).toBe(0);
+    expect(spawnSync(git, ["-C", main, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+    await fs.mkdir(path.join(main, ".git", "info"), { recursive: true });
+    await fs.appendFile(path.join(main, ".git", "info", "exclude"), ".rig-worktrees/\n");
+    const realMain = await fs.realpath(main);
+    const linked = path.join(realMain, ".rig-worktrees", "ui-baseline");
+    // Made with real git directly, not through the shim: the rows test calls FROM it.
+    expect(spawnSync(git, [...NOHOOKS, "-C", realMain, "worktree", "add", "-q", "--detach", linked]).status).toBe(0);
+    // The main tree first, then the linked ones sorted: git versions list linked trees in different orders.
+    const trees = () => {
+      const all = spawnSync(git, ["-C", realMain, "worktree", "list", "--porcelain"]).stdout.toString().match(/^worktree .*$/gm)?.map((l) => l.slice(9)) ?? [];
+      return [...all.slice(0, 1), ...all.slice(1).sort()];
+    };
+    return { git, main: realMain, linked, trees };
+  }
+
+  it("real git: from inside the linked tree, <main>/.rig-worktrees/<name> is made, given absolute or relative", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const { main, linked, trees } = await mainAndLinked(k, gitDir);
+      const abs = path.join(main, ".rig-worktrees", "from-linked");
+      const r1 = runGit([...NOHOOKS, "worktree", "add", "--detach", abs], [shim, gitDir, "/usr/bin", "/bin"], linked);
+      expect(r1.status, `${gitDir}: ${r1.stderr}`).toBe(0);
+      const r2 = runGit([...NOHOOKS, "worktree", "add", "--detach", "../from-linked-rel"], [shim, gitDir, "/usr/bin", "/bin"], linked);
+      expect(r2.status, `${gitDir}: ${r2.stderr}`).toBe(0);
+      expect(trees(), gitDir).toEqual([main, ...[linked, abs, path.join(main, ".rig-worktrees", "from-linked-rel")].sort()]);
+    }
+  });
+
+  it("real git: 'git -C <linked>' from elsewhere judges against the main working tree too", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const { main, linked, trees } = await mainAndLinked(k, gitDir);
+      const abs = path.join(main, ".rig-worktrees", "via-C");
+      const r = runGit([...NOHOOKS, "-C", linked, "worktree", "add", "--detach", abs], [shim, gitDir, "/usr/bin", "/bin"], tmp);
+      expect(r.status, `${gitDir}: ${r.stderr}`).toBe(0);
+      const nested = path.join(linked, ".rig-worktrees", "nested-C");
+      const n = runGit([...NOHOOKS, "-C", linked, "worktree", "add", "--detach", nested], [shim, gitDir, "/usr/bin", "/bin"], tmp);
+      expect(n.status, `${gitDir}: ${n.stderr}`).toBe(128);
+      expect(n.stderr, gitDir).toBe(refusal(nested, main));
+      expect(trees(), gitDir).toEqual([main, ...[linked, abs].sort()]);
+    }
+  });
+
+  it("real git: from the linked tree, a path nested under it and an outside path are refused, naming <main>/.rig-worktrees", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const { main, linked, trees } = await mainAndLinked(k, gitDir);
+      const outside = path.join(tmp, `g6bt-out-${k}`);
+      for (const target of [path.join(linked, ".rig-worktrees", "x"), ".rig-worktrees/y", outside]) {
+        const r = runGit([...NOHOOKS, "worktree", "add", "--detach", target], [shim, gitDir, "/usr/bin", "/bin"], linked);
+        expect(r.status, `${gitDir} ${target}: ${r.stderr}`).toBe(128);
+        expect(r.stderr, `${gitDir} ${target}`).toBe(refusal(target, main));
+      }
+      expect(existsSync(outside), gitDir).toBe(false);
+      expect(trees(), gitDir).toEqual([main, linked]);
+    }
+  });
+
+  it("real git: from the main working tree, a path inside a linked tree is refused; a plain folder under .rig-worktrees is not a tree and nests", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const { main, linked, trees } = await mainAndLinked(k, gitDir);
+      const nested = ".rig-worktrees/ui-baseline/.rig-worktrees/z";
+      const r = runGit([...NOHOOKS, "worktree", "add", "--detach", nested], [shim, gitDir, "/usr/bin", "/bin"], main);
+      expect(r.status, `${gitDir}: ${r.stderr}`).toBe(128);
+      expect(r.stderr, gitDir).toBe(refusal(nested, main));
+      // The sweep's documented allowance (worktree-sweep.ts: a folder that holds a tree is the tree's parent): kept.
+      await fs.mkdir(path.join(main, ".rig-worktrees", "group"));
+      const grouped = path.join(main, ".rig-worktrees", "group", "wt");
+      const g = runGit([...NOHOOKS, "worktree", "add", "--detach", ".rig-worktrees/group/wt"], [shim, gitDir, "/usr/bin", "/bin"], main);
+      expect(g.status, `${gitDir}: ${g.stderr}`).toBe(0);
+      expect(trees(), gitDir).toEqual([main, ...[linked, grouped].sort()]);
+    }
+  });
+
+  // macOS runs the shim under bash 3.2: the linked branch (process substitution, NUL records, a non-empty array under set -u)
+  // with a stand-in git that answers as a linked tree would. The image has no git; the stand-in is the only one.
+  it.skipIf(!dockerImagePresent("bash:3.2"))(
+    "bash:3.2: from a linked tree, <main>/.rig-worktrees/<name> reaches git and a path nested in the linked tree is refused (NOT RUN without docker and the bash:3.2 image)",
+    async () => {
+      const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+      const dir = path.join(tmp, "linked-standin");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "git"),
+        "#!/bin/sh\n" +
+          "case \"$1 $2\" in\n" +
+          "  'rev-parse --show-toplevel') pwd -P; exit 0 ;;\n" +
+          "  'rev-parse --absolute-git-dir') echo /gd/c/worktrees/l; exit 0 ;;\n" +
+          "  'rev-parse --git-common-dir') echo /gd/c; exit 0 ;;\n" +
+          "  'worktree list') printf 'worktree /top\\0HEAD 0\\0\\0worktree /top/.rig-worktrees/l\\0HEAD 0\\0detached\\0\\0'; exit 0 ;;\n" +
+          "esac\n" +
+          "for a in \"$@\"; do printf '%s\\0' \"$a\"; done\n",
+        { mode: 0o755 },
+      );
+      const r = spawnSync("docker", [
+        "run", "--rm", "--init", "--network", "none",
+        "-v", `${shim}:/s/rig-bin:ro`, "-v", `${dir}:/s/rec:ro`, "bash:3.2",
+        "bash", "-c",
+        "mkdir -p /top/.rig-worktrees/l /gd/c/worktrees/l && cd /top/.rig-worktrees/l && export PATH=/s/rig-bin:/s/rec:/usr/local/bin:/usr/bin:/bin; " +
+          "timeout -s KILL 5 git worktree add -b feat /top/.rig-worktrees/x; printf '\\n'; " +
+          "timeout -s KILL 5 git worktree add -b feat /top/.rig-worktrees/l/.rig-worktrees/y; printf 'rc=%s' $?",
+      ], { timeout: 60000 });
+      expect(r.status, r.stderr.toString()).toBe(0);
+      expect(r.stderr.toString()).toBe(refusal("/top/.rig-worktrees/l/.rig-worktrees/y", "/top"));
+      const [inside, nested] = r.stdout.toString().split("\n");
+      expect((inside ?? "").split("\0").slice(0, -1)).toEqual(["worktree", "add", "-b", "feat", "/top/.rig-worktrees/x"]);
+      expect(nested, "git did not run, and the shim exited 128").toBe("rc=128");
+    },
+  );
+
+  it("real git: a linked tree of a bare repository has no main working tree: every path is refused, fail closed", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const git = path.join(gitDir, "git");
+      const src = path.join(tmp, `g6bt-src-${k}`);
+      await fs.mkdir(src);
+      expect(spawnSync(git, ["init", "-q", src]).status).toBe(0);
+      expect(spawnSync(git, ["-C", src, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      const bare = path.join(tmp, `g6bt-bare-${k}.git`);
+      expect(spawnSync(git, ["clone", "-q", "--bare", src, bare]).status).toBe(0);
+      const wt = path.join(await fs.realpath(tmp), `g6bt-bare-wt-${k}`);
+      expect(spawnSync(git, [...NOHOOKS, "-C", bare, "worktree", "add", "-q", "--detach", wt]).status).toBe(0);
+      for (const target of [path.join(wt, ".rig-worktrees", "x"), path.join(tmp, `g6bt-bare-out-${k}`)]) {
+        const r = runGit([...NOHOOKS, "worktree", "add", "--detach", target], [shim, gitDir, "/usr/bin", "/bin"], wt);
+        expect(r.status, `${gitDir} ${target}: ${r.stderr}`).toBe(128);
+        expect(r.stderr, `${gitDir} ${target}`).toBe(NO_MAIN(target));
+        expect(existsSync(target), `${gitDir} ${target}`).toBe(false);
+      }
+    }
+  });
+});

@@ -14,7 +14,9 @@ import * as path from "node:path";
  * seat worktrees go (workspaces-o9o.102: it used to move the tree there and exit 0, and
  * a caller that then used the path it asked for failed later) — and forwards every
  * other git invocation byte-for-byte. The path computation happens inside the calling
- * shell's repo; the shim itself never guesses repos.
+ * shell's repo; the shim itself never guesses repos. <repo> is the MAIN working tree of that
+ * repo's shared git directory (workspaces-g6bt): called from a linked worktree, it is the first
+ * record of `git worktree list`, and a path inside another linked worktree is refused as nested.
  *
  * An inside `worktree add` made by a seat also records its owner (workspaces-o2ic U1): git runs as a child rather than
  * by exec, and when it exits 0 the shim writes <git-common-dir>/worktrees/<id>/openrig-owner (session, node id, UTC
@@ -175,6 +177,38 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
   toplevel="\$({ cd -P -- "\${base:-.}" && "\$real" rev-parse --show-toplevel 2>/dev/null && printf /; } || true)"
   toplevel="\${toplevel%/}"; toplevel="\${toplevel%\$'\\n'}"
   if [ -n "\$target" ] && [ -n "\$toplevel" ]; then
+    # workspaces-g6bt: <repo> is the MAIN working tree of the shared git common dir. Called from a linked worktree (its git
+    # dir and the common dir differ, both resolved physically), --show-toplevel names the linked tree, so <repo> is taken
+    # from the first record of 'git worktree list' instead, the rule 'rig worktree gc' uses; a bare repository has no main
+    # working tree and so no .rig-worktrees: refused, fail closed. The other records are the linked trees: a path inside
+    # one is refused below, from any tree. A git that cannot answer leaves a main checkout judged as before.
+    wt_linked="\$({ cd -P -- "\${base:-.}" && wt_a="\$("\$real" rev-parse --absolute-git-dir)" && wt_c="\$("\$real" rev-parse --git-common-dir)" \\
+      && [ -n "\$wt_a" ] && [ -n "\$wt_c" ] && wt_a="\$(cd -P -- "\$wt_a" && pwd -P)" && wt_c="\$(cd -P -- "\$wt_c" && pwd -P)" \\
+      && [ "\$wt_a" != "\$wt_c" ] && printf yes; } 2>/dev/null || true)"
+    wt_main=""; wt_bare=no; wt_n=0; wt_trees=()
+    while IFS= read -r -d '' wt_f; do
+      case "\$wt_f" in
+        "worktree "*)
+          wt_n=\$((wt_n+1))
+          if [ "\$wt_n" -eq 1 ]; then wt_main="\${wt_f#worktree }"; else wt_trees+=("\${wt_f#worktree }"); fi ;;
+        bare)
+          if [ "\$wt_n" -eq 1 ]; then wt_bare=yes; fi ;;
+      esac
+    done < <({ cd -P -- "\${base:-.}" && "\$real" worktree list --porcelain -z; } 2>/dev/null || true)
+    if [ "\$wt_linked" = yes ]; then
+      if [ "\$wt_bare" = yes ]; then
+        printf 'openrig git shim: refusing worktree path %q: this repository has no main working tree, so it has no .rig-worktrees\\n' "\$target" >&2
+        exit 128
+      fi
+      toplevel="\$({ [ -n "\$wt_main" ] && cd -P -- "\$wt_main" && printf '%s/' "\$PWD"; } 2>/dev/null || true)"
+      toplevel="\${toplevel%/}"
+      if [ -z "\$toplevel" ]; then
+        printf 'openrig git shim: refusing worktree path %q: git worktree list did not name the main working tree of this repository\\n' "\$target" >&2
+        exit 128
+      fi
+    fi
+  fi
+  if [ -n "\$target" ] && [ -n "\$toplevel" ]; then
     # Inside is judged on the PHYSICAL path, not its text: the deepest ancestor that exists is
     # resolved with cd -P, the rest is taken by name. A '..' in the part that does not exist yet
     # counts as outside, and so does a symlink there (dangling, or to a file): git follows a
@@ -201,6 +235,14 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
     if [ "\$inside" = yes ]; then
       head="\$(cd -P -- "\${p:-/}" 2>/dev/null && printf '%s/' "\$PWD")" || inside=no
       [[ "\${head%/}\$rest" == "\$toplevel/.rig-worktrees/"?* ]] || inside=no
+    fi
+    if [ "\$inside" = yes ]; then
+      # workspaces-g6bt: under .rig-worktrees but inside another linked tree (<linked>/.rig-worktrees/<name>) is nested:
+      # refused like a path outside. A plain folder that holds trees is not a tree, so grouping still nests.
+      for wt_w in \${wt_trees[@]+"\${wt_trees[@]}"}; do
+        wt_p="\$({ cd -P -- "\$wt_w" && printf '%s/' "\$PWD"; } 2>/dev/null || printf '%s/' "\$wt_w")"
+        if [[ "\${head%/}\$rest/" == "\$wt_p"?* ]]; then inside=no; fi
+      done
     fi
     if [ "\$inside" = no ]; then
       # Refused, never moved (workspaces-o9o.102): a caller that asked for this path goes on to use
