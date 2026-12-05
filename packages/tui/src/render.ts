@@ -1476,6 +1476,7 @@ export interface RenderOptions {
   daemonState?: DaemonState;
   unavailable?: string;
   unavailableExpanded?: boolean;
+  recoveryRefused?: boolean;
   starting?: string;
   /** the cockpit model — rendered when daemonState === "down". */
   crashCart?: CrashCartModel;
@@ -1963,7 +1964,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${startup.local?.selected ?? startup.selected}`);
     const scroll = startup.local && !startup.local.result.entries ? startup.local.scroll : startup.expanded ? startup.scroll : Math.max(0, selected - Math.max(1, rows - 12));
     const screen = crashCartShell(content, { note: "startup", rows: [] }, "START AND RETURN", cols, rows, "", { scroll, error: state.lastError });
-    screen.lines[rows - 1] = pad("? Help · w Skip · L Local · ↑↓ scroll · Enter read · Esc Back · q Quit", cols);
+    screen.lines[rows - 1] = pad(startup.recoveryRefused ? "q Quit" : "? Help · w Skip · L Local · ↑↓ scroll · Enter read · Esc Back · q Quit", cols);
     return screen;
   }
   // 5.2 crash-cart (shell-placement rework, ruling 3c6c2be0): daemon-DOWN renders as a CONTENT-PANE
@@ -1997,7 +1998,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
       { text: summary },
       { text: "Saved identity and conversation history have not been classified as missing." },
       { text: "" },
-      { text: "r retry · d details · q quit" },
+      { text: options.recoveryRefused ? "q quit" : "r retry · d details · q quit" },
       ...(options.unavailableExpanded ? [{ text: "" }, { text: detail }] : []),
     ], { note: "state unavailable", rows: [] }, "STARTUP", cols, rows, inputLine,
     { wrap: true, scroll: options.restoreScroll ?? 0, error: state.lastError });

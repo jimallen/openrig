@@ -184,10 +184,8 @@ export class DaemonClient {
   /** Report a refusal detected by a recovery probe, using the same session stop as HTTP reads. */
   reportProbeRefusal(refusal: DaemonRefusal): never {
     if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
-    if (this.origin === "ambient") {
-      this.session.refusal = refusal;
-      this.session.controller.abort();
-    }
+    this.session.refusal = refusal;
+    this.session.controller.abort();
     this.refusalSink?.report({ ...refusal, origin: this.origin, presentation: "session" });
     throw new DaemonRefusalError(refusal);
   }

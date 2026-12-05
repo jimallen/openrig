@@ -29,7 +29,7 @@ function harness(inputLine = "", palette: unknown = null) {
   const perform = vi.fn();
   const state = { palette, focusedPane: "explorer", selection: 0, section: "topology", drill: [], history: [], filter: "" };
   const context: Record<string, unknown> = {
-    nativeAttached: false, inputRevision: 0, inputLine, completion: null,
+    nativeAttached: false, recoveryRefused: false, inputRevision: 0, inputLine, completion: null,
     startup: { state: { open: false }, interacted: vi.fn(), key: vi.fn() },
     lastScreen: { explorerWidth: 20, contentTargets: [], contentMaxOffset: 0, hitMap: [] },
     view: { get: () => state, dispatch: vi.fn() }, socket: { path: "owned.sock" },
@@ -52,6 +52,16 @@ describe("workspaces-bw8: Ctrl-C quits", () => {
       expect(h.shutdown).toHaveBeenCalledTimes(1);
     });
   }
+
+  it("a guided recovery refusal ignores retry but still lets q quit", () => {
+    const h = harness();
+    h.context.recoveryRefused = true;
+    h.handle(input.decodeInput("r"));
+    expect(h.perform).not.toHaveBeenCalled();
+    expect(h.shutdown).not.toHaveBeenCalled();
+    h.handle(input.decodeInput("q"));
+    expect(h.shutdown).toHaveBeenCalledTimes(1);
+  });
 
   it("control: q on an empty line still quits, and other control bytes still do nothing", () => {
     const q = harness();

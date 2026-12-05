@@ -4,11 +4,12 @@
 //
 // A malformed 200 for the startup rig list stops the TUI with the terminal restored (workspaces-opho).
 import { createServer, request, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createConnection, type AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 import { checkDaemonAnswers, DaemonAnswersRefused, startDaemonAnswerServer, type DaemonAnswerServer } from "./helpers/daemon-answers.js";
-import { canRunTuiHarness, startTuiHarness, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, PAST_STARTUP, startTuiHarness, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
 import type { HcAttachEnd } from "../../daemon/src/adapters/hc-attach.js";
 
 const RIG_LIST = "GET /api/rigs/summary";
@@ -100,7 +101,38 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
   it("forwards only to a loopback http daemon", async () => {
     await expect(startDaemonAnswerServer(new Map(), "http://192.0.2.1:7433")).rejects.toThrow(DaemonAnswersRefused);
   });
+
+  it("only replaces an already-configured answer after validation", async () => {
+    expect(() => server.setAnswer("GET /new", { status: 200, body: "{}" })).toThrow(DaemonAnswersRefused);
+    expect(() => server.setAnswer(HEALTHZ, { status: 99, body: "" })).toThrow(DaemonAnswersRefused);
+    const before = server.total();
+    server.setAnswer(HEALTHZ, { status: 403, body: "refused" });
+    try {
+      expect(await get(`${server.url}/healthz`)).toEqual({ status: 403, body: "refused" });
+      expect(server.total()).toBe(before + 1);
+    } finally { server.setAnswer(HEALTHZ, "no-answer"); }
+  });
 });
+
+/** The harness TUI's read-only view socket reports when the first live snapshot has settled. */
+function liveSettled(h: TuiHarness): Promise<boolean> {
+  const socketPath = h.tuiEnv.OPENRIG_TUI_SOCKET ?? join(h.tuiEnv.OPENRIG_HOME!, "run", "tui-tui-1.sock");
+  return new Promise((resolve) => {
+    const socket = createConnection(socketPath, () => socket.write("view\n"));
+    let text = "";
+    socket.setTimeout(1_000, () => { socket.destroy(); resolve(false); });
+    socket.on("error", () => resolve(false));
+    socket.on("data", (chunk: Buffer) => {
+      text += chunk.toString("utf8");
+      if (!text.includes("\n")) return;
+      socket.destroy();
+      try {
+        const reply = JSON.parse(text.slice(0, text.indexOf("\n"))) as { ok?: boolean; view?: { settled?: boolean } };
+        resolve(reply.ok === true && reply.view?.settled === true);
+      } catch { resolve(false); }
+    });
+  });
+}
 
 /** The startup page's diagnostic details ("d"), once they name the crash cart's probe: the crash-cart probe runs in a CLI child (main.ts execFile, no
  *  env given), so what they say about the probe is what that child saw. */
@@ -183,4 +215,67 @@ describe.skipIf(!canRunTuiHarness())("workspaces-y8cd: guided recovery probe in 
     expect(output.lastIndexOf("\x1b[?25h\x1b[?1049l")).toBeGreaterThanOrEqual(0);
     expect(output.lastIndexOf("\x1b[?25h\x1b[?1049l")).toBeLessThan(output.indexOf(hint));
   });
+});
+
+describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided action refusal blocks further requests", () => {
+  let h: TuiHarness;
+  const hint = "Connect before another attempt.";
+  beforeAll(async () => {
+    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: {
+      [RIG_LIST]: "no-answer", [HEALTHZ]: { status: 200, body: "{}" },
+    } });
+    await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
+    h.answers!.setAnswer(HEALTHZ, { status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: hint }) });
+    h.keys("r");
+    await h.waitForScreen(/Connect before another attempt\./, SCREEN_WAIT_MS, "the action refusal hint");
+  }, ROW_MS);
+  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  it("keeps the hint open and makes zero requests after r, s and Enter", async () => {
+    const before = h.answers!.total();
+    for (const key of ["r", "s", "enter", "w", "esc"]) {
+      h.keys(key);
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+      expect(h.answers!.total() - before, `requests after ${key}`).toBe(0);
+      expect(h.screen(), `hint after ${key}`).toContain(hint);
+      expect(h.pid()).not.toBeNull();
+    }
+  }, SCREEN_WAIT_MS * MAX_LOAD_SCALE);
+});
+
+
+describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided refusal stops an already-live refresh", () => {
+  let h: TuiHarness;
+  const hint = "Connect before continuing.";
+  beforeAll(async () => {
+    h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: {
+      [RIG_LIST]: { status: 200, body: "[]" }, [HEALTHZ]: { status: 200, body: "{}" },
+    } });
+    await h.waitForScreen(PAST_STARTUP, SCREEN_WAIT_MS, "the live TUI before opening startup");
+    expect(h.answers!.served(RIG_LIST)).toBeGreaterThan(0);
+    // Let initial live hydration settle before changing the answer; its quiet timer remains armed.
+    const settled = waitBound(15_000);
+    let last = h.answers!.total();
+    let unchangedSince = Date.now();
+    while (true) {
+      if (settled.expired()) throw waitTimedOut("initial live hydration did not settle", settled, String(last));
+      const liveIsSettled = await liveSettled(h);
+      const current = h.answers!.total();
+      if (current !== last || !liveIsSettled) { last = current; unchangedSince = Date.now(); }
+      if (liveIsSettled && Date.now() - unchangedSince >= 1_000) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    h.answers!.setAnswer(RIG_LIST, "no-answer");
+    h.answers!.setAnswer(HEALTHZ, { status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: hint }) });
+    h.keys("shift+s");
+    await h.waitForScreen(/Connect before continuing\./, SCREEN_WAIT_MS, "the guided action refusal");
+  }, ROW_MS);
+  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  it("leaves the hint visible and makes no requests through the quiet refresh window", async () => {
+    const before = h.answers!.total();
+    try { h.keys("r", "s", "enter"); } catch (error) { throw new Error(`TUI ended; captured: ${h.output().slice(-2000)}`, { cause: error }); }
+    await new Promise(resolve => setTimeout(resolve, 32_000));
+    expect(h.answers!.total() - before).toBe(0);
+    expect(h.screen()).toContain(hint);
+    expect(h.pid()).not.toBeNull();
+  }, (SCREEN_WAIT_MS + 35_000) * MAX_LOAD_SCALE);
 });

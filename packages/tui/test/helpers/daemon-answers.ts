@@ -56,6 +56,10 @@ export interface DaemonAnswerServer {
   served(route: string): number;
   /** How many requests for `route` the server has forwarded to the daemon: what a row checks to show a client reached the server. */
   forwarded(route: string): number;
+  /** Replace one preconfigured answer, with the same validation as the initial fixture. */
+  setAnswer(route: string, answer: DaemonAnswer): void;
+  /** All served and forwarded HTTP requests seen by this private server. */
+  total(): number;
   /** Closes the server and every connection it holds. Idempotent. */
   close(): Promise<void>;
 }
@@ -64,6 +68,7 @@ export interface DaemonAnswerServer {
 export async function startDaemonAnswerServer(answers: ReadonlyMap<string, DaemonAnswer>, upstream: string): Promise<DaemonAnswerServer> {
   const target = new URL(upstream);
   if (target.protocol !== "http:" || target.hostname !== "127.0.0.1") throw new DaemonAnswersRefused(`tui harness: refused: the answer server forwards only to a loopback http daemon, not ${upstream}`);
+  const currentAnswers = new Map(answers);
   const counts = new Map<string, number>();
   const passed = new Map<string, number>();
   const forward = (req: IncomingMessage, res: ServerResponse): void => {
@@ -79,7 +84,7 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
   const server: Server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://answer.invalid").pathname;
     const route = `${req.method ?? ""} ${path}`;
-    const answer = answers.get(route);
+    const answer = currentAnswers.get(route);
     if (answer === undefined) { passed.set(route, (passed.get(route) ?? 0) + 1); forward(req, res); return; }
     counts.set(route, (counts.get(route) ?? 0) + 1);
     if (answer === "no-answer") { req.socket.destroy(); return; }
@@ -97,6 +102,12 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
     url: `http://127.0.0.1:${port}`,
     served: (route) => counts.get(route) ?? 0,
     forwarded: (route) => passed.get(route) ?? 0,
+    total: () => [...counts.values(), ...passed.values()].reduce((sum, count) => sum + count, 0),
+    setAnswer: (route, answer) => {
+      if (!currentAnswers.has(route)) throw new DaemonAnswersRefused(`tui harness: refused: daemonAnswers: ${route} was not preconfigured`);
+      const checked = checkDaemonAnswers({ [route]: answer });
+      currentAnswers.set(route, checked.get(route)!);
+    },
     close: () => {
       closed ??= new Promise<void>((resolve) => {
         server.close(() => resolve());

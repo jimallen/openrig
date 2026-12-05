@@ -30,7 +30,7 @@ function harness(completionOpen: boolean, inputLine = "") {
   const dispatch = vi.fn();
   const state = { palette: null, focusedPane: "explorer", selection: 0, section: "topology", drill: [{ kind: "host", name: "h" }, { kind: "rig", name: "alpha" }], history: [{ section: "topology", drill: [{ kind: "host", name: "h" }] }], filter: "" };
   const context: Record<string, unknown> = {
-    nativeAttached: false,
+    nativeAttached: false, recoveryRefused: false,
     inputRevision: 0,
     inputLine,
     completion: completionOpen ? { message: "50 matches · keep typing, then Tab", candidates: ["/", ":"] } : null,

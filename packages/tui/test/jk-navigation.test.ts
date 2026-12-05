@@ -28,7 +28,7 @@ function createHarness(initialInputLine = "") {
     hitMap: [],
   };
   const context = {
-    nativeAttached: false,
+    nativeAttached: false, recoveryRefused: false,
     inputRevision: 0,
     inputLine: initialInputLine,
     completion: null,

@@ -17,6 +17,7 @@ export interface CrashCartEmit {
 /** The daemon-down subset of RenderOptions the TUI feeds renderScreen (empty ⇒ normal fleet views). */
 export interface CrashCartRenderOpts {
   refusal?: DaemonRefusal;
+  recoveryRefused?: boolean;
   unavailable?: string;
   unavailableExpanded?: boolean;
   starting?: string;
@@ -72,5 +73,5 @@ export async function probeCrashCart(runVerb: () => Promise<string>): Promise<Cr
 export function crashCartActionOpts(opts: CrashCartRenderOpts): CrashCartRenderOpts {
   if (!opts.refusal) return opts;
   const { error, whatToDo } = opts.refusal;
-  return { unavailable: [error, ...(whatToDo ? [`what to do: ${whatToDo}`] : [])].join("\n"), unavailableExpanded: true };
+  return { unavailable: [error, ...(whatToDo ? [`what to do: ${whatToDo}`] : [])].join("\n"), unavailableExpanded: true, recoveryRefused: true };
 }

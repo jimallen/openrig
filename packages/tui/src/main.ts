@@ -149,8 +149,17 @@ async function run(): Promise<void> {
   let openedSelection = view.get().selection;
   let previousPage: { state: ReturnType<typeof view.get>; snapshot: FleetSnapshot } | undefined;
   let changeEvents: ReturnType<typeof subscribeEventStream> | null = null;
+  let recoveryRefused = false;
+  function stopRecovery(): void {
+    if (recoveryRefused) return;
+    recoveryRefused = true;
+    liveEnabled = false;
+    live?.close();
+    changeEvents?.close();
+    if (view.get().palette) view.dispatch({ type: "palette-close" });
+  }
   function enableLive(): boolean {
-    if (!live || !client || startup?.state.connection !== "up") return false;
+    if (recoveryRefused || !live || !client || startup?.state.connection !== "up") return false;
     liveEnabled = true;
     // workspaces-di2: the daemon's durable change stream (every rig, replay on reconnect), translated by the adapter into the
     // view's own signals; each one re-reads the routes, none carries state.
@@ -268,10 +277,19 @@ async function run(): Promise<void> {
     },
   });
   async function refreshCrashCart(origin: "ambient" | "action" = "action"): Promise<void> {
+    if (recoveryRefused) return;
     const probe = await probeCrashCart(runCrashCartVerb);
+    if (recoveryRefused) return;
     if (origin === "ambient" && probe.refusal) {
       reportRefusal({ ...probe.refusal, origin, presentation: "session" });
       return;
+    }
+    if (probe.refusal) {
+      stopRecovery();
+      if (client) {
+        try { client.forAction().reportProbeRefusal(probe.refusal); }
+        catch (error) { if (!(error instanceof DaemonRefusalError)) throw error; }
+      }
     }
     crashCartOpts = crashCartActionOpts(probe);
     draw();
@@ -292,12 +310,14 @@ async function run(): Promise<void> {
       client: daemonClient.forAction(),
       attemptId,
       onFrame: (frame) => {
+        if (recoveryRefused) return;
         // render progress from the poll stream — a mid-run frame every poll, not only at completion
         crashCartOpts = { ...crashCartOpts, restore: buildRestoreLifecycleVM(frame) };
         draw();
       },
       isCancelRequested: () => restoreCancelRequested,
     }).catch((e: unknown) => {
+      if (recoveryRefused) return;
       crashCartOpts = { ...crashCartOpts, restore: undefined };
       view.dispatch({ type: "notice", message: `fleet restore failed: ${e instanceof Error ? e.message : String(e)}` });
       if (!(e instanceof DaemonRefusalError)) void refreshCrashCart();
@@ -316,8 +336,9 @@ async function run(): Promise<void> {
     new Promise<void>((resolve, reject) =>
       execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => (err ? reject(err) : resolve())),
     )
-      .then(() => pollRestore(daemonClient))
+      .then(() => { if (!recoveryRefused) pollRestore(daemonClient); })
       .catch((e: unknown) => {
+        if (recoveryRefused) return;
         crashCartOpts = { ...crashCartOpts, restore: undefined };
         view.dispatch({ type: "notice", message: `fleet restore failed: ${e instanceof Error ? e.message : String(e)}` });
         void refreshCrashCart();
@@ -333,7 +354,7 @@ async function run(): Promise<void> {
   }
 
   function performCrashCart(action: CrashCartKeyAction): void {
-    if (startingDaemon) return;
+    if (startingDaemon || recoveryRefused) return;
     if (action === "details") {
       crashCartOpts = { ...crashCartOpts, unavailableExpanded: !crashCartOpts.unavailableExpanded };
       restoreScrollOffset = 0;
@@ -352,6 +373,7 @@ async function run(): Promise<void> {
       crashCartOpts = { ...crashCartOpts, starting: client!.baseUrl };
       draw();
       execFile(cliExecutable, cliArgs(startArgs), daemonStartExecOptions(process.env), (error, stdout, stderr) => {
+        if (recoveryRefused) return;
         startingDaemon = false;
         if (error) {
           crashCartOpts = { unavailable: `Daemon start did not confirm completion. Retry reads actual state before another attempt. ${stderr.trim() || stdout.trim() || error.message}` };
@@ -403,6 +425,7 @@ async function run(): Promise<void> {
     fallbackOnCollision: true,
     view,
     onMutation: () => {
+      if (recoveryRefused) return;
       inputRevision += 1; startup?.interacted();
       if (startup) startup.state.open = false;
       draw();
@@ -452,6 +475,7 @@ async function run(): Promise<void> {
   }
 
   function perform(action: Action): void {
+    if (recoveryRefused) return;
     if (action.type === "print-for-copy") {
       // runCopySession never rejects; while suspended, handleInput and draw return early.
       void runCopySession({
@@ -507,6 +531,7 @@ async function run(): Promise<void> {
   reportRefusal = refusal => {
     const message = [refusal.error, ...(refusal.whatToDo ? [`what to do: ${refusal.whatToDo}`] : [])].join("\n");
     if (refusal.origin === "action") {
+      if (startup?.state.recoveryRefused) { stopRecovery(); startup.state.open = true; }
       // Startup owns its own notice. Other actions, including file/config
       // reads, can be swallowed by live refresh and need the session notice.
       if (!startup?.state.open && refusal.presentation === "session") {
@@ -529,6 +554,10 @@ async function run(): Promise<void> {
       inputRevision += 1;
       // workspaces-bw8: Ctrl-C quits from anywhere, as q does on an empty line (raw stdin sends it as a byte, not SIGINT).
       if (ev.type === "key" && ev.key === "ctrl-c") { void shutdown(); return; }
+      if (recoveryRefused) {
+        if (ev.type === "char" && ev.ch === "q") void shutdown();
+        continue;
+      }
       // The bound endpoint's copy label remains usable in startup/palette/restore
       // contexts, whose input handlers otherwise consume the status-row click.
       if (ev.type === "mouse" && ev.button === 0 && lastScreen) {
@@ -550,7 +579,7 @@ async function run(): Promise<void> {
       }
       if (!view.get().palette && ev.type === "char" && inputLine === "") {
         if (ev.ch === "?") { view.dispatch({ type: "palette-open" }); continue; }
-        if (ev.ch === "S") { void startup?.open(); continue; }
+        if (ev.ch === "S") { void startup?.open("action"); continue; }
         if (ev.ch === "L" && startup) { startup.state.open = true; void startup.key("L"); continue; }
       }
       if (crashCartOpts.unavailable && !crashCartOpts.restore && !view.get().palette) {

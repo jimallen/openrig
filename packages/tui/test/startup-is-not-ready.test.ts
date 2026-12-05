@@ -65,6 +65,6 @@ describe("workspaces-3xap: the Startup screen is not the TUI being ready for a c
     const bare = rows.filter(({ text }) => /waitForScreen\(\s*\/cmd ▸\//.test(text)).map(({ name }) => name);
     expect(bare).toEqual([]);
     const typed = rows.filter(({ text }) => text.includes("PAST_STARTUP")).map(({ name }) => name).sort();
-    expect(typed, "positive control: the two rows that type after the wait use it").toEqual(["mission-unread-sources-real.test.ts", "slice-detail-unavailable-real.test.ts"]);
+    expect(typed, "positive control: the three files that type after the wait use it").toEqual(["daemon-answers-real.test.ts", "mission-unread-sources-real.test.ts", "slice-detail-unavailable-real.test.ts"]);
   });
 });

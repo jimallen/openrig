@@ -52,13 +52,14 @@ export class StartupController {
       return error;
     } finally { this.state.busy = false; this.changed(); }
   }
-  async open() {
+  async open(origin: "ambient" | "action" = "ambient") {
     this.interacted();
     this.local?.close(); this.local = undefined; this.state.local = undefined;
     this.state.open = true; this.state.consent = undefined;
-    this.changed(); await this.refresh();
+    this.changed(); await this.refresh(origin);
   }
   async refresh(origin: "ambient" | "action" = "ambient") {
+    if (this.state.recoveryRefused) return;
     return await this.run(async () => {
       this.state.consent = undefined;
       this.state.connection = "probing";
@@ -72,7 +73,10 @@ export class StartupController {
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         const probe = await probeCrashCart(this.deps.probe);
-        if (probe.refusal) (origin === "action" ? this.deps.client.forAction() : this.deps.client).reportProbeRefusal(probe.refusal);
+        if (probe.refusal) {
+          this.state.recoveryRefused = true;
+          (origin === "action" ? this.deps.client.forAction() : this.deps.client).reportProbeRefusal(probe.refusal);
+        }
         const readError = error instanceof Error ? error.message : String(error);
         this.state.probe = probe;
         // the details name the full address (the status line has it already, so its message names only the route)
@@ -117,6 +121,7 @@ export class StartupController {
   /** The first read of the rig list is in flight: the page has nothing to choose yet. */
   private firstRead(): boolean { return this.state.busy && this.state.page === "probe"; }
   async key(key: string) {
+    if (this.state.recoveryRefused) return;
     // workspaces-xjvh: a key Startup has nothing to do with, taken during the first read, must not turn the automatic entry off
     // (the person would be left on Startup with the command lost). Help and Local reading are acted on, so they own navigation.
     if (!this.firstRead() || ["?", "L", "l"].includes(key)) this.interacted();

@@ -70,7 +70,7 @@ export interface StartupState {
   open: boolean; busy: boolean; page: "probe" | "down" | "unavailable" | "rigs" | "seats" | "kernel" | "confirm";
   target: string; home: string; notice: string; detail: string; expanded: boolean;
   selected: number; scroll: number; rigs: Array<{ id: string; name: string }>;
-  rig?: StartupRig; probe?: CrashCartRenderOpts; freshBlocked?: string;
+  rig?: StartupRig; probe?: CrashCartRenderOpts; freshBlocked?: string; recoveryRefused?: boolean;
   prerequisites?: StartupPrerequisites;
   consent?: { rigId: string; seat: StartupSeat };
 }
@@ -98,6 +98,7 @@ export function startupLines(s: StartupState, timeZone?: string): Array<{ text: 
   const lines: Array<{ text: string; action?: Action }> = [
     { text: "OpenRig · Start and return" }, { text: `Daemon: ${s.target}` }, { text: "" }, { text: s.notice }, { text: "" },
   ];
+  if (s.recoveryRefused) return [...lines, { text: "Recovery stopped. Resolve the refusal before restarting the TUI." }];
   lines.push(button("?  Help", "?"), button("w  Skip startup · ordinary views", "w"));
   lines.push(button("L  Local reading · Specs and intent", "L"));
   if (s.page === "down" || s.page === "unavailable") lines.push({ text: "In your terminal: rig doctor · rig doctor --help" });

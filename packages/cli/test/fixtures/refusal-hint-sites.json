@@ -621,6 +621,8 @@
   "packages/tui/src/main.ts:pollRestore:refreshCrashCart": 1,
   "packages/tui/src/main.ts:reattachRestore:pollRestore": 1,
   "packages/tui/src/main.ts:refreshCrashCart:draw": 1,
+  "packages/tui/src/main.ts:refreshCrashCart:forAction": 1,
+  "packages/tui/src/main.ts:refreshCrashCart:reportProbeRefusal": 1,
   "packages/tui/src/main.ts:refreshFromActivity:enableLive": 1,
   "packages/tui/src/main.ts:run:cliHomeTokenTransport": 1,
   "packages/tui/src/main.ts:run:draw": 9,

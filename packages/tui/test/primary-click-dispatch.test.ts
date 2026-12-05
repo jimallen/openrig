@@ -23,7 +23,7 @@ function dispatch(button: number, action: Action, startupOpen = false) {
   const key = vi.fn(async () => {});
   const state = { palette: null, section: "topology" };
   const context = {
-    nativeAttached: false, inputRevision: 0, inputLine: "", completion: null,
+    nativeAttached: false, recoveryRefused: false, inputRevision: 0, inputLine: "", completion: null,
     startup: { state: { open: startupOpen }, interacted: vi.fn(), key },
     lastScreen: { explorerWidth: 20, hitMap: [{ x1: 1, x2: 10, y: 3, action }] },
     view: { get: () => state }, socket: { path: "owned.sock" },

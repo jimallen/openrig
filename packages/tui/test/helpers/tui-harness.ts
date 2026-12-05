@@ -126,7 +126,7 @@ export interface TuiHarness {
   readonly launcher: string;
   /** workspaces-2avb: the answer server the TUI talks to, or null without daemonAnswers. served(route) counts the answers it gave for a route, forwarded(route)
    *  the requests it passed to the daemon. */
-  readonly answers: Pick<DaemonAnswerServer, "url" | "served" | "forwarded"> | null;
+  readonly answers: Pick<DaemonAnswerServer, "url" | "served" | "forwarded" | "setAnswer" | "total"> | null;
   /** The TUI's process id, as hc reports it. */
   pid(): number | null;
   /** Bytes and termination observed on the harness's private attachment. */
@@ -900,6 +900,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       id, projectRoot, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
       answers: answerServer === null ? null : {
         url: answerServer.url, served: (route: string) => answerServer?.served(route) ?? 0, forwarded: (route: string) => answerServer?.forwarded(route) ?? 0,
+        setAnswer: (route: string, answer: DaemonAnswer) => answerServer!.setAnswer(route, answer), total: () => answerServer!.total(),
       },
       coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),

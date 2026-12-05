@@ -33,7 +33,7 @@ it("shows a guided retry in the cockpit and blocks start and restore", async () 
     await until(() => output.includes(hint));
     const lastFrame = output.slice(output.lastIndexOf("\x1b[H"));
     expect(lastFrame.split(hint)).toHaveLength(2);
-    child.stdin.write("s\r");
+    child.stdin.write("rs\r");
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(child.exitCode).toBeNull();
     expect(await readFile(log, "utf8")).toBe("probe\nprobe\n");
