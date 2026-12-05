@@ -639,6 +639,41 @@ describe("MCP Server", () => {
     await cleanup();
   });
 
+  it.each([
+    ["rig_chatroom_send", 403, { rigName: "my-rig", body: "hello" }],
+    ["rig_chatroom_watch", 403, { rigName: "my-rig" }],
+    ["rig_chatroom_send", 200, { rigName: "my-rig", body: "hello" }],
+    ["rig_chatroom_watch", 200, { rigName: "my-rig" }],
+  ] as const)("%s preserves a daemon summary refusal and its guidance (HTTP %i)", async (tool, status, args) => {
+    const refusal = { error: "peer not trusted", what_to_do: "Use a trusted local connection." };
+    const get = vi.fn(() => Promise.resolve({ status, data: refusal }));
+    const post = vi.fn(() => Promise.resolve({ status: 200, data: { ok: true } }));
+    await setup({ get, post });
+    try {
+      const result = await mcpClient.callTool({ name: tool, arguments: args });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(refusal);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith("/api/rigs/summary");
+      expect(post).not.toHaveBeenCalled();
+    } finally { await cleanup(); }
+  });
+
+  it.each([
+    ["rig_chatroom_send", { rigName: "my-rig", body: "hello" }],
+    ["rig_chatroom_watch", { rigName: "my-rig" }],
+  ] as const)("%s preserves an invalid summary as an error", async (tool, args) => {
+    const invalid = { unexpected: "summary shape" };
+    const get = vi.fn(() => Promise.resolve({ status: 200, data: invalid }));
+    await setup({ get });
+    try {
+      const result = await mcpClient.callTool({ name: tool, arguments: args });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(invalid);
+      expect(get).toHaveBeenCalledTimes(1);
+    } finally { await cleanup(); }
+  });
+
   // T-chatroom-ambiguous: MCP rig_chatroom_send with ambiguous rig name -> error
   it("rig_chatroom_send with ambiguous rig name returns error", async () => {
     const getFn = vi.fn(async () => ({

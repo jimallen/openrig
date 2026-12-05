@@ -402,12 +402,13 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(createHash("sha256").update(classified, "utf8").digest("hex"))
       .toBe("10c1443e0e02798a64f6aa5731cbe62e60ee550ce88bcb8eca5f3f8a4823e618");
 
-    // These are the base call sites whose output paths the t0hf change actually repairs.
+    // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
       .map((row) => `${row.file}:${row.line}:${row.site}`).sort();
     const seat = "packages/cli/src/commands/seat.ts";
     const rig = "packages/cli/src/commands/rig.ts";
     expect(resolved).toEqual([
+      `packages/cli/src/mcp-server.ts:351:createMcpServer:get`, `packages/cli/src/mcp-server.ts:385:createMcpServer:get`,
       `${rig}:48:rigCommand:get`, `${rig}:58:rigCommand:getText`,
       `${seat}:562:seatCommand:get`, `${seat}:608:seatCommand:runSeatHandover`, `${seat}:654:seatCommand:post`,
       `${seat}:746:runLifecycleVerb:post`, `${seat}:750:runLifecycleVerb:post`, `${seat}:751:runLifecycleVerb:post`,

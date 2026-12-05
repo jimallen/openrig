@@ -349,6 +349,9 @@ export function createMcpServer(client: DaemonClient): McpServer {
       try {
         // Resolve rig name → ID
         const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
+        if (summaryRes.status >= 400 || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
+          return { ...mapResult(summaryRes), isError: true as const };
+        }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);
 
         if (matches.length === 0) {
@@ -383,6 +386,9 @@ export function createMcpServer(client: DaemonClient): McpServer {
       try {
         // Resolve rig name → ID
         const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
+        if (summaryRes.status >= 400 || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
+          return { ...mapResult(summaryRes), isError: true as const };
+        }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);
 
         if (matches.length === 0) {

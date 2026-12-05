@@ -1669,7 +1669,7 @@
       "verdict": "summary response assumed array; refusal body is not passed to tool result; what_to_do lost",
       "evidence": "packages/cli/src/mcp-server.ts:351-354",
       "classification": "hint lost",
-      "follow_up_surface": "mcp"
+      "resolution": "repaired by workspaces-5f21; classification remains base observation"
     },
     {
       "file": "packages/cli/src/mcp-server.ts",
@@ -1686,7 +1686,7 @@
       "verdict": "summary response assumed array; refusal body is not passed to tool result; what_to_do lost",
       "evidence": "packages/cli/src/mcp-server.ts:385-388",
       "classification": "hint lost",
-      "follow_up_surface": "mcp"
+      "resolution": "repaired by workspaces-5f21; classification remains base observation"
     },
     {
       "file": "packages/cli/src/mcp-server.ts",
