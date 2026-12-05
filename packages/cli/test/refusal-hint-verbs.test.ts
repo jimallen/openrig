@@ -376,6 +376,18 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-yvkm: classify daemon callers and guard the existing call-site baseline", () => {
+  it("keeps the node advice lookup classified as passive until its refusal handling changes", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as {
+      occurrences: Array<{ file: string; line: number; site: string; classification: string; resolution?: string }>;
+    };
+    const rows = fixture.occurrences.filter(row => row.file === "packages/cli/src/commands/ps.ts" && row.line === 1294 && row.site === "handleNodes:fetchAdviceRigs");
+    expect(rows).toEqual([expect.objectContaining({
+      classification: "hint lost",
+      resolution: "Passive optional advice lookup; a failed lookup falls back to the exact rig ID without changing or blocking the node listing.",
+    })]);
+  });
+
   it("keeps every audited occurrence classified and every loss accounted for", () => {
     type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown };
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
