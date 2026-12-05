@@ -225,7 +225,8 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       rotation: claudeResumeRotation(rotation) };
     const observed = await observeClaudeDelivery(input);
     const strict = await verifyClaudePaneProcess(input);
-    const outboxRows = db.prepare("SELECT delivery_state, delivery_path, ack_evidence, ack_detail FROM outbox_entries ORDER BY rowid").all();
+    const outboxRows = db.prepare("SELECT delivery_state, delivery_path, ack_evidence, ack_detail FROM outbox_entries ORDER BY rowid")
+      .all() as { delivery_state: string; delivery_path: string | null; ack_evidence: string | null; ack_detail: string | null }[];
     return { result, calls, stored, observed, strict, outboxRows, wakeClassified };
   } finally { db.close(); }
 }
@@ -321,30 +322,30 @@ describe("a resumed conversation that changed its id, with the hook's evidence (
 // (`sent: true`); the row's evidence must not claim a failed send, and the wake must not be retried, which would paste it again.
 describe("workspaces-msug: a recipient change after the paste is not a failed send", () => {
   it("send: the row is unconfirmed, not send_failed", async () => {
-    const { result, calls, outboxRows } = await sendAfterHook("changed-after-paste");
-    expect(result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
-    expect(calls).toEqual(["text"]);
-    expect(outboxRows).toEqual([{ delivery_state: "indeterminate", delivery_path: "tmux", ack_evidence: "render_unconfirmed", ack_detail: "target_runtime_conflict" }]);
+    const run = await sendAfterHook("changed-after-paste");
+    expect(run.result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
+    expect(run.calls).toEqual(["text"]);
+    expect(run.outboxRows).toEqual([{ delivery_state: "indeterminate", delivery_path: "tmux", ack_evidence: "render_unconfirmed", ack_detail: "target_runtime_conflict" }]);
   });
 
   it("control: a recipient change before the paste is still send_failed", async () => {
-    const { result, calls } = await sendAfterHook("changed-pane");
-    expect(result).toMatchObject({ ok: false, sent: false, reason: "target_runtime_conflict" });
-    expect(calls).toEqual([]);
-    expect(labelForTmuxSend(result)).toEqual({ path: "tmux", evidence: "send_failed", detail: "target_runtime_conflict" });
+    const run = await sendAfterHook("changed-pane");
+    expect(run.result).toMatchObject({ ok: false, sent: false, reason: "target_runtime_conflict" });
+    expect(run.calls).toEqual([]);
+    expect(run.outboxRows).toEqual([{ delivery_state: "failed", delivery_path: "tmux", ack_evidence: "send_failed", ack_detail: "target_runtime_conflict" }]);
   });
 
   it("wake: the attempt is indeterminate, so the ladder never re-nudges it", async () => {
-    const { result, calls, wakeClassified } = await sendAfterHook("changed-after-paste", "wake");
-    expect(result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
-    expect(calls).toEqual(["text"]);
-    expect(wakeClassified).toBe("indeterminate");
+    const run = await sendAfterHook("changed-after-paste", "wake");
+    expect(run.result).toMatchObject({ ok: false, sent: true, reason: "target_runtime_conflict" });
+    expect(run.calls).toEqual(["text"]);
+    expect(run.wakeClassified).toBe("indeterminate");
   });
 
   it("wake control: a recipient change before the paste stays failed, so it may be retried", async () => {
-    const { calls, wakeClassified } = await sendAfterHook("changed-pane", "wake");
-    expect(calls).toEqual([]);
-    expect(wakeClassified).toBe("failed");
+    const run = await sendAfterHook("changed-pane", "wake");
+    expect(run.calls).toEqual([]);
+    expect(run.wakeClassified).toBe("failed");
   });
 
   it("the label reads the transport's sent fact, whatever the reason", () => {
