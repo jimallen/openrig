@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
-import { createLiveRefresh, type LiveRefresh } from "../src/live.js";
+import { createLiveRefresh } from "../src/live.js";
 import { emptySnapshot } from "../src/state.js";
 
 const denial = () => Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
@@ -12,7 +12,7 @@ describe("ambient refusal and in-flight work", () => {
     const signals: AbortSignal[] = [];
     const report = vi.fn();
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async (url, init) => {
-      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
       const signal = init?.signal;
       if (!signal) throw new Error("fixture expected a signal");
       signals.push(signal);
@@ -28,7 +28,7 @@ describe("ambient refusal and in-flight work", () => {
     expect((await second).error).toBeInstanceOf(Error);
   });
   it("does not start another fetch after detecting a refusal", async () => {
-    const fetchImpl = vi.fn(async () => denial());
+    const fetchImpl = vi.fn(() => Promise.resolve(denial()));
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl });
     await errorOf(client.rigsSummary());
     await errorOf(client.ps());
@@ -37,7 +37,7 @@ describe("ambient refusal and in-flight work", () => {
   it("rejects a late successful response even if its transport ignores abort", async () => {
     let deliver: ((response: Response) => void) | undefined;
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
-      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
       return await new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.ps());
@@ -49,7 +49,7 @@ describe("ambient refusal and in-flight work", () => {
   it("rejects a late event stream even if its transport ignores abort", async () => {
     let deliver: ((response: Response) => void) | undefined;
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
-      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
       return await new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.openFleetEvents(null));
@@ -61,8 +61,8 @@ describe("ambient refusal and in-flight work", () => {
   it("rejects a successful body that completes after refusal detection", async () => {
     let body: ReadableStreamDefaultController<Uint8Array> | undefined;
     const stream = new ReadableStream<Uint8Array>({ start(controller) { body = controller; } });
-    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) =>
-      new URL(String(url)).pathname === "/api/rigs/summary" ? denial() : new Response(stream, { status: 200 }) });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: (url) =>
+      Promise.resolve(new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary" ? denial() : new Response(stream, { status: 200 })) });
     const late = errorOf(client.ps());
     await errorOf(client.rigsSummary());
     expect(body).toBeDefined();
@@ -72,7 +72,6 @@ describe("ambient refusal and in-flight work", () => {
   });
   it("does not render or apply late data after the session stops", async () => {
     let deliver: ((response: Response) => void) | undefined;
-    let live: LiveRefresh;
     let applied = false;
     let frames = 0;
     let framesAtRefusal = -1;
@@ -80,10 +79,10 @@ describe("ambient refusal and in-flight work", () => {
       live.close();
       framesAtRefusal = frames;
     } }, fetchImpl: async (url) => {
-      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
       return await new Promise<Response>(resolve => { deliver = resolve; });
     } });
-    live = createLiveRefresh({ now: () => 0, onFrame: () => { frames++; }, hydrate: async () => {
+    const live = createLiveRefresh({ now: () => 0, onFrame: () => { frames++; }, hydrate: async () => {
       await client.ps();
       applied = true;
       return { ...emptySnapshot(), readErrors: ["late data rendered"] };

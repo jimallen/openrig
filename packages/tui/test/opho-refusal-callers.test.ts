@@ -49,9 +49,9 @@ describe("refusal guidance at every TUI shared transport caller", () => {
   it.each(callers)("%s preserves the refusal guidance", async (_name, call) => {
     const hint = "Connect this host to the private network before retrying.";
     const calls: string[] = [];
-    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
-      calls.push(String(url));
-      return new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status: 403 });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: (url) => {
+      calls.push((typeof url === "string" ? url : url instanceof URL ? url.href : url.url));
+      return Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status: 403 }));
     } });
     const result = call(client);
     expect(calls).toHaveLength(1);
