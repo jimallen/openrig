@@ -1933,10 +1933,9 @@
       "file": "packages/cli/src/commands/send.ts",
       "line": 800,
       "site": "capture:runRemoteHttpOp",
-      "verdict": "workspaces-pna8: the http host adapter's capture; a refused or failed capture becomes an unreadable pane whose detail is the error or failed step, the same mapping as the local adapter's capture:post, so what_to_do is omitted on the first capture",
-      "evidence": "packages/cli/src/commands/send.ts:797-810 httpHostPaneEffectTransport; packages/cli/src/commands/send.ts:920-940 detectStagedAtPrompt reads only body.error and detail",
-      "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "verdict": "workspaces-pna8: the http host adapter's capture passes the remote's answer body through, a refusal's what_to_do included; detectStagedAtPrompt reads it and the send prints it after the capture-refused line (ruling A, the g6os rebase)",
+      "evidence": "packages/cli/src/commands/send.ts:797-810 httpHostPaneEffectTransport; packages/cli/src/commands/send.ts:935 refusalHintLine(cap.body); packages/cli/test/send-http-host-effect.test.ts guided capture row",
+      "classification": "hint kept"
     },
     {
       "file": "packages/cli/src/commands/send.ts",

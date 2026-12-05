@@ -1247,8 +1247,9 @@ async function runHttpHostSend(
   }
   // pna8 review F1 (verify-qa): with --verify, an effect the check could not establish (the capture unreadable, refused or
   // paneless, or an explicit interaction that is never checked) is one the remote cannot confirm, so on this path it is
-  // unresolved too: no "Sent to", exit 1, JSON ok false.
-  const effectUnconfirmed = effect !== undefined && !effect.checked;
+  // unresolved too: no "Sent to", exit 1, JSON ok false. A guided refusal (the capture answer carries what_to_do) is not
+  // one of these: it is the same capture-refused verdict as the local send, with its next step (ruling A, the g6os rebase).
+  const effectUnconfirmed = effect !== undefined && !effect.checked && !effect.whatToDo;
   const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
   if (opts.json) {
