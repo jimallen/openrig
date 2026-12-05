@@ -401,6 +401,8 @@ export interface OutboxCustody {
   finalizeDelivery(outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry;
   finalizeClaimed(custody: DeliveryCustody, outboxId: string, state: "delivered" | "indeterminate" | "failed" | "retained", label?: OutboxOutcomeLabel): OutboxEntry;
   getById(outboxId: string): OutboxEntry | null;
+  /** Most recent settled pane-typing outcome for a node; refused and unsettled rows do not supersede it. */
+  lastTypedOutcome(nodeId: NodeId): { readonly detail: string | null } | null;
   listForSender(senderSession: string, limit?: number): OutboxEntry[];
   /**
    * W1 (transactional closure): list still-`pending` rows whose outbox_id begins

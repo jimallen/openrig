@@ -50,8 +50,8 @@ const shapes: Record<string, { content: string; state: string }> = {
   picker12: { content: picker12, state: "attention" },
   picker13: { content: picker13, state: "attention" },
   history_idle: { content: picker13 + "\n" + framed("❯ "), state: "agent_idle" },
-  // Existing ordinary-send behavior for this draft is not changed by picker recognition.
-  history_draft: { content: picker13 + "\n" + framed("❯ unfinished message"), state: "agent_idle" },
+  // A later nonempty composer is a draft even when the earlier picker is history.
+  history_draft: { content: picker13 + "\n" + framed("❯ unfinished message"), state: "attention" },
   historical_short_picker: { content: ["Which region?", "❯ 1. us-east", "  2. us-west", footer, framed("❯ ")].join("\n"), state: "agent_idle" },
   unvalidated_history_frame: { content: ["Which region?", "❯ 1. us-east", "  2. us-west", footer,
     framed("❯ ").replace("⏵⏵ accept edits on (shift+tab to cycle) · ← for agents", "Not an input mode bar")].join("\n"), state: "attention" },
@@ -91,6 +91,10 @@ describe("current Claude question picker", () => {
 
   it.each(Object.entries(shapes))("classifies %s", (_name, { content, state }) => {
     expect(classifyPaneActivity(content).state).toBe(state);
+  });
+
+  it("classifies a new draft below a historical picker as draft, not as the old picker", () => {
+    expect(classifyPaneActivity(shapes.history_draft!.content)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("keeps the selector guard across the former twelve-line boundary", () => {
@@ -176,7 +180,7 @@ describe("ordinary transport under current and historical questions", () => {
         expect(paste).toHaveBeenCalledTimes(sent ? 1 : 0);
         expect(enter).toHaveBeenCalledTimes(sent ? 1 : 0);
         if (!sent) expect(result.reason).toBe("target_needs_input");
-        expect(capture).toHaveBeenCalledTimes(hook.name.startsWith("fresh_") ? 0 : 1);
+        expect(capture).toHaveBeenCalledTimes(hook.name.startsWith("fresh_") ? 0 : shape === "history_draft" ? 2 : 1);
       } finally { db.close(); }
     });
   }

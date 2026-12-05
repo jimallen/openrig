@@ -1,0 +1,279 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { attachAgentActivity } from "../src/domain/node-inventory.js";
+import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { sessionName } from "../src/domain/session-name.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import { stubOf, tmuxStub } from "./helpers/tmux-stub.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { classifyPaneActivity, probeSessionActivity, SessionTransport } from "../src/domain/session-transport.js";
+import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
+import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
+import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health/health-projection.js";
+import { nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
+import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
+import { qitemId } from "../src/domain/qitem-id.js";
+import { rigId } from "../src/domain/rig-id.js";
+import type { Instant } from "../src/domain/time-values.js";
+import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
+import { fixedHostEnvironment, testHostRegistryPath } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+import { workflowStores } from "./helpers/workflow-stores.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+
+const spec = `workflow:
+  id: k0wy-staged
+  version: 1
+  entry:
+    role: worker
+  roles:
+    worker:
+      preferred_targets:
+        - worker@test
+  steps:
+    - id: work
+      actor_role: worker
+      allowed_exits:
+        - done
+`;
+
+describe("workspaces-k0wy staged wake", () => {
+  it("recognizes the recorded Claude pane with staged pasted text as a draft", () => {
+    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("does not infer an empty composer from a mode footer when the recorded input marker is missing", () => {
+    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+    const damaged = pane.replace("❯ ", "");
+    expect(damaged).not.toBe(pane);
+    expect(classifyPaneActivity(damaged).state).toBe("unknown");
+  });
+
+  it("does not borrow an old empty prompt across unrelated output to trust a mode footer", () => {
+    const pane = ["❯ ", "unrelated output", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(pane).state).toBe("unknown");
+  });
+
+  it("an empty Claude composer needs exactly one live capture", async () => {
+    const capture = vi.fn(() => Promise.resolve("❯ "));
+    const tmux = tmuxStub({ probeSession: () => Promise.resolve({ state: "present" as const }), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: capture });
+    const activity = await probeSessionActivity({ sessionName: "worker@test", runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: tmux, host: fixedHostEnvironment() });
+    expect(activity.state).toBe("idle");
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("the structural activity cache exposes the recorded staged pane as needing attention", async () => {
+    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) });
+    expect(await service.pollSeat(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(service.getStructuralActivity(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+
+  it("the node inventory live fallback exposes the recorded staged pane as needing input", async () => {
+    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+    let captures = 0;
+    const tmux = tmuxStub({ probeSession: () => Promise.resolve({ state: "present" as const }), getPaneCommand: () => Promise.resolve("claude"),
+      capturePaneContent: () => { captures++; return Promise.resolve(pane); } });
+    const entries = [stubOf<NodeInventoryEntry>({ canonicalSessionName: sessionName("worker@test"), runtime: "claude-code", attachmentType: "tmux", logicalId: logicalId("worker") })];
+    const rows = await attachAgentActivity(entries, { host: fixedHostEnvironment(), tmuxAdapter: tmux, captureFallback: true });
+    expect(captures).toBe(2);
+    expect(rows[0]!.agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+  });
+
+  it.each([
+    ["STUCK boot sweep", "enter"], ["Mission Control resolution", "enter"], ["health re-presentation", "enter"],
+    ["STUCK boot sweep", "paste"], ["Mission Control resolution", "paste"], ["health re-presentation", "paste"],
+    ["STUCK boot sweep", "fresh-draft"], ["STUCK boot sweep", "fresh-empty"], ["STUCK boot sweep", "fresh-blind"], ["STUCK boot sweep", "later-delivered"], ["STUCK boot sweep", "other-node-delivered"],
+    ["STUCK boot sweep", "same-time-delivered"], ["STUCK boot sweep", "earlier-delivered"], ["STUCK boot sweep", "later-indeterminate"], ["STUCK boot sweep", "later-native"],
+    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"],
+  ] as const)("%s: repeat admission after %s", async (path, failedStage) => {
+    const db = createDb();
+    const dir = mkdtempSync(join(tmpdir(), "k0wy-private-"));
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
+        INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker');
+        INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1');
+        INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh');
+        INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running');`);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+      tmux.deliveryGuard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+      vi.spyOn(tmux, "probeSession").mockResolvedValue({ state: "present" });
+      vi.spyOn(tmux, "getPaneCommand").mockResolvedValue("bash");
+      const pastes: string[] = [];
+      let pane = "";
+      const capture = vi.spyOn(tmux, "capturePaneContent").mockImplementation(() => Promise.resolve(pane));
+      const paste = vi.spyOn(tmux, "sendMessage").mockImplementation((_session, text) => {
+        if (failedStage === "paste") return Promise.resolve({ ok: false, code: "paste_refused", message: "paste refused" });
+        pastes.push(text); return Promise.resolve({ ok: true });
+      });
+      const enter = vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_session, keys) =>
+        Promise.resolve(failedStage !== "paste" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
+      const sessionRecords = new SqliteSessionRecords(db);
+      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });
+      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)), outboxPorts: testOutboxPorts(db),
+        host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
+        sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });
+      const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport,
+        loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
+      queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+      const watchdogJobsRepo = new SqliteWatchdogJobs(db);
+      const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+        db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
+      if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge") {
+        if (!failedStage.startsWith("no-hook")) {
+          expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
+          expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
+        }
+        pane = failedStage.endsWith("draft") ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8") : failedStage.endsWith("empty") ? "❯ " : "";
+        enter.mockResolvedValue({ ok: true });
+        if (failedStage === "first-blind-legacy" || failedStage === "first-blind-other-node") {
+          db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('other','rig','other')").run();
+          db.prepare(`INSERT INTO outbox_entries(outbox_id,sender_session,destination_session,body,ts_dispatched,delivery_state,delivery_path,ack_evidence,ack_detail,target_node_id,target_node_recorded)
+            VALUES ('older-private','other@test','worker@test','private',?,'indeterminate','tmux','render_unconfirmed','submit_failed',?,?)`)
+            .run(new Date().toISOString(), failedStage === "first-blind-legacy" ? null : "other", failedStage === "first-blind-legacy" ? 0 : 1);
+        }
+        if (path === "content message" || path === "direct nudge" || path === "direct terminal nudge") {
+          if (path === "direct terminal nudge") db.prepare("UPDATE nodes SET runtime = 'terminal' WHERE id = 'a'").run();
+          const result = await transport.send("worker@test", "private content", { messageClass: path === "content message" ? "content" : "nudge", deliveryId: "private-content" });
+          if (path === "direct nudge" && failedStage.endsWith("draft")) expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input" });
+          else expect(result.ok).toBe(true);
+          if (path === "content message") expect(capture).not.toHaveBeenCalled();
+          if (path === "direct terminal nudge") expect(capture).toHaveBeenCalledTimes(1);
+        } else {
+          const item = await queueRepo.create({ sourceSession: "ops@test", destinationSession: "worker@test", body: "private item", nudge: path === "first wake drain" });
+          if (path === "first nudge") await queueRepo.maybeNudge(item.qitemId, "worker@test", true, "ops@test");
+          else await vi.waitFor(() => expect(queueRepo.getById(item.qitemId)?.lastNudgeAttempt).not.toBeNull());
+        }
+      } else if (path === "health re-presentation") {
+        let now = new Date().toISOString();
+        const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(dir));
+        const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: qitemId("lineage"), ts: now as Instant,
+          state: "in-progress", actorSession: "worker@test", identityProvenance: "transport:v1" }, 0)];
+        const observation = { kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: rigId("rig") },
+          episodeStartedAt: now, lastObservedAt: now, lineageId: qitemId("lineage"), coordinationTransitions: 257,
+          productStateChanges: 0, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
+          source: boundHealthEvidence(evidence, { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 },
+            deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })) };
+        const projection = new HealthProjectionService({ read: () => [observation] }, () => policy.read(), delegatedPostureFixture);
+        const service = new HealthDiagnosisService({ queue: queueRepo, projection, policy, now: () => now, authority: () => [] });
+        const settings = policy.read().policy;
+        policy.apply({ ...settings, freshnessSeconds: 86400, diagnosis: { ...settings.diagnosis, enabled: true, owner: "worker@test", cooldownSeconds: 60 } }, "ops@test");
+        const first = await service.evaluate("ops@test", true);
+        const id = first.actions[0]!.qitemId;
+        await vi.waitFor(() => expect(queueRepo.getById(id)?.lastNudgeWireResult).toContain(failedStage !== "paste" ? "not submitted (Enter failed)" : "paste refused"));
+        expect(pastes).toHaveLength(failedStage !== "paste" ? 1 : 0);
+        enter.mockResolvedValue({ ok: true });
+        paste.mockImplementation((_session, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
+        now = new Date(Date.parse(now) + 61_000).toISOString();
+        const again = await service.evaluate("ops@test", true);
+        expect(again.actions[0]).toMatchObject({ action: "represent", qitemId: id });
+      } else {
+        const specPath = join(dir, "spec.yaml");
+        writeFileSync(specPath, spec);
+        const instance = await runtime.instantiate({ specPath, rootObjective: "private staged wake", createdBySession: "ops@test" });
+        expect(pastes).toHaveLength(failedStage !== "paste" ? 1 : 0);
+        expect(queueRepo.getById(instance.entryQitemId)?.lastNudgeWireResult).toContain(failedStage !== "paste" ? "not submitted (Enter failed)" : "paste refused");
+        enter.mockResolvedValue({ ok: true });
+        paste.mockImplementation((_session, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });
+        if (["later-delivered", "other-node-delivered", "same-time-delivered", "earlier-delivered", "later-indeterminate", "later-native"].includes(failedStage)) {
+          const first = db.prepare("SELECT ts_dispatched FROM outbox_entries WHERE ack_detail = 'submit_failed'").get() as { ts_dispatched: string };
+          const offset = failedStage === "same-time-delivered" ? 0 : failedStage === "earlier-delivered" ? -1000 : 1000;
+          const at = new Date(Date.parse(first.ts_dispatched) + offset).toISOString();
+          db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('other','rig','other')").run();
+          const otherNode = failedStage === "other-node-delivered";
+          const indeterminate = failedStage === "later-indeterminate";
+          db.prepare(`INSERT INTO outbox_entries(outbox_id,sender_session,destination_session,body,ts_dispatched,delivery_state,delivered_at,delivery_path,ack_evidence,ack_detail,target_node_id,target_node_recorded)
+            VALUES ('later-private','other@test',?,'private',?,?,?,?,?,?,?,1)`)
+            .run(otherNode ? "other@test" : "worker@test", at, indeterminate ? "indeterminate" : "delivered", indeterminate ? null : at,
+              failedStage === "later-native" ? "native" : "tmux", indeterminate ? "render_unconfirmed" : "render_verified", indeterminate ? "another outcome" : null, otherNode ? "other" : "a");
+        }
+        if (failedStage === "fresh-draft" || failedStage === "fresh-empty" || failedStage === "fresh-blind") {
+          expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
+          expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
+          pane = failedStage === "fresh-draft"
+            ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8")
+            : failedStage === "fresh-empty" ? "❯ " : "";
+
+        }
+        if (path === "STUCK boot sweep") {
+          const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 120) * 1000).toISOString();
+          db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(past, instance.entryQitemId);
+          const result = await runWorkflowBootSweep({ instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo });
+          expect(result.stuckSurfaced).toBe(1);
+        } else if (path === "direct blind nudge") {
+          const result = await transport.send("worker@test", "private second nudge", { messageClass: "nudge", deliveryId: "private-second", actorSession: "different@test" });
+          expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input", activity: { reason: "staged_text_unconfirmed" } });
+          expect(result.error).toContain("could not be read");
+        } else if (path === "different qitem same node") {
+          const other = await queueRepo.create({ sourceSession: "other@test", destinationSession: "worker@test", body: "private second item", nudge: false });
+          await queueRepo.maybeNudge(other.qitemId, "worker@test", true, "other@test");
+        } else if (path === "two blind re-nudges" || path === "refusals then delivered") {
+          await queueRepo.maybeNudge(instance.entryQitemId, "worker@test", true, "first@test");
+          expect(pastes).toHaveLength(1);
+          await queueRepo.maybeNudge(instance.entryQitemId, "worker@test", true, "second@test");
+          if (path === "refusals then delivered") {
+            expect(pastes).toHaveLength(1);
+            const last = db.prepare("SELECT ts_dispatched FROM outbox_entries ORDER BY ts_dispatched DESC, rowid DESC LIMIT 1").get() as { ts_dispatched: string };
+            const later = new Date(Date.parse(last.ts_dispatched) + 1000).toISOString();
+            db.prepare(`INSERT INTO outbox_entries(outbox_id,sender_session,destination_session,body,ts_dispatched,delivery_state,delivered_at,delivery_path,ack_evidence,target_node_id,target_node_recorded)
+              VALUES ('after-refusals','other@test','worker@test','private',?,'delivered',?,'tmux','render_verified','a',1)`).run(later, later);
+            await queueRepo.maybeNudge(instance.entryQitemId, "worker@test", true, "third@test");
+          }
+        } else {
+          queueRepo.claim({ qitemId: instance.entryQitemId, destinationSession: "worker@test" });
+          queueRepo.update({ qitemId: instance.entryQitemId, actorSession: "worker@test", state: "blocked", blockedOn: "human@kernel",
+            summary: "Choose a direction", evidenceRef: "private/options.md" });
+          const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+          const contract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo });
+          await contract.act({ verb: "resolve", qitemId: instance.entryQitemId, actorSession: "human@kernel", decision: "private decision" });
+          expect(queueRepo.getById(instance.entryQitemId)?.state).toBe("in-progress");
+          expect(queueRepo.transitionLog.listForQitem(instance.entryQitemId).some((entry) => entry.transitionNote === "private decision")).toBe(true);
+        }
+      }
+      expect(pastes).toHaveLength(path === "content message" ? 1 : failedStage === "fresh-draft" ? 1 : failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
+      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft"].includes(failedStage)) {
+        const refusals = db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE ack_detail = 'target_needs_input'").get() as { n: number };
+        expect(refusals.n).toBe(path === "two blind re-nudges" || path === "refusals then delivered" ? 2 : 1);
+      }
+    } finally {
+      vi.restoreAllMocks();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

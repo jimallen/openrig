@@ -740,6 +740,15 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return row ? this.rowToEntry(row) : null;
   }
 
+  lastTypedOutcome(nodeId: import("../domain/node-id.js").NodeId): { readonly detail: string | null } | null {
+    if (!this.hasOutcomeLabelColumns || !this.hasTargetNodeColumns) return null;
+    const row = this.db.prepare(`SELECT ack_detail AS detail FROM outbox_entries
+      WHERE target_node_recorded = 1 AND target_node_id = ? AND delivery_path IN ('tmux', 'hc')
+        AND delivery_state IN ('delivered', 'indeterminate')
+      ORDER BY ts_dispatched DESC, rowid DESC LIMIT 1`).get(nodeId) as { detail: string | null } | undefined;
+    return row ?? null;
+  }
+
   listForSender(senderSession: string, limit = 100): OutboxEntry[] {
     const rows = this.db
       .prepare(

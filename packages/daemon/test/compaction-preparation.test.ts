@@ -33,21 +33,21 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
-function fixture(manualPrepWaitMs=1000){
+function fixture(manualPrepWaitMs=1000, recordedPane?: string){
  const home=mkdtempSync(join(tmpdir(),'compaction-preparation-'));homes.push(home);
  let clock=10000,generation='generation-one',activity='idle';
  let onSleep:(()=>Promise<void>)|undefined;
  const db={prepare:()=>({get:()=>undefined,all:()=>[]})} as any;
  const writes:string[]=[],keys:string[][]=[];
  const policy={enabled:true,thresholdPercent:80,preCompactInstruction:'Write a restore map.',compactInstruction:'',messageInline:'',messageFilePath:'',postRestoreAuditInstruction:''};
- const tmux={probeSession:vi.fn(async()=>({state:'present'})),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
+ const tmux={probeSession:vi.fn(async()=>({state:'present'})),getPaneCommand:vi.fn(()=>Promise.resolve('claude')),capturePaneContent:vi.fn(()=>Promise.resolve(recordedPane ?? '')),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
  const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
  const outboxPorts={...testOutboxPortsOver(db),seatDirectory:{fate:()=>({kind:'live' as const,occupantGeneration:generation,nodeId:mintNodeId('node-one')})}};
  const transport=new SessionTransport({ seatHistory: testSeatHistory(db as Database.Database), seatInventoryFacts: testSeatInventoryFacts(db as Database.Database), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db as Database.Database)),sessionRecords: new SqliteSessionRecords(db as Database.Database),tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
  (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
- (transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});
+ if(recordedPane === undefined)(transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});
  (transport as any).diagnoseProducerLink=async()=> 'fixture';
  const settings={resolveClaudeCompactionPolicy:()=>policy};
  const e=new ClaudeCompactionEnforcer(settings as any,transport,fixedHostEnvironment(), {openrigHome:home,manualPrepWaitMs,now:()=>clock,sleep:async(ms)=>{clock+=ms;await onSleep?.();},resolveOccupantGeneration:()=>generation});
@@ -58,6 +58,11 @@ function stageMap(f:ReturnType<typeof fixture>,suffix=''){
  writeFileSync(a.mapPath+'.tmp',`# Restore map\nCurrent work and next step.\n${a.marker}${suffix}\n`);
 }
 const compacts=(f:ReturnType<typeof fixture>)=>f.writes.filter(t=>t.startsWith('/compact'));
+it('compaction preparation does not type over a recorded staged Claude composer',async()=>{
+ const pane=readFileSync(new URL('./fixtures/walk-staged-specimen/pane-single-piece-2.txt',import.meta.url),'utf8');
+ const f=fixture(1000,pane);await f.e.maybeAutoCompact(input);
+ expect(f.tmux.capturePaneContent).toHaveBeenCalledTimes(2);expect(f.writes).toHaveLength(0);
+});
 it('polls wait after delivered prep, ordinary real transport still circulates, exact map releases once',async()=>{
  const f=fixture();expect(AUTO_PREP_WAIT_MS_DEFAULT).toBe(25*60_000);
  await f.e.maybeAutoCompact(input);await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(0);

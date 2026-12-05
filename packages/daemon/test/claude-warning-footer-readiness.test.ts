@@ -249,12 +249,11 @@ describe("#808: Claude permission-mode footers below status warnings", () => {
     }
   });
 
-  // A warning-suffixed draft stays unknown: reporting it as attention (needs_input) would be a new
-  // send refusal for these modes. Only the exact accept-edits footer keeps its existing attention.
-  it.each(modeBars)("never reads a warning-suffixed draft as idle and adds no refusal: %s", (_name, hint) => {
+  // K1: a visible draft is attention under every recognized mode, including warning-suffixed frames.
+  it.each(modeBars)("recognizes a warning-suffixed draft: %s", (_name, hint) => {
     for (const trailers of warningSets) {
-      expect(classifyPaneActivity(modePane(hint, trailers, "❯ unfinished message")).state).toBe("unknown");
-      expect(classifyPaneActivity(modePane(hint, trailers, "❯\u00a0\n  unfinished second line")).state).toBe("unknown");
+      expect(classifyPaneActivity(modePane(hint, trailers, "❯ unfinished message"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
+      expect(classifyPaneActivity(modePane(hint, trailers, "❯\u00a0\n  unfinished second line"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     }
   });
 

@@ -235,9 +235,9 @@ export interface ClassifyPaneOptions {
 
 function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = {}) {
   // Preserve columns: a multiline draft may contain indented border/prompt text.
-  // This classifier scans at most 20 physical lines; captures can be taller.
-  // Exhausting the scan without reaching the status head is unknown, not idle.
-  const lines = paneContent.split("\n").slice(-20)
+  // A captured composer may wrap across many lines. If its upper frame is not
+  // visible, the footer alone cannot establish that its input is empty.
+  const lines = paneContent.split("\n").slice(-50)
     .map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
   let bar = lines.length - 1;
   while (bar >= 0 && CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test(lines[bar]!.trim()))) bar--;
@@ -245,8 +245,8 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   const modeFooter = CLAUDE_MODE_FOOTER.test(lines[bar]?.trim() ?? "");
   let indent = /^([ \t]*)─{3,}$/.exec(lines[bar - 1] ?? "")?.[1];
   const framed = indent !== undefined;
-  let prompt = lines[bar - 2] ?? "";
-  let statusStart = bar - 4;
+  let prompt: string;
+  let statusStart: number;
   if (indent === undefined) {
     // The unframed Claude prompt has the same current status/task block.
     // Keep Codex footers and a bare prompt with no visible block on their old path.
@@ -256,14 +256,21 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
     if (indent === undefined) return null;
     statusStart = bar - 2;
   } else {
-    const upper = lines[bar - 3] ?? "";
-    if (!upper.startsWith(indent) || !/^─{3,}(?: .+ ─+)?$/.test(upper.slice(indent.length)) ||
-        !prompt.startsWith(`${indent}❯`) || !/^❯(?:\s|$)/.test(prompt.slice(indent.length))) return null;
+    let upperAt = bar - 3;
+    for (; upperAt >= 0; upperAt--) {
+      const upper = lines[upperAt]!;
+      const input = lines[upperAt + 1] ?? "";
+      if (upper.startsWith(indent) && /^─{3,}(?: .+ ─+)?$/.test(upper.slice(indent.length)) &&
+          input.startsWith(`${indent}❯`) && /^❯(?:\s|$)/.test(input.slice(indent.length))) break;
+    }
+    if (upperAt < 0) return null;
+    prompt = lines.slice(upperAt + 1, bar - 1).join("\n");
+    statusStart = upperAt - 1;
   }
 
   let liveStatus: string | null = null;
   let headSeen = false;
-  for (let i = statusStart; i >= 0; i--) {
+  for (let i = statusStart; i >= Math.max(0, lines.length - 20); i--) {
     if (!lines[i]!.startsWith(indent)) break;
     const line = lines[i]!.slice(indent.length);
     const livePatterns = options.timerlessStatusIsLive
@@ -441,7 +448,7 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
     };
   }
 
-  if (claudeComposer?.hasWarnings && claudeComposer.supportedWarningFooter && PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text))) {
+  if (claudeComposer && PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text))) {
     return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(claudeComposer.text) };
   }
   if (claudeComposer?.liveStatus) {
@@ -474,6 +481,10 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
     ...(options.timerlessStatusIsLive ? [CLAUDE_TIMERLESS_STATUS_PATTERN] : []),
   ]);
   const isClaudeStatusBar = CLAUDE_PERMISSION_MODE_FOOTER.test(idleStatusBarLine ?? "");
+  const adjacentEmptyPrompt = IDLE_PROMPT_PATTERNS.some((pattern) => pattern.test(lastNonBlank.at(-2) ?? ""));
+  if (idleStatusBarLine && isClaudeStatusBar && !claudeComposer && !adjacentEmptyPrompt && !midWorkEvidence) {
+    return { state: "unknown", reason: "no_activity_signal", evidence: truncateEvidence(idleStatusBarLine) };
+  }
   if (idleStatusBarLine && (!isClaudeStatusBar || !midWorkEvidence)) {
     return {
       state: "agent_idle",
@@ -595,6 +606,8 @@ export async function probeSessionActivity(input: {
   binding?: Omit<ObservedBinding, "sessionName">;
   /** See ClassifyPaneOptions.timerlessStatusIsLive. */
   timerlessStatusIsLive?: boolean;
+  /** A nudge must observe the pane even for runtimes without a supported draft classifier. */
+  forcePaneRead?: boolean;
 }): Promise<AgentActivity> {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
@@ -632,7 +645,7 @@ export async function probeSessionActivity(input: {
       evidence: sessionName,
     };
   }
-  if (runtime === "terminal") {
+  if (runtime === "terminal" && !input.forcePaneRead) {
     try {
       const paneCommand = await tmuxAdapter.getPaneCommand(sessionName);
       if (paneCommand && !IDLE_TERMINAL_COMMANDS.has(paneCommand)) {
@@ -2676,6 +2689,7 @@ export class SessionTransport {
           return {
             ok: false,
             sessionName,
+            ...(opts?.messageClass === "nudge" ? { sent: false } : {}),
             reason: "target_needs_input",
             activity: readiness,
             error: needsInputRefusal(sessionName, readiness),
@@ -2743,6 +2757,24 @@ export class SessionTransport {
     // Recheck the selected recipient after readiness/capture awaits, at the input boundary.
     const targetFailure = await checkClaudeTarget();
     if (targetFailure) return observe(targetFailure);
+
+    // A nudge never adds text to a visible draft, even when a fresh hook says idle.
+    // When the pane is blind, the latest settled typed outcome is the only retained
+    // evidence that this node may still hold our own unsubmitted text.
+    if (opts?.messageClass === "nudge") {
+      const pane = await probeSessionActivity({ sessionName, runtime, attachmentType: sessionMeta.attachmentType as BindingAttachmentType | null,
+        tmuxAdapter: this.tmuxAdapter, host: this.host, now: this.now(), forcePaneRead: true,
+        captureObserver: this.captureObserver, binding: observed?.binding });
+      const stagedWhenBlind = pane.state === "unknown" && sessionMeta.nodeId !== null &&
+        this.outboxPorts.outbox.lastTypedOutcome(sessionMeta.nodeId)?.detail === "submit_failed";
+      if (pane.state === "needs_input" || stagedWhenBlind) {
+        const activity: AgentActivity = stagedWhenBlind ? { ...pane, state: "needs_input", reason: "staged_text_unconfirmed" } : pane;
+        return observe({ ok: false, sessionName, sent: false, reason: "target_needs_input", activity,
+          error: stagedWhenBlind
+            ? `Refused: the pane of '${sessionName}' could not be read after its latest typed delivery failed Enter. Inspect the seat before retrying; no text was sent.`
+            : needsInputRefusal(sessionName, activity) });
+      }
+    }
 
     // OF-148: every delivery except an audited prompt answer (unbracketed key input) is a bracketed paste. The same rule as
     // the entry of send(), at the one place that decides bracketed or not.

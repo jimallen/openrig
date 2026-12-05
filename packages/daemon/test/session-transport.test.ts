@@ -3018,8 +3018,8 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
       opts?.escapeSequences ? styled : plain }),
   });
 
-  it("from a plain capture: the framed layout reads idle; the warning-row and unframed layouts read a suggestion as a draft", () => {
-    expect(classifyPaneActivity(framedLayout(plainPrompt))).toMatchObject({ state: "agent_idle" });
+  it("from a plain capture: framed, warning-row and unframed nonempty composers read as drafts", () => {
+    expect(classifyPaneActivity(framedLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(classifyPaneActivity(warningLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(classifyPaneActivity(unframedLayout(plainPrompt))).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
@@ -3046,7 +3046,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     expect(classifyStyledFrame(warningLayout(PASTE)).suggestion).toBeNull();
   });
 
-  it.each([["warning-row", warningLayout], ["unframed", unframedLayout]] as const)(
+  it.each([["framed", framedLayout], ["warning-row", warningLayout], ["unframed", unframedLayout]] as const)(
     "the %s layout: a faint suggestion reads idle; typed text and a pasted placeholder still need input", async (_label, layout) => {
       expect(await probe(layout(plainPrompt), layout(faintPrompt))).toMatchObject({ state: "idle" });
       expect(await probe(layout(plainPrompt), layout(plainPrompt))).toMatchObject({ state: "needs_input", reason: "prompt_draft" });

@@ -34,6 +34,8 @@ const without = (pane: string, pred: (line: string) => boolean) => lines(pane).f
 const isRc = (l: string) => l.trim() === "/rc";
 // exec.cos with the shell finished: the chip leaves the footer, the wrapped `/rc` stays.
 const COS_NO_JOB = COS_TAIL.replace("on · 1 shell", "on");
+const COS_EMPTY = COS_TAIL.replace(/^❯.*$/m, "❯ ");
+const COS_EMPTY_NO_JOB = COS_EMPTY.replace("on · 1 shell", "on");
 
 describe("OF-35 the captures themselves (fixture sanity: positive controls for the rows below)", () => {
   it("exec.cos tail really has the wrapped `/rc` as its LAST line, below a chip footer, over a typed draft", () => {
@@ -48,13 +50,13 @@ describe("OF-35 the captures themselves (fixture sanity: positive controls for t
 });
 
 describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer is not the footer", () => {
-  it("exec.cos capture reads agent_idle (was unknown / no_activity_signal, evidence '/rc')", () => {
-    expect(classifyPaneActivity(COS_TAIL)).toMatchObject({ state: "agent_idle", reason: "idle_status_bar" });
+  it("exec.cos capture keeps its typed draft visible through the wrapped trailer", () => {
+    expect(classifyPaneActivity(COS_TAIL)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("the same capture with the `/rc` line removed reads the same, so the line alone was the cause", () => {
     const base = classifyPaneActivity(without(COS_TAIL, isRc));
-    expect(base).toMatchObject({ state: "agent_idle", reason: "idle_status_bar" });
+    expect(base).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(classifyPaneActivity(COS_TAIL)).toEqual(base);
   });
 
@@ -65,7 +67,8 @@ describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer
   it("the chip is still read from the footer above `/rc` (detectBackgroundJobs was already right)", () => {
     expect(detectBackgroundJobs(COS_TAIL)).toEqual({ count: 1, evidence: "1 shell" });
     expect(detectBackgroundJobs(COS_NO_JOB)).toBeNull();
-    expect(classifyPaneActivity(COS_NO_JOB)).toMatchObject({ state: "agent_idle" });
+    expect(classifyPaneActivity(COS_NO_JOB)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(classifyPaneActivity(COS_EMPTY)).toMatchObject({ state: "agent_idle" });
   });
 
   // The three rows below are MODELLED panes (no native capture of these shapes): they pin that the
@@ -118,14 +121,12 @@ describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer
     }
 
     it("the exec.cos chip pane + warning reads exactly as without `/rc`; the strip adds no lift of its own", () => {
-      // This layout (typed draft + update-notice footer + a warning row) is NOT idle even without `/rc`
-      // (measured: unknown / no_activity_signal): warning rows only anchor a complete frame for some footers.
-      // The wrapped `/rc` must not change that verdict either way, and the chip stays visible to the detector.
+      // A typed draft remains attention with or without the wrapped trailer; the chip stays visible.
       const body = lines(COS_TAIL).filter((l) => l.trim().length > 0);
       const withRc = [...body, FOCUS].join("\n");
       const withoutRc = [...body.filter((l) => !isRc(l)), FOCUS].join("\n");
       expect(classifyPaneActivity(withRc)).toEqual(classifyPaneActivity(withoutRc));
-      expect(classifyPaneActivity(withRc)).toMatchObject({ state: "unknown" });
+      expect(classifyPaneActivity(withRc)).toMatchObject({ state: "attention", reason: "prompt_draft" });
       expect(detectBackgroundJobs(withRc)).toEqual({ count: 1, evidence: "1 shell" });
     });
 
@@ -188,14 +189,12 @@ describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer
     expect(classifyPaneActivity(pane)).toMatchObject({ state: "unknown", evidence: "see /rc" });
   });
 
-  // Bead 3 (OF-35 nit 1). KNOWN, deliberately unchanged: same class as OF-34 FP-b (a stale footer is
-  // trusted). A bare mode footer followed by a lone `/rc`, with no composer rule above, reads idle exactly
-  // as the bare footer alone does. It cannot arise from typed input (that renders as `❯ /rc`).
-  it("KNOWN (not fixed, FP-b class): bare mode footer + lone `/rc`, no composer, reads agent_idle like the footer alone", () => {
+  // K1: a footer without a parseable composer is unknown, with or without a wrapped /rc trailer.
+  it("a bare mode footer with no composer remains unknown even with a wrapped /rc trailer", () => {
     const footer = "  ⏵⏵ bypass permissions on (shift+tab to cycle)";
     const bare = classifyPaneActivity(footer);
-    expect(bare).toMatchObject({ state: "agent_idle", reason: "idle_status_bar" });
-    expect(classifyPaneActivity([footer, `${" ".repeat(60)}/rc`].join("\n"))).toEqual(bare);
+    expect(bare.state).toBe("unknown");
+    expect(classifyPaneActivity([footer, `${" ".repeat(60)}/rc`].join("\n")).state).toBe("unknown");
   });
 
   it("a question on the pane above a wrapped `/rc` still reads attention (the trailer never hides a dialog)", () => {
@@ -284,7 +283,7 @@ function harness(pane: string) {
 
 describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + the live capture", () => {
   it("agentActivity (rig ps --json, herdr pump): running / background_job, not unknown", async () => {
-    const h = harness(COS_TAIL);
+    const h = harness(COS_EMPTY);
     await h.reportIdleHookThenAge();
     await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
@@ -292,13 +291,13 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
   });
 
   it("hook-less exec.cos reads the same", async () => {
-    const h = harness(COS_TAIL);
+    const h = harness(COS_EMPTY);
     await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(null)).agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
   it("activityState (rig ps text, TUI, rig down) agrees with agentActivity", async () => {
-    const h = harness(COS_TAIL);
+    const h = harness(COS_EMPTY);
     await h.reportIdleHookThenAge();
     await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
@@ -307,11 +306,20 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
   });
 
   it("once the shell is gone the same layout reads idle on both surfaces (the lift expires with the chip)", async () => {
-    const h = harness(COS_NO_JOB);
+    const h = harness(COS_EMPTY_NO_JOB);
     await h.reportIdleHookThenAge();
     await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
     expect(e.agentActivity).toMatchObject({ state: "idle", reason: "idle_status_bar" });
+    expect(e.activityState?.display).toBe("idle");
+  });
+
+  it("the original recorded draft remains needs-input even with a background shell", async () => {
+    const h = harness(COS_TAIL);
+    await h.reportIdleHookThenAge();
+    await h.structural.pollSeat(mintSessionName(SESSION));
+    const e = await h.enrich(STALE_IDLE_HOOK);
+    expect(e.agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
     expect(e.activityState?.display).toBe("idle");
   });
 
