@@ -14,6 +14,9 @@ import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin, type Refusa
 
 /** Usage across hosts: the daemon answers by its 15 s view deadline; 15 s + 5 s for its own read and the transfer. */
 export const USAGE_HOSTS_VIEW_WAIT_MS = 20_000;
+/** Time and size limits for inspecting a non-stream event response. */
+export const REFUSAL_BODY_READ_MS = 250;
+const REFUSAL_BODY_MAX_BYTES = 64 * 1024;
 
 export interface DaemonClientOptions {
   baseUrl?: string;
@@ -23,6 +26,33 @@ export interface DaemonClientOptions {
   origin?: RefusalOrigin;
   presentation?: "caller" | "session";
   session?: { refusal?: DaemonRefusal; controller: AbortController };
+  refusalBodyReadMs?: number;
+}
+
+async function eventRefusalBody(response: Response, timeoutMs: number): Promise<unknown> {
+  if (!response.body) return null;
+  const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  const read = async (): Promise<unknown> => {
+    let size = 0;
+    let text = "";
+    const decoder = new TextDecoder();
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > REFUSAL_BODY_MAX_BYTES) { cancel(); return null; }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      text += decoder.decode();
+      return JSON.parse(text) as unknown;
+    } catch { return null; }
+  };
+  const timeout = new Promise<null>(resolve => { timer = setTimeout(() => { cancel(); resolve(null); }, timeoutMs); });
+  try { return await Promise.race([read(), timeout]); }
+  finally { if (timer) clearTimeout(timer); }
 }
 
 /** Translate a daemon answer before any caller interprets it as success. */
@@ -108,6 +138,7 @@ export class DaemonClient {
   private readonly origin: RefusalOrigin;
   private readonly presentation: "caller" | "session";
   private readonly session: { refusal?: DaemonRefusal; controller: AbortController };
+  private readonly refusalBodyReadMs: number;
 
   constructor(options: DaemonClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? process.env["OPENRIG_URL"] ?? defaultDaemonUrl()).replace(/\/$/, "");
@@ -126,18 +157,19 @@ export class DaemonClient {
     this.refusalSink = options.refusalSink;
     this.origin = options.origin ?? "ambient";
     this.presentation = options.presentation ?? "caller";
+    this.refusalBodyReadMs = options.refusalBodyReadMs ?? REFUSAL_BODY_READ_MS;
   }
 
   forPage(page: PageRead, signal: AbortSignal): DaemonClient {
     const client = new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource,
-      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, presentation: this.presentation, session: this.session });
+      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, presentation: this.presentation, session: this.session, refusalBodyReadMs: this.refusalBodyReadMs });
     client.optionalFetchImpl = page.fetch(this.fetchImpl, signal, true);
     return client;
   }
 
   forAction(presentation: "caller" | "session" = "caller"): DaemonClient {
     return new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource, fetchImpl: this.fetchImpl,
-      refusalSink: this.refusalSink, origin: "action", presentation, session: this.session });
+      refusalSink: this.refusalSink, origin: "action", presentation, session: this.session, refusalBodyReadMs: this.refusalBodyReadMs });
   }
 
   private checkRefusal(method: string, route: string, status: number, body: unknown, required = false): void {
@@ -179,9 +211,15 @@ export class DaemonClient {
         headers: { ...this.headers, accept: "text/event-stream", ...(lastEventId === null ? {} : { "last-event-id": lastEventId }) },
         signal: controller.signal,
       });
-      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
-        const body = await res.json().catch(() => null);
-        this.checkRefusal("GET", "/api/events", res.status, body);
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!res.ok || !contentType.includes("text/event-stream")) {
+        if (contentType.includes("application/json")) {
+          const body = await eventRefusalBody(res, this.refusalBodyReadMs);
+          try { this.checkRefusal("GET", "/api/events", res.status, body); }
+          catch (error) { if (!(error instanceof DaemonRefusalError)) throw error; }
+        } else {
+          void res.body?.cancel().catch(() => {});
+        }
         return null;
       }
       return res;

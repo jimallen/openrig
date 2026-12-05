@@ -16,16 +16,16 @@ const cases: Array<[string, (client: DaemonClient) => Promise<unknown>]> = [
 
 describe("daemon refusal guidance", () => {
   it.each(cases.flatMap(([label, call]) => [403, 200].map(status => ({ label, call, status }))))(
-    "$label rejects a guided $status instead of returning success", async ({ call, status }) => {
+    "$label handles a guided $status instead of returning success", async ({ label, call, status }) => {
       const report = vi.fn();
       const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: () => Promise.resolve(new Response(
-        JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status },
+        JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status, headers: { "content-type": "application/json" } },
       )) });
       const result = await call(client).catch((error: unknown) => error);
       expect(report).toHaveBeenCalledOnce();
       expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "ambient", whatToDo: hint }));
-      expect(result).toBeInstanceOf(Error);
-      expect((result as Error).message).toContain(hint);
+      if (label === "fleet event stream") expect(result).toBeNull();
+      else { expect(result).toBeInstanceOf(Error); expect((result as Error).message).toContain(hint); }
     },
   );
 });

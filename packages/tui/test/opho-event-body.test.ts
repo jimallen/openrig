@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/daemon-client.js";
+
+const hint = "Connect first.";
+describe("bounded event-stream refusal body", () => {
+  it.each([503, 200])("reports a complete guided JSON response at HTTP %s and disables the stream", async status => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report },
+      fetchImpl: () => Promise.resolve(Response.json({ error: "denied", what_to_do: hint }, { status })) });
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "ambient", whatToDo: hint }));
+  });
+  it("cancels a JSON body that finishes after the read deadline without claiming a refusal", async () => {
+    const report = vi.fn();
+    const cancel = vi.fn();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+      timer = setTimeout(() => { controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: hint }))); controller.close(); }, 120);
+    }, cancel() { if (timer) clearTimeout(timer); cancel(); } });
+    const response = new Response(stream, { status: 503, headers: { "content-type": "application/json" } });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 20,
+      fetchImpl: () => Promise.resolve(response) });
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("ignores a late body even if cancellation does not stop the reader", async () => {
+    const report = vi.fn();
+    let deliver: ((result: ReadableStreamReadResult<Uint8Array>) => void) | undefined;
+    const read = vi.fn()
+      .mockImplementationOnce(() => new Promise<ReadableStreamReadResult<Uint8Array>>(resolve => { deliver = resolve; }))
+      .mockResolvedValue({ done: true, value: undefined });
+    const cancel = vi.fn(() => Promise.resolve());
+    const response = new Response(new ReadableStream<Uint8Array>(), { status: 503, headers: { "content-type": "application/json" } });
+    vi.spyOn(response.body!, "getReader").mockReturnValue({ read, cancel } as unknown as ReadableStreamDefaultReader<Uint8Array>);
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 20,
+      fetchImpl: () => Promise.resolve(response) });
+    const late = setTimeout(() => deliver?.({ done: false, value: new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: hint })) }), 80);
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(deliver).toBeDefined();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    clearTimeout(late);
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("cancels a rejected event-stream response without reading it", async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream<Uint8Array>({ cancel }), { status: 401, headers: { "content-type": "text/event-stream" } });
+    const getReader = vi.spyOn(response.body!, "getReader");
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: () => Promise.resolve(response) });
+    await expect(client.openFleetEvents(null)).resolves.toBeNull();
+    expect(getReader).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("cancels an oversized JSON refusal without claiming a refusal", async () => {
+    const report = vi.fn();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+      controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: "x".repeat(65_536) })));
+    }, cancel });
+    const response = new Response(stream, { status: 503, headers: { "content-type": "application/json" } });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 1_000,
+      fetchImpl: () => Promise.resolve(response) });
+    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => resolve("pending"), 100))]);
+    expect(result).toBeNull();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+});
