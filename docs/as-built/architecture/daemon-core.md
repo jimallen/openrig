@@ -50,7 +50,7 @@ The footprint counts use non-test TypeScript files under each package's `src/`
 | Runtime adapter classes | **5**: Claude Code, Codex, Pi, Stub, Terminal | `git grep -l 'implements RuntimeAdapter' packages/daemon/src \| wc -l` |
 
 The daemon wires **5** runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal`
-(`omp` and `pda` are retired; `startup.ts:989`).
+(`omp` and `pda` are retired; `startup.ts:1457`).
 
 ### The stack
 
@@ -203,10 +203,10 @@ there is an hc core (`startup.ts:3019`). In source order, it:
    `QueueRepository` (`:428`) and `OutboxHandler` (`:443`).
 3. Constructs `TranscriptStore` (`:555`) and the rig environment services
    `ComposeServicesAdapter` and `ServiceOrchestrator` (`:644`–`645`).
-4. Constructs `StartupOrchestrator` (`:776`) and the runtime adapters:
-   `ClaudeCodeAdapter` (`:778`), `CodexRuntimeAdapter` (`:779`),
-   `PiRuntimeAdapter` (`:782`) and `StubRuntimeAdapter` (`:788`); the terminal
-   adapter is created inline in the runtime adapter maps (`:989`, `:1259`).
+4. Constructs `StartupOrchestrator` and the runtime adapters (`startup.ts:1256`–`1268`):
+   `ClaudeCodeAdapter`, `CodexRuntimeAdapter`, `PiRuntimeAdapter`, and
+   `StubRuntimeAdapter`; the terminal adapter is created inline in the
+   runtime adapter map (`startup.ts:1457`).
 5. Constructs `PodRigInstantiator` (`:985`), `PodBundleSourceResolver` (`:1014`)
    and `BootstrapOrchestrator` (`:1016`).
 6. Constructs `ContextUsageStore` (`:1095`), `ResumeMetadataRefresher`

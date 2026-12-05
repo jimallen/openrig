@@ -102,7 +102,7 @@ ends `attention_required`.
 `packages/daemon/src/adapters/` (Architecture Rule 1: **0** files there import
 Hono, `git grep -l 'from "hono' -- packages/daemon/src/adapters | wc -l`).
 The daemon wires **5** runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal`
-(`omp` and `pda` are retired; `startup.ts:989`, and the same map at `:1259`;
+(`omp` and `pda` are retired; `startup.ts:1457`;
 `grep 'adapters: {' packages/daemon/src/startup.ts | grep -o -E '"[a-z-]+": ' | wc -l`).
 
 ### Launch posture

@@ -146,7 +146,7 @@ remove violations without writing a port.
 |---|---|---|
 | `shell-quote.js` | 15 | A 4-line pure string function. Domain code in the wrong folder. |
 | `pi-runner-protocol.js` | 3 | Same shape: protocol definitions, plus argv building for the runner's child. |
-| `runner-terminal-ended.js`, `hc-delivery-token.js`, `hc-dialog-input.js`, `seat-gate-marker.js`, `hc-version.js` | 1 to 3 each | No infrastructure import in their closure and no process access: parsing, constants or types. Candidates for the domain. (`omp-resume.js` is not: its value closure reaches `pi-resume.js`, which reads `process.env`.) |
+| `runner-terminal-ended.js`, `hc-delivery-token.js`, `hc-dialog-input.js`, `seat-gate-marker.js`, `hc-version.js` | 1 to 3 each | No infrastructure import in their closure and no process access: parsing, constants or types. Candidates for the domain. |
 | `yolo-mode.js`, `hc-seat.js` | 2, 1 | No infrastructure import; they default a parameter to `process.env`. Pure apart from that ambient read. |
 | `tmux.js` | 35 (the largest) | A real adapter (`node:fs/promises`, `node:os`), the retained tmux implementation kept for rollback. 29 of its 32 triples are type-only (by a line grep, most name `TmuxAdapter`; four name `ExecFn`). A port type for "the seat host" would retire most of these. |
 
