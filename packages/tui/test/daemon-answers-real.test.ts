@@ -270,11 +270,15 @@ describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided refusal stops an
     await h.waitForScreen(/Connect before continuing\./, SCREEN_WAIT_MS, "the guided action refusal");
   }, ROW_MS);
   afterAll(async () => { await h?.stop(); }, ROW_MS);
-  it("leaves the hint visible and makes no requests through the quiet refresh window", async () => {
+  it("leaves the hint visible without requests or redraws through the quiet refresh window", async () => {
     const before = h.answers!.total();
     try { h.keys("r", "s", "enter"); } catch (error) { throw new Error(`TUI ended; captured: ${h.output().slice(-2000)}`, { cause: error }); }
+    await new Promise(resolve => setTimeout(resolve, 2_000));
+    // The harness keeps a capped output tail: compare content, since its length can stay fixed after a redraw.
+    const outputBefore = h.output();
     await new Promise(resolve => setTimeout(resolve, 32_000));
-    expect(h.answers!.total() - before).toBe(0);
+    expect(h.answers!.total() - before, "no requests after the refusal").toBe(0);
+    expect(h.output(), "no timer-driven redraw after the refusal").toBe(outputBefore);
     expect(h.screen()).toContain(hint);
     expect(h.pid()).not.toBeNull();
   }, (SCREEN_WAIT_MS + 35_000) * MAX_LOAD_SCALE);
