@@ -660,7 +660,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         const envelope = !effect
           ? res.data
           : effectUnresolved(effect)
-            ? { ...res.data, verified: false, outcome: unresolvedOutcome(effect), effectCheck: effect }
+            ? { ...res.data, ok: false, verified: false, outcome: unresolvedOutcome(effect), effectCheck: effect }
             : { ...res.data, effectCheck: effect };
         console.log(JSON.stringify(envelope));
         if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
@@ -676,6 +676,16 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         // suffix matched no registered host — name the near-miss.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);
         process.exitCode = res.status >= 500 ? 2 : 1;
+        return;
+      }
+
+      // workspaces-b36y review F2: the text was typed and one Enter sent, but whether it left the prompt is unknown. One line
+      // that says so, then the hint; no "Sent to", delivered or cleared line beside it.
+      if (effect && unresolvedOutcome(effect) === "submit-unconfirmed") {
+        for (const line of effectHumanLines(effect, session)) console.log(line);
+        const unconfirmedAdvisory = res.data["warning"] as string | undefined;
+        if (unconfirmedAdvisory) console.log(`Advisory: ${unconfirmedAdvisory}`);
+        process.exitCode = 1;
         return;
       }
 
@@ -802,13 +812,10 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
     return [`Note: the pane-effect check could not run (${effect.why}); the verdict above is transport-level only.`];
   }
   if (effect.state === "no-staged-residual") return [];
+  if (effect.remedy === "submitted-unconfirmed") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session);
   const out = ["Delivery: staged, not consumed (checked: post-send pane capture; observed: the sent text is still at the prompt — typed, never submitted)"];
   if (effect.remedy === "submitted-cleared") {
     out.push("Remedy: one guarded Enter submitted — the staged text left the prompt.");
-  } else if (effect.remedy === "submitted-unconfirmed") {
-    out.push(unconfirmedRemedyLine(effect.detail, session));
-    const hint = refusalHintLine({ what_to_do: effect.whatToDo });
-    if (hint !== null) out.push(hint);
   } else if (effect.remedy === "submitted-still-staged") {
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`);
   } else {
@@ -817,9 +824,13 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
   return out;
 }
 
-/** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines. */
-function unconfirmedRemedyLine(detail: string | undefined, session: string): string {
-  return `Remedy: one guarded Enter submitted, but the recheck could not read the pane (${detail ?? "no reason given"}); whether the text left the prompt is UNCONFIRMED — stopping here (one submit is the contract). Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`;
+/** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines: what happened
+ *  (typed, one Enter sent), what is unknown (whether it left the prompt), and not to resend; then the refusal's hint, if it gave one. */
+function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string): string[] {
+  const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+  return [`${head} — the text was typed and one guarded Enter sent, but the recheck could not read the pane (${effect.detail ?? "no reason given"}); `
+    + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`,
+  ...(hint === null ? [] : [hint])];
 }
 
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
@@ -853,12 +864,14 @@ async function detectStagedAtPrompt(
     return { state: "unchecked", why: (err as Error).message };
   }
   const pane = cap.data?.["content"] as string | undefined;
-  if (cap.status !== 200 || typeof pane !== "string") {
-    const todo = cap.data?.["what_to_do"];
+  // workspaces-b36y review F1: a body carrying what_to_do is a refusal at any status, so it is read before the pane: a guided
+  // 200 with a cleared-looking pane proves nothing. refusalHintLine is the shared shape test ("what to do: <text>").
+  const hint = refusalHintLine(cap.data);
+  if (hint !== null || cap.status !== 200 || typeof pane !== "string") {
     return {
       state: "unchecked",
       why: (cap.data?.["error"] as string | undefined) ?? `capture HTTP ${cap.status}`,
-      ...(typeof todo === "string" && todo.trim() !== "" ? { whatToDo: todo.trim() } : {}),
+      ...(hint !== null ? { whatToDo: hint.slice("what to do: ".length) } : {}),
     };
   }
   // r2 F3: isolate the CURRENT input region FIRST — from the LAST prompt-marker
@@ -1319,7 +1332,7 @@ async function runFanOutSend(params: {
     // staged-unresolved recipient is not sent/delivered in any field.
     const encodedSent = encodedResults.filter((r) => r.ok && r.outcome !== "retained").length;
     console.log(JSON.stringify(effects
-      ? { ...res.data, results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
+      ? { ...res.data, ok: res.status < 400 && encodedResults.every((r) => r.ok), results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
       : res.data));
     if (res.status >= 400 || rawResults.some((r) => !r.ok)) process.exitCode = 1;
     if (unresolvedCount > 0) process.exitCode = 1;
@@ -1352,9 +1365,9 @@ async function runFanOutSend(params: {
       if (ec.remedy === "submitted-cleared") {
         console.log(`${r.sessionName}: sent — staged at the prompt, cleared by one guarded Enter (consumed)`);
       } else if (ec.remedy === "submitted-unconfirmed") {
-        console.log(`${r.sessionName}: unconfirmed — ${unconfirmedRemedyLine(ec.detail, r.sessionName)}`);
-        const hint = refusalHintLine({ what_to_do: ec.whatToDo });
-        if (hint !== null) console.log(`  ${hint}`);
+        const [line, hint] = unconfirmedLines(ec, `${r.sessionName}: submitted, unconfirmed`, r.sessionName);
+        console.log(line);
+        if (hint !== undefined) console.log(`  ${hint}`);
       } else {
         console.log(`${r.sessionName}: staged, not consumed — ${effectHumanLines(ec, r.sessionName).slice(-1)[0]}`);
       }
