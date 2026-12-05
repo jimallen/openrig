@@ -123,7 +123,7 @@ describe("workspaces-k0wy staged wake", () => {
     ["STUCK boot sweep", "paste"], ["Mission Control resolution", "paste"], ["health re-presentation", "paste"],
     ["STUCK boot sweep", "fresh-draft"], ["STUCK boot sweep", "fresh-empty"], ["STUCK boot sweep", "fresh-blind"], ["STUCK boot sweep", "fresh-active-unparseable"], ["STUCK boot sweep", "later-delivered"], ["STUCK boot sweep", "other-node-delivered"],
     ["STUCK boot sweep", "same-time-delivered"], ["STUCK boot sweep", "earlier-delivered"], ["STUCK boot sweep", "later-indeterminate"], ["STUCK boot sweep", "later-native"],
-    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-active-unparseable"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"],
+    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-active-unparseable"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"], ["direct fake outcome", "first-fake-failed"], ["direct fake outcome", "first-fake-clear"],
   ] as const)("%s: repeat admission after %s", async (path, failedStage) => {
     const db = createDb();
     const dir = mkdtempSync(join(tmpdir(), "k0wy-private-"));
@@ -150,8 +150,12 @@ describe("workspaces-k0wy staged wake", () => {
       const sessionRecords = new SqliteSessionRecords(db);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });
+      const outboxPorts = testOutboxPorts(db);
+      const fakeOutcome = path === "direct fake outcome"
+        ? vi.spyOn(outboxPorts.outbox, "lastTypedOutcome").mockReturnValue(failedStage === "first-fake-failed" ? { detail: "submit_failed" } : null)
+        : null;
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
-        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)), outboxPorts: testOutboxPorts(db),
+        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)), outboxPorts,
         host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
         sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });
       const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport,
@@ -160,7 +164,7 @@ describe("workspaces-k0wy staged wake", () => {
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);
       const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
-      if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge") {
+      if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
         if (!failedStage.startsWith("no-hook")) {
           expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
           expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
@@ -173,11 +177,12 @@ describe("workspaces-k0wy staged wake", () => {
             VALUES ('older-private','other@test','worker@test','private',?,'indeterminate','tmux','render_unconfirmed','submit_failed',?,?)`)
             .run(new Date().toISOString(), failedStage === "first-blind-legacy" ? null : "other", failedStage === "first-blind-legacy" ? 0 : 1);
         }
-        if (path === "content message" || path === "direct nudge" || path === "direct terminal nudge") {
+        if (path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
           if (path === "direct terminal nudge") db.prepare("UPDATE nodes SET runtime = 'terminal' WHERE id = 'a'").run();
           const result = await transport.send("worker@test", "private content", { messageClass: path === "content message" ? "content" : "nudge", deliveryId: "private-content" });
-          if (path === "direct nudge" && failedStage.endsWith("draft")) expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input" });
+          if ((path === "direct nudge" && failedStage.endsWith("draft")) || failedStage === "first-fake-failed") expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input" });
           else expect(result.ok).toBe(true);
+          if (fakeOutcome) expect(fakeOutcome).toHaveBeenCalledWith("a");
           if (path === "content message") expect(capture).not.toHaveBeenCalled();
           if (path === "direct terminal nudge") expect(capture).toHaveBeenCalledTimes(1);
         } else {
@@ -271,8 +276,8 @@ describe("workspaces-k0wy staged wake", () => {
           expect(queueRepo.transitionLog.listForQitem(instance.entryQitemId).some((entry) => entry.transitionNote === "private decision")).toBe(true);
         }
       }
-      expect(pastes).toHaveLength(path === "content message" ? 1 : failedStage === "fresh-draft" ? 1 : failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
-      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "fresh-active-unparseable", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft"].includes(failedStage)) {
+      expect(pastes).toHaveLength(path === "content message" ? 1 : failedStage === "fresh-draft" ? 1 : failedStage === "first-fake-failed" || failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
+      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "fresh-active-unparseable", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft", "first-fake-failed"].includes(failedStage)) {
         const refusals = db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE ack_detail = 'target_needs_input'").get() as { n: number };
         expect(refusals.n).toBe(path === "two blind re-nudges" || path === "refusals then delivered" ? 2 : 1);
       }
