@@ -63,7 +63,11 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
-  constructor(private readonly db: Database.Database) {}
+  private readonly hasCreatedIndex: boolean;
+
+  constructor(private readonly db: Database.Database) {
+    this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
+  }
 
 
   itemById(id: QitemId): FullQueueListRecord | undefined {
@@ -99,7 +103,7 @@ export class SqliteQueueItems implements QueueItems {
       + (this.supportsOptionalField("targetRepo") ? ", target_repo" : "")
       + (this.supportsOptionalField("summary") ? ", summary" : "")
       + (this.supportsOptionalField("humanIntent") ? ", human_intent" : "");
-    return this.createdRows(conditions, params, columns, query.limit, query.activeFirst, query.boundedCreatedWindow)
+    return this.createdRows(conditions, params, columns, query.limit, query.activeFirst, this.hasCreatedIndex)
       .map(row => queueListRecord(row, projection));
   }
 
@@ -149,10 +153,6 @@ export class SqliteQueueItems implements QueueItems {
       ORDER BY stored_instant_ms(r.ts) DESC NULLS LAST, q.qitem_id DESC LIMIT ?
     `).all(limit) as Array<{ qitem_id: string; delivered_at: string; delivery_receipt: string }>;
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), deliveredAt: timeTextOf(row.delivered_at), receipt: row.delivery_receipt }));
-  }
-
-  supportsBoundedCreatedWindow(): boolean {
-    return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
   }
 
   supportsOptionalField(field: QueueOptionalField): boolean {

@@ -807,7 +807,6 @@ export class QueueRepository {
   private readonly hasTargetRepoColumn: boolean;
   private readonly hasSummaryColumn: boolean;
   private readonly hasHumanIntentColumn: boolean;
-  private readonly hasCreatedIndex: boolean;
   private readonly hasReplyToColumn: boolean;
   private readonly hasHumanQuestionsColumn: boolean;
   private readonly hasEvidenceRefColumn: boolean;
@@ -892,7 +891,6 @@ export class QueueRepository {
     this.hasTargetRepoColumn = this.items.supportsOptionalField("targetRepo");
     this.hasSummaryColumn = this.items.supportsOptionalField("summary");
     this.hasHumanIntentColumn = this.items.supportsOptionalField("humanIntent");
-    this.hasCreatedIndex = this.items.supportsBoundedCreatedWindow();
     this.hasReplyToColumn = this.items.supportsOptionalField("replyTo");
     this.hasHumanQuestionsColumn = this.items.supportsOptionalField("humanQuestions");
     this.hasEvidenceRefColumn = this.items.supportsOptionalField("evidenceRef");
@@ -3532,7 +3530,6 @@ export class QueueRepository {
       activeOnly: !!opts?.activeOnly, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
       involving: opts?.asSession, rig: opts?.rig, tag: opts?.tag, targetRepo: opts?.targetRepo,
       attention: false, limit, activeFirst: !!(opts?.rig || opts?.asSession || opts?.activeOnly),
-      boundedCreatedWindow: this.hasCreatedIndex,
     }, opts?.compact ? "compact" : "full");
     const items = rows.map((r) => {
       const item = this.rowToItem(r, !opts?.compact, "mark");
@@ -3600,7 +3597,7 @@ export class QueueRepository {
 
     const rows = this.items.createdItems({
       states, activeOnly: false, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
-      targetRepo: opts?.targetRepo, attention: true, limit, activeFirst: false, boundedCreatedWindow: this.hasCreatedIndex,
+      targetRepo: opts?.targetRepo, attention: true, limit, activeFirst: false,
     }, "full");
     return rows.map((r) => this.rowToItem(r, true, "mark"));
   }

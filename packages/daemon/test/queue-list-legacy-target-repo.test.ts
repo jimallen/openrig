@@ -104,7 +104,7 @@ describe("queue list projection and baseline", () => {
       const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
       await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private body", nudge: false });
       const prepare = vi.spyOn(db, "prepare");
-      const rows = items.createdItems({ activeOnly: false, attention: false, activeFirst: false, boundedCreatedWindow: false, limit: 10 }, "compact");
+      const rows = items.createdItems({ activeOnly: false, attention: false, activeFirst: false, limit: 10 }, "compact");
       const selects = prepare.mock.calls.map(([sql]) => sql).filter(sql => /^SELECT .* FROM queue_items /i.test(sql));
       expect(selects).toHaveLength(1);
       expect(selects[0]).not.toMatch(/\bbody\b/i);

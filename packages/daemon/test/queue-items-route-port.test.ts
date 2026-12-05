@@ -29,8 +29,9 @@ describe("QueueItems route questions", () => {
     ]);
     expect(new SqliteQueueItems(db).currentInProgressForSessions(["a@rig"], 1).map((row) => row.qitemId)).toEqual(["q-z"]);
     const closed = createDb();
+    const closedItems = new SqliteQueueItems(closed);
     closed.close();
-    expect(new SqliteQueueItems(closed).currentInProgressForSessions([])).toEqual([]);
+    expect(closedItems.currentInProgressForSessions([])).toEqual([]);
     expect(new SqliteQueueItems(db).currentInProgressForSessions(["absent@rig"])).toEqual([]);
   });
 
