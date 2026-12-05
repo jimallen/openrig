@@ -69,6 +69,8 @@ const spec = `workflow:
         - done
 `;
 
+const ACTIVE_UNPARSEABLE_PANE = ["✻ Onioning… (2m 38s · ↓ 10.9k tokens · thought for 8s)", "unparseable composer region", "⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
+
 describe("workspaces-k0wy staged wake", () => {
   it("recognizes the recorded Claude pane with staged pasted text as a draft", () => {
     const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
@@ -84,6 +86,10 @@ describe("workspaces-k0wy staged wake", () => {
   it("does not borrow an old empty prompt across unrelated output to trust a mode footer", () => {
     const pane = ["❯ ", "unrelated output", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
     expect(classifyPaneActivity(pane).state).toBe("unknown");
+  });
+
+  it("does not infer composer safety from an active status when the composer is unparseable", () => {
+    expect(classifyPaneActivity(ACTIVE_UNPARSEABLE_PANE).state).toBe("unknown");
   });
 
   it("an empty Claude composer needs exactly one live capture", async () => {
@@ -115,9 +121,9 @@ describe("workspaces-k0wy staged wake", () => {
   it.each([
     ["STUCK boot sweep", "enter"], ["Mission Control resolution", "enter"], ["health re-presentation", "enter"],
     ["STUCK boot sweep", "paste"], ["Mission Control resolution", "paste"], ["health re-presentation", "paste"],
-    ["STUCK boot sweep", "fresh-draft"], ["STUCK boot sweep", "fresh-empty"], ["STUCK boot sweep", "fresh-blind"], ["STUCK boot sweep", "later-delivered"], ["STUCK boot sweep", "other-node-delivered"],
+    ["STUCK boot sweep", "fresh-draft"], ["STUCK boot sweep", "fresh-empty"], ["STUCK boot sweep", "fresh-blind"], ["STUCK boot sweep", "fresh-active-unparseable"], ["STUCK boot sweep", "later-delivered"], ["STUCK boot sweep", "other-node-delivered"],
     ["STUCK boot sweep", "same-time-delivered"], ["STUCK boot sweep", "earlier-delivered"], ["STUCK boot sweep", "later-indeterminate"], ["STUCK boot sweep", "later-native"],
-    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"],
+    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-active-unparseable"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"],
   ] as const)("%s: repeat admission after %s", async (path, failedStage) => {
     const db = createDb();
     const dir = mkdtempSync(join(tmpdir(), "k0wy-private-"));
@@ -159,7 +165,7 @@ describe("workspaces-k0wy staged wake", () => {
           expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
           expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
         }
-        pane = failedStage.endsWith("draft") ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8") : failedStage.endsWith("empty") ? "❯ " : "";
+        pane = failedStage === "first-active-unparseable" ? ACTIVE_UNPARSEABLE_PANE : failedStage.endsWith("draft") ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8") : failedStage.endsWith("empty") ? "❯ " : "";
         enter.mockResolvedValue({ ok: true });
         if (failedStage === "first-blind-legacy" || failedStage === "first-blind-other-node") {
           db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('other','rig','other')").run();
@@ -222,12 +228,12 @@ describe("workspaces-k0wy staged wake", () => {
             .run(otherNode ? "other@test" : "worker@test", at, indeterminate ? "indeterminate" : "delivered", indeterminate ? null : at,
               failedStage === "later-native" ? "native" : "tmux", indeterminate ? "render_unconfirmed" : "render_verified", indeterminate ? "another outcome" : null, otherNode ? "other" : "a");
         }
-        if (failedStage === "fresh-draft" || failedStage === "fresh-empty" || failedStage === "fresh-blind") {
+        if (failedStage === "fresh-draft" || failedStage === "fresh-empty" || failedStage === "fresh-blind" || failedStage === "fresh-active-unparseable") {
           expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
           expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
           pane = failedStage === "fresh-draft"
             ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8")
-            : failedStage === "fresh-empty" ? "❯ " : "";
+            : failedStage === "fresh-empty" ? "❯ " : failedStage === "fresh-active-unparseable" ? ACTIVE_UNPARSEABLE_PANE : "";
 
         }
         if (path === "STUCK boot sweep") {
@@ -266,7 +272,7 @@ describe("workspaces-k0wy staged wake", () => {
         }
       }
       expect(pastes).toHaveLength(path === "content message" ? 1 : failedStage === "fresh-draft" ? 1 : failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
-      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft"].includes(failedStage)) {
+      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "fresh-active-unparseable", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft"].includes(failedStage)) {
         const refusals = db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE ack_detail = 'target_needs_input'").get() as { n: number };
         expect(refusals.n).toBe(path === "two blind re-nudges" || path === "refusals then delivered" ? 2 : 1);
       }

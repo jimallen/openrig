@@ -482,7 +482,7 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
   ]);
   const isClaudeStatusBar = CLAUDE_PERMISSION_MODE_FOOTER.test(idleStatusBarLine ?? "");
   const adjacentEmptyPrompt = IDLE_PROMPT_PATTERNS.some((pattern) => pattern.test(lastNonBlank.at(-2) ?? ""));
-  if (idleStatusBarLine && isClaudeStatusBar && !claudeComposer && !adjacentEmptyPrompt && !midWorkEvidence) {
+  if (idleStatusBarLine && isClaudeStatusBar && !claudeComposer && !adjacentEmptyPrompt) {
     return { state: "unknown", reason: "no_activity_signal", evidence: truncateEvidence(idleStatusBarLine) };
   }
   if (idleStatusBarLine && (!isClaudeStatusBar || !midWorkEvidence)) {
