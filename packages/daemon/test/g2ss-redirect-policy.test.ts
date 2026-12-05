@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { expect, it } from "vitest";
-import { guidedRedirectPolicy, redirectPolicyFetch, verifiedHomeFetch } from "../src/adapters/verified-credential-fetch.js";
+import { guidedRedirectPolicy, redirectPolicyFetch, safeCredentialFetch, verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { carriesGuidance } from "../src/domain/refusal-guidance.js";
 
 async function listen(server: Server): Promise<string> {
@@ -51,8 +51,8 @@ it("inspects a subsequent redirect after credentials are stripped across origins
 
 it("does not run the policy in manual or error mode", async () => {
   let calls = 0;
-  const hop: typeof fetch = async () => new Response('{"what_to_do":"Reconnect."}', { status: 302, headers: { location: "/next" } });
-  const transport = redirectPolicyFetch(hop, { stopAt: async () => { calls++; return true; } });
+  const hop: typeof fetch = () => Promise.resolve(new Response('{"what_to_do":"Reconnect."}', { status: 302, headers: { location: "/next" } }));
+  const transport = redirectPolicyFetch(hop, { stopAt: () => { calls++; return Promise.resolve(true); } });
   expect((await transport("http://example.test/", { redirect: "manual" })).status).toBe(302);
   await expect(transport("http://example.test/", { redirect: "error" })).rejects.toThrow();
   expect(calls).toBe(0);
@@ -88,5 +88,25 @@ it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the nor
     expect(result.status).toBe(200);
     expect(seen).toEqual(["POST /first", `${status === 307 || status === 308 ? "POST" : "GET"} /next`]);
     await result.text();
+  } finally { await close(server); }
+});
+
+it.each(["local", "safe-global", "safe-injected"] as const)("%s builder passes the redirect policy to its transport", async (kind) => {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(`${request.method} ${request.url}`);
+    if (request.url === "/first") { response.writeHead(302, { location: "/next" }); response.end('{"what_to_do":"Reconnect."}'); }
+    else response.end("{}");
+  });
+  const url = await listen(server);
+  try {
+    const ownership = { ownedByCurrentUser: () => true };
+    const transport = kind === "local" ? verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, guidedRedirectPolicy)
+      : kind === "safe-global" ? safeCredentialFetch(fetch, undefined, { trustLoopback: true, redirectPolicy: guidedRedirectPolicy })
+      : safeCredentialFetch(fetch, { ownership, protectFetch: (hop) => hop }, { redirectPolicy: guidedRedirectPolicy });
+    const response = await transport(`${url}/first`, { headers: { authorization: "Bearer synthetic" } });
+    expect(requests).toEqual(["GET /first"]);
+    expect(response.status).toBe(302);
+    expect(await response.json()).toEqual({ what_to_do: "Reconnect." });
   } finally { await close(server); }
 });
