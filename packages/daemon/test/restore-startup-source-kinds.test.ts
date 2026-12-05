@@ -29,7 +29,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -183,7 +183,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
     };
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
-    inst = new PodRigInstantiator(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
       db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,

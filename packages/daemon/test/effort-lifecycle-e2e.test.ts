@@ -15,7 +15,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -471,7 +471,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     // 2. Config refresh: effort is removed from the resolved config
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: tmux });
-    const instantiator = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+    const instantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: ctx.db, inventory: inventoryOver(ctx.db),
       rigRepo: ctx.rigRepo,
       podRepo: ctx.podRepo,
@@ -738,7 +738,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       nodeLauncher: { db: ctx.db } as any, startupOrchestrator: {} as any, fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: {} as any,
     });
     const savedEffort = vi.spyOn(deps.seatEffortReads, "savedEffortOf");
-    const instantiator = new PodRigInstantiator(deps);
+    const instantiator = podRigInstantiatorOverSqlite(deps);
     (instantiator as any).updateNodeResolvedConfig(node.id, {
       restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x", effort: "low",
     });

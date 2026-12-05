@@ -26,7 +26,7 @@ import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
-import { PodRigInstantiator } from "./pod-instantiator.js";
+import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
 import { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
@@ -184,7 +184,7 @@ export function createRestoreHarness(): RestoreHarness {
   const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
-  const inst = new PodRigInstantiator(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+  const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust,
     db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,

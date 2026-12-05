@@ -21,7 +21,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
@@ -77,7 +77,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     const commands: string[] = [];
     const tmux = new TmuxAdapter((cmd: string) => { commands.push(cmd); return Promise.resolve(""); });
     const host = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
-    const inst = new PodRigInstantiator(withSeatEffortReads({
+    const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({
       catalogPathJudgeIo: io, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io, specRoots: () => specRoots }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,

@@ -27,7 +27,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST, PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter, ResolvedStartupFile, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
@@ -192,7 +192,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const agentFsOps = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
     agentFs = agentFsOps;
     storedRead = (nodeId, cwd) => readStoredStartupContext(new SqliteSeatStartupRecords(db), nodeId, cwd);
-    inst = new PodRigInstantiator(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.

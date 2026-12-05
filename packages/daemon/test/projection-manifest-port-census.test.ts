@@ -13,9 +13,11 @@ describe("projection manifest port boundary", () => {
   it("uses the composed port in the instantiator and startup", () => {
     const instantiator = source("domain/rigspec-instantiator.ts");
     const startup = source("startup.ts");
+    const composition = source("adapters/sqlite-running-name-composition.ts");
     expect(instantiator).not.toMatch(/new ProjectionManifestStore\(this\.db\)/);
     expect(instantiator).toMatch(/this\.deps\.projectionManifest\.lastHash\(targetPath\)/);
-    expect(instantiator).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
+    expect(composition).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
+    expect(instantiator).not.toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
     expect(startup).toMatch(/new SqliteProjectionManifest\(db\)/);
     expect(startup).toMatch(/projectionManifest:\s*projectionManifestStore/);
   });

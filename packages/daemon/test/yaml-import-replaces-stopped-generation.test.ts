@@ -20,7 +20,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
+import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -85,7 +86,8 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
       return { ok: false, startupStatus: "attention_required", errors: ["Harness launch requires attention: trust_gate"], evidence: "waiting for workspace trust" } as never;
     };
   }
-  const inst = new PodRigInstantiator(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+  const deps = withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    projectionManifest: new SqliteProjectionManifest(db),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
     nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
@@ -96,7 +98,9 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     },
     adapters: { "claude-code": runtimeAdapter(opts.launchOk ?? true) },
     tmuxAdapter: tmux,
-  } as never));
+  } as never);
+  const inst = composePodRigInstantiator(deps);
+  const another = () => composePodRigInstantiator(deps);
   /** The first `rig up`, then the seats' server died and reconcile marked the session detached. */
   const priorGeneration = (status: "detached" | "running" = "detached") => {
     const rig = rigRepo.createRig("test-rig");
@@ -113,7 +117,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
   } as RigSpec);
   const archivedAt = (id: string) => (db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(id) as { archived_at: string | null } | undefined)?.archived_at;
   const rigsNamed = () => (db.prepare("SELECT id, archived_at FROM rigs WHERE name = 'test-rig' ORDER BY created_at").all() as Array<{ id: string; archived_at: string | null }>);
-  return { db, rigRepo, inst, tmux, priorGeneration, yaml, archivedAt, rigsNamed };
+  return { db, rigRepo, inst, another, tmux, priorGeneration, yaml, archivedAt, rigsNamed };
 }
 
 describe("#141 explicit YAML import over a stopped same-name generation", () => {
@@ -239,6 +243,59 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
 
 describe("#141 P1 correction: concurrent same-name imports", () => {
   function gate() { let release!: () => void; const wait = new Promise<void>((r) => { release = r; }); return { wait, release }; }
+
+  it("two compositions on one connection exclude the same in-flight import", async () => {
+    const g = gate(); let calls = 0;
+    const f = setup(async () => { calls++; if (calls === 1) await g.wait; return { state: "absent" }; });
+    const another = f.another();
+    f.priorGeneration();
+    try {
+      const first = f.inst.instantiate(f.yaml, RIG_ROOT);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      const second = await another.instantiate(f.yaml, RIG_ROOT);
+      g.release();
+      const firstResult = await first;
+      expect(second).toMatchObject({ ok: false, code: "generation_unconfirmed", message: 'Another import of rig "test-rig" is in progress. Nothing was created; retry once it finishes.' });
+      expect(firstResult.ok).toBe(true);
+      expect(f.rigsNamed().filter((r) => r.archived_at === null)).toHaveLength(1);
+    } finally { g.release(); f.db.close(); }
+  });
+
+  it("releases the same-name reservation after a refused prelaunch hook", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      f.priorGeneration();
+      const first = await f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => Promise.resolve({ ok: false, code: "fixture", message: "fixture-refusal" }) });
+      expect(first.ok).toBe(false);
+      if (first.ok || !("message" in first)) throw new Error("expected fixture refusal");
+      expect(first.message).toContain("fixture-refusal");
+      expect((await f.inst.instantiate(f.yaml, RIG_ROOT)).ok).toBe(true);
+    } finally { f.db.close(); }
+  });
+
+  it("releases the same-name reservation after a prelaunch hook throws", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      await expect(f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => Promise.reject(new Error("fixture-hook-throw")) })).rejects.toThrow("fixture-hook-throw");
+      const next = await f.inst.instantiate(f.yaml, RIG_ROOT);
+      expect(next.ok || !("message" in next) || !next.message.includes("Another import of rig")).toBe(true);
+    } finally { f.db.close(); }
+  });
+
+  it("refuses when a new same-name generation appears during the stopped check", async () => {
+    const g = gate(); let calls = 0;
+    const f = setup(async () => { calls++; await g.wait; return { state: "absent" }; });
+    const original = f.priorGeneration();
+    const first = f.inst.instantiate(f.yaml, RIG_ROOT);
+    try {
+      await vi.waitFor(() => expect(calls).toBe(1));
+      const concurrent = f.rigRepo.createRig("test-rig");
+      g.release();
+      const result = await first;
+      expect(result).toMatchObject({ ok: false, code: "generation_unconfirmed" });
+      expect(new Set(f.rigsNamed().filter((rig) => rig.archived_at === null).map((rig) => rig.id))).toEqual(new Set([original, concurrent.id]));
+    } finally { g.release(); await first.catch(() => undefined); f.db.close(); }
+  });
 
   it("while one import awaits its stopped-generation probe, a same-name import is refused; one replacement results", async () => {
     const g = gate(); let calls = 0;

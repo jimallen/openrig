@@ -25,6 +25,8 @@ const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: "insertNode", re: /\.insertNode\(/ },
   { name: "createMemberNode", re: /\.createMemberNode\(/ },
   { name: "materializeValidatedSpec", re: /\.materializeValidatedSpec\(/ },
+  { name: "materializeTopology", re: /\.materializeTopology\(/ },
+  { name: "createSeatWithProvenance", re: /\.createSeatWithProvenance\(/ },
   { name: "addMemberToPod", re: /\.addMemberToPod\(/ },
   { name: "admitNewSeats", re: /\.admitNewSeats\(/ },
   { name: "INSERT INTO nodes", re: /INSERT INTO nodes\b/ },
@@ -34,14 +36,16 @@ const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
 const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/topology-converge.ts::convergeOp::addMemberToPod": ["GATED", 1],
   "domain/rigspec-instantiator.ts::addMemberToPod::materializeValidatedSpec": ["GATED", 1],
-  "domain/rigspec-instantiator.ts::materializeValidatedSpec::createMemberNode": ["SHARED", 1],
+  "domain/rigspec-instantiator.ts::materializeValidatedSpec::materializeTopology": ["GUARDED", 1],
+  "adapters/sqlite-rig-materialization-store.ts::materializeTopology::addNode": ["SHARED", 1],
   "domain/rigspec-instantiator.ts::createMemberNode::addNode": ["SHARED", 1],
   "domain/rigspec-instantiator.ts::materialize::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materialize::admitNewSeats": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materializeStructured::admitNewSeats": ["GUARDED", 1],
   "adapters/sqlite-rig-materialization-store.ts::createRigWithTopology::addNode": ["REPORTED", 1],
-  "domain/rigspec-instantiator.ts::instantiateOnce::addNode": ["REPORTED", 1],
+  "domain/rigspec-instantiator.ts::instantiateOnce::createSeatWithProvenance": ["REPORTED", 1],
+  "adapters/sqlite-rig-materialization-store.ts::createSeatWithProvenance::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::processTerminalMember::addNode": ["REPORTED", 1],
   "seed.ts::<module>::addNode": ["REPORTED", 4],
   "adapters/sqlite-rig-repository-records.ts::insertNode::INSERT INTO nodes": ["STORE", 3], // moved verbatim from RigRepository.addNode (workspaces-yn3o.2)
@@ -122,7 +126,7 @@ describe("seat creation census (gy8r PR-B)", () => {
     const start = src.indexOf("  async materializeValidatedSpec(");
     const body = src.slice(start, src.indexOf("\n  }\n", start));
     const guard = body.indexOf("if (opts?.targetRigId) {");
-    const tx = body.indexOf("this.db.transaction(");
+    const tx = body.indexOf("this.deps.materialization.materializeTopology(");
     expect(guard).toBeGreaterThan(0);
     expect(tx).toBeGreaterThan(guard);
     const between = body.slice(guard, tx);

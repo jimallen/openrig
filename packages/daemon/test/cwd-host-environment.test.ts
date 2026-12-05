@@ -25,7 +25,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -166,7 +166,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
       const instHost = fixedHostEnvironment({ homeDir: "/h", environment: { [VAR]: hostTarget } });
-      const inst = new PodRigInstantiator(withSeatEffortReads({
+      const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host: instHost, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,

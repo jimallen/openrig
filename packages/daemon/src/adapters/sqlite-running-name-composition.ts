@@ -6,6 +6,18 @@ import { SqliteRunningNameFacts } from "./sqlite-running-name-facts.js";
 import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-store.js";
 import { SqliteSessionRecords } from "./sqlite-session-records.js";
 import type Database from "better-sqlite3";
+import type { RigImportReservations } from "../domain/rig-import-reservations.js";
+
+const reservationsByConnection = new WeakMap<Database.Database, RigImportReservations>();
+function reservationsFor(db: Database.Database): RigImportReservations {
+  let reservations = reservationsByConnection.get(db);
+  if (!reservations) {
+    const names = new Set<string>();
+    reservations = { tryReserve(name) { if (names.has(name)) return false; names.add(name); return true; }, release(name) { names.delete(name); } };
+    reservationsByConnection.set(db, reservations);
+  }
+  return reservations;
+}
 
 /** Connection identity belongs to the composition edge, not the domain service. */
 class ComposedRigInstantiator extends RigInstantiator {
@@ -36,8 +48,21 @@ export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof R
   return new ComposedRigInstantiator({ ...domainDeps, preflight: preflight.service, runningNameFacts: new SqliteRunningNameFacts(db, db), materialization: new SqliteRigMaterializationStore(db, deps.rigRepo), restorePolicyWriter: new SqliteSessionRecords(db) }, db);
 }
 
-export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts">): PodRigInstantiator {
-  return new PodRigInstantiator({ ...deps, host: deps.host, fsOps: deps.fsOps, catalogGitReads: deps.catalogGitReads, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+/** The server's connection guard is an edge concern, not part of the domain port. */
+export type ComposedPodRigInstantiator = PodRigInstantiator & { readonly db: Database.Database };
+
+export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations"> & { db: Database.Database }): ComposedPodRigInstantiator {
+  if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
+  if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
+  if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
+  if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
+  if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
+  if (deps.db !== deps.nodeLauncher.db) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
+  if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
+  if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
+  const { db, ...domainDeps } = deps;
+  return Object.assign(new PodRigInstantiator({ ...domainDeps, catalogGitReads: deps.catalogGitReads, importReservations: reservationsFor(db),
+    materialization: new SqliteRigMaterializationStore(db, deps.rigRepo, deps.podRepo, deps.eventBus), runningNameFacts: new SqliteRunningNameFacts(db, db) }), { db });
 }
 
 export function composeBootstrapOrchestrator(deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo"> & { composedRigRepo: ComposedRigRepository }): BootstrapOrchestrator {

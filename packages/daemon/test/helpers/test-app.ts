@@ -160,7 +160,7 @@ import { NodeLauncher } from "../../src/domain/node-launcher.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../../src/adapters/sqlite-rigspec-composition.js";
 import { rigInstantiatorOverSqlite } from "./rig-instantiator.js";
-import { PodRigInstantiator } from "./pod-instantiator.js";
+import { podRigInstantiatorOverSqlite } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
@@ -478,7 +478,7 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = new PodRigInstantiator(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
+  const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,

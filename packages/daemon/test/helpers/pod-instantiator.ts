@@ -1,11 +1,10 @@
-import { PodRigInstantiator as ProductionPodRigInstantiator } from "../../src/domain/rigspec-instantiator.js";
+import { composePodRigInstantiator } from "../../src/adapters/sqlite-running-name-composition.js";
 import { SqliteProjectionManifest } from "../../src/adapters/sqlite-projection-manifest.js";
 import type { ProjectionManifest } from "../../src/domain/projection-manifest-store.js";
 
-type ProductionDeps = ConstructorParameters<typeof ProductionPodRigInstantiator>[0];
-/** Supply the same-connection manifest to fixtures that predate this port. */
-export class PodRigInstantiator extends ProductionPodRigInstantiator {
-  constructor(deps: Omit<ProductionDeps, "projectionManifest"> & { projectionManifest?: ProjectionManifest }) {
-    super({ ...deps, projectionManifest: deps.projectionManifest ?? new SqliteProjectionManifest(deps.db) });
-  }
+export { PodRigInstantiator } from "../../src/domain/rigspec-instantiator.js";
+type CompositionDeps = Parameters<typeof composePodRigInstantiator>[0];
+/** The production composition owns connection checks and per-connection import reservations. */
+export function podRigInstantiatorOverSqlite(deps: Omit<CompositionDeps, "projectionManifest"> & { projectionManifest?: ProjectionManifest }) {
+  return composePodRigInstantiator({ ...deps, projectionManifest: deps.projectionManifest ?? new SqliteProjectionManifest(deps.db) });
 }

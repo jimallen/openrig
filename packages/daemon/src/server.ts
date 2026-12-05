@@ -41,8 +41,7 @@ import type { SnapshotCapture } from "./domain/snapshot-capture.js";
 import type { SnapshotRepository } from "./domain/snapshot-repository.js";
 import type { ComposedRestore } from "./adapters/sqlite-restore-composition.js";
 import type { ComposedRigSpecExporter, ComposedRigSpecPreflight } from "./adapters/sqlite-rigspec-composition.js";
-import type { PodRigInstantiator } from "./domain/rigspec-instantiator.js";
-import type { ComposedRigInstantiator } from "./adapters/sqlite-running-name-composition.js";
+import type { ComposedPodRigInstantiator, ComposedRigInstantiator } from "./adapters/sqlite-running-name-composition.js";
 import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import type { BundleIo } from "./domain/bundle/bundle-io.js";
 import type { PackageRepository } from "./domain/package-repository.js";
@@ -306,7 +305,7 @@ export interface AppDeps {
   psProjectionService: PsProjectionService;
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;
-  podInstantiator: PodRigInstantiator;
+  podInstantiator: ComposedPodRigInstantiator;
   podBundleSourceResolver: PodBundleSourceResolver | null;
   /** The bundle context's file and archive I/O, built once by the composition root (workspaces-egy6.1). */
   bundleIo: BundleIo;

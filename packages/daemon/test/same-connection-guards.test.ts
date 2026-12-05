@@ -96,7 +96,7 @@ import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
-import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
+import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -395,14 +395,14 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: composeRigSpecPreflight(on(other).composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({})) })) },
-  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
+    act: (db, other) => podRigInstantiatorOverSqlite(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
     act: (db, other) => composeRestoreOrchestrator(partial<RestoreCompositionDeps>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })).orchestrator },
-  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: projectionManifest must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
-  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
-    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: projectionManifest must share the same db handle",
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo }))) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
@@ -522,9 +522,13 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: rigRecords must share the rig repository's db handle",
     act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(other).rigRecords, broadcast: broadcastOver(on(db).eventBus),
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
-  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
-    act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), inventory: on(other).inventory }))) },
+
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: podRepo must share the same db handle",
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), podRepo: on(other).podRepo }))) },
 
   // ---- workflow ----
   { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",

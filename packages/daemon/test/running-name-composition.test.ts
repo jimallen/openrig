@@ -21,11 +21,34 @@ function common(db: Database.Database) {
     eventBus: stubOf<Rig["eventBus"]>({ db }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ db }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),
+    podRepo: stubOf<Pod["podRepo"]>({ sharesConnectionWith: same }),
     bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ db }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
     installExecutor: stubOf<Bootstrap["installExecutor"]>({ db }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
 }
 
 describe("running-name service composition", () => {
+  it("refuses a pod repository on another connection before materialization can partially commit", () => {
+    const db = database(); const foreign = database();
+    try {
+      const same = common(db); const other = common(foreign);
+      expect(() => composePodRigInstantiator(stubOf<Parameters<typeof composePodRigInstantiator>[0]>({ ...same, podRepo: other.podRepo })))
+        .toThrow("PodRigInstantiator: podRepo must share the same db handle");
+    } finally { foreign.close(); db.close(); }
+  });
+
+  it("rejects each foreign registry, event bus and launcher at the Pod composition edge", () => {
+    const db = database(); const foreign = database();
+    try {
+      const same = common(db); const other = common(foreign);
+      const rows = [
+        { deps: { ...same, sessionRegistry: other.sessionRegistry }, message: "PodRigInstantiator: sessionRegistry must share the same db handle" },
+        { deps: { ...same, eventBus: other.eventBus }, message: "PodRigInstantiator: eventBus must share the same db handle" },
+        { deps: { ...same, nodeLauncher: other.nodeLauncher }, message: "PodRigInstantiator: nodeLauncher must share the same db handle" },
+      ];
+      for (const row of rows) expect(() => composePodRigInstantiator(stubOf<Parameters<typeof composePodRigInstantiator>[0]>(row.deps))).toThrow(row.message);
+    } finally { foreign.close(); db.close(); }
+  });
+
   it.each(["rig", "pod", "bootstrap"] as const)("%s uses its owner transaction even when given foreign facts", (service) => {
     const db = database(); const foreign = database();
     try {

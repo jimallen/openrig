@@ -1,9 +1,57 @@
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeOptions } from "./rig-repository.js";
+import type { Rig, RigSpec, RigSpecPod } from "./types.js";
+import type { PodOptions } from "./pod-repository.js";
+import type { ResolvedPolicyAttachment } from "./permission-policy/policy-ref.js";
+
+/** A domain decision, retaining the exact value thrown at its original transaction step. */
+export type DeferredMaterialization<T> = { ok: true; value: T } | { ok: false; failure: unknown };
+
+/** Existing synchronous running-session check, re-evaluated inside generation creation. */
+export type GenerationStillStopped = (rigId: RigId) => boolean;
+
+/** One member's already-decided node and policy outcomes. */
+export interface TopologyMemberPlan {
+  logicalId: LogicalId;
+  options: DeferredMaterialization<NodeOptions>;
+  attachment: DeferredMaterialization<ResolvedPolicyAttachment | undefined>;
+}
+
+/** A value-only plan whose writes and conflict checks share one transaction. */
+export interface TopologyMaterialization {
+  name: string;
+  version: string;
+  targetRigId?: RigId;
+  existingPodNamespace?: string;
+  suppressSummaryEvent?: boolean;
+  workspace?: RigSpec["workspace"];
+  managedBlocks?: RigSpec["managedBlocks"];
+  rigPolicy?: { ref: string; declaringDir: string; attachment: DeferredMaterialization<ResolvedPolicyAttachment> };
+  pods: Array<{ id: string; label: string; options: DeferredMaterialization<PodOptions>; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
+  edges: RigSpec["edges"];
+}
+
+export type MaterializeConflict =
+  | { kind: "pod_exists"; pod: string; rig: string }
+  | { kind: "logical_id_exists"; logicalId: LogicalId; rig: string }
+  | { kind: "existing_pod_missing"; pod: string; rig: string }
+  | { kind: "pod_edge_missing_node"; pod: string; from: string; to: string }
+  | { kind: "cross_edge_missing_node"; from: string; to: string };
 
 /** Atomically records a rig and its initial topology before any seats launch. */
 export interface RigMaterializationStore {
+  /** Persist a complete topology atomically, retaining conflicts as domain values. */
+  materializeTopology(plan: TopologyMaterialization): { ok: true; rigId: RigId; nodeIds: NodeId[] } | { ok: false; conflict: MaterializeConflict };
+  /** Create one seat and its required policy provenance as a single unit. */
+  createSeatWithProvenance(input: { rigId: RigId; logicalId: LogicalId; options: NodeOptions; provenance: DeferredMaterialization<ResolvedPolicyAttachment | undefined> }): NodeId;
+  /** Archive only the generations just confirmed stopped and create the replacement atomically. */
+  createRigGeneration(input: {
+    name: string;
+    installRoot?: string;
+    specSourcePath?: string;
+    replacing?: { expected: RigId[]; archive: RigId[]; stillStopped: GenerationStillStopped };
+  }): { ok: true; rig: Rig } | { ok: false; refusal: "generation_changed" };
   createRigWithTopology(input: {
     name: string;
     nonInterruptive?: boolean;

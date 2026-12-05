@@ -1,4 +1,5 @@
-import type { RigMaterializationStore } from "./rig-materialization-store.js";
+import type { RigImportReservations } from "./rig-import-reservations.js";
+import type { DeferredMaterialization, MaterializeConflict, RigMaterializationStore, TopologyMaterialization } from "./rig-materialization-store.js";
 import type { SeatEffortReads } from "./seat/seat-reader.js";
 import type { SeatStartupEvidence } from "./seat/seat-startup-evidence.js";
 import { timeTextOf } from "./time-values.js";
@@ -7,13 +8,12 @@ import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import nodePath from "node:path";
 import { effortPrecedence } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
-import type Database from "better-sqlite3";
 import {
   resolvePermissionPolicyAttachment,
   resolvePermissionPolicyRefValue,
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
-import { type RigRepository } from "./rig-repository.js";
+import { type NodeOptions, type RigRepository } from "./rig-repository.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
@@ -35,7 +35,7 @@ import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice } from "./cwd-resol
 const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
 
 interface RigInstantiatorDeps {
-  materialization: RigMaterializationStore;
+  materialization: Pick<RigMaterializationStore, "createRigWithTopology">;
   restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
@@ -50,7 +50,7 @@ interface RigInstantiatorDeps {
 }
 
 export class RigInstantiator {
-  private materialization: RigMaterializationStore;
+  private materialization: Pick<RigMaterializationStore, "createRigWithTopology">;
   private restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
   private inventory: SeatInventory;
   private runningNameFacts: RunningNameFacts;
@@ -348,9 +348,10 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 }
 
 interface PodInstantiatorDeps {
+  materialization: RigMaterializationStore;
+  importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   projectionManifest: ProjectionManifest;
-  db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   runningNameFacts: RunningNameFacts;
@@ -511,8 +512,21 @@ export type AddMemberOutcome =
  * Pod-aware rig instantiator. Creates pods, nodes, edges, and runs
  * startup orchestration per node with resolved agent specs.
  */
-/** #141: rig names with a YAML import in progress, per daemon database. */
-const importsInFlight = new WeakMap<Database.Database, Set<string>>();
+/** Preserve a decision's original thrown value until its transaction step is reached. */
+function deferMaterialization<T>(decide: () => T): DeferredMaterialization<T> {
+  try { return { ok: true, value: decide() }; }
+  catch (failure) { return { ok: false, failure }; }
+}
+
+function materializationConflictMessage(conflict: MaterializeConflict): string {
+  switch (conflict.kind) {
+    case "pod_exists": return `Pod id '${conflict.pod}' already exists in rig '${conflict.rig}'`;
+    case "logical_id_exists": return `Logical ID '${conflict.logicalId}' already exists in rig '${conflict.rig}'`;
+    case "existing_pod_missing": return `Existing pod '${conflict.pod}' not found in rig '${conflict.rig}'`;
+    case "pod_edge_missing_node": return `Pod-local edge references missing node: ${conflict.pod}.${conflict.from} -> ${conflict.pod}.${conflict.to}`;
+    case "cross_edge_missing_node": return `Cross-pod edge references missing node: ${conflict.from} -> ${conflict.to}`;
+  }
+}
 
 /** #141: the same-name rigs changed between the stopped check and the create transaction. */
 class GenerationChanged extends Error {
@@ -553,18 +567,9 @@ function startupSourceUnavailable(specSource: string, detail: string, previewRea
 }
 
 export class PodRigInstantiator {
-  readonly db: Database.Database;
   private deps: PodInstantiatorDeps;
 
   constructor(deps: PodInstantiatorDeps) {
-    if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
-    if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
-    if (deps.db !== deps.nodeLauncher.db) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
-    if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
-    this.db = deps.db;
     this.deps = deps;
   }
 
@@ -766,9 +771,6 @@ export class PodRigInstantiator {
       memberTasks?: AdmittedSeatTasks;
     },
   ): Promise<MaterializeOutcome> {
-    const persistedEvents: Array<ReturnType<EventBus["persistWithinTransaction"]>> = [];
-    const nodeResults: Array<{ logicalId: LogicalId; status: "materialized" }> = [];
-
     // workspaces-gy8r invariant (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"): every node added to an EXISTING rig
     // carries the task it was admitted for. A new rig's base seats are reported, not admitted (PR-C prompts about them).
     if (opts?.targetRigId) {
@@ -791,173 +793,40 @@ export class PodRigInstantiator {
     }
 
     try {
-      let materializedRigId: RigId | null = opts?.targetRigId ?? null;
-      const tx = this.db.transaction(() => {
-        if (!materializedRigId) {
-          const rig = this.deps.rigRepo.createRig(rigSpec.name);
-          materializedRigId = rig.id;
-          persistedEvents.push(this.deps.eventBus.persistWithinTransaction({ type: "rig.created", rigId: materializedRigId }));
-        }
-
-        // PL-007: persist the rig's typed workspace block when declared.
-        if (rigSpec.workspace) {
-          this.deps.rigRepo.setRigWorkspace(materializedRigId, rigSpec.workspace);
-        }
-        // #25 + #64: managed-block destinations are rig-row state (both persist sites).
-        if (rigSpec.managedBlocks?.["claude-code"]) {
-          this.deps.rigRepo.setRigClaudeManagedBlockFile(materializedRigId, rigSpec.managedBlocks["claude-code"]);
-        }
-        if (rigSpec.managedBlocks?.codex) {
-          this.deps.rigRepo.setRigManagedBlockDestination(materializedRigId, "codex", rigSpec.managedBlocks.codex);
-        }
-        if (rigSpec.managedBlocks?.pi) {
-          this.deps.rigRepo.setRigManagedBlockDestination(materializedRigId, "pi", rigSpec.managedBlocks.pi);
-        }
-
-        // OPR.0.4.8.3 Seam B: persist the rig-level permission_policy REF (raw, like role) —
-        // this is ONE of TWO rig-persist sites (materializeValidatedSpec + instantiate); missing
-        // either drops the rig ref on that path (map correction, independently verified).
-        // Guard-F1: the RESOLVED rig attachment persists too (declaringDir = THIS rigRoot,
-        // the original declaring RigSpec dir) — restart-complete for organic seats,
-        // add-member under a different root, and successor continuity. STRICT (load-bearing).
-        if (rigSpec.permissionPolicy) {
-          this.deps.rigRepo.setRigPermissionPolicy(materializedRigId, rigSpec.permissionPolicy);
-          const rigAttachment = resolvePermissionPolicyAttachment(rigSpec.permissionPolicy, rigRoot, {
-            readFile: (p) => this.deps.fsOps.readFile(p),
-          });
-          this.deps.rigRepo.setRigPolicyProvenance(materializedRigId, {
-            origin: rigAttachment.origin,
-            resolvedTarget: rigAttachment.resolvedTarget ?? null,
-            declaringDir: rigAttachment.origin === "custom" ? rigRoot : null,
-            launchPosture: rigAttachment.launchPosture,
-          });
-        }
-
-        const currentRig = this.deps.rigRepo.getRig(materializedRigId)!;
-        const logicalIdToNodeId = new Map(currentRig.nodes.map((node) => [node.logicalId, node.id]));
-        const existingPodIds = new Set(
-          currentRig.nodes
-            .map((node) => node.logicalId.includes(".") ? node.logicalId.split(".")[0]! : null)
-            .filter((value): value is string => value !== null),
-        );
-
-        for (const pod of rigSpec.pods) {
-          if (existingPodIds.has(pod.id) && opts?.existingPodNamespace !== pod.id) {
-            throw { code: "materialize_conflict", message: `Pod id '${pod.id}' already exists in rig '${currentRig.rig.name}'` };
-          }
-          for (const member of pod.members) {
+      const plan: TopologyMaterialization = {
+        name: rigSpec.name,
+        version: rigSpec.version,
+        targetRigId: opts?.targetRigId,
+        existingPodNamespace: opts?.existingPodNamespace,
+        suppressSummaryEvent: opts?.suppressSummaryEvent,
+        workspace: rigSpec.workspace,
+        managedBlocks: rigSpec.managedBlocks,
+        ...(rigSpec.permissionPolicy ? { rigPolicy: {
+          ref: rigSpec.permissionPolicy,
+          declaringDir: rigRoot,
+          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigSpec.permissionPolicy!, rigRoot, { readFile: (p) => this.deps.fsOps.readFile(p) })),
+        } } : {}),
+        pods: rigSpec.pods.map((pod) => ({
+          id: pod.id,
+          label: pod.label,
+          options: deferMaterialization(() => ({ summary: pod.summary, continuityPolicyJson: pod.continuityPolicy ? JSON.stringify(pod.continuityPolicy) : undefined })),
+          members: pod.members.map((member) => {
             const qualifiedId = qualifyLogicalId(pod.id, member.id);
-            if (logicalIdToNodeId.has(qualifiedId)) {
-              throw { code: "materialize_conflict", message: `Logical ID '${qualifiedId}' already exists in rig '${currentRig.rig.name}'` };
-            }
-          }
-        }
-
-        const podIdMap: Record<string, string> = {};
-        for (const pod of rigSpec.pods) {
-          const existingPod = opts?.existingPodNamespace === pod.id
-            ? this.deps.podRepo.getPodByNamespace(materializedRigId, pod.id)
-            : null;
-          if (opts?.existingPodNamespace === pod.id && !existingPod) {
-            throw { code: "materialize_conflict", message: `Existing pod '${pod.id}' not found in rig '${currentRig.rig.name}'` };
-          }
-          const podRecord = existingPod ?? this.deps.podRepo.createPod(
-            materializedRigId,
-            pod.id,
-            pod.label,
-            {
-              summary: pod.summary,
-              continuityPolicyJson: pod.continuityPolicy ? JSON.stringify(pod.continuityPolicy) : undefined,
-            },
-          );
-          podIdMap[pod.id] = podRecord.id;
-          if (!existingPod) {
-            persistedEvents.push(this.deps.eventBus.persistWithinTransaction({
-              type: "pod.created",
-              rigId: materializedRigId,
-              podId: podRecord.id,
-              namespace: podRecord.namespace,
-              label: pod.label,
-            }));
-          }
-
-          for (const member of pod.members) {
-            const qualifiedId = qualifyLogicalId(pod.id, member.id);
-            const { node, event } = this.createMemberNode({
-              rigId: materializedRigId,
-              qualifiedId,
-              member,
-              podId: podRecord.id,
-              rigRoot,
-              cwdOverride: opts?.cwdOverride,
-              ...(opts?.memberTasks?.has(qualifiedId) ? { taskRef: opts.memberTasks.get(qualifiedId)! } : {}),
-            });
-            logicalIdToNodeId.set(qualifiedId, node.id);
-            // Seam B R2: restart-stable provenance persists AT MATERIALIZE (a
-            // materialized-but-never-launched seat must still restore its posture).
-            // R2 HIGH-1: expansion into an EXISTING rig materializes through a SYNTHETIC
-            // fragment with no rig-level ref — a ref-less member must inherit the
-            // PERSISTED target-rig attachment (original declaring dir), never lose it.
-            const materializeAttachment = this.resolveMemberPolicyAttachment(member.permissionPolicy, rigSpec.permissionPolicy, rigRoot);
-            if (materializeAttachment) {
-              this.persistNodePolicyProvenanceStrict(node.id, materializeAttachment);
-            } else if (opts?.targetRigId) {
-              const rigProv = this.deps.rigRepo.getRigPolicyProvenance(materializedRigId);
-              if (rigProv) {
-                this.deps.rigRepo.setNodePolicyProvenance(node.id, {
-                  origin: rigProv.origin,
-                  resolvedTarget: rigProv.resolvedTarget,
-                  declaringDir: rigProv.declaringDir,
-                  launchPosture: rigProv.launchPosture,
-                });
-              }
-            }
-            nodeResults.push({ logicalId: qualifiedId, status: "materialized" });
-            persistedEvents.push(event);
-          }
-        }
-
-        for (const pod of rigSpec.pods) {
-          for (const edge of pod.edges) {
-            const fromId = logicalIdToNodeId.get(qualifyLogicalId(pod.id, edge.from));
-            const toId = logicalIdToNodeId.get(qualifyLogicalId(pod.id, edge.to));
-            if (!fromId || !toId) {
-              throw { code: "materialize_conflict", message: `Pod-local edge references missing node: ${pod.id}.${edge.from} -> ${pod.id}.${edge.to}` };
-            }
-            this.deps.rigRepo.addEdge(materializedRigId, fromId, toId, edge.kind);
-          }
-        }
-
-        for (const edge of rigSpec.edges) {
-          const fromId = logicalIdToNodeId.get(mintLogicalId(edge.from));
-          const toId = logicalIdToNodeId.get(mintLogicalId(edge.to));
-          if (!fromId || !toId) {
-            throw { code: "materialize_conflict", message: `Cross-pod edge references missing node: ${edge.from} -> ${edge.to}` };
-          }
-          this.deps.rigRepo.addEdge(materializedRigId, fromId, toId, edge.kind);
-        }
-
-        persistedEvents.push(this.deps.eventBus.persistWithinTransaction({
-          type: "topology.roster_recorded",
-          rigId: materializedRigId,
-          intendedNodeIds: [...logicalIdToNodeId.values()],
-          source: "materialized_topology",
-        }));
-
-        if (!opts?.suppressSummaryEvent) {
-          persistedEvents.push(this.deps.eventBus.persistWithinTransaction({
-            type: "rig.imported",
-            rigId: materializedRigId,
-            specName: rigSpec.name,
-            specVersion: rigSpec.version,
-          }));
-        }
-      });
-
-      tx();
-      for (const event of persistedEvents) {
-        this.deps.eventBus.notifySubscribers(event);
-      }
+            return {
+              logicalId: qualifiedId,
+              options: deferMaterialization(() => this.materializedMemberOptions({ qualifiedId, member, rigRoot, cwdOverride: opts?.cwdOverride,
+                ...(opts?.memberTasks?.has(qualifiedId) ? { taskRef: opts.memberTasks.get(qualifiedId)! } : {}) })),
+              attachment: deferMaterialization(() => this.resolveMemberPolicyAttachment(member.permissionPolicy, rigSpec.permissionPolicy, rigRoot)),
+            };
+          }),
+          edges: pod.edges,
+        })),
+        edges: rigSpec.edges,
+      };
+      const materialized = this.deps.materialization.materializeTopology(plan);
+      if (!materialized.ok) return { ok: false, code: "materialize_conflict", message: materializationConflictMessage(materialized.conflict) };
+      const materializedRigId = materialized.rigId;
+      const nodeResults = plan.pods.flatMap((pod) => pod.members.map((member) => ({ logicalId: member.logicalId, status: "materialized" as const })));
 
       // OPR.0.5.3.6 — install the spec's shipped topology chain-file defaults
       // under topology.root (copy-if-absent: earned context is never
@@ -976,7 +845,6 @@ export class PodRigInstantiator {
         }
       }
 
-      if (!materializedRigId) throw new Error("materialize: the transaction left no rig id");
       return {
         ok: true,
         result: {
@@ -1472,16 +1340,13 @@ export class PodRigInstantiator {
       } catch { /* the import below reports the parse error */ }
     }
     if (!name) return this.instantiateOnce(rigSpecYaml, rigRoot, opts);
-    let inFlight = importsInFlight.get(this.db);
-    if (!inFlight) importsInFlight.set(this.db, (inFlight = new Set()));
-    if (inFlight.has(name)) {
+    if (!this.deps.importReservations.tryReserve(name)) {
       return { ok: false, code: "generation_unconfirmed", message: `Another import of rig "${name}" is in progress. Nothing was created; retry once it finishes.` };
     }
-    inFlight.add(name);
     try {
       return await this.instantiateOnce(rigSpecYaml, rigRoot, opts);
     } finally {
-      inFlight.delete(name);
+      this.deps.importReservations.release(name);
     }
   }
 
@@ -1567,22 +1432,18 @@ export class PodRigInstantiator {
     let rigId: RigId;
     let createdRigId: RigId | null = null;
     try {
-      const create = this.db.transaction(() => {
-        if (tmuxProbe) {
-          // #141: apply the stopped decision only to the same-name rigs it was made for, and archive
-          // only rows this import changes, so a rollback restores exactly what it archived.
-          const current = this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id).sort();
-          if (current.join(",") !== [...priorGenerations].sort().join(",")) throw new GenerationChanged(rigSpec.name);
-          for (const id of archivedGenerations) {
-            if (makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(this.deps.tmuxAdapter))(id) > 0 || !this.deps.rigRepo.archiveRig(id)) throw new GenerationChanged(rigSpec.name);
-          }
-        }
-        const created = this.deps.rigRepo.createRig(rigSpec.name, opts?.installRoot);
-        // OF-32: recorded in the creating transaction, so a rig never exists without the source it was made from.
-        if (opts?.specSourcePath) this.deps.rigRepo.setRigSpecSource(created.id, opts.specSourcePath);
-        return created;
+      const created = this.deps.materialization.createRigGeneration({
+        name: rigSpec.name,
+        installRoot: opts?.installRoot,
+        specSourcePath: opts?.specSourcePath,
+        ...(tmuxProbe ? { replacing: {
+          expected: priorGenerations,
+          archive: archivedGenerations,
+          stillStopped: (id) => makeRunningSessionCounter(this.deps.runningNameFacts, this.deps.inventory, lifecycleHeldOf(this.deps.tmuxAdapter))(id) === 0,
+        } } : {}),
       });
-      const rig = create();
+      if (!created.ok) throw new GenerationChanged(rigSpec.name);
+      const rig = created.rig;
       rigId = rig.id;
       createdRigId = rig.id;
       const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
@@ -1738,9 +1599,17 @@ export class PodRigInstantiator {
           continue;
         }
 
-        // Create node
-        const createUnit = this.db.transaction(() => {
-          const node = this.deps.rigRepo.addNode(rigId, qualifiedId, {
+        // Preserve the original transaction step order even when attachment resolution throws:
+        // resolve now, but let the store throw the same value after node creation.
+        let provenance: DeferredMaterialization<ResolvedPolicyAttachment | undefined>;
+        try {
+          provenance = { ok: true, value: this.resolveMemberPolicyAttachment(member.permissionPolicy, rigSpec.permissionPolicy, rigRoot) };
+        } catch (failure) {
+          provenance = { ok: false, failure };
+        }
+        let nodeId: NodeId;
+        try {
+          nodeId = this.deps.materialization.createSeatWithProvenance({ rigId, logicalId: qualifiedId, options: {
             // OPR.0.4.6.FAC1 (VM-caught): the pod-aware bootstrap
             // instantiate-from-YAML path (`rig up <spec>`) creates agent
             // nodes via this INLINE addNode, NOT createMemberNode — so
@@ -1776,20 +1645,7 @@ export class PodRigInstantiator {
             resolvedSpecName: configResult.config.resolvedSpecName,
             resolvedSpecVersion: configResult.config.resolvedSpecVersion,
             resolvedSpecHash: configResult.config.resolvedSpecHash,
-          });
-          // Guard multi-seat correction (16e853a7): node creation + required provenance
-          // are ONE ATOMIC UNIT (SQLite savepoint). A setter fault rolls the INSERT back
-          // too — under partial-success semantics the sibling may proceed, but a failed
-          // member can never survive as a half-created node whose restore posture would
-          // widen to the rig attachment. (Previously the row survived with provenance
-          // null, and resolveRestorePosture fell through to rig full_bypass.)
-          const bootstrapAttachment = this.resolveMemberPolicyAttachment(member.permissionPolicy, rigSpec.permissionPolicy, rigRoot);
-          if (bootstrapAttachment) this.persistNodePolicyProvenanceStrict(node.id, bootstrapAttachment);
-          return node.id;
-        });
-        let nodeId: NodeId;
-        try {
-          nodeId = createUnit();
+          }, provenance });
           // nodeIdMap only AFTER the atomic unit succeeds (Guard contract item 2).
           nodeIdMap[qualifiedId] = nodeId;
         } catch (err) {
@@ -2122,20 +1978,11 @@ export class PodRigInstantiator {
    * mints a brand-new identity; nothing existing re-keys. The caller pushes the
    * returned `event` into its transaction's persisted-events list.
    */
-  createMemberNode(input: {
-    rigId: RigId;
-    qualifiedId: LogicalId;
-    member: RigSpecPodMember;
-    podId: string;
-    rigRoot: string;
-    cwdOverride?: string;
-    /** workspaces-gy8r: the task the add_member gate admitted this seat for. */
-    taskRef?: TaskRef;
-  }) {
+  private materializedMemberOptions(input: { qualifiedId: LogicalId; member: RigSpecPodMember; rigRoot: string; cwdOverride?: string; taskRef?: TaskRef }): NodeOptions {
     const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
     const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir, this.deps.host.environment());
     if (!claudeHome.ok) throw { code: "materialize_conflict", message: `${input.qualifiedId}: claude_config_dir ${claudeHome.reason}` };
-    const node = this.deps.rigRepo.addNode(input.rigId, input.qualifiedId, {
+    return {
       role: input.member.role,
       runtime: input.member.runtime,
       model: input.member.model,
@@ -2155,11 +2002,23 @@ export class PodRigInstantiator {
       sessionSource: input.member.sessionSource,
       cwd: effectiveCwd,
       restorePolicy: input.member.restorePolicy,
-      podId: input.podId,
       agentRef: input.member.agentRef,
       profile: input.member.profile,
       label: input.member.label,
-    });
+    };
+  }
+
+  createMemberNode(input: {
+    rigId: RigId;
+    qualifiedId: LogicalId;
+    member: RigSpecPodMember;
+    podId: string;
+    rigRoot: string;
+    cwdOverride?: string;
+    /** workspaces-gy8r: the task the add_member gate admitted this seat for. */
+    taskRef?: TaskRef;
+  }) {
+    const node = this.deps.rigRepo.addNode(input.rigId, input.qualifiedId, { ...this.materializedMemberOptions(input), podId: input.podId });
     const event = this.deps.eventBus.persistWithinTransaction({
       type: "node.added",
       rigId: input.rigId,
@@ -2834,8 +2693,8 @@ export class PodRigInstantiator {
     const { resolveResult, adapter } = input;
     // P20 — the projection manifest: consulted so a divergent target is
     // discriminated operator-modified (protect) vs stale-projection (safe
-    // overwrite). The required port is checked against this.db in the constructor,
-    // so the lookup reads the same connection as the instantiator.
+    // overwrite). Composition checks that the required port reads the same
+    // connection as the rest of the instantiator.
     const planResult = planProjection({
       host: this.deps.host,
       config: input.config,
