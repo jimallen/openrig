@@ -25,7 +25,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
+import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { createDaemon } from "../src/startup.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -113,7 +113,7 @@ function buildPiRestoreOrchestrator(opts: {
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter);
   const codexResume = new CodexResumeAdapter(tmuxAdapter);
 
-  const orchestrator = new RestoreOrchestrator({
+  const orchestrator = composeRestoreOrchestrator({
     db,
     rigRepo,
     sessionRecords,
@@ -138,7 +138,7 @@ function buildPiRestoreOrchestrator(opts: {
     codexResume,
     piResume,
     ...(opts.piIdentityReader ? { piIdentityReader: opts.piIdentityReader } : {}),
-  });
+  }).orchestrator;
 
   return { db, rigRepo, sessionRegistry, eventBus, snapshotCapture, orchestrator, createdSessions };
 }
@@ -491,7 +491,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
         },
       });
 
-      const reconciled = await daemon.deps.restoreOrchestrator.reconcileNodeRuntimeTruth(rId, nId);
+      const reconciled = await daemon.deps.restoreOrchestrator.orchestrator.reconcileNodeRuntimeTruth(rId, nId);
       expect(reconciled).toMatchObject({
         ok: true,
         from: "attention_required",

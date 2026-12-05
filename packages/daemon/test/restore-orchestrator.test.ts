@@ -867,7 +867,7 @@ describe("RestoreOrchestrator", () => {
     const declaration = { command: "/opt/mcpls", args: ["--x"], enabled_tools: ["get_hover"] };
     db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?")
       .run(JSON.stringify({ lsp: { declaration, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: "t", commandPath: "/opt/mcpls", commandSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", argFiles: [] } }), on.id);
-    db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?").run("{bad", damaged.id);
+    db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run("{bad", damaged.id);
 
     await orch["attemptResume"](on.id, mintSessionName("ops-session"), "codex_id", "tok", "/work", null, "o3", "full_bypass", "medium");
     await orch["attemptResume"](off.id, mintSessionName("qa-session"), "codex_id", "tok", "/work", null, "o3", "full_bypass", "medium");

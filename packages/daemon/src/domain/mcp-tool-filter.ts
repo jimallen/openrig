@@ -2,10 +2,10 @@
 // stdio MCP proxy. Zero `node:fs` or `node:child_process` imports.
 //
 // Security contract:
-// - `tools/list` responses from the upstream MCP server are filtered so ONLY tools
+// - `tools/list` responses from the target MCP server are filtered so ONLY tools
 //   whose `name` is in `allowedTools` are ever offered to the model.
 // - `tools/call` requests from the client for any tool NOT in `allowedTools` are
-//   rejected immediately with JSON-RPC `-32601` and NEVER forwarded upstream.
+//   rejected immediately with JSON-RPC `-32601` and NEVER forwarded to the target server.
 // - Notifications and other JSON-RPC methods (`initialize`, `ping`, etc.) pass through.
 
 export type JsonRpcId = string | number;
@@ -30,7 +30,7 @@ export function parseJsonRpcObject(raw: unknown): JsonRpcObject | null {
 }
 
 /**
- * Decide whether a single client->server JSON-RPC message may be forwarded upstream.
+ * Decide whether a single client->server JSON-RPC message may be forwarded to the target server.
  * Any `tools/call` naming a tool outside `allowedTools` is refused immediately.
  */
 export function filterMcpClientMessage(

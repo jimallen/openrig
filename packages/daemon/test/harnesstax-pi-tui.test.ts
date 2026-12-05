@@ -33,6 +33,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const BRIDGE_PATH = nodePath.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "openrig-tui-bridge.mjs");
 const TUI_RUNNER_SRC = nodePath.join(PACKAGE_DIR, "src", "adapters", "pi-tui-runner.ts");
+const TUI_RUNNER_DIST = nodePath.join(PACKAGE_DIR, "dist", "adapters", "pi-tui-runner.js");
 
 describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, seat-gate, usage, pane-writes)", () => {
   const dirs: string[] = [];
@@ -228,7 +229,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const child = spawn(
       process.execPath,
       [
-        "--import", "tsx", TUI_RUNNER_SRC,
+        TUI_RUNNER_DIST,
         "--session-name", "tui@demo",
         "--state-root", stateRoot,
         "--cwd", root,
@@ -257,7 +258,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const hostileOut: string[] = [];
     const hostile = spawn(
       process.execPath,
-      ["--import", "tsx", TUI_RUNNER_SRC, "--unknown-\x1b[999;1H-csi"],
+      [TUI_RUNNER_DIST, "--unknown-\x1b[999;1H-csi"],
       { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
     );
     hostile.stdout.on("data", (d: Buffer) => hostileOut.push(d.toString("utf8")));
@@ -497,7 +498,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const child = spawn(
       process.execPath,
       [
-        "--import", "tsx", TUI_RUNNER_SRC,
+        TUI_RUNNER_DIST,
         "--session-name", sName,
         "--state-root", stateRoot,
         "--cwd", tmp,

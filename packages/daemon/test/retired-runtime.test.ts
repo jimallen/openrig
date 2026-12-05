@@ -129,7 +129,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
       const snapshot = daemon.deps.snapshotRepo.createSnapshot(current.rig.id, "auto-pre-down", {
         rig: current.rig, nodes: current.nodes, edges: current.edges, sessions: [], checkpoints: {},
       });
-      const outcome = await daemon.deps.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
+      const outcome = await daemon.deps.restoreOrchestrator.orchestrator.restore(snapshot.id, { adapters: {} });
       expect(outcome.ok).toBe(true);
       if (outcome.ok) {
         const ompNode = outcome.result.nodes.find((n) => n.logicalId === "dev.omp");

@@ -694,7 +694,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       daemon.db.prepare("UPDATE sessions SET status = 'running' WHERE id = 's-u6r'").run();
       const snap = daemon.deps.snapshotCapture.captureSnapshot(rId, "manual");
       daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-u6r'").run();
-      const restored = await daemon.deps.restoreOrchestrator.restore(snap.id, { adapters: daemon.deps.runtimeAdapters });
+      const restored = await daemon.deps.restoreOrchestrator.orchestrator.restore(snap.id, { adapters: daemon.deps.runtimeAdapters });
       expect(restored.ok, JSON.stringify(restored)).toBe(true);
       if (restored.ok) {
         expect((restored.result.warnings ?? []).join("\n")).not.toContain("skipped seat_home AGENTS.md repair");
