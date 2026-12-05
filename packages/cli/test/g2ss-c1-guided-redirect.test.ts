@@ -37,3 +37,21 @@ it.each([
     else expect(result.stdout).toContain(human);
   } finally { await daemon.close(); }
 }, 20_000);
+
+it.each([
+  { name: "unarchive", args: ["unarchive", "ob79"], target: "POST /api/rigs/ob79/unarchive" },
+  { name: "transcript", args: ["transcript", "ob79@stub"], target: "GET /api/transcripts/ob79%40stub/tail?lines=50" },
+].flatMap((row) => [301, 303, 307, 308].map((status) => ({ ...row, status }))))("$name reports a guided HTTP $status redirect", async ({ args, target, status }) => {
+  const daemon = await guidedRefusalDaemon({ responses: {
+    [target]: { status, body: GUIDED_REFUSAL, headers: { location: "/redirect-target" } },
+    "GET /redirect-target": { status: 200, body: { ok: true } },
+    "POST /redirect-target": { status: 200, body: { ok: true } },
+  } });
+  try {
+    const result = await daemon.run(args);
+    expect(daemon.requests).toEqual(["GET /healthz", target]);
+    expect(result.exit).not.toBe(0);
+    expect(result.stderr).toContain(GUIDED_REFUSAL.what_to_do);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+  } finally { await daemon.close(); }
+}, 20_000);
