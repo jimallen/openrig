@@ -265,10 +265,15 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
           input.startsWith(`${indent}❯`) && /^❯(?:\s|$)/.test(input.slice(indent.length))) break;
     }
     if (upperAt < 0) {
-      // A Claude lower border without its upper border can be a tall draft
-      // whose prompt has scrolled out of view. Never treat it as empty.
+      // A visible empty prompt establishes an empty composer in a clipped pane;
+      // otherwise the missing upper border can conceal a tall draft.
       const visibleInput = lines.slice(0, bar - 1);
       if (!CLAUDE_ANCHORED_MODE_FOOTER.test(lines[bar]?.trim() ?? "")) return null;
+      const emptyPrompt = visibleInput.at(-1);
+      if (emptyPrompt !== undefined && emptyPrompt.startsWith(indent) && /^❯\s*$/.test(emptyPrompt.slice(indent.length))) {
+        return { text: emptyPrompt.slice(indent.length), bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1,
+          supportedWarningFooter, modeFooter, headSeen: true, liveStatus: null, clippedDraft: false };
+      }
       return { text: visibleInput.join("\n") || lines[bar - 1]!, bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1,
         supportedWarningFooter, modeFooter, headSeen: false, liveStatus: null, clippedDraft: true };
     }

@@ -83,6 +83,20 @@ describe("workspaces-k0wy staged wake", () => {
     expect(styled.asIs).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(styled.suggestion).toBeNull();
   });
+  it.each([["", "agent_idle", "idle_status_bar"], ["hello", "attention", "prompt_draft"]] as const)("classifies a clipped 80x3 Claude prompt with %j", (input, state, reason) => {
+    const pane = [`❯ ${input}`, "────────────────────────────────────────────────────────────────────────────────", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state, reason });
+  });
+  it("keeps visible continuation after an empty clipped prompt as a draft", () => {
+    const pane = ["❯ ", "continuation of unsent draft", "────────────────────", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("uses exactly 50 split rows when the upper frame crosses the window boundary", () => {
+    const rows = ["────────────────────", "❯ ", ...Array<string>(46).fill(""), "────────────────────", "  ⏵⏵ accept edits on (shift+tab to cycle)"];
+    expect(rows).toHaveLength(50);
+    expect(classifyPaneActivity(rows.join("\n"))).toMatchObject({ state: "unknown", reason: "no_activity_signal" });
+    expect(classifyPaneActivity([...rows, ""].join("\n"))).toMatchObject({ state: "agent_idle", reason: "idle_status_bar" });
+  });
   it("protects a clipped frame even when its visible draft is blank", () => {
     const pane = [...Array<string>(50).fill(""), "────────────────────", "", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
     expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
