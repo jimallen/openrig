@@ -8,9 +8,9 @@ export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof R
 }
 
 export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts">): PodRigInstantiator {
-  return new PodRigInstantiator({ ...deps, catalogGitReads: deps.catalogGitReads, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+  return new PodRigInstantiator({ ...deps, host: deps.host, fsOps: deps.fsOps, catalogGitReads: deps.catalogGitReads, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
 }
 
 export function composeBootstrapOrchestrator(deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts">): BootstrapOrchestrator {
-  return new BootstrapOrchestrator({ ...deps, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+  return new BootstrapOrchestrator({ ...deps, host: deps.host, workspaceRepository: deps.workspaceRepository, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
 }

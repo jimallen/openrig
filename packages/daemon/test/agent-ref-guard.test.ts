@@ -617,14 +617,15 @@ describe("census pins: every production filesystem the resolver is given carries
     // startup.ts: resolverFsOps (bundle install/bootstrap) and the PodRigInstantiator fsOps (up, add, grow, expand);
     // routes/rigspec.ts: the preflight route; routes/bundles.ts: bundle create.
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,/);
-    expect(src("startup.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps,/);
+    expect(src("startup.ts")).toMatch(/composePodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps,/);
+    expect(src("adapters/sqlite-running-name-composition.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: deps\.fsOps,/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps,/);
     expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,/);
   });
 
   it("workspaces-o9o.53: each of the four hands the resolver the deployed agents release, from the adapter", () => {
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
-    expect(src("startup.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
+    expect(src("startup.ts")).toMatch(/composePodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
   });

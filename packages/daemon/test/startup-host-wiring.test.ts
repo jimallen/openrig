@@ -28,10 +28,10 @@ function argumentTexts(name: string): string[] {
 const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["BundleSourceResolver", 1],
   ["PodBundleSourceResolver", 1],
-  ["BootstrapOrchestrator", 1],
+  ["composeBootstrapOrchestrator", 1],
   ["routeBundleContents", 1],
   ["RigSpecPreflight", 1],
-  ["PodRigInstantiator", 1],
+  ["composePodRigInstantiator", 1],
   ["ProviderServiceImpl", 1],
   ["HistoryQuery", 1],
   ["bootKernelIfNeeded", 1],
@@ -60,6 +60,11 @@ const APP_SERVER_TAKERS: Array<[name: string, calls: number]> = [
 ];
 
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
+  it("the SQLite compositions forward the host to both services", () => {
+    const adapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-running-name-composition.ts", import.meta.url)), "utf8");
+    expect(adapter).toMatch(/new PodRigInstantiator\(\{[^\n]*host: deps\.host,/);
+    expect(adapter).toMatch(/new BootstrapOrchestrator\(\{[^\n]*host: deps\.host,/);
+  });
   it.each(["createNodeCliProbe", "createNodeCodexAppServer"])("constructs the production %s adapter once", (name) => {
     expect(argumentTexts(name)).toHaveLength(1);
   });
