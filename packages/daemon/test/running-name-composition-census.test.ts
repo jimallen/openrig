@@ -40,10 +40,22 @@ describe("running-name service construction stays at the SQLite edge", () => {
         }
       }
       for (const node of nodes(file)) {
-        if (!ts.isVariableDeclaration(node) || !ts.isObjectBindingPattern(node.name) || !node.initializer || !ts.isAwaitExpression(node.initializer)) continue;
+        if (!ts.isVariableDeclaration(node) || !node.initializer || !ts.isAwaitExpression(node.initializer)) continue;
         const call = node.initializer.expression;
         if (!ts.isCallExpression(call) || call.expression.kind !== ts.SyntaxKind.ImportKeyword || !call.arguments[0] || !ts.isStringLiteral(call.arguments[0])) continue;
-        for (const element of node.name.elements) if (ts.isIdentifier(element.name) && (element.propertyName ?? element.name).getText(file) === service) aliases.add(element.name.text);
+        if (ts.isIdentifier(node.name)) namespaces.add(node.name.text);
+        if (ts.isObjectBindingPattern(node.name)) for (const element of node.name.elements) if (ts.isIdentifier(element.name) && (element.propertyName ?? element.name).getText(file) === service) aliases.add(element.name.text);
+      }
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const node of nodes(file)) {
+          if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) continue;
+          const value = node.initializer;
+          const isAlias = (ts.isIdentifier(value) && aliases.has(value.text)) ||
+            (ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.expression) && namespaces.has(value.expression.text) && value.name.text === service);
+          if (isAlias && !aliases.has(node.name.text)) { aliases.add(node.name.text); grew = true; }
+        }
       }
       for (const node of nodes(file)) {
         if (ts.isNewExpression(node) && ((ts.isIdentifier(node.expression) && aliases.has(node.expression.text)) ||
