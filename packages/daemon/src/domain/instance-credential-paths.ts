@@ -29,8 +29,9 @@ export const HOST_TOKENS_FOLDER = "secrets";
 /** Under the home: each Codex seat's CODEX_HOME (codex-seat-home.ts codexSeatHomePath). */
 export const CODEX_SEATS_FOLDER = "codex-seats";
 
-/** Under the home: the Pi and OMP seats' state roots (startup.ts; the layout is pi-runner-protocol.ts piSeatPaths). */
+/** Under the home: the Pi seats' state root (startup.ts; the layout is pi-runner-protocol.ts piSeatPaths). */
 export const PI_STATE_FOLDER = path.join("state", "pi");
+/** Retired OMP runtime state may still contain auth/session files from prior installs and remains protected. */
 export const OMP_STATE_FOLDER = path.join("state", "omp");
 
 /** Retired runtime state may contain message bodies and remains protected. */

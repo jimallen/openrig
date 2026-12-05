@@ -160,10 +160,11 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
       mcpServers: { lsp: { command: string; args: string[] } };
     };
     const entry = renderedConfig.mcpServers.lsp;
+    expect(entry.command).toBe(process.execPath);
     expect(entry.args[0]).toBe(DIST_PROXY_PATH);
 
     // Drive the EXACT launch configuration against the real mock stdio MCP server!
-    const child = spawn(entry.command, entry.args, { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, entry.args, { stdio: ["pipe", "pipe", "pipe"] });
     const responses: Array<Record<string, unknown>> = [];
     const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     const nextResponse = (): Promise<Record<string, unknown>> =>
@@ -219,7 +220,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     expect(drifted.ok).toBe(false);
     if (!drifted.ok) expect(drifted.error).toContain("sha256");
 
-    const tamperedProc = spawn(entry.command, entry.args, { stdio: ["ignore", "pipe", "pipe"] });
+    const tamperedProc = spawn(process.execPath, entry.args, { stdio: ["ignore", "pipe", "pipe"] });
     const tamperedCode = await new Promise<number | null>((resolve) => {
       tamperedProc.on("exit", (code) => resolve(code));
       setTimeout(() => { tamperedProc.kill("SIGKILL"); resolve(null); }, 10_000);

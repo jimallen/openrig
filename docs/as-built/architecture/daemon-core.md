@@ -50,7 +50,7 @@ The footprint counts use non-test TypeScript files under each package's `src/`
 | Runtime adapter classes | **5**: Claude Code, Codex, Pi, Stub, Terminal | `git grep -l 'implements RuntimeAdapter' packages/daemon/src \| wc -l` |
 
 `OmpRuntimeAdapter` (Oh My Pi) extends `PiRuntimeAdapter`, so the daemon wires
-six runtime keys — `claude-code`, `codex`, `pi`, `omp`, `stub`, `terminal`
+five runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal` (`omp` and `pda` are retired)
 (`startup.ts:989`).
 
 ### The stack

@@ -90,3 +90,60 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
     rmSync(root, { recursive: true, force: true });
   }
 }, 30000);
+
+it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsupported_runtime, and restores as attention_required with 0 sessions (U9 F8)", async () => {
+  const { createDb } = await import("../src/db/connection.js");
+  const { migrate } = await import("../src/db/migrate.js");
+  const { ALL_MIGRATIONS } = await import("../src/db/all-migrations.js");
+  const { createDaemon } = await import("../src/startup.js");
+  const { rigId } = await import("../src/domain/rig-id.js");
+  const { logicalId } = await import("../src/domain/logical-id.js");
+  const root = mkdtempSync(join(tmpdir(), "u9-legacy-omp-"));
+  const path = join(root, "daemon.db");
+  const db = createDb(path);
+  migrate(db, ALL_MIGRATIONS);
+  db.exec(`INSERT INTO rigs (id, name) VALUES ('rig-omp', 'legacy-omp');
+    INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd)
+      VALUES ('node-omp', 'rig-omp', 'dev.omp', 'omp', '/project'),
+             ('node-ctrl', 'rig-omp', 'dev.ctrl', 'terminal', '/project');`);
+  db.prepare("UPDATE nodes SET cwd = ? WHERE rig_id = ?").run(root, "rig-omp");
+  db.close();
+  const previous = process.env.OPENRIG_NO_KERNEL;
+  process.env.OPENRIG_NO_KERNEL = "1";
+  try {
+    const daemon = await createDaemon({ dbPath: path, tmuxExec: () => Promise.reject(new Error("can't find session")) });
+    try {
+      const response = await daemon.app.request("/api/rigs/rig-omp/nodes");
+      expect(response.status).toBe(200);
+      const rows = await response.json() as Array<{ logicalId: string; runtime: string; runtimeSupport?: string }>;
+      expect(rows.find((row) => row.logicalId === "dev.omp")).toEqual(expect.objectContaining({ runtime: "omp", runtimeSupport: "unsupported" }));
+
+      // Launcher refuses stored omp with unsupported_runtime and creates 0 sessions (kills M3)
+      const launchRes = await daemon.deps.nodeLauncher.launchNode(rigId("rig-omp"), logicalId("dev.omp"));
+      expect(launchRes.ok).toBe(false);
+      if (!launchRes.ok) expect(launchRes.code).toBe("unsupported_runtime");
+      expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-omp'").get()).toEqual({ count: 0 });
+
+      // Restore refuses stored omp as attention_required with 0 sessions created (kills M4)
+      const current = daemon.deps.rigRepo.getRig(rigId("rig-omp"))!;
+      const snapshot = daemon.deps.snapshotRepo.createSnapshot(current.rig.id, "auto-pre-down", {
+        rig: current.rig, nodes: current.nodes, edges: current.edges, sessions: [], checkpoints: {},
+      });
+      const outcome = await daemon.deps.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        const ompNode = outcome.result.nodes.find((n) => n.logicalId === "dev.omp");
+        expect(ompNode?.status).toBe("attention_required");
+        expect(ompNode?.error).toMatch(/unsupported runtime 'omp'/i);
+      }
+      expect(daemon.db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = 'node-omp'").get()).toEqual({ count: 0 });
+    } finally {
+      daemon.hcCoreWatch?.stop();
+      daemon.eventLoopMonitor.stop();
+      daemon.db.close();
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OPENRIG_NO_KERNEL; else process.env.OPENRIG_NO_KERNEL = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30000);

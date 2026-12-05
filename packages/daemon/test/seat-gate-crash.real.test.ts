@@ -119,19 +119,6 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
     return { name, done };
   }
 
-  /** The same runner as OMP: `--runtime omp`, its own flags, a fake that opens with the transport's `ready` frame. */
-  async function launchOmp(seat: { dir: string; bin: string }, crash = ""): Promise<{ name: string; done: string }> {
-    const name = `o${++launches}`;
-    const done = path.join(seat.dir, `crashed-${launches}`);
-    await run(name, [
-      path.join(RUNNERS, "pi-runner.ts"), "--runtime", "omp", "--session-name", "seat", "--state-root", path.join(seat.dir, "state"), "--cwd", seat.dir,
-      "--launch-id", `l${launches}`, "--approval-mode", "yolo",
-    ], { PATH: `${seat.bin}${path.delimiter}${path.dirname(process.execPath)}`, OPENRIG_HOME: path.join(seat.dir, "home"), GATE_CRASH: crash, GATE_CRASH_DONE: done });
-    await until(() => screen(name), (t) => t.includes("[omp-runner] READY"), "the OMP runner's READY marker");
-    expect(fs.readdirSync(path.join(temp, `cache-${name}`)).filter((entry) => entry.startsWith("tsx-")), "gate runner leaves the shared cache alone").toEqual([]);
-    return { name, done };
-  }
-
   async function piSeat(tag: string) {
     const dir = fs.mkdtempSync(path.join(temp, `${tag}-`));
     return { dir, ...fakePi(dir) };
@@ -208,27 +195,6 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await send(second.name, marked("the control", "m2"));
       await until(() => effectsOf(seat.effects), (e) => e.includes("the control"), "the new id");
       expect(effectsOf(seat.effects)).toEqual(["the message", "the control"]);
-    }, 60_000 * MAX_LOAD_SCALE);
-  });
-
-  describe("OMP", () => {
-    it("same id twice is one effect, and a kill between send and record, after the prompt was kept, still is", async () => {
-      const seat = await piSeat("omp");
-      const first = await launchOmp(seat);
-      await send(first.name, marked("hello once", "m1"));
-      await until(() => effectsOf(seat.effects), (e) => e.length === 1, "the first copy");
-      await send(first.name, marked("hello once", "m1"));
-      await until(() => screen(first.name), (t) => t.includes("repeat dropped"), "the repeat to be refused");
-      fs.writeFileSync(seat.mode, "kept\n");
-      await send(first.name, marked("the message", "m2"));
-      await until(() => fs.existsSync(seat.mode), (v) => !v, "the fake to act");
-      await new Promise((r) => setTimeout(r, 300));
-      const second = await launchOmp(seat);
-      await send(second.name, marked("the message", "m2"));
-      await until(() => screen(second.name), (t) => t.includes("repeat dropped"), "the repeat after the kill");
-      await send(second.name, marked("the control", "m3"));
-      await until(() => effectsOf(seat.effects), (e) => e.includes("the control"), "the new id");
-      expect(effectsOf(seat.effects)).toEqual(["hello once", "the message", "the control"]);
     }, 60_000 * MAX_LOAD_SCALE);
   });
 });

@@ -287,18 +287,19 @@ resume launches (`codex-runtime-adapter.ts:378`, `codex-resume.ts:103`).
   clear error (`:38–42`), as the runtime-adapter docstring requires of
   adapters without fork (`runtime-adapter.ts:129–130`).
 
-### Pi, Oh My Pi and stub adapters
+### Pi and stub adapters
 
 - `PiRuntimeAdapter` (`pi-runtime-adapter.ts:64`), `runtime` `"pi"` (`:65`).
-- `OmpRuntimeAdapter` (`omp-runtime-adapter.ts:7`) extends it with
-  `runtime = "omp"` (`:8`).
 - `StubRuntimeAdapter` (`stub-runtime-adapter.ts:69`), `runtime` defaulting to
   `"stub"` (`:81`).
+- `omp` (Oh My Pi) and `pda` are retired runtimes; stored legacy rows remain
+  readable with `runtimeSupport: "unsupported"` and are refused on launch and
+  restore.
 
 Pi and stub launch an OpenRig runner inside the seat's hc terminal (header
 comments `pi-runtime-adapter.ts:1–10`, `stub-runtime-adapter.ts:1–14`). Pi
-and Oh My Pi support fork and report `pi_session_file` or `omp_session_file`
-resume tokens; the stub refuses fork and reports `stub_session`.
+supports fork and reports `pi_session_file` resume tokens; the stub refuses fork
+and reports `stub_session`.
 
 `createDaemon` constructs the adapters (`startup.ts:778`, `:779`, `:782`,
 `:783`, `:788`) and creates the terminal adapter inline in the runtime adapter
@@ -452,6 +453,6 @@ module.
   snapshot/restore (resume vs rebuild vs fresh).
 - `architecture-rules-and-event-system.md` — the full architecture rule list.
 - Source roots: `packages/daemon/src/domain/runtime-adapter.ts`,
-  `packages/daemon/src/adapters/{claude-code-adapter,codex-runtime-adapter,pi-runtime-adapter,omp-runtime-adapter,stub-runtime-adapter,terminal-adapter,yolo-mode,non-interruptive,kernel-authority}.ts`,
+  `packages/daemon/src/adapters/{claude-code-adapter,codex-runtime-adapter,pi-runtime-adapter,stub-runtime-adapter,terminal-adapter,yolo-mode,non-interruptive,kernel-authority}.ts`,
   `packages/daemon/src/domain/{native-resume-probe,resume-metadata-refresher,codex-thread-id,claude-managed-launch,codex-network-default,native-permission-store}.ts`,
   `packages/daemon/src/domain/permission-policy/policy-ref.ts`.

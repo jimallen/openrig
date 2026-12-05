@@ -47,18 +47,24 @@ describe("FR-6 restore-plan token state", () => {
     ["codex", "codex_id", false, "resume-original"],
     ["codex", "codex_last", false, "resume-original"],
     ["pi", "pi_session_file", false, "resume-original"],
-    ["omp", "omp_session_file", false, "resume-original"],
+    ["omp", "omp_session_file", false, "awaiting-decision"],
+    ["pda", "pda_id", false, "awaiting-decision"],
     ["stub", "stub_id", false, "resume-original"],
     ["stub", "stub_session", false, "resume-original"],
     ["claude-code", "codex_id", false, "resume-original"],
     ["codex", "claude_id", false, "resume-original"],
     ["pi", "omp_session_file", false, "resume-original"],
-    ["omp", "pi_session_file", false, "resume-original"],
+    ["omp", "pi_session_file", false, "awaiting-decision"],
+    ["omp", "omp_session_file", true, "awaiting-decision"],
+    ["pda", "pda_id", true, "awaiting-decision"],
     ["claude-code", "codex_id", true, "fresh-primed"],
   ])("forecasts %s with %s and fresh=%s as %s", (runtime, resumeType, fresh, action) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime }]);
     const forecast = buildRestorePlanPreview(rig, null, [row("n1", { resumeType })], fresh ? [mintLogicalId("a")] : undefined);
     expect(forecast.nodes[0]!.intendedAction).toBe(action);
+    if (runtime === "omp" || runtime === "pda") {
+      expect(forecast.nodes[0]!.reason).toBe(`Unsupported runtime '${runtime}' for a.`);
+    }
   });
 
   it.each([false, true])("saved startup mismatch refuses even with fresh=%s", (fresh) => {

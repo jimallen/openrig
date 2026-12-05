@@ -70,42 +70,41 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     }
   });
 
-  describe("QA F2: a fresh Pi or OMP seat, the real runner", () => {
-    for (const runtime of ["pi", "omp"] as const) {
-      it(`${runtime}: the first message reaches the agent through the pump, text only; a refusal during compaction is retried; a marker-only row does not stop the seat`, async () => {
-        const s = fixture([], runtime);
-        const pi = fakePi(s.dir);
-        const root = join(HOME, "state", runtime);
-        if (runtime === "pi") seedPiFixtureCredential(root, s.name, "openrouter");
-        const flags = runtime === "omp" ? ["--runtime", "omp", "--approval-mode", "yolo"] : ["--no-approve", "--model", "openrouter/fixture"];
-        const terminal = await core.client.call<{ address: string }>("terminal.run", {
-          argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: resolve(here, ".."),
-          env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
-        });
-        s.bindTerminal(terminal.address);
-        await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text, (t) => t.includes(`[${runtime}-runner] READY`), "READY", 30_000);
-        expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "delivery runner leaves the shared cache alone").toEqual([]);
-        const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);
-        s.accept("m1", "first");
-        daemon(s);
-        await state(s, "m1", "received", 30_000);
-        expect(effects()).toEqual(["first"]);
+  describe("QA F2: a fresh Pi seat, the real runner", () => {
+    it("pi: the first message reaches the agent through the pump, text only; a refusal during compaction is retried; a marker-only row does not stop the seat", async () => {
+      const runtime = "pi" as const;
+      const s = fixture([], runtime);
+      const pi = fakePi(s.dir);
+      const root = join(HOME, "state", runtime);
+      seedPiFixtureCredential(root, s.name, "openrouter");
+      const flags = ["--no-approve", "--model", "openrouter/fixture"];
+      const terminal = await core.client.call<{ address: string }>("terminal.run", {
+        argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: resolve(here, ".."),
+        env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home"), TMPDIR: s.dir }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
+      });
+      s.bindTerminal(terminal.address);
+      await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text, (t) => t.includes(`[${runtime}-runner] READY`), "READY", 30_000);
+      expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "delivery runner leaves the shared cache alone").toEqual([]);
+      const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);
+      s.accept("m1", "first");
+      daemon(s);
+      await state(s, "m1", "received", 30_000);
+      expect(effects()).toEqual(["first"]);
 
-        writeFileSync(pi.compacting, "");
-        s.accept("m2", "during compaction");
-        await hopSaw(s, "sent m2");
-        await wait(500);
-        expect(s.read("m2").message_state).not.toBe("received");
-        spawnSync("/bin/rm", ["-f", pi.compacting]);
-        await state(s, "m2", "received", 30_000);
-        expect(effects()).toEqual(["first", "during compaction"]);
+      writeFileSync(pi.compacting, "");
+      s.accept("m2", "during compaction");
+      await hopSaw(s, "sent m2");
+      await wait(500);
+      expect(s.read("m2").message_state).not.toBe("received");
+      spawnSync("/bin/rm", ["-f", pi.compacting]);
+      await state(s, "m2", "received", 30_000);
+      expect(effects()).toEqual(["first", "during compaction"]);
 
-        s.accept("m3", `[openrig-msg z:${"0".repeat(16)}]`);
-        s.accept("m4", "after it");
-        await state(s, "m4", "received", 30_000);
-        expect(effects()).toEqual(["first", "during compaction", "after it"]);
-      }, 120_000);
-    }
+      s.accept("m3", `[openrig-msg z:${"0".repeat(16)}]`);
+      s.accept("m4", "after it");
+      await state(s, "m4", "received", 30_000);
+      expect(effects()).toEqual(["first", "during compaction", "after it"]);
+    }, 120_000);
   });
 
   describe("real proof: lifecycle text with no sender to return to", () => {

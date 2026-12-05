@@ -145,11 +145,6 @@
   "reason": "This fork's own wording: it names upstream only to forbid submitting there, or to say upstream material is read-only (o9o.137; Jim: nothing goes upstream)."
  },
  {
-  "file": "docs/reference/rig-spec.md",
-  "sentence": "If a full rig restore leaves an OMP seat in `attention_required` or `failed`, `rig seat clear-attention` cannot yet reconcile it to `operator_recovered`, even with `--reason`, because restore reconciliation only verifies Claude Code and Codex processes ([#41](https://github.com/mvschwarz/openrig/issues/41)).",
-  "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
- },
- {
   "file": "docs/reference/schemas/bundle-behaviour.v1.schema.json",
   "sentence": "\"$id\": \"https://openrig.dev/schemas/bundle-behaviour.v1.json\",",
   "reason": "A JSON Schema identifier ($id or $ref) under openrig.dev/schemas: a name for the schema, not a link a reader is sent to; nothing is sent anywhere."
@@ -668,11 +663,6 @@
   "file": "packages/daemon/context-packs-src/reference/getting-started.md",
   "sentence": "On a machine whose umask is `002`, run it as `(umask 022 && curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh)`, or run this repository's `scripts/install.sh`, which narrows the install itself.",
   "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
- },
- {
-  "file": "packages/daemon/context-packs-src/reference/rig-spec.md",
-  "sentence": "If a full rig restore leaves an OMP seat in `attention_required` or `failed`, `rig seat clear-attention` cannot yet reconcile it to `operator_recovered`, even with `--reason`, because restore reconciliation only verifies Claude Code and Codex processes ([#41](https://github.com/mvschwarz/openrig/issues/41)).",
-  "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
  },
  {
   "file": "packages/daemon/specs/agents/shared/skills/core/openrig-skills/SKILL.md",

@@ -560,7 +560,7 @@
  {
   "file": "packages/daemon/test/hc-runtime-requirements.real.test.ts",
   "kind": "skipIf",
-  "task": "the Pi and OMP runner's pane input under a private hc core",
+  "task": "the Pi runner's pane input under a private hc core",
   "when": "!HC"
  },
  {
@@ -855,12 +855,6 @@
   "file": "packages/daemon/test/preflight-exec.test.ts",
   "kind": "skipIf",
   "task": "runtime version preflight cwd > lets the pane resolve Pi when the daemon cannot find it",
-  "when": "process.platform === \"win32\""
- },
- {
-  "file": "packages/daemon/test/preflight-exec.test.ts",
-  "kind": "skipIf",
-  "task": "runtime version preflight cwd > keeps the existing absent-OMP refusal",
   "when": "process.platform === \"win32\""
  },
  {

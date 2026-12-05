@@ -11,7 +11,7 @@ const PANE_IO = resolve(__dirname, "../src/adapters/runner-pane-io.ts");
 const DAEMON_DIR = resolve(__dirname, "..");
 
 /** A private core only: its own HOME, session and XDG paths, so the host's core is never contacted. */
-describe.skipIf(!HC)("the Pi and OMP runner's pane input under a private hc core", () => {
+describe.skipIf(!HC)("the Pi runner's pane input under a private hc core", () => {
   const root = mkHcTestRoot("hcrq-");
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `q${process.pid}`, TMPDIR: join(root, "h"), TSX_DISABLE_CACHE: "1",

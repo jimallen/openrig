@@ -250,7 +250,7 @@ refuses with `relaunch_check_held` (naming each holder or process; nothing is st
   process has gone is stale, ignored and named in a warning. One whose start time cannot be matched only warns;
 - the seat's agent is still running processes other than MCP servers, language servers and caffeinate (a build or a
   test run left under it would be orphaned, still writing into the worktree). These are recognised by what runs, never
-  by an argument. The agent is recognised per runtime: on a Pi or OMP seat, OpenRig's runner and the `pi` or `omp` it
+  by an argument. The agent is recognised per runtime: on a Pi seat, OpenRig's runner and the `pi` it
   starts are the agent.
 
 A fresh launch of a seat with no live pane stops nothing, but it still checks the seat's leases and refuses the same way
@@ -546,7 +546,7 @@ bypass the shim. If OpenRig cannot build this prefix, the seat still launches, a
   login profile sets need it in your interactive shell setup instead; your Codex config is not changed.
 - Can self-install dependencies from instructions but timer/recurring behavior is not reliably available
 
-**Pi and OMP:**
+**Pi:**
 - Read `AGENTS.md` in the working directory; guidance is merged there, added to Pi's own system prompt
 - Selected skills are projected into the seat's own agent directory under OpenRig's state, not into a shared
   workspace folder

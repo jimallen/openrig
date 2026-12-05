@@ -36,7 +36,6 @@
   "packages/daemon/test/message-pump-census.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/message-pump-crash.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/of119-pi-runner-main-wiring.test.ts:4537262f3d349b0e55fd61a0dc8d3c1b305dc61415cfd062792a4458b7e2ebdf",
-  "packages/daemon/test/omp-runner-early-exit.test.ts:8d8c3949be4f4562e1cbc54203b8846d8957fa8f53de2af7c4a5f050bca1fa0e",
   "packages/daemon/test/orphan-reaper.test.ts:1abf90f32916e840cffa2aec74f41cfd4f6afb6050160312896a82c13c7b5fc7",
   "packages/daemon/test/orphan-reaper.test.ts:5fabfaef1cf4b036f8f0549ff3dfc6058c210372d12ca395420a2e9b7cd37a3d",
   "packages/daemon/test/orphan-reaper.test.ts:f29be356905ce48113db116a7390406c5bd04e366111f01fe713e38e779cccfe",

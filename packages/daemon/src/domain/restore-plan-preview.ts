@@ -22,6 +22,7 @@ import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import { LogicalId } from "./logical-id.js";
+import { isRetiredRuntime } from "./runtime.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
@@ -245,32 +246,39 @@ export function buildRestorePlanPreview(
   }): RestorePlanPreviewNode => {
     const { logicalId, snapshotNodeId, live, freshRequested, occupant: resolution } = input;
     // ONE decision, the function restore calls (restore-seat-gates.ts): the plan only words it.
-    const outcome = decideSeatLaunchOutcome({
-      data, snapshotNodeId, logicalId, live, freshRequested, rigName: adviceRig, continuityStatus: input.continuityStatus,
-      ...(snapshot ? {} : { occupant: resolution as unknown as ActiveSnapshotSessionResolution }),
-    });
     let intendedAction: RestorePlanPreviewNode["intendedAction"];
     let reason: string | undefined;
     let restoreStatus: RestorePlanPreviewNode["restoreStatus"];
-    if (outcome.kind === "stop") {
+    const retired = isRetiredRuntime(live?.runtime);
+    const outcome = retired
+      ? null
+      : decideSeatLaunchOutcome({
+          data, snapshotNodeId, logicalId, live, freshRequested, rigName: adviceRig, continuityStatus: input.continuityStatus,
+          ...(snapshot ? {} : { occupant: resolution as unknown as ActiveSnapshotSessionResolution }),
+        });
+    if (retired) {
+      intendedAction = "awaiting-decision";
+      reason = `Unsupported runtime '${live?.runtime}' for ${logicalId}.`;
+      restoreStatus = "awaiting-decision";
+    } else if (outcome!.kind === "stop") {
       intendedAction = "awaiting-decision";
       // Restore's own text for every gate but one: the plan's no-token sentence is the CLI wording operators already read
       // (kept stable); restore's longer text for the same gate adds the fresh-start command the plan prints beside it.
-      reason = outcome.stop.gate === "no_token" ? PLAN_NO_TOKEN_REASON : outcome.stop.error;
-      restoreStatus = outcome.stop.status;
-    } else if (outcome.kind === "skip_restoring") {
+      reason = outcome!.stop.gate === "no_token" ? PLAN_NO_TOKEN_REASON : outcome!.stop.error;
+      restoreStatus = outcome!.stop.status;
+    } else if (outcome!.kind === "skip_restoring") {
       intendedAction = "fresh-primed";
       reason = "continuity state is 'restoring' — apply would skip this seat as fresh and start nothing for it";
     } else if (freshRequested) {
       intendedAction = "fresh-primed";
       reason = "listed in --fresh — apply would deliberately skip the resume (operation B)";
     } else {
-      intendedAction = outcome.kind === "resume" ? "resume-original" : "fresh-primed";
+      intendedAction = outcome!.kind === "resume" ? "resume-original" : "fresh-primed";
     }
     // OF-69: a seat restore would launch, whose folder the launcher would refuse. Restore reports it failed and starts
     // nothing for it, so the plan says so rather than forecasting a start.
     // A project rig's own missing workspace is recreated by the launch, so the plan still forecasts a start.
-    const cwdFault = input.cwd && outcome.kind !== "stop" && outcome.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd) ? getSeatCwdFault(input.cwd) : null;
+    const cwdFault = !retired && input.cwd && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd) ? getSeatCwdFault(input.cwd) : null;
     if (input.cwd && cwdFault) {
       intendedAction = "awaiting-decision";
       reason = seatCwdUnusableMessage(logicalId, input.cwd, cwdFault);
@@ -282,7 +290,7 @@ export function buildRestorePlanPreview(
     // workspaces-o9o.111: leases that cannot be read are a warning restore reports while it still starts the seat, so the plan
     // carries the same words on that seat.
     let warning: string | undefined;
-    if (leaseJudge && intendedAction === "fresh-primed" && outcome.kind !== "skip_restoring") {
+    if (!retired && leaseJudge && intendedAction === "fresh-primed" && outcome!.kind !== "skip_restoring") {
       const judged = leaseJudge(logicalId);
       if (judged && "refusal" in judged) {
         intendedAction = "awaiting-decision";
@@ -299,7 +307,7 @@ export function buildRestorePlanPreview(
     const runtimePrompt = live ? runtimePromptFor(live.runtime, tokenState) : undefined;
     // no resumable token → restore needs an explicit --fresh (never silent); a stop --fresh cannot get past (a removed
     // seat, a runtime mismatch, a broken relation) must not suggest it, and a seat restore skips needs nothing.
-    const freshCannotHelp = outcome.kind === "stop" && (outcome.stop.gate === "node_removed" || outcome.stop.gate === "runtime_mismatch" || outcome.stop.gate === "occupant_ambiguous");
+    const freshCannotHelp = retired || (outcome !== null && outcome.kind === "stop" && (outcome.stop.gate === "node_removed" || outcome.stop.gate === "runtime_mismatch" || outcome.stop.gate === "occupant_ambiguous"));
     return {
       logicalId,
       occupantSessionId: occupant?.id ?? null,
@@ -310,7 +318,7 @@ export function buildRestorePlanPreview(
       tokenState,
       ...(provenance ? { provenance } : {}),
       ...(lastVerified ? { lastVerified } : {}),
-      freshRequired: freshCannotHelp || outcome.kind === "skip_restoring" ? false : tokenState === "missing",
+      freshRequired: freshCannotHelp || outcome?.kind === "skip_restoring" ? false : tokenState === "missing",
       ...(runtimePrompt ? { runtimePrompt } : {}),
       // Only a seat that is actually listed can be refused (a refusal for an unlisted seat is never predicted).
       ...(freshRequested && refusals.has(logicalId) ? { wouldRefuse: refusals.get(logicalId)! } : {}),

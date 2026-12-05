@@ -23,8 +23,6 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url));
 const ESC = "\u001b";
-// Restated: put the cursor on the last row (999 is clamped), up one (the rule row), erase that row.
-const ONTO_THE_RULE_ROW = `${ESC}[999;1H${ESC}[1A${ESC}[2K`;
 
 describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's pane, through a private hc core", () => {
   let scratch: HcScratch;
@@ -32,17 +30,12 @@ describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's 
   afterAll(() => { scratch?.cleanup(); });
 
   /** Run the runner as terminal `name` until it ends and return what the pane holds (screen and history, trailing blanks dropped). */
-  async function runToEnd(name: string, options: { omp?: boolean; path: string; extraArgs?: string[]; flags?: string[] }): Promise<string[]> {
+  async function runToEnd(name: string, options: { path: string; flags: string[] }): Promise<string[]> {
     const temp = fs.mkdtempSync(path.join(scratch.root, `${name}-`));
     const bin = path.join(temp, "bin");
     fs.mkdirSync(bin, { recursive: true });
-    if (options.omp) {
-      // A fake OMP that fails at startup with hostile bytes on stderr, the way a broken launcher's own error text can.
-      fs.writeFileSync(path.join(bin, "omp"), `#!${process.execPath}\nprocess.stderr.write("fake omp failed" + ${JSON.stringify(ONTO_THE_RULE_ROW)} + "after-hostile\\n"); process.exit(1);\n`, { mode: 0o700 });
-    }
-    const flags = options.flags ?? ["--session-name", "verify-qa@eztrack", "--runtime", "omp", "--approval-mode", "yolo", "--state-root", path.join(temp, "state"), "--cwd", temp, "--launch-id", "of217", "--model", "x/y"];
     await scratch.client().call("terminal.run", {
-      argv: [process.execPath, "--import", "tsx", RUNNER, ...flags],
+      argv: [process.execPath, "--import", "tsx", RUNNER, ...options.flags],
       name, cwd: PACKAGE_DIR, env: { PATH: options.path.replace("<bin>", `${bin}${path.delimiter}${path.dirname(process.execPath)}`), OPENRIG_HOME: path.join(temp, "home"), TMPDIR: temp },
       labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true,
     });
@@ -51,25 +44,6 @@ describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's 
     const read = await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 500 });
     return read.text.split("\n").map((l) => l.trimEnd()).filter((l) => l !== "");
   }
-  const omp = (lines: string[]) => lines.filter((l) => l.startsWith("[omp"));
-
-  it("OMP's own stderr, in the startup-failure line: the whole line, then the runner's EXITED line after it, each once", async () => {
-    const lines = await runToEnd("b", { omp: true, path: "<bin>" });
-    expect(omp(lines), "the lines the runner printed, in order").toEqual([
-      "[omp-runner] starting omp --mode rpc (seat verify-qa@eztrack)",
-      "[omp-runner] send text normally; prefixes: \"/followup <text>\" queues after the turn, \"/abort\" cancels",
-      "[omp:err] fake omp failedafter-hostile",
-      expect.stringMatching(/^\[omp-runner\] ERROR OMP exited during startup, before its RPC transport started \(.*\/bin\/omp, exit code 1\)\. Its last output: fake omp failedafter-hostile$/),
-      "[omp-runner] EXITED omp exited (code 1)",
-    ]);
-  }, 90_000 * MAX_LOAD_SCALE);
-
-  it("a PATH string in the `not found on PATH` line, printed with the frame open: the whole line", async () => {
-    const lines = await runToEnd("a", { path: `/nonexistent-dir:${ONTO_THE_RULE_ROW}hostile-path-tail` });
-    expect(omp(lines).filter((l) => l.includes("ERROR launch")), "the one error line, whole").toEqual([
-      "[omp-runner] ERROR launch: 'omp' was not found on PATH (/nonexistent-dir:hostile-path-tail)",
-    ]);
-  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a flag in the `unknown flag` line, printed before the frame opens: the whole line on one row", async () => {
     const lines = await runToEnd("c", { path: "<bin>", flags: [`${ESC}[5;1Hhostile-flag`] });

@@ -273,7 +273,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     opts: { name: SessionName; resumeToken?: string; forkSource?: ForkSource },
   ): Promise<HarnessLaunchResult> {
     if (!binding.tmuxSession) {
-      return { ok: false, error: `No tmux session bound — cannot launch the ${this.runtime === "pi" ? "Pi" : "OMP"} harness` };
+      return { ok: false, error: "No tmux session bound — cannot launch the Pi harness" };
     }
     if (opts.resumeToken && opts.forkSource) {
       return { ok: false, error: "resumeToken and forkSource are mutually exclusive — pick one" };
