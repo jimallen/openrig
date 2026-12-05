@@ -80,10 +80,20 @@ describe("is the terminal's foreground the seat's agent?", () => {
   const of = (name: string, argv: string[]) => ({ foreground: { pid: 1, name, argv, cwd: "/w" } });
   const runner = of("node", ["node", "/x/lib/node_modules/@openrig/cli/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT_NAME, "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--no-approve"]);
   const launch = of("sh", ["/bin/sh", "/run/tmp/openrig-tmux-send-3129529-70b8a3b4-7f24-4564-bba7-b8303afe5b"]);
+  // workspaces-hi25: the TUI launch types the same buildPiRunnerCommand line with pi-tui-runner.js as the entry (pi-tui-launch.ts).
+  const piTuiArgs = ["--session-name", SEAT_NAME, "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--no-approve"];
+  const tuiRunner = of("node", ["node", "/x/lib/node_modules/@openrig/cli/daemon/dist/adapters/pi-tui-runner.js", ...piTuiArgs]);
 
   it.each([
     ["a real Pi runner", runner, "pi", true],
     ["another seat's runner", runner, "pi", false, "other@dp"],
+    ["a real Pi TUI runner (hi25)", tuiRunner, "pi", true],
+    ["another seat's Pi TUI runner (hi25)", tuiRunner, "pi", false, "other@dp"],
+    ["a file named like the TUI runner with a suffix (hi25)", of("node", ["node", "/x/dist/adapters/pi-tui-runner-x.js", ...piTuiArgs]), "pi", false],
+    ["a file named like the TUI runner with a prefix (hi25)", of("node", ["node", "/x/dist/adapters/other-pi-tui-runner.js", ...piTuiArgs]), "pi", false],
+    ["a TUI runner name in the middle of a path segment (hi25)", of("node", ["node", "/x/dist/pi-tui-runner.js.bak", ...piTuiArgs]), "pi", false],
+    ["a TUI runner with no session name (hi25)", of("node", ["node", "/x/dist/adapters/pi-tui-runner.js", "--launch-id", "l"]), "pi", false],
+    ["a Pi TUI runner is not a Codex seat (hi25)", tuiRunner, "codex", false],
     ["a stub runner", of("node", ["node", "/x/dist/adapters/stub-runner.js", "--session-name", SEAT_NAME]), "pi", false],
     ["node at a prompt", of("node", ["node"]), "pi", false],
     ["a real Codex launch script, with codex its child", launch, "codex", true],

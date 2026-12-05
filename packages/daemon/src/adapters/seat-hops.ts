@@ -272,8 +272,12 @@ function isAgentProgram(program: ForegroundProgram, runtime: NativeRuntime): boo
   return runtime === "claude-code" && names.some((name) => /^\d+\.\d+\.\d+$/.test(name));
 }
 
+/** The two Pi runner entries a seat's pane runs: `pi-runner.js` (rpc mode) and `pi-tui-runner.js` (tui mode, pi-tui-launch.ts), whole file names only
+ *  (workspaces-hi25). Both are launched by the same `buildPiRunnerCommand` line, so both carry `--session-name` and `--launch-id`. */
+const PI_RUNNER_ENTRY = /(^|\/)pi-(tui-)?runner\.[cm]?[jt]s$/;
+
 /** Is the terminal's foreground this seat's agent, by what hc reports? Answered from real seats (hc 0.1.15 and 0.1.16, Sparky and Mac):
- *   - Pi and OMP: `node <...>/pi-runner.js --session-name <seat> ...`, so the seat itself is proved.
+ *   - Pi and OMP: `node <...>/pi-runner.js --session-name <seat> ...` (or `pi-tui-runner.js` in tui mode), so the seat itself is proved.
  *   - Codex, and Claude launched the same way: `/bin/sh <...>/openrig-tmux-send-<...>`, our launch script, with the agent its child.
  *   - Claude and Codex otherwise: the program itself, by name or argv[0] alone. An argument is not a program: `vi codex.txt` is `vi`.
  *  False here is not the end: see `foregroundHoldsAgent`. */
@@ -283,7 +287,7 @@ export function isSeatAgent(terminal: Pick<HcTerminal, "foreground">, runtime: S
   const argv = foreground.argv;
   if (runtime === "pi") {
     const session = argv.indexOf("--session-name");
-    return session > 0 && argv[session + 1] === seat && argv.some((arg) => /(^|\/)pi-runner\.[cm]?[jt]s$/.test(arg));
+    return session > 0 && argv[session + 1] === seat && argv.some((arg) => PI_RUNNER_ENTRY.test(arg));
   }
   if (/(^|\/)openrig-tmux-send-[^/]*$/.test(argv[1] ?? "")) return true;
   return isAgentProgram({ name: foreground.name, argv0: argv[0] ?? "" }, runtime);
