@@ -72,3 +72,15 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
     } finally { db.close(); }
   });
 });
+
+it("preserves the reply-threading refusal on a partially migrated store", async () => {
+  const db = createDb();
+  try {
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, humanNotificationIntentSchema]);
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const result = await outcome(() => repo.create({ qitemId: qitemId("partial"), sourceSession: "source@rig", destinationSession: "human-founder@external",
+      body: "work", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
+    expect(JSON.stringify(result)).toBe(baseline.partialReply);
+    expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
+  } finally { db.close(); }
+});
