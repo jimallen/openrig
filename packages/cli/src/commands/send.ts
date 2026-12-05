@@ -1366,7 +1366,7 @@ async function runFanOutSend(params: {
   }
   // The delivered count never includes a staged-unresolved recipient.
   const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
-  const unconfirmedCount = (effects ?? []).filter((e) => unresolvedOutcome(e.effect) === "submit-unconfirmed" && effectUnresolved(e.effect)).length;
+  const unconfirmedCount = (effects ?? []).filter((e) => unresolvedOutcome(e.effect) === "submit-unconfirmed").length;
   const notConsumedCount = unresolvedCount - unconfirmedCount;
   console.log(`${deliveredCount}/${data["total"]} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
