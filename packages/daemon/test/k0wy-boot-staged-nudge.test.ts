@@ -14,7 +14,7 @@ import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { stubOf, tmuxStub } from "./helpers/tmux-stub.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { classifyPaneActivity, probeSessionActivity, SessionTransport } from "../src/domain/session-transport.js";
+import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity, SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -72,15 +72,48 @@ const spec = `workflow:
 const ACTIVE_UNPARSEABLE_PANE = ["✻ Onioning… (2m 38s · ↓ 10.9k tokens · thought for 8s)", "unparseable composer region", "⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
 
 describe("workspaces-k0wy staged wake", () => {
+  it("recognizes the recorded tall Claude draft", () => {
+    // Claude 2.1.333 at 80x200, private synthetic draft; captured screen's last 50 rows.
+    const pane = readFileSync(new URL("./fixtures/u05k-claude-tall-draft.txt", import.meta.url), "utf8");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("keeps the styled tall capture as a draft rather than a faint suggestion", () => {
+    const pane = readFileSync(new URL("./fixtures/u05k-claude-tall-draft.txt", import.meta.url), "utf8");
+    const styled = classifyStyledFrame(pane);
+    expect(styled.asIs).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(styled.suggestion).toBeNull();
+  });
+  it("protects a clipped frame even when its visible draft is blank", () => {
+    const pane = [...Array<string>(50).fill(""), "────────────────────", "", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("protects a tall draft containing a border-looking line", () => {
+    const pane = readFileSync(new URL("./fixtures/u05k-claude-tall-draft.txt", import.meta.url), "utf8");
+    const lines = pane.split("\n");
+    lines[3] = "────────────────────────────────────────────────────────────────────────────────";
+    expect(classifyPaneActivity(lines.join("\n"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("protects a short capture whose Claude upper frame is missing", () => {
+    const pane = ["partial content", "────────────────────", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+  it("does not borrow a Codex shortcuts footer as a clipped Claude frame", () => {
+    const pane = ["prior output", "────────────────────", "  ? for shortcuts · 2 shells"].join("\n");
+    expect(classifyPaneActivity(pane).state).toBe("unknown");
+  });
+  it.each([["", "agent_idle", "idle_status_bar"], ["hello", "attention", "prompt_draft"]] as const)("keeps complete short Claude frame %j at %s", (input, state, reason) => {
+    const frame = ["● Ready.", "────────────────────", `❯ ${input}`, "────────────────────", "  ⏵⏵ accept edits on (shift+tab to cycle)"].join("\n");
+    expect(classifyPaneActivity(frame)).toMatchObject({ state, reason });
+  });
   it("recognizes the recorded Claude pane with staged pasted text as a draft", () => {
     const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
     expect(classifyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
-  it("does not infer an empty composer from a mode footer when the recorded input marker is missing", () => {
+  it("refuses an ambiguous Claude frame when the recorded input marker is missing", () => {
     const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
     const damaged = pane.replace("❯ ", "");
     expect(damaged).not.toBe(pane);
-    expect(classifyPaneActivity(damaged).state).toBe("unknown");
+    expect(classifyPaneActivity(damaged)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("does not borrow an old empty prompt across unrelated output to trust a mode footer", () => {
@@ -100,15 +133,15 @@ describe("workspaces-k0wy staged wake", () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  it("the structural activity cache exposes the recorded staged pane as needing attention", async () => {
-    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+  it.each(["./fixtures/walk-staged-specimen/pane-single-piece-2.txt", "./fixtures/u05k-claude-tall-draft.txt"])("the structural activity cache exposes %s as needing attention", async (fixture) => {
+    const pane = readFileSync(new URL(fixture, import.meta.url), "utf8");
     const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(pane) });
     expect(await service.pollSeat(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
     expect(service.getStructuralActivity(sessionName("worker@test"))).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
-  it("the node inventory live fallback exposes the recorded staged pane as needing input", async () => {
-    const pane = readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8");
+  it.each(["./fixtures/walk-staged-specimen/pane-single-piece-2.txt", "./fixtures/u05k-claude-tall-draft.txt"])("the node inventory live fallback exposes %s as needing input", async (fixture) => {
+    const pane = readFileSync(new URL(fixture, import.meta.url), "utf8");
     let captures = 0;
     const tmux = tmuxStub({ probeSession: () => Promise.resolve({ state: "present" as const }), getPaneCommand: () => Promise.resolve("claude"),
       capturePaneContent: () => { captures++; return Promise.resolve(pane); } });
@@ -123,7 +156,7 @@ describe("workspaces-k0wy staged wake", () => {
     ["STUCK boot sweep", "paste"], ["Mission Control resolution", "paste"], ["health re-presentation", "paste"],
     ["STUCK boot sweep", "fresh-draft"], ["STUCK boot sweep", "fresh-empty"], ["STUCK boot sweep", "fresh-blind"], ["STUCK boot sweep", "fresh-active-unparseable"], ["STUCK boot sweep", "later-delivered"], ["STUCK boot sweep", "other-node-delivered"],
     ["STUCK boot sweep", "same-time-delivered"], ["STUCK boot sweep", "earlier-delivered"], ["STUCK boot sweep", "later-indeterminate"], ["STUCK boot sweep", "later-native"],
-    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-active-unparseable"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"], ["direct fake outcome", "first-fake-failed"], ["direct fake outcome", "first-fake-clear"],
+    ["two blind re-nudges", "enter"], ["refusals then delivered", "enter"], ["direct blind nudge", "enter"], ["different qitem same node", "enter"], ["first nudge", "first-draft"], ["first nudge", "first-empty"], ["first nudge", "first-blind"], ["first nudge", "first-active-unparseable"], ["first nudge", "first-blind-legacy"], ["first nudge", "first-blind-other-node"], ["first wake drain", "first-draft"], ["first wake drain", "first-empty"], ["first wake drain", "first-blind"], ["content message", "first-draft"], ["content message", "no-hook-tall-draft"], ["content message", "stale-tall-draft"], ["direct nudge", "first-draft"], ["direct nudge", "first-tall-draft"], ["direct nudge", "first-empty"], ["direct nudge", "no-hook-draft"], ["direct nudge", "no-hook-empty"], ["direct terminal nudge", "first-blind"], ["direct fake outcome", "first-fake-failed"], ["direct fake outcome", "first-fake-clear"],
   ] as const)("%s: repeat admission after %s", async (path, failedStage) => {
     const db = createDb();
     const dir = mkdtempSync(join(tmpdir(), "k0wy-private-"));
@@ -165,11 +198,12 @@ describe("workspaces-k0wy staged wake", () => {
       const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
         db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo });
       if (path === "first nudge" || path === "first wake drain" || path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
+        if (failedStage.endsWith("tall-draft")) db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = 'a'").run();
         if (!failedStage.startsWith("no-hook")) {
-          expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop" }).ok).toBe(true);
+          expect(agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "worker@test", hookEvent: "Stop", ...(failedStage === "stale-tall-draft" ? { occurredAt: new Date(Date.now() - 30_000).toISOString() } : {}) }).ok).toBe(true);
           expect(agentActivityStore.getLatestForNode({ sessionName: "worker@test", now: new Date() })).toMatchObject({ state: "idle", evidenceSource: "runtime_hook", stale: false });
         }
-        pane = failedStage === "first-active-unparseable" ? ACTIVE_UNPARSEABLE_PANE : failedStage.endsWith("draft") ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8") : failedStage.endsWith("empty") ? "❯ " : "";
+        pane = failedStage === "first-active-unparseable" ? ACTIVE_UNPARSEABLE_PANE : failedStage.endsWith("tall-draft") ? readFileSync(new URL("./fixtures/u05k-claude-tall-draft.txt", import.meta.url), "utf8") : failedStage.endsWith("draft") ? readFileSync(new URL("./fixtures/walk-staged-specimen/pane-single-piece-2.txt", import.meta.url), "utf8") : failedStage.endsWith("empty") ? "❯ " : "";
         enter.mockResolvedValue({ ok: true });
         if (failedStage === "first-blind-legacy" || failedStage === "first-blind-other-node") {
           db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('other','rig','other')").run();
@@ -180,10 +214,14 @@ describe("workspaces-k0wy staged wake", () => {
         if (path === "content message" || path === "direct nudge" || path === "direct terminal nudge" || path === "direct fake outcome") {
           if (path === "direct terminal nudge") db.prepare("UPDATE nodes SET runtime = 'terminal' WHERE id = 'a'").run();
           const result = await transport.send("worker@test", "private content", { messageClass: path === "content message" ? "content" : "nudge", deliveryId: "private-content" });
-          if ((path === "direct nudge" && failedStage.endsWith("draft")) || failedStage === "first-fake-failed") expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input" });
+          if (failedStage.endsWith("tall-draft")) expect(pastes).toHaveLength(0);
+          if (path === "content message" && failedStage.endsWith("tall-draft")) expect(result).toMatchObject({ ok: false, reason: "target_needs_input" });
+          else if ((path === "direct nudge" && failedStage.endsWith("draft")) || failedStage === "first-fake-failed") expect(result).toMatchObject({ ok: false, sent: false, reason: "target_needs_input" });
           else expect(result.ok).toBe(true);
           if (fakeOutcome) expect(fakeOutcome).toHaveBeenCalledWith("a");
-          if (path === "content message") expect(capture).not.toHaveBeenCalled();
+          if (path === "content message" && !failedStage.endsWith("tall-draft")) expect(capture).not.toHaveBeenCalled();
+          if (path === "content message" && failedStage.endsWith("tall-draft")) expect(capture).toHaveBeenCalledTimes(2);
+          if (path === "direct nudge" && failedStage === "first-tall-draft") expect(capture).toHaveBeenCalledTimes(2);
           if (path === "direct terminal nudge") expect(capture).toHaveBeenCalledTimes(1);
         } else {
           const item = await queueRepo.create({ sourceSession: "ops@test", destinationSession: "worker@test", body: "private item", nudge: path === "first wake drain" });
@@ -276,8 +314,8 @@ describe("workspaces-k0wy staged wake", () => {
           expect(queueRepo.transitionLog.listForQitem(instance.entryQitemId).some((entry) => entry.transitionNote === "private decision")).toBe(true);
         }
       }
-      expect(pastes).toHaveLength(path === "content message" ? 1 : failedStage === "fresh-draft" ? 1 : failedStage === "first-fake-failed" || failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
-      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "fresh-active-unparseable", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "no-hook-draft", "first-fake-failed"].includes(failedStage)) {
+      expect(pastes).toHaveLength(path === "content message" && !failedStage.endsWith("tall-draft") ? 1 : failedStage === "fresh-draft" ? 1 : failedStage === "first-fake-failed" || failedStage.endsWith("draft") ? 0 : ["fresh-empty", "later-delivered", "same-time-delivered", "later-indeterminate"].includes(failedStage) || path === "refusals then delivered" ? 2 : 1);
+      if (path !== "content message" && ["enter", "fresh-draft", "fresh-blind", "fresh-active-unparseable", "other-node-delivered", "earlier-delivered", "later-native", "first-draft", "first-tall-draft", "no-hook-draft", "first-fake-failed"].includes(failedStage)) {
         const refusals = db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE ack_detail = 'target_needs_input'").get() as { n: number };
         expect(refusals.n).toBe(path === "two blind re-nudges" || path === "refusals then delivered" ? 2 : 1);
       }

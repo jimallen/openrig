@@ -237,7 +237,8 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   // Preserve columns: a multiline draft may contain indented border/prompt text.
   // A captured composer may wrap across many lines. If its upper frame is not
   // visible, the footer alone cannot establish that its input is empty.
-  const lines = paneContent.split("\n").slice(-50)
+  const captured = paneContent.split("\n").slice(-50);
+  const lines = captured
     .map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
   let bar = lines.length - 1;
   while (bar >= 0 && CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test(lines[bar]!.trim()))) bar--;
@@ -263,7 +264,14 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
       if (upper.startsWith(indent) && /^─{3,}(?: .+ ─+)?$/.test(upper.slice(indent.length)) &&
           input.startsWith(`${indent}❯`) && /^❯(?:\s|$)/.test(input.slice(indent.length))) break;
     }
-    if (upperAt < 0) return null;
+    if (upperAt < 0) {
+      // A Claude lower border without its upper border can be a tall draft
+      // whose prompt has scrolled out of view. Never treat it as empty.
+      const visibleInput = lines.slice(0, bar - 1);
+      if (!CLAUDE_ANCHORED_MODE_FOOTER.test(lines[bar]?.trim() ?? "")) return null;
+      return { text: visibleInput.join("\n") || lines[bar - 1]!, bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1,
+        supportedWarningFooter, modeFooter, headSeen: false, liveStatus: null, clippedDraft: true };
+    }
     prompt = lines.slice(upperAt + 1, bar - 1).join("\n");
     statusStart = upperAt - 1;
   }
@@ -285,7 +293,7 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
     // or completed status ends this block; do not revive an older work row.
     if (!/^\s/.test(line)) { headSeen = true; break; }
   }
-  return { text: prompt.slice(indent.length), bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1, supportedWarningFooter, modeFooter, headSeen, liveStatus };
+  return { text: prompt.slice(indent.length), bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1, supportedWarningFooter, modeFooter, headSeen, liveStatus, clippedDraft: false };
 }
 
 function findPromptDraftBeforeFooter(paneContent: string): string | null {
@@ -448,7 +456,7 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
     };
   }
 
-  if (claudeComposer && PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text))) {
+  if (claudeComposer && (claudeComposer.clippedDraft || PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text)))) {
     return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(claudeComposer.text) };
   }
   if (claudeComposer?.liveStatus) {
