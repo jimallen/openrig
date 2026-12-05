@@ -35,6 +35,20 @@ describe("TUI daemon refusal boundary", () => {
     expect(report).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "ambient", whatToDo: "Connect first." }));
   });
+  it("reports a guided 503 before a page cache can discard its body", async () => {
+    const report = vi.fn();
+    let calls = 0;
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report },
+      fetchImpl: () => Promise.resolve(++calls === 1 ? Response.json([])
+        : Response.json({ error: "denied", what_to_do: "Connect first." }, { status: 503 })) });
+    const cache = new PageRead(() => 0);
+    const page = client.forPage(cache, new AbortController().signal);
+    await expect(page.rigsSummary()).resolves.toEqual([]);
+    await expect(page.rigsSummary()).rejects.toThrow("Connect first.");
+    expect(report).toHaveBeenCalledOnce();
+    expect(cache.errors).toEqual([]);
+    expect(cache.retainedAt).toBeUndefined();
+  });
   it("reports an action refusal as action and permits a later independent request", async () => {
     const report = vi.fn();
     let calls = 0;

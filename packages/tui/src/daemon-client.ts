@@ -161,8 +161,17 @@ export class DaemonClient {
   }
 
   forPage(page: PageRead, signal: AbortSignal): DaemonClient {
+    const fetchForPage: typeof fetch = async (input, init) => {
+      const response = await this.fetchImpl(input, init);
+      if (response.status >= 500) {
+        const body: unknown = await response.clone().json().catch(() => null);
+        const url = new URL(String(input));
+        this.checkRefusal(init?.method ?? "GET", `${url.pathname}${url.search}`, response.status, body);
+      }
+      return response;
+    };
     const client = new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource,
-      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, presentation: this.presentation, session: this.session, refusalBodyReadMs: this.refusalBodyReadMs });
+      fetchImpl: page.fetch(fetchForPage, signal), refusalSink: this.refusalSink, origin: this.origin, presentation: this.presentation, session: this.session, refusalBodyReadMs: this.refusalBodyReadMs });
     client.optionalFetchImpl = page.fetch(this.fetchImpl, signal, true);
     return client;
   }

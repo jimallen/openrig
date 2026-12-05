@@ -1,6 +1,7 @@
 import type { ViewState } from "./types.js";
 import { retainAttentionSources } from "./attention/source-continuity.js";
 import { isNoAnswer, noAnswerText } from "./network-words.js";
+import { DaemonRefusalError } from "./refusal.js";
 
 /** One page's successful HTTP reads; never shared between TUIs or used for effects.
  * Each source can fail without erasing siblings. */
@@ -66,6 +67,7 @@ export class PageRead {
         this.values.set(key, value);
         return new Response(body, value);
       } catch (error) {
+        if (error instanceof DaemonRefusalError) throw error;
         signal.throwIfAborted();
         // workspaces-yl3/nrxj: a read that got no answer says so in the one form, words first; any other failure keeps "route: message"
         const route = new URL(key).pathname;
