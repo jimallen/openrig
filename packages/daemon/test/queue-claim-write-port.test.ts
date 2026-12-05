@@ -26,33 +26,43 @@ describe("Queue claim writers", () => {
   });
   it.each([false, true])("preserves claim, unclaim, row scope and transaction on generation schema=%s", (hasGeneration) => {
     const { db, items } = fixture(hasGeneration);
-    const write = () => items.recordClaim(qitemId("a"), at, "deadline", hasGeneration, "generation-a");
+    const write = () => items.recordClaim(qitemId("a"), at, "deadline", () => "generation-a");
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "blocked" });
     write();
     expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", state: "in-progress", ts_updated: at, claimed_at: at, closure_required_at: "deadline", blocked_on: null, body: "keep-a", ...(hasGeneration ? { claimed_by_generation_uuid: "generation-a" } : {}) });
-    items.recordUnclaim(qitemId("a"), at, hasGeneration);
+    items.recordUnclaim(qitemId("a"), at);
     expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", state: "pending", ts_updated: at, claimed_at: null, closure_required_at: null, blocked_on: null, body: "keep-a", ...(hasGeneration ? { claimed_by_generation_uuid: null } : {}) });
-    items.recordClaim(qitemId("missing"), at, null, hasGeneration, null);
-    items.recordUnclaim(qitemId("missing"), at, hasGeneration);
+    items.recordClaim(qitemId("missing"), at, null, () => null);
+    items.recordUnclaim(qitemId("missing"), at);
     expect(db.prepare("SELECT state,ts_updated,body FROM queue_items WHERE qitem_id = 'b'").get()).toEqual({ state: "pending", ts_updated: "other", body: "keep-b" });
-    if (hasGeneration) { items.recordClaim(qitemId("a"), at, null, true, null); expect(db.prepare("SELECT claimed_by_generation_uuid FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ claimed_by_generation_uuid: null }); }
+    if (hasGeneration) { items.recordClaim(qitemId("a"), at, null, () => null); expect(db.prepare("SELECT claimed_by_generation_uuid FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ claimed_by_generation_uuid: null }); }
   });
   it.each(["claim", "unclaim"] as const)("propagates %s missing, malformed and closed store errors", (kind) => {
     const { db, items } = fixture(true);
-    const write = () => kind === "claim" ? items.recordClaim(qitemId("a"), at, null, true, null) : items.recordUnclaim(qitemId("a"), at, true);
+    const write = () => kind === "claim" ? items.recordClaim(qitemId("a"), at, null, () => null) : items.recordUnclaim(qitemId("a"), at);
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(write).toThrow();
     db.close(); expect(write).toThrow("The database connection is not open");
   });
-  it("refuses generation writes on a legacy schema when incorrectly requested", () => {
-    const { items } = fixture(false);
-    expect(() => items.recordClaim(qitemId("a"), at, null, true, "generation-a")).toThrow();
-    expect(() => items.recordUnclaim(qitemId("a"), at, true)).toThrow();
+  it("does not resolve a claimant on a legacy schema", () => {
+    const { db, items } = fixture(false);
+    let called = false;
+    items.recordClaim(qitemId("a"), at, null, () => { called = true; return "generation-a"; });
+    expect(called).toBe(false);
+    expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "in-progress" });
+    items.recordUnclaim(qitemId("a"), at);
+    expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "pending" });
+  });
+  it("leaves the claim untouched when the claimant resolver throws", () => {
+    const { db, items } = fixture(true);
+    expect(() => db.transaction(() => items.recordClaim(qitemId("a"), at, null, () => { throw new Error("resolver failed"); }))()).toThrow("resolver failed");
+    expect(db.prepare("SELECT state, ts_updated, claimed_at, blocked_on, claimed_by_generation_uuid FROM queue_items WHERE qitem_id = 'a'").get())
+      .toEqual({ state: "blocked", ts_updated: "old", claimed_at: null, blocked_on: "parent", claimed_by_generation_uuid: null });
   });
   it.each([false, true])("unclaim preserves an existing blocker on generation schema=%s", (hasGeneration) => {
     const { db, items } = fixture(hasGeneration);
-    items.recordUnclaim(qitemId("a"), at, hasGeneration);
+    items.recordUnclaim(qitemId("a"), at);
     expect(db.prepare("SELECT state, blocked_on FROM queue_items WHERE qitem_id = 'a'").get())
       .toEqual({ state: "pending", blocked_on: "parent" });
   });

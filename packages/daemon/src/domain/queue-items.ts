@@ -94,7 +94,6 @@ export interface QueueItemCreation {
   handedOffFrom: string | null;
   body: string;
   targetRepo: string | null;
-  hasTargetRepo: boolean;
 }
 
 /** Queue-owned facts for a destination's currently active work. */
@@ -254,11 +253,11 @@ export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: strin
 
 export interface HandoffSuccessorWrite {
   id: QitemId; at: Instant; source: string; destination: string; priority: string; tier: string | null;
-  tags: string | null; handedOffFrom: QitemId; chain: string; body: string; targetRepo: string | null; hasTargetRepo: boolean;
+  tags: string | null; handedOffFrom: QitemId; chain: string; body: string; targetRepo: string | null;
 }
 
-/** Optional Queue item capabilities on older stores. */
-export type QueueOptionalField = "targetRepo" | "summary" | "humanIntent" | "replyTo" | "humanQuestions" | "evidenceRef" | "mintingGeneration" | "claimedGeneration";
+/** Human exchange behavior a Queue can offer. */
+export type HumanExchangeFeature = "notification" | "questions" | "reply-threading";
 
 /** An ordered delivered-update receipt and the Queue item it belongs to. */
 export interface DeliveredHumanUpdateReceipt { qitemId: QitemId; deliveredAt: TimeText; receipt: string }
@@ -272,8 +271,11 @@ export interface QueueItems {
   itemById(id: QitemId): FullQueueListRecord | undefined;
   /** Select delivered human-update receipts in display order. */
   deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[];
-  /** Whether this store supports one optional Queue item field. */
-  supportsOptionalField(field: QueueOptionalField): boolean;
+  /** Whether this Queue offers a human exchange feature. */
+  offers(feature: HumanExchangeFeature): boolean;
+  /** Candidates for overdue and undelivered Queue decisions. */
+  overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[];
+  undeliveredCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[];
   /** Insert a validated new item inside the caller's transaction. */
   insertCreatedItem(item: QueueItemCreation): void;
   /** Persist a validated handoff successor in the caller's transaction. */
@@ -307,8 +309,8 @@ export interface QueueItems {
   /** Persist one fallback route in the caller's transaction. */
   recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void;
   /** Persist a validated claim or release inside the caller's transaction. */
-  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, hasGeneration: boolean, generation: string | null): void;
-  recordUnclaim(id: QitemId, at: Instant, hasGeneration: boolean): void;
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, claimant: () => string | null): void;
+  recordUnclaim(id: QitemId, at: Instant): void;
   /** Release one retired generation's claim inside the caller's transaction. */
   releaseGenerationClaim(id: QitemId, at: Instant): void;
   /** Persist a validated state and closure update in the caller's transaction. */
@@ -334,7 +336,7 @@ export interface QueueItems {
   /** Store the creation evidence reference for this Queue item. */
   setEvidenceRef(qitemId: QitemId, evidenceRef: string): void;
   /** Store the source occupant generation that minted this Queue item. */
-  setMintingGeneration(qitemId: QitemId, generation: string): void;
+  setMintingGeneration(qitemId: QitemId, resolve: () => string | null): void;
   /** Counts for exact Queue participants and persisted state values. */
   countDestinationState(destination: string, state: string): number;
   /** Active work for one destination, newest update first, in stable store order. */

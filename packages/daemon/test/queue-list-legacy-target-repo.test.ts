@@ -107,6 +107,7 @@ describe("queue list projection and baseline", () => {
       const rows = items.createdItems({ activeOnly: false, attention: false, activeFirst: false, limit: 10 }, "compact");
       const selects = prepare.mock.calls.map(([sql]) => sql).filter(sql => /^SELECT .* FROM queue_items /i.test(sql));
       expect(selects).toHaveLength(1);
+      expect(selects[0]).not.toMatch(/^SELECT\s+\*/i);
       expect(selects[0]).not.toMatch(/\bbody\b/i);
       expect(rows).toHaveLength(1);
       for (const field of ["body", "evidenceRef", "humanDetail", "chainOfRecord", "replyTo", "humanQuestions", "humanAnswers"]) expect(rows[0]).not.toHaveProperty(field);
@@ -147,6 +148,26 @@ it.each(["list", "listAttention"] as const)("uses the QueueItems fake for %s sel
 });
 
 describe("deferred compact readers on a legacy schema", () => {
+  it.each(["overdue", "undelivered"] as const)("keeps body out of the %s compact query", async reader => {
+    const { vi } = await import("vitest");
+    const db = createDb();
+    try {
+      migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
+      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const created = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private fixture", nudge: false });
+      if (reader === "overdue") db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(created.qitemId);
+      else db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture' WHERE qitem_id = ?").run(created.qitemId);
+      const prepare = vi.spyOn(db, "prepare");
+      const rows = reader === "overdue" ? repo.findOverdue({ compact: true, now: "2021-01-01T00:00:00.000Z" }) : repo.findUndelivered({ compact: true });
+      const selects = prepare.mock.calls.map(([sql]) => sql).filter(sql => /^SELECT .* FROM queue_items WHERE /i.test(sql)
+        && sql.includes(reader === "overdue" ? "closure_required_at IS NOT NULL" : "last_nudge_result LIKE 'failed:%'"));
+      expect(selects).toHaveLength(1);
+      expect(selects[0]).not.toMatch(/^SELECT\s+\*/i);
+      expect(selects[0]).not.toMatch(/\bbody\b/i);
+      expect(rows.map(row => row.qitemId)).toEqual([created.qitemId]);
+      expect(rows[0]).not.toHaveProperty("body");
+    } finally { db.close(); }
+  });
   it.each(["overdue", "undelivered"] as const)("keeps %s rows without target_repo", async (reader) => {
     const db = createDb();
     try {

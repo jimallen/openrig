@@ -573,7 +573,7 @@ export function matchesRecordedHandoffTarget(
  * phantom-rig destinations. POC compatibility: `qitem_id` shape preserved.
  */
 // Reduced column set for compact rows. `list`, `findOverdue` and `findUndelivered` all select it
-// (plus summary, through QueueRepository.compactColumns) and pass each row through compactRow, so
+// (including the optional summary) and pass each row through compactRow, so
 // the compact projection is one thing: present text is shown, and what isn't selected is left out
 // and named in fieldsElided, never backfilled as empty.
 const COMPACT_ELIDED_FIELDS = [
@@ -601,10 +601,6 @@ function compactRow(item: QueueItem): CompactQueueItem {
   for (const field of COMPACT_ELIDED_FIELDS) delete row[field];
   return row as unknown as CompactQueueItem;
 }
-
-// TRANSITIONAL: the deferred overdue and undelivered SQL readers still use this projection.
-const COMPACT_QUEUE_COLUMNS =
-  "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
 
 /**
  * Stamp-at-FORWARD only (founder root invariant 2026-08-27, superseding 51-09 incr 4
@@ -804,14 +800,6 @@ export class QueueRepository {
    *  canonical migration list don't have the column; INSERTs degrade to
    *  the pre-PL-007 statement and target_repo input is silently dropped.
    *  Production daemons always have the column (migration is in startup.ts). */
-  private readonly hasTargetRepoColumn: boolean;
-  private readonly hasSummaryColumn: boolean;
-  private readonly hasHumanIntentColumn: boolean;
-  private readonly hasReplyToColumn: boolean;
-  private readonly hasHumanQuestionsColumn: boolean;
-  private readonly hasEvidenceRefColumn: boolean;
-  private readonly hasMintingGenColumn: boolean;
-  private readonly hasClaimedGenColumn: boolean;
   private readonly hasQueueTransitionsTable: boolean;
   private readonly hasTransitionProvenanceColumn: boolean;
   private readonly hasOwnerNotificationColumns: boolean;
@@ -888,20 +876,10 @@ export class QueueRepository {
     this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? noHumanRegistry;
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.wakeSuspendOverride = opts?.wakeSuspendOverride;
-    this.hasTargetRepoColumn = this.items.supportsOptionalField("targetRepo");
-    this.hasSummaryColumn = this.items.supportsOptionalField("summary");
-    this.hasHumanIntentColumn = this.items.supportsOptionalField("humanIntent");
-    this.hasReplyToColumn = this.items.supportsOptionalField("replyTo");
-    this.hasHumanQuestionsColumn = this.items.supportsOptionalField("humanQuestions");
-    this.hasEvidenceRefColumn = this.items.supportsOptionalField("evidenceRef");
     const transitionCapabilities = this.transitionLog.constructionCapabilities();
     this.hasQueueTransitionsTable = transitionCapabilities.present;
     this.hasTransitionProvenanceColumn = transitionCapabilities.provenance;
     this.hasOwnerNotificationColumns = transitionCapabilities.ownerNotification;
-    // GHOST-STAGE (e/Class-B): generation stamps (migration 063). Defensive detect so a pre-063
-    // harness degrades (writers skip the columns; the release predicate never matches unstamped rows).
-    this.hasMintingGenColumn = this.items.supportsOptionalField("mintingGeneration");
-    this.hasClaimedGenColumn = this.items.supportsOptionalField("claimedGeneration");
 
     // OPR.0.3.2.20 — register the EXACT human-seat regex predicate as
     // a SQLite function so the attention query can apply the strict
@@ -1874,7 +1852,7 @@ export class QueueRepository {
       if (!isHumanSeatSessionRef(input.destinationSession)) {
         throw new QueueRepositoryError("invalid_human_notification", "humanIntent/humanDetail require a human destination; agent continuation belongs in its own qitem.");
       }
-      if (!this.hasHumanIntentColumn) throw new QueueRepositoryError("invalid_human_notification", "Human notification fields require the current queue schema; they were not saved.");
+      if (!this.items.offers("notification")) throw new QueueRepositoryError("invalid_human_notification", "Human notification fields require the current queue schema; they were not saved.");
     }
     if (input.replyTo != null) this.validateReplyTo(input.replyTo, input.humanIntent);
     let humanQuestions: HumanQuestion[] | null = null;
@@ -1888,7 +1866,7 @@ export class QueueRepository {
       }
       const parsed = parseHumanQuestions(input.humanQuestions);
       if (!parsed.ok) throw new QueueRepositoryError("invalid_human_questions", parsed.error);
-      if (!this.hasHumanQuestionsColumn) throw new QueueRepositoryError("invalid_human_questions", "humanQuestions require the current queue schema; they were not saved.");
+      if (!this.items.offers("questions")) throw new QueueRepositoryError("invalid_human_questions", "humanQuestions require the current queue schema; they were not saved.");
       humanQuestions = parsed.questions;
     }
     const id = input.qitemId ?? newQitemId();
@@ -1903,14 +1881,12 @@ export class QueueRepository {
     const handedOffFrom = input.handedOffFrom ?? null;
 
     this.items.insertCreatedItem({ id, at: ts, source: input.sourceSession, destination: input.destinationSession,
-      priority, tier, tags, expiresAt, chain, handedOffFrom, body: input.body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
+      priority, tier, tags, expiresAt, chain, handedOffFrom, body: input.body, targetRepo });
     this.persistSummary(id, input.summary ?? null);
     this.persistEvidenceRef(id, input.evidenceRef ?? null);
-    if (this.hasHumanIntentColumn) {
-      this.items.setHumanIntent(id, input.humanIntent ?? null, input.humanDetail ?? null);
-    }
+    this.items.setHumanIntent(id, input.humanIntent ?? null, input.humanDetail ?? null);
     const replyTo = input.replyTo
-      ?? (input.inboundReplyTo != null && this.hasReplyToColumn && this.getById(input.inboundReplyTo) ? input.inboundReplyTo : null);
+      ?? (input.inboundReplyTo != null && this.items.offers("reply-threading") && this.getById(input.inboundReplyTo) ? input.inboundReplyTo : null);
     if (replyTo != null) {
       this.items.setReplyTo(id, replyTo);
     }
@@ -1949,7 +1925,7 @@ export class QueueRepository {
     if (humanIntent !== "update") {
       throw new QueueRepositoryError("reply_to_requires_update", "replyTo is accepted only with humanIntent update; a decision keeps its own thread so its reply stays unambiguous.");
     }
-    if (!this.hasReplyToColumn) throw new QueueRepositoryError("invalid_human_notification", "replyTo requires the current queue schema; it was not saved.");
+    if (!this.items.offers("reply-threading")) throw new QueueRepositoryError("invalid_human_notification", "replyTo requires the current queue schema; it was not saved.");
     if (!this.getById(replyTo)) throw new QueueRepositoryError("reply_to_not_found", `replyTo names no qitem on this host: ${replyTo}.`);
     // An item with a live human gate or no usable root is not refused here: delivery posts
     // the update top-level and records why (deriveReplyToChoice in slack-subsystem).
@@ -2022,7 +1998,7 @@ export class QueueRepository {
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:handed-off");
 
       this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);
@@ -2168,7 +2144,7 @@ export class QueueRepository {
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:done");
 
       this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);
@@ -2507,12 +2483,8 @@ export class QueueRepository {
     // GHOST-STAGE (e/Class-B): stamp the CLAIMANT's occupant generation. THIS is the ghost
     // discriminator — under a handover the successor reuses the seat name, so a name-scoped release
     // would neutralize the successor's own claims; the retiring generation's claims are released by gen.
-    const claimedByGeneration = this.hasClaimedGenColumn
-      ? (this.resolveOccupantGeneration?.(input.destinationSession) ?? null)
-      : null;
-
     const txn = this.db.transaction(() => {
-      this.items.recordClaim(input.qitemId, ts, closureRequiredAt, this.hasClaimedGenColumn, claimedByGeneration);
+      this.items.recordClaim(input.qitemId, ts, closureRequiredAt, () => this.resolveOccupantGeneration?.(input.destinationSession) ?? null);
 
       this.clearActiveClosure(input.qitemId, "in-progress");
       this.transitionLog.append({
@@ -2565,7 +2537,7 @@ export class QueueRepository {
     const txn = this.db.transaction(() => {
       // (e/Class-B): returning to pending releases the claim, so clear the claimant-generation stamp
       // (the item is now unclaimed; a fresh claimant will re-stamp its own generation).
-      this.items.recordUnclaim(qitemId, ts, this.hasClaimedGenColumn);
+      this.items.recordUnclaim(qitemId, ts);
 
       this.clearActiveClosure(qitemId, "pending");
       this.transitionLog.append({
@@ -3408,7 +3380,7 @@ export class QueueRepository {
         || parseSessionName(item.destinationSession).kind !== "external") return null;
 
       const text = input.decision.trim();
-      const unanswered = this.hasHumanQuestionsColumn && text && text !== "[file reply]"
+      const unanswered = text && text !== "[file reply]"
         ? unansweredQuestions(item.humanQuestions ?? [], item.humanAnswers ?? {})
         : [];
       const question = unanswered[0];
@@ -3444,7 +3416,7 @@ export class QueueRepository {
    * id, a stranger, a decision already resolved), never an error the socket must retry.
    */
   recordHumanAnswer(input: { qitemId: QitemId; actorSession: string; questionId: string; optionId: string }): RecordHumanAnswerResult {
-    if (!this.hasHumanQuestionsColumn) return { status: "not-applicable", reason: "schema" };
+    if (!this.items.offers("questions")) return { status: "not-applicable", reason: "schema" };
     return this.db.transaction(() => {
       const item = this.getById(input.qitemId);
       if (!item?.humanQuestions?.length) return { status: "not-applicable" as const, reason: "no-questions" };
@@ -3575,7 +3547,7 @@ export class QueueRepository {
   /** Delivered informational records remain queryable after closure. Receipt filtering
    * happens before LIMIT; no prose/tier classifier and no second event store. */
   listDeliveredHumanUpdates(opts: { limit?: number } = {}): Array<QueueItem & { deliveredAt: string; deliveryReceipt: string }> {
-    if (!this.hasHumanIntentColumn) return [];
+    if (!this.items.offers("notification")) return [];
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
     return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).map((receipt) => ({
@@ -3602,11 +3574,6 @@ export class QueueRepository {
     return rows.map((r) => this.rowToItem(r, true, "mark"));
   }
 
-  /** The compact listings' columns: the shared set plus the summary, which is short and is what people search for. */
-  private compactColumns(): string {
-    return COMPACT_QUEUE_COLUMNS + (this.hasTargetRepoColumn ? ", target_repo" : "") + (this.hasSummaryColumn ? ", summary" : "") + (this.hasHumanIntentColumn ? ", human_intent" : "");
-  }
-
   /**
    * Find qitems whose `closure_required_at` is past now. Used by watchdog;
    * does NOT itself emit events — callers decide whether to nudge or escalate.
@@ -3623,22 +3590,13 @@ export class QueueRepository {
     const cutoffMs = Date.parse(opts?.now ?? new Date().toISOString());
     // workspaces-8vpk S1: the deadline decision reads the stored time's Instant in the domain, not SQL text (a SQLite-text deadline
     // sorts before every ISO time on its day). SQL selects by state only; the order and the limit apply after the decision.
-    const conditions = ["state = 'in-progress'", "closure_required_at IS NOT NULL"];
-    const params: unknown[] = [];
-    if (opts?.rig) {
-      const escaped = opts.rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
-      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
-      params.push(`%@${escaped}`, `%@${escaped}`);
-    }
-    const columns = opts?.compact ? this.compactColumns() : "*";
-    const sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")}`;
-    const rows = (this.db.prepare(sql).all(...params) as QueueItemRow[])
-      .map((r) => ({ r, due: overdueDeadlineMs(r.closure_required_at, cutoffMs) }))
-      .filter((d): d is { r: QueueItemRow; due: number } => d.due !== null)
+    const rows = this.items.overdueCandidates(opts?.rig, opts?.compact ? "compact" : "full")
+      .map((r) => ({ r, due: overdueDeadlineMs(r.closureRequiredAt?.text, cutoffMs) }))
+      .filter((d): d is { r: QueueListRecord; due: number } => d.due !== null)
       .sort((a, b) => a.due - b.due)
       .slice(0, opts?.limit ?? Number.POSITIVE_INFINITY)
       .map((d) => d.r);
-    const items = rows.map((r) => this.rowToItem(recordOfRow(r, opts?.compact ? "compact" : "full"), !opts?.compact, opts?.damage ?? "refuse"));
+    const items = rows.map((r) => this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse"));
     return opts?.compact ? items.map(compactRow) : items;
   }
 
@@ -3712,35 +3670,11 @@ export class QueueRepository {
     // carry a current episode or a legacy nudge/receipt, then derive/filter in
     // JS. LIMIT is applied after that filtering so historical POSTED episodes
     // cannot consume the window and hide a later failure.
-    const ownerEpisodeCandidate = this.hasOwnerNotificationColumns
-      ? `EXISTS (SELECT 1 FROM queue_transitions owner_episode
-                   WHERE owner_episode.qitem_id = queue_items.qitem_id
-                     AND owner_episode.owner_notification_level IS NOT NULL)`
-      : "0";
-    const conditions = [
-      "state IN ('pending', 'in-progress', 'blocked')",
-      `((state = 'pending' AND (last_nudge_result LIKE 'failed:%'
-                             OR last_nudge_result LIKE 'unroutable:%'
-                             OR last_nudge_result LIKE 'gateway-owned%'))
-         OR ${ownerEpisodeCandidate}
-         OR EXISTS (SELECT 1 FROM queue_transitions receipt
-                      WHERE receipt.qitem_id = queue_items.qitem_id
-                        AND (receipt.transition_note LIKE 'slack-owner-notification-posted %'
-                          OR receipt.transition_note LIKE 'slack-owner-notification-transport-failed %')))`,
-    ];
-    const params: unknown[] = [];
-    if (opts?.rig) {
-      const escaped = opts.rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
-      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
-      params.push(`%@${escaped}`, `%@${escaped}`);
-    }
-    const columns = opts?.compact ? this.compactColumns() : "*";
-    const sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")} ORDER BY stored_instant_ms(ts_created) ASC NULLS LAST, qitem_id ASC`;
-    const rows = this.db.prepare(sql).all(...params) as QueueItemRow[];
+    const rows = this.items.undeliveredCandidates(opts?.rig, opts?.compact ? "compact" : "full");
     const out: QueueItem[] = [];
     const inboxByDestination = new Map<string, boolean>();
     for (const r of rows) {
-      const item = this.rowToItem(recordOfRow(r, opts?.compact ? "compact" : "full"), !opts?.compact, opts?.damage ?? "refuse");
+      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse");
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       if (ledger?.outcome === "posted") continue; // the receipt wins, always
       if (ledger?.outcome === "transport-failed") {
@@ -3958,12 +3892,11 @@ export class QueueRepository {
   }
 
   /** OPR.0.4.1.18 — persist the optional human-readable summary additively.
-   *  Guarded by the QueueItems optional-field probe so fixtures on a pre-044 schema (no summary
-   *  column) are unaffected; only writes when a value is present (NULL is the
+   *  The adapter degrades on a pre-044 schema (no summary column); only writes when a value is present (NULL is the
    *  default and degrades in the Story consumer). Runs inside the caller's
    *  transaction (create / handoff / handoff-and-complete). */
   private persistSummary(qitemId: QitemId, summary: string | null): void {
-    if (this.hasSummaryColumn && summary !== null) {
+    if (summary !== null) {
       this.items.setSummary(qitemId, summary);
     }
   }
@@ -3971,7 +3904,7 @@ export class QueueRepository {
   /** OPR.0.4.4.19 FR-5 — persist the optional evidence_ref additively, same
    *  contract as persistSummary (pre-048 fixtures degrade; NULL default). */
   private persistEvidenceRef(qitemId: QitemId, evidenceRef: string | null): void {
-    if (this.hasEvidenceRefColumn && evidenceRef !== null) {
+    if (evidenceRef !== null) {
       this.items.setEvidenceRef(qitemId, evidenceRef);
     }
   }
@@ -3980,10 +3913,7 @@ export class QueueRepository {
    *  contract as persistSummary; NULL when unresolved/pre-063). Forensic provenance of the creator;
    *  the RELEASE discriminator is claimed_by_generation_uuid (stamped at claim), not this. */
   private persistMintingGeneration(qitemId: QitemId, sourceSession: string): void {
-    if (!this.hasMintingGenColumn) return;
-    const gen = this.resolveOccupantGeneration?.(sourceSession) ?? null;
-    if (gen === null) return;
-    this.items.setMintingGeneration(qitemId, gen);
+    this.items.setMintingGeneration(qitemId, () => this.resolveOccupantGeneration?.(sourceSession) ?? null);
   }
 
   /**
@@ -3995,7 +3925,7 @@ export class QueueRepository {
    * appends an audit transition per item. Returns the count released. Pre-063 dbs no-op.
    */
   releaseClaimsByGeneration(retiringGeneration: string): number {
-    if (!this.hasClaimedGenColumn || !retiringGeneration) return 0;
+    if (!retiringGeneration) return 0;
     const rows = this.items.claimsOfGeneration(retiringGeneration);
     if (rows.length === 0) return 0;
     const ts = instantOf(new Date());

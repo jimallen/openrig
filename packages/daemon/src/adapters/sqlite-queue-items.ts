@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { FullQueueListRecord, QueueListQuery, QueueListRecord, DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
+import type { FullQueueListRecord, QueueListQuery, QueueListRecord, DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, HumanExchangeFeature, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
@@ -64,9 +64,15 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
   private readonly hasCreatedIndex: boolean;
+  private readonly columns: ReadonlySet<string>;
+  private readonly ownerNotificationEpisodes: boolean;
 
   constructor(private readonly db: Database.Database) {
     this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
+    try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map(row => row.name)); }
+    catch { this.columns = new Set(); }
+    const transitions = new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(row => row.name));
+    this.ownerNotificationEpisodes = transitions.has("owner_notification_kind") && transitions.has("owner_notification_level");
   }
 
 
@@ -96,13 +102,10 @@ export class SqliteQueueItems implements QueueItems {
     if (query.states) { conditions.push(`state IN (${query.states.map(() => "?").join(", ")})`); params.push(...query.states); }
     if (query.attention) {
       conditions.push("(is_human_seat_session(destination_session) = 1 OR (state = 'blocked' AND is_human_seat_session(blocked_on) = 1))");
-      if (this.supportsOptionalField("humanIntent")) conditions.push("COALESCE(human_intent, 'decision') <> 'update'");
+      if (this.columns.has("human_intent")) conditions.push("COALESCE(human_intent, 'decision') <> 'update'");
     }
-    if (query.targetRepo && this.supportsOptionalField("targetRepo")) { conditions.push("target_repo = ?"); params.push(query.targetRepo); }
-    const columns = projection === "full" ? "*" : compactQueueColumns
-      + (this.supportsOptionalField("targetRepo") ? ", target_repo" : "")
-      + (this.supportsOptionalField("summary") ? ", summary" : "")
-      + (this.supportsOptionalField("humanIntent") ? ", human_intent" : "");
+    if (query.targetRepo && this.columns.has("target_repo")) { conditions.push("target_repo = ?"); params.push(query.targetRepo); }
+    const columns = this.projectionColumns(projection);
     return this.createdRows(conditions, params, columns, query.limit, query.activeFirst, this.hasCreatedIndex)
       .map(row => queueListRecord(row, projection));
   }
@@ -155,19 +158,49 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), deliveredAt: timeTextOf(row.delivered_at), receipt: row.delivery_receipt }));
   }
 
-  supportsOptionalField(field: QueueOptionalField): boolean {
-    const columns: Record<QueueOptionalField, string> = {
-      targetRepo: "target_repo", summary: "summary", humanIntent: "human_intent", replyTo: "reply_to",
-      humanQuestions: "human_questions", evidenceRef: "evidence_ref", mintingGeneration: "minting_generation_uuid", claimedGeneration: "claimed_by_generation_uuid",
-    };
-    try {
-      return this.db.prepare("PRAGMA table_info(queue_items)").all()
-        .some(row => (row as { name?: string }).name === columns[field]);
-    } catch { return false; }
+  offers(feature: HumanExchangeFeature): boolean {
+    const column: Record<HumanExchangeFeature, string> = { notification: "human_intent", questions: "human_questions", "reply-threading": "reply_to" };
+    return this.columns.has(column[feature]);
+  }
+
+  private projectionColumns(projection: "full" | "compact"): string {
+    return projection === "full" ? "*" : compactQueueColumns
+      + (this.columns.has("target_repo") ? ", target_repo" : "")
+      + (this.columns.has("summary") ? ", summary" : "")
+      + (this.columns.has("human_intent") ? ", human_intent" : "");
+  }
+
+  overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
+    const conditions = ["state = 'in-progress'", "closure_required_at IS NOT NULL"];
+    const params: string[] = [];
+    if (rig) {
+      const escaped = rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
+      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
+      params.push(`%@${escaped}`, `%@${escaped}`);
+    }
+    const rows = this.db.prepare(`SELECT ${this.projectionColumns(projection)} FROM queue_items WHERE ${conditions.join(" AND ")}`).all(...params) as QueueItemRow[];
+    return rows.map(row => queueListRecord(row, projection));
+  }
+
+  undeliveredCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
+    const ownerEpisode = this.ownerNotificationEpisodes
+      ? `EXISTS (SELECT 1 FROM queue_transitions owner_episode WHERE owner_episode.qitem_id = queue_items.qitem_id AND owner_episode.owner_notification_level IS NOT NULL)`
+      : "0";
+    const conditions = ["state IN ('pending', 'in-progress', 'blocked')", `((state = 'pending' AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'unroutable:%' OR last_nudge_result LIKE 'gateway-owned%'))
+      OR ${ownerEpisode} OR EXISTS (SELECT 1 FROM queue_transitions receipt WHERE receipt.qitem_id = queue_items.qitem_id
+        AND (receipt.transition_note LIKE 'slack-owner-notification-posted %' OR receipt.transition_note LIKE 'slack-owner-notification-transport-failed %')))`];
+    const params: string[] = [];
+    if (rig) {
+      const escaped = rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
+      conditions.push("(destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')");
+      params.push(`%@${escaped}`, `%@${escaped}`);
+    }
+    const rows = this.db.prepare(`SELECT ${this.projectionColumns(projection)} FROM queue_items WHERE ${conditions.join(" AND ")} ORDER BY stored_instant_ms(ts_created) ASC NULLS LAST, qitem_id ASC`).all(...params) as QueueItemRow[];
+    return rows.map(row => queueListRecord(row, projection));
   }
 
   insertCreatedItem(item: QueueItemCreation): void {
-    if (item.hasTargetRepo) {
+    if (this.columns.has("target_repo")) {
       this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
         state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo)
         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -183,7 +216,7 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   insertHandoffSuccessor(s: HandoffSuccessorWrite): void {
-    if (s.hasTargetRepo) {
+    if (this.columns.has("target_repo")) {
       this.db.prepare(`INSERT INTO queue_items (
         qitem_id, ts_created, ts_updated, source_session, destination_session,
         state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
@@ -215,6 +248,7 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   claimsOfGeneration(generation: string): QitemId[] {
+    if (!this.columns.has("claimed_by_generation_uuid")) return [];
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
       .all(generation) as Array<{ qitem_id: string }>;
     return rows.map(row => mintQitemId(row.qitem_id));
@@ -250,8 +284,9 @@ export class SqliteQueueItems implements QueueItems {
       .run(destination, updatedAt, chain, resolution, id);
   }
 
-  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, hasGeneration: boolean, generation: string | null): void {
-    if (hasGeneration) {
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, claimant: () => string | null): void {
+    if (this.columns.has("claimed_by_generation_uuid")) {
+      const generation = claimant();
       this.db.prepare(`UPDATE queue_items SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?,
         claimed_by_generation_uuid = ?, blocked_on = NULL WHERE qitem_id = ?`).run(at, at, closureRequiredAt, generation, id);
     } else {
@@ -260,8 +295,8 @@ export class SqliteQueueItems implements QueueItems {
     }
   }
 
-  recordUnclaim(id: QitemId, at: Instant, hasGeneration: boolean): void {
-    const clearGeneration = hasGeneration ? ", claimed_by_generation_uuid = NULL" : "";
+  recordUnclaim(id: QitemId, at: Instant): void {
+    const clearGeneration = this.columns.has("claimed_by_generation_uuid") ? ", claimed_by_generation_uuid = NULL" : "";
     this.db.prepare(`UPDATE queue_items SET state = 'pending', ts_updated = ?, claimed_at = NULL,
       closure_required_at = NULL${clearGeneration} WHERE qitem_id = ?`).run(at, id);
   }
@@ -328,10 +363,12 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   setHumanIntent(qitemId: QitemId, intent: "decision" | "update" | null, detail: string | null): void {
+    if (!this.columns.has("human_intent")) return;
     this.db.prepare("UPDATE queue_items SET human_intent = ?, human_detail = ? WHERE qitem_id = ?").run(intent, detail, qitemId);
   }
 
   setReplyTo(qitemId: QitemId, replyTo: QitemId): void {
+    if (!this.columns.has("reply_to")) return;
     this.db.prepare("UPDATE queue_items SET reply_to = ? WHERE qitem_id = ?").run(replyTo, qitemId);
   }
 
@@ -340,14 +377,19 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   setSummary(qitemId: QitemId, summary: string): void {
+    if (!this.columns.has("summary")) return;
     this.db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run(summary, qitemId);
   }
 
   setEvidenceRef(qitemId: QitemId, evidenceRef: string): void {
+    if (!this.columns.has("evidence_ref")) return;
     this.db.prepare("UPDATE queue_items SET evidence_ref = ? WHERE qitem_id = ?").run(evidenceRef, qitemId);
   }
 
-  setMintingGeneration(qitemId: QitemId, generation: string): void {
+  setMintingGeneration(qitemId: QitemId, resolve: () => string | null): void {
+    if (!this.columns.has("minting_generation_uuid")) return;
+    const generation = resolve();
+    if (generation === null) return;
     this.db.prepare("UPDATE queue_items SET minting_generation_uuid = ? WHERE qitem_id = ?").run(generation, qitemId);
   }
 

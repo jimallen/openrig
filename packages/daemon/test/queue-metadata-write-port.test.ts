@@ -18,20 +18,20 @@ describe("Queue additive metadata writes", () => {
     const { db, items } = fixture();
     items.setSummary(qitemId("a"), "");
     items.setEvidenceRef(qitemId("a"), "proof: \u2603");
-    items.setMintingGeneration(qitemId("a"), "generation-1");
+    items.setMintingGeneration(qitemId("a"), () => "generation-1");
     items.setSummary(qitemId("missing"), "ignored");
     expect(db.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all()).toEqual([
       { qitem_id: "a", summary: "", evidence_ref: "proof: \u2603", minting_generation_uuid: "generation-1" },
       { qitem_id: "b", summary: "other-summary", evidence_ref: "other-evidence", minting_generation_uuid: "other-generation" },
     ]);
     items.setEvidenceRef(qitemId("a"), "");
-    items.setMintingGeneration(qitemId("a"), "");
+    items.setMintingGeneration(qitemId("a"), () => "");
     expect(db.prepare("SELECT evidence_ref, minting_generation_uuid FROM queue_items WHERE qitem_id = ?").get("a"))
       .toEqual({ evidence_ref: "", minting_generation_uuid: "" });
   });
   it("propagates absent and malformed storage errors", () => {
     const { db, items } = fixture(); db.exec("DROP TABLE queue_items");
-    const writes = [() => items.setSummary(qitemId("a"), "x"), () => items.setEvidenceRef(qitemId("a"), "x"), () => items.setMintingGeneration(qitemId("a"), "x")];
+    const writes = [() => items.setSummary(qitemId("a"), "x"), () => items.setEvidenceRef(qitemId("a"), "x"), () => items.setMintingGeneration(qitemId("a"), () => "x")];
     for (const write of writes) expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
     for (const write of writes) expect(write).toThrow();

@@ -69,7 +69,8 @@ describe("QueueRepository", () => {
     if (path === "create") await expect(repo.create(input)).rejects.toThrow("create writer failed");
     else expect(() => db.transaction(() => repo.createWithinTransaction(input))()).toThrow("create writer failed");
     expect(writer).toHaveBeenCalledOnce();
-    expect(writer.mock.calls[0]![0]).toMatchObject({ id, source: "alice@rig", destination: "bob@rig", body: "work", hasTargetRepo: false });
+    expect(writer.mock.calls[0]![0]).toMatchObject({ id, source: "alice@rig", destination: "bob@rig", body: "work" });
+    expect(writer.mock.calls[0]![0]).not.toHaveProperty("hasTargetRepo");
     expect(db.prepare("SELECT count(*) AS n FROM queue_items WHERE qitem_id = ?").get(id)).toEqual({ n: 0 });
     expect(repo.transitionLog.listForQitem(id)).toHaveLength(0);
     expect(captured.filter((event) => "qitemId" in event && event.qitemId === id)).toHaveLength(0);
@@ -86,18 +87,26 @@ describe("QueueRepository", () => {
     await expect(repo.create({ ...input, destinationSession: "other@rig" })).rejects.toMatchObject({ code: "qitem_id_reuse" });
   });
 
-  it("reads each optional Queue item capability from the injected same-connection port", () => {
+  it("asks for human exchange features when needed, never at construction", async () => {
     const ports = sqliteQueuePorts(db);
-    const fields = ["targetRepo", "summary", "humanIntent", "replyTo", "humanQuestions", "evidenceRef", "mintingGeneration", "claimedGeneration"] as const;
-    const reader = vi.spyOn(ports.items, "supportsOptionalField");
-    for (const [index, field] of fields.entries()) {
-      reader.mockReset().mockImplementation(candidate => candidate === field);
-      const subject = new QueueRepository(db, bus, ports);
-      expect(reader.mock.calls).toEqual(fields.map(value => [value]));
-      expect([subject["hasTargetRepoColumn"], subject["hasSummaryColumn"], subject["hasHumanIntentColumn"], subject["hasReplyToColumn"], subject["hasHumanQuestionsColumn"], subject["hasEvidenceRefColumn"], subject["hasMintingGenColumn"], subject["hasClaimedGenColumn"]]).toEqual(fields.map((_, other) => other === index));
-    }
+    const reader = vi.spyOn(ports.items, "offers");
+    const subject = new QueueRepository(db, bus, ports);
+    expect(reader).not.toHaveBeenCalled();
+    await expect(subject.create({ sourceSession: "alice@rig", destinationSession: "human-founder@external", body: "work", humanIntent: "decision", nudge: false })).rejects.toMatchObject({ code: "invalid_human_notification" });
+    expect(reader).toHaveBeenCalledWith("notification");
     vi.spyOn(ports.items, "sharesConnectionWith").mockReturnValue(false);
+    reader.mockClear();
     expect(() => new QueueRepository(db, bus, ports)).toThrow();
+    expect(reader).not.toHaveBeenCalled();
+  });
+
+  it("does not read an item before refusing unavailable human answers", () => {
+    const ports = sqliteQueuePorts(db);
+    const item = vi.spyOn(ports.items, "itemById");
+    const subject = new QueueRepository(db, bus, ports);
+    expect(subject.recordHumanAnswer({ qitemId: mintQitemId("missing"), actorSession: "human-founder@external", questionId: "q", optionId: "a" }))
+      .toEqual({ status: "not-applicable", reason: "schema" });
+    expect(item).not.toHaveBeenCalled();
   });
 
   it("reads transition capabilities from the injected same-connection port", () => {
@@ -159,7 +168,7 @@ describe("QueueRepository", () => {
       expect(claim).not.toHaveBeenCalled();
       claim.mockImplementation((...args) => { claimOriginal(...args); throw new Error("claim writer failed"); });
       expect(() => repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" })).toThrow("claim writer failed");
-      expect(claim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", null, false, null);
+      expect(claim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", null, expect.any(Function));
       expect(repo.getById(item.qitemId)?.state).toBe("pending");
       expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
       claim.mockImplementation(claimOriginal);
@@ -167,7 +176,7 @@ describe("QueueRepository", () => {
       const afterClaim = repo.transitionLog.listForQitem(item.qitemId).length;
       unclaim.mockImplementation((...args) => { unclaimOriginal(...args); throw new Error("unclaim writer failed"); });
       expect(() => repo.unclaim(item.qitemId, "bob@rig", "why")).toThrow("unclaim writer failed");
-      expect(unclaim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", false);
+      expect(unclaim).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z");
       expect(repo.getById(item.qitemId)?.state).toBe("in-progress");
       expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(afterClaim);
     } finally { vi.useRealTimers(); }
@@ -284,39 +293,42 @@ describe("QueueRepository", () => {
     const questions = vi.spyOn(ports.items, "setHumanQuestions");
     const subject = new QueueRepository(db, bus, ports);
     await subject.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
-    expect(intent).not.toHaveBeenCalled();
+    expect(intent).toHaveBeenCalledWith(expect.any(String), null, null);
     expect(reply).not.toHaveBeenCalled();
     expect(questions).not.toHaveBeenCalled();
   });
 
-  it("uses injected metadata writers only when their fields and values are present", () => {
+  it("delegates metadata and resolves generations only when retained", () => {
     const ports = sqliteQueuePorts(db);
-    const summary = vi.spyOn(ports.items, "setSummary").mockImplementation(() => {});
-    const evidence = vi.spyOn(ports.items, "setEvidenceRef").mockImplementation(() => {});
-    const mint = vi.spyOn(ports.items, "setMintingGeneration").mockImplementation(() => {});
-    const legacy = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: () => "generation" });
+    const resolve = vi.fn((name: string) => name === "alice@rig" ? "generation" : name === "empty@rig" ? "" : null);
+    const legacy = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: resolve });
     legacy["persistSummary"](mintQitemId("a"), "text");
     legacy["persistEvidenceRef"](mintQitemId("a"), "proof");
     legacy["persistMintingGeneration"](mintQitemId("a"), "alice@rig");
-    expect(summary).not.toHaveBeenCalled(); expect(evidence).not.toHaveBeenCalled(); expect(mint).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
     db.exec("ALTER TABLE queue_items ADD COLUMN summary TEXT; ALTER TABLE queue_items ADD COLUMN evidence_ref TEXT; ALTER TABLE queue_items ADD COLUMN minting_generation_uuid TEXT");
-    const resolve = vi.fn((name: string) => name === "alice@rig" ? "generation" : name === "empty@rig" ? "" : null);
-    const subject = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: resolve });
+    const current = sqliteQueuePorts(db);
+    const summary = vi.spyOn(current.items, "setSummary");
+    const evidence = vi.spyOn(current.items, "setEvidenceRef");
+    const mint = vi.spyOn(current.items, "setMintingGeneration");
+    const subject = new QueueRepository(db, bus, current, { resolveOccupantGeneration: resolve });
     subject["persistSummary"](mintQitemId("a"), null);
     subject["persistEvidenceRef"](mintQitemId("a"), null);
     subject["persistMintingGeneration"](mintQitemId("a"), "unknown@rig");
-    expect(summary).not.toHaveBeenCalled(); expect(evidence).not.toHaveBeenCalled(); expect(mint).not.toHaveBeenCalled();
+    expect(summary).not.toHaveBeenCalled(); expect(evidence).not.toHaveBeenCalled(); expect(mint).toHaveBeenCalledOnce();
+    expect(resolve).toHaveBeenCalledWith("unknown@rig");
     subject["persistSummary"](mintQitemId("a"), "");
     subject["persistEvidenceRef"](mintQitemId("a"), "proof");
     subject["persistMintingGeneration"](mintQitemId("a"), "alice@rig");
     expect(summary).toHaveBeenCalledWith(mintQitemId("a"), "");
     expect(evidence).toHaveBeenCalledWith(mintQitemId("a"), "proof");
-    expect(mint).toHaveBeenCalledWith(mintQitemId("a"), "generation");
+    expect(mint).toHaveBeenCalledWith(mintQitemId("a"), expect.any(Function));
     expect(resolve).toHaveBeenCalledWith("alice@rig");
     subject["persistEvidenceRef"](mintQitemId("a"), "");
     subject["persistMintingGeneration"](mintQitemId("a"), "empty@rig");
     expect(evidence).toHaveBeenLastCalledWith(mintQitemId("a"), "");
-    expect(mint).toHaveBeenLastCalledWith(mintQitemId("a"), "");
+    expect(mint).toHaveBeenLastCalledWith(mintQitemId("a"), expect.any(Function));
+    expect(resolve).toHaveBeenLastCalledWith("empty@rig");
   });
 
   it("rolls a handoff back when an injected metadata writer fails", async () => {
