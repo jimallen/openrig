@@ -419,7 +419,8 @@ export async function hydrateSnapshot(
 
   if (viewContext?.file) {
     const target = viewContext.file;
-    const [result, roots] = await Promise.all([client.forAction().readFile(target), safe<Awaited<ReturnType<DaemonClient["fileRoots"]>>>("file-roots", () => client.fileRoots())]);
+    const actionClient = client.forAction();
+    const [result, roots] = await Promise.all([actionClient.readFile(target), safe<Awaited<ReturnType<DaemonClient["fileRoots"]>>>("file-roots", () => actionClient.fileRoots())]);
     if (!("error" in result) && !result.resolvedPath) {
       const canonical = fileTargetForPath(result.absolutePath, roots?.roots ?? []);
       if (canonical?.root === target.root) result.resolvedPath = canonical.path;
@@ -500,16 +501,17 @@ export async function hydrateSnapshot(
   // Failures replace earlier values with an explicit unavailable state.
   if (viewContext?.section === "config") {
     let configError: string | undefined;
+    const actionClient = client.forAction();
     const passive = async <T>(label: string, read: () => Promise<unknown>): Promise<T | null> => {
       try { return await read() as T; } catch (error) { if (error instanceof DaemonRefusalError) throw error; readErrors.push(`${label}: unavailable`); return null; }
     };
     const [config, controlPlane, connections] = await Promise.all([
-      passive<ConfigRead>("CONFIG", () => client.forAction().configBrowser().catch(error => {
+      passive<ConfigRead>("CONFIG", () => actionClient.configBrowser().catch(error => {
         configError = error instanceof Error ? error.message : "Read failed; cause not identified.";
         throw error;
       })),
-      passive<ControlPlaneRead>("control plane", () => client.health()),
-      passive<ConnectionsRead>("Slack observation", () => client.connections()),
+      passive<ControlPlaneRead>("control plane", () => actionClient.health()),
+      passive<ConnectionsRead>("Slack observation", () => actionClient.connections()),
     ]);
     let daemonTarget = "unreported";
     try { daemonTarget = new URL(client.baseUrl).origin; } catch { /* no raw invalid target */ }

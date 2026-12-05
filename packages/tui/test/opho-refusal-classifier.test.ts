@@ -13,6 +13,16 @@ describe("TUI daemon refusal boundary", () => {
       method: "GET", route: "/api/rigs/summary", status: 403, error: "denied", whatToDo: null,
     });
   });
+  it("keeps a non-JSON failed response unguided", () => {
+    expect(refusalOf("GET", "/api/rigs/summary", 403, "not JSON")).toEqual({
+      method: "GET", route: "/api/rigs/summary", status: 403, error: "HTTP 403", whatToDo: null,
+    });
+  });
+  it("treats a blank hint as unguided on an HTTP failure", () => {
+    expect(refusalOf("GET", "/api/rigs/summary", 403, { error: "denied", what_to_do: "  " })).toEqual({
+      method: "GET", route: "/api/rigs/summary", status: 403, error: "denied", whatToDo: null,
+    });
+  });
   it.each([{}, { what_to_do: "   " }, "not JSON"])("does not classify a successful unguided response %#", body => {
     expect(refusalOf("GET", "/api/rigs/summary", 200, body)).toBeNull();
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState } from "../src/state.js";
@@ -55,5 +55,41 @@ describe("refusal guidance at hydration and display boundaries", () => {
     const rendered = await displayed(hydrateSnapshot(client, undefined, null, null, null, view));
     expect(calls).toContain(target);
     expect(rendered).toContain(hint);
+  });
+  it.each([
+    { section: "config", target: "/api/config" },
+    { section: "config", target: "/healthz" },
+    { section: "config", target: "/api/gateway/connections" },
+    { section: "file", target: "/api/files/read" },
+    { section: "file", target: "/api/files/roots" },
+  ] as const)("reports $target as an action during $section", async ({ section, target }) => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async (url) => {
+      const request = new URL(String(url));
+      if (request.pathname === target) return Response.json({ error: "outside_tailnet", what_to_do: hint }, { status: 403 });
+      if (request.pathname === "/api/config") return Response.json({ readOnly: true, entries: [], sources: [], exclusions: [] });
+      if (request.pathname === "/api/files/read") return Response.json({ content: "", absolutePath: "/fixture", mtime: "x", contentHash: "x", truncated: false });
+      if (request.pathname === "/api/files/roots") return Response.json({ roots: [] });
+      return Response.json([]);
+    } });
+    const view = createViewState({ instanceId: "opho" });
+    if (section === "file") view.dispatch({ type: "file-open", target: { root: "project", path: "README.md" } });
+    const state = section === "config" ? { ...view.get(), section: "config" as const } : view.get();
+    await displayed(hydrateSnapshot(client, undefined, null, null, null, state));
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action", whatToDo: hint }));
+  });
+  it.each([404, 500])("keeps an unguided optional HTTP %s as a read error", async status => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async (url) => {
+      const request = new URL(String(url));
+      if (request.pathname === "/api/gateway/connections") return Response.json({ error: "unavailable" }, { status });
+      return Response.json([]);
+    } });
+    const view = { ...createViewState({ instanceId: "opho" }).get(), section: "connections" as const };
+    const snapshot = await hydrateSnapshot(client, undefined, null, null, null, view);
+    expect(snapshot.readErrors.some(error => error.includes("connections") && error.includes(String(status)))).toBe(true);
+    expect(report).not.toHaveBeenCalled();
+    expect(snapshot.hydratedAt).toBeTruthy();
   });
 });
