@@ -1,6 +1,7 @@
 import { wrap } from "./refusal-hint-stored-fetch-helper.js";
 import type { DaemonClient } from "../../src/client.js";
 import { getDaemonUrl, type DaemonStatus } from "../../src/daemon-lifecycle.js";
+import { defaultDaemonUrl } from "../../../tui/src/daemon-client.js";
 // Static census fixture only: none of these callbacks is invoked by the test.
 export class FixtureClient {
   private readonly deferred: typeof fetch;
@@ -71,4 +72,10 @@ export function moduleDaemon(injected: typeof fetch, status: DaemonStatus) {
   const saved = injected;
   const daemonBase = getDaemonUrl(status);
   return saved(`${daemonBase}/api/module-route`);
+}
+
+export function tuiModuleDaemon(injected: typeof fetch) {
+  const saved = injected;
+  const daemonBase = defaultDaemonUrl([]);
+  return saved(`${daemonBase}/api/tui-module-route`);
 }

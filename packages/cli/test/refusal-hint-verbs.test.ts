@@ -934,12 +934,12 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const sites = daemonCalls(root, fixture).sites;
     const expected = ["field", "variable", "saved"];
     const counts = expected.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
-    const boundary = ["variableRoute", "routeHelper", "bridge", "inferred", "boundDaemon", "moduleDaemon"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    const boundary = ["variableRoute", "routeHelper", "bridge", "inferred", "boundDaemon", "moduleDaemon", "tuiModuleDaemon"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     boundary.push(sites.get("packages/cli/test/fixtures/refusal-hint-stored-fetch-helper.ts:wrap:fetch#stored") ?? 0);
     const unrelated = ["unrelated", "factory", "unrelatedApi", "absoluteLiteral", "externalTemplate"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     console.log(`owfo synthetic callback census: ${counts.reduce((sum, [, count]) => sum + Number(count), 0)} / ${expected.length} direct; ${boundary.reduce((sum, count) => sum + count, 0)} / ${boundary.length} route and boundary; ${unrelated.reduce((sum, count) => sum + count, 0)} / ${unrelated.length} unrelated or factory`);
     expect(counts).toEqual(expected.map((name) => [name, 1]));
-    expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     expect(unrelated).toEqual([0, 0, 0, 0, 0]);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
