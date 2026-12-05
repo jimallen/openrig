@@ -6,7 +6,7 @@ topics: [agent-runtime, runtime-control]
 domains: [engineering-advisor, operating-advisor]
 applies-when: |
   Need the runtime-adapter contract — how OpenRig launches and resumes a
-  Claude Code, Codex, Pi, Oh My Pi, stub or terminal harness inside an hc terminal, what
+  Claude Code, Codex, Pi, stub or terminal harness inside an hc terminal, what
   the five required adapter methods do, or how the daemon honestly assesses
   whether a harness actually resumed vs fresh-launched (the resume-honesty
   layer).
@@ -21,8 +21,8 @@ last-updated: 2026-10-08
 How OpenRig drives the agent harnesses. Pod-aware launches go through a
 `RuntimeAdapter`: five adapter classes implement one contract of five required
 methods. Legacy (non-pod-aware) restore resumes through separate resume
-adapters (`ClaudeResumeAdapter`, `CodexResumeAdapter`, `PiResumeAdapter` and
-`OmpResumeAdapter` in `packages/daemon/src/adapters/*-resume.ts`), which are not
+adapters (`ClaudeResumeAdapter`, `CodexResumeAdapter` and `PiResumeAdapter`
+in `packages/daemon/src/adapters/*-resume.ts`), which are not
 `RuntimeAdapter`s. A separate resume-honesty layer answers the question "did
 this harness *actually* resume, or did it silently fresh-launch?" truthfully
 rather than optimistically.
@@ -55,8 +55,7 @@ string (`runtime-adapter.ts:146`) and implements five required methods
 
 The interface also has two optional members: `claudeManagedLaunch` (`:145`)
 and `skillTargetPath?()` (`:150`), implemented by `PiRuntimeAdapter`
-(`pi-runtime-adapter.ts:118`) and overridden by `OmpRuntimeAdapter`
-(`omp-runtime-adapter.ts:12`).
+(`pi-runtime-adapter.ts:118`).
 
 Startup *action* execution (`slash_command` / `send_text`) is explicitly **not**
 part of this contract — the contract docstring (`runtime-adapter.ts:137–142`)
@@ -102,9 +101,8 @@ ends `attention_required`.
 `StubRuntimeAdapter` and `TerminalAdapter`. All live under
 `packages/daemon/src/adapters/` (Architecture Rule 1: **0** files there import
 Hono, `git grep -l 'from "hono' -- packages/daemon/src/adapters | wc -l`).
-`OmpRuntimeAdapter` (Oh My Pi) extends `PiRuntimeAdapter`, so the daemon wires
-**6** runtime keys — `claude-code`, `codex`, `pi`, `omp`, `stub`, `terminal`
-(`startup.ts:989`, and the same map at `:1259`;
+The daemon wires **5** runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal`
+(`omp` and `pda` are retired; `startup.ts:989`, and the same map at `:1259`;
 `grep 'adapters: {' packages/daemon/src/startup.ts | grep -o -E '"[a-z-]+": ' | wc -l`).
 
 ### Launch posture

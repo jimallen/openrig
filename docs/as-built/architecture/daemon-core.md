@@ -49,9 +49,8 @@ The footprint counts use non-test TypeScript files under each package's `src/`
 | MCP tools | **16**, all named `rig_*` | `grep -c 'server.tool(' packages/cli/src/mcp-server.ts` |
 | Runtime adapter classes | **5**: Claude Code, Codex, Pi, Stub, Terminal | `git grep -l 'implements RuntimeAdapter' packages/daemon/src \| wc -l` |
 
-`OmpRuntimeAdapter` (Oh My Pi) extends `PiRuntimeAdapter`, so the daemon wires
-five runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal` (`omp` and `pda` are retired)
-(`startup.ts:989`).
+The daemon wires **5** runtime keys — `claude-code`, `codex`, `pi`, `stub`, `terminal`
+(`omp` and `pda` are retired; `startup.ts:989`).
 
 ### The stack
 
@@ -77,7 +76,7 @@ Framework-free domain services (431 files under packages/daemon/src/domain)
       |
       +-- SQLite state (96 migrations)
       +-- tmux / resume adapters
-      +-- runtime adapters (Claude Code / Codex / Pi / Oh My Pi / Stub / Terminal)
+      +-- runtime adapters (Claude Code / Codex / Pi / Stub / Terminal)
       +-- rig environment services (compose adapter, service readiness, orchestrator)
       +-- transport / transcript / chat / ask layers
       +-- whoami identity service (including context usage)
@@ -206,9 +205,8 @@ there is an hc core (`startup.ts:3019`). In source order, it:
    `ComposeServicesAdapter` and `ServiceOrchestrator` (`:644`–`645`).
 4. Constructs `StartupOrchestrator` (`:776`) and the runtime adapters:
    `ClaudeCodeAdapter` (`:778`), `CodexRuntimeAdapter` (`:779`),
-   `PiRuntimeAdapter` (`:782`), `OmpRuntimeAdapter` (`:783`) and
-   `StubRuntimeAdapter` (`:788`); the terminal adapter is created inline in the
-   runtime adapter maps (`:989`, `:1259`).
+   `PiRuntimeAdapter` (`:782`) and `StubRuntimeAdapter` (`:788`); the terminal
+   adapter is created inline in the runtime adapter maps (`:989`, `:1259`).
 5. Constructs `PodRigInstantiator` (`:985`), `PodBundleSourceResolver` (`:1014`)
    and `BootstrapOrchestrator` (`:1016`).
 6. Constructs `ContextUsageStore` (`:1095`), `ResumeMetadataRefresher`
