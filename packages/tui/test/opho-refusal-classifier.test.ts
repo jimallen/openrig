@@ -63,4 +63,14 @@ describe("TUI daemon refusal boundary", () => {
     await expect(client.providerStatus()).resolves.toMatchObject({ status, error: "unavailable" });
     expect(report).not.toHaveBeenCalled();
   });
+  it("keeps an unguided optional rig-list failure from stopping later reads", async () => {
+    const report = vi.fn();
+    let calls = 0;
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report },
+      fetchImpl: () => { calls++; return Promise.resolve(calls === 1 ? Response.json({ error: "busy" }, { status: 503 }) : Response.json([])); } });
+    await expect(client.rigsSummary()).rejects.toThrow("busy");
+    await expect(client.ps()).resolves.toEqual([]);
+    expect(report).not.toHaveBeenCalled();
+    expect(calls).toBe(2);
+  });
 });

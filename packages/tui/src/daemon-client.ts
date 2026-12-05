@@ -190,7 +190,7 @@ export class DaemonClient {
     }
   }
 
-  private async get(route: string, fetchImpl = this.fetchImpl): Promise<unknown> {
+  private async get(route: string, fetchImpl = this.fetchImpl, required = false): Promise<unknown> {
     let res: Response;
     try {
       res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
@@ -200,7 +200,7 @@ export class DaemonClient {
       throw error;
     }
     const parsed: unknown = await res.json().catch((error: unknown) => { if (res.ok) throw error; return null; });
-    this.checkRefusal("GET", route, res.status, parsed, route === "/api/rigs/summary");
+    this.checkRefusal("GET", route, res.status, parsed, required);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
       throw new Error(`daemon read failed: GET ${route} → ${res.status}${detail}`);
@@ -376,8 +376,8 @@ export class DaemonClient {
   ps() {
     return this.get(`/api/ps`);
   }
-  rigsSummary() {
-    return this.get(`/api/rigs/summary`);
+  rigsSummary(options: { required?: boolean } = {}) {
+    return this.get(`/api/rigs/summary`, this.fetchImpl, options.required === true);
   }
   rigNodes(rigId: string) {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);

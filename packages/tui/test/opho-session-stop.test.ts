@@ -4,7 +4,7 @@ import { createTuiSessionStop, stopTuiSession } from "../src/session-stop.js";
 it("stops live work and restores the terminal before reporting a refusal and exiting", async () => {
   const events: string[] = [];
   await stopTuiSession({
-    live: { close: () => { events.push("live-close"); } },
+    stopLive: () => { events.push("live-close"); },
     stopDrawing: () => { events.push("drawing-close"); },
     restoreTerminal: () => { events.push("terminal-restore"); },
     closeSocket: () => { events.push("socket-close");  return Promise.resolve(); },
@@ -19,7 +19,7 @@ it("stops and reports once when two refusals arrive concurrently", async () => {
   const events: string[] = [];
   const stop = createTuiSessionStop({
     stopDrawing: () => { events.push("drawing"); },
-    live: { close: () => { events.push("live"); } },
+    stopLive: () => { events.push("live"); },
     restoreTerminal: () => { events.push("terminal"); },
     closeSocket: () => { events.push("socket");  return Promise.resolve(); },
     closeEvents: () => { events.push("events"); },

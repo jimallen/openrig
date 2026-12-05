@@ -38,6 +38,10 @@ export class StartupController {
     catch (error) {
       this.state.notice = error instanceof Error ? error.message : String(error);
       this.state.detail = this.state.notice;
+      if (error instanceof DaemonRefusalError && this.state.connection === "probing") {
+        this.state.connection = "unverified";
+        this.state.page = "unavailable";
+      }
       if (error instanceof StartupRequestError && (error.status === 401 || error.status === 403 || error.result.freshAllowed === false)) {
         this.state.freshBlocked = this.state.notice;
       }
@@ -61,7 +65,7 @@ export class StartupController {
       try {
         // Normal entry uses the selected target's authenticated read and its existing
         // deadline. The shorter recovery probe is not a prerequisite for reading work.
-        rigs = await this.deps.client.rigsSummary();
+        rigs = await this.deps.client.rigsSummary({ required: true });
         if (!Array.isArray(rigs) || rigs.some((r) => !r || typeof r.id !== "string" || typeof r.name !== "string")) throw new Error("The daemon did not return a usable rig list.");
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;

@@ -485,18 +485,18 @@ async function run(): Promise<void> {
     if (!["palette-open", "palette-close", "time-setting"].includes(action.type)) refreshFromActivity();
   }
 
-  const stopSession = createTuiSessionStop({
+  async function shutdown(exitCode = 0, hint?: string): Promise<void> {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const stopSession = createTuiSessionStop({
       stopDrawing: () => { process.stdout.off("resize", draw); if (motionTimer) clearTimeout(motionTimer); },
-      live,
+      stopLive: () => live?.close(),
       restoreTerminal: () => { unsubscribeCopyMode(); process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF); },
       closeSocket: () => socket.close(),
       closeEvents: () => changeEvents?.close(),
       writeHint: message => { process.stderr.write(`${message}\n`); },
       exit: code => process.exit(code),
-  });
-  async function shutdown(exitCode = 0, hint?: string): Promise<void> {
-    if (shuttingDown) return;
-    shuttingDown = true;
+    });
     await stopSession(exitCode, hint);
   }
   reportRefusal = refusal => {

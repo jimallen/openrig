@@ -1,7 +1,7 @@
 /** Effects owned by the TUI session, in shutdown order. */
 export interface SessionStopPorts {
   stopDrawing(): void;
-  live: { close(): void } | null;
+  stopLive(): void;
   restoreTerminal(): void;
   closeSocket(): Promise<void>;
   closeEvents(): void;
@@ -11,7 +11,7 @@ export interface SessionStopPorts {
 
 export async function stopTuiSession(ports: SessionStopPorts, code: number, hint?: string): Promise<void> {
   ports.stopDrawing();
-  ports.live?.close();
+  ports.stopLive();
   ports.restoreTerminal();
   await ports.closeSocket();
   ports.closeEvents();
