@@ -27,8 +27,9 @@ function constructionSites(className: string, declarationSuffix: string): { popu
       if (ts.isNewExpression(node)) {
         let symbol = checker.getSymbolAtLocation(node.expression);
         if (symbol && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = checker.getAliasedSymbol(symbol);
-        if (symbol?.declarations?.some((declaration) => ts.isClassDeclaration(declaration)
-          && declaration.name?.text === className && declaration.getSourceFile().fileName.endsWith(declarationSuffix))) {
+        const candidates = [symbol, checker.getTypeAtLocation(node.expression).getSymbol()];
+        if (candidates.some((candidate) => candidate?.declarations?.some((declaration) => ts.isClassDeclaration(declaration)
+          && declaration.name?.text === className && declaration.getSourceFile().fileName.endsWith(declarationSuffix)))) {
           paths.push(relative(sourceRoot, path).split("\\").join("/"));
         }
       }
@@ -76,6 +77,16 @@ describe("rig repository construction census", () => {
     const result = constructionSites("RigSpecSourceService", "/domain/rig-spec-source-service.ts");
     expect(result.population).toBeGreaterThanOrEqual(1336);
     expect(result.paths).toEqual(["adapters/sqlite-rig-source-composition.ts"]);
+  });
+
+  it.each([
+    ["NodeLauncher", "/domain/node-launcher.ts", "adapters/sqlite-lifecycle-a-composition.ts"],
+    ["StartupOrchestrator", "/domain/startup-orchestrator.ts", "adapters/sqlite-lifecycle-a-composition.ts"],
+    ["BootstrapOrchestrator", "/domain/bootstrap-orchestrator.ts", "adapters/sqlite-running-name-composition.ts"],
+  ])("constructs %s only in its lifecycle edge composition", (name, declaration, composer) => {
+    const result = constructionSites(name, declaration);
+    expect(result.population).toBeGreaterThanOrEqual(1353);
+    expect(result.paths).toEqual([composer]);
   });
 
   it("finds the composition and the existing SQLite records constructors", () => {
