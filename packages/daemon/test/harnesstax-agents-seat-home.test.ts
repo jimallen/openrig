@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -359,11 +360,11 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         "sess-legacy", nId, sName, "exited", "2026-12-04T00:00:00Z",
       );
 
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       // Destination stays null (legacy) — NOT seat_home!
       expect(rigRepo.getRigManagedBlockDestination(rId, "codex")).toBeNull();
       const sessionRecords = new SqliteSessionRecords(db);
-      const rigRecords = new SqliteRigRecords(db, rigRepo);
+      const rigRecords = new SqliteRigRecords(db, composedRigRepo);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const sessionRegistry = new SessionRegistry(db, sessionRecords);
       const snapshotCapture = new SnapshotCapture({
@@ -453,10 +454,10 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         "sess-64-b", nSymlink, sSymlink, "exited", "2026-12-04T00:00:00Z",
       );
 
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       rigRepo.setRigManagedBlockDestination(rId, "pi", "seat_home");
       const sessionRecords = new SqliteSessionRecords(db);
-      const rigRecords = new SqliteRigRecords(db, rigRepo);
+      const rigRecords = new SqliteRigRecords(db, composedRigRepo);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const sessionRegistry = new SessionRegistry(db, sessionRecords);
       const snapshotCapture = new SnapshotCapture({
