@@ -175,7 +175,8 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(calls[0]).toContain('includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1"');
   });
   it("startup.ts hands the OpenRig home and the step-advance hold to the workflow runtime", () => {
-    const calls = argumentTexts("startup.ts", "WorkflowRuntime");
+    // Since workspaces-pocg.9.52 startup composes the runtime at the adapter edge (composeWorkflowRuntime), which forwards these deps.
+    const calls = argumentTexts("startup.ts", "composeWorkflowRuntime");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("ambient: { openrigHome: process.env.OPENRIG_HOME");
     expect(calls[0]).toContain("txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0)");

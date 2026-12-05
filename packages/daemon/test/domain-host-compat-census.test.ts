@@ -272,7 +272,7 @@ describe("production sites hand the domain the instance's human registry (worksp
   const SITES: Array<{ file: string; call: RegExp; key: string; value: RegExp }> = [
     { file: "startup.ts", call: /new QueueRepository\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
-    { file: "startup.ts", call: /new WorkflowRuntime\(/g, key: "humanFallbackSeat",
+    { file: "startup.ts", call: /composeWorkflowRuntime\(/g, key: "humanFallbackSeat",
       value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
     // The stuck-exception ensurer is the second consumer of the same fallback seat (not a WorkflowRuntime construction, so the row above never saw it).
     { file: "startup.ts", call: /makeEnsureStuckExceptionItem\(\{/g, key: "humanFallbackSeat",

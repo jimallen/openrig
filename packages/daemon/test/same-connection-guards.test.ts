@@ -111,8 +111,6 @@ import { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
-import { WorkflowProjector } from "../src/domain/workflow-projector.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { createApp } from "../src/server.js";

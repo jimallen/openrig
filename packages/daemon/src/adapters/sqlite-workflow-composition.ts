@@ -37,5 +37,7 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   if (!deps.inventory.sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)");
   }
-  return new WorkflowRuntime({ ...runtimeDeps, rigDirectory: new SqliteWorkflowRigDirectory(db) });
+  // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
+  // this one construction, as composeBootstrapOrchestrator does.
+  return new WorkflowRuntime({ ...runtimeDeps, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db) });
 }

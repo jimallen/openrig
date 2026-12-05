@@ -112,6 +112,16 @@ describe("every production construction of a workspace-repository reader hands i
     expect(value).not.toBeNull();
     expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
   });
+  it("startup supplies the real repository to the workflow runtime composition (workspaces-pocg.9.52)", () => {
+    const sites = sitesOf("composeWorkflowRuntime", "call");
+    expect(sites).toHaveLength(1);
+    expect(sites[0]!.rel).toBe("startup.ts");
+    const options = optionsAt(sites[0]!, 0);
+    expect(options).not.toBeNull();
+    const value = propertyValue(options!, "workspaceRepository");
+    expect(value).not.toBeNull();
+    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+  });
   it.each(TAKERS)("%s: %i construction(s) in src, each handing a real repository", (name, constructions, how) => {
     const sites = sitesOf(name, "new");
     expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);

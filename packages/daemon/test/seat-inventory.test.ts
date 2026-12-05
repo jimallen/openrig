@@ -25,7 +25,6 @@ import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService } from "../src/domain/node-inventory.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
