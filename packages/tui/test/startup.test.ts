@@ -86,6 +86,13 @@ describe("TUI startup choices", () => {
     await f.controller.key("enter");
     expect(f.controller.state.freshBlocked).toContain("Connect first.");
   });
+  it("keeps a daemon's freshAllowed=false guard on a guided 200 refusal", async () => {
+    const f = fixture();
+    await chooseOperator(f);
+    f.response(async () => Response.json({ ok: false, error: "denied", what_to_do: "Connect first.", freshAllowed: false }));
+    await f.controller.key("enter");
+    expect(f.controller.state.freshBlocked).toContain("Connect first.");
+  });
   const stagedWarning = "Startup prompt still staged in worker@example; press Enter in that pane.";
   it.each([80, 140])("#736 wraps ordinary launch guidance at %s columns through layout and scroll", cols => {
     const view = createViewState({ instanceId: "test" });

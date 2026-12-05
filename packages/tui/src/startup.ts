@@ -41,7 +41,7 @@ export class StartupController {
       if (error instanceof StartupRequestError && (error.status === 401 || error.status === 403 || error.result.freshAllowed === false)) {
         this.state.freshBlocked = this.state.notice;
       }
-      if (error instanceof DaemonRefusalError && (error.refusal.status === 401 || error.refusal.status === 403)) {
+      if (error instanceof DaemonRefusalError && (error.refusal.status === 401 || error.refusal.status === 403 || error.freshAllowed === false)) {
         this.state.freshBlocked = this.state.notice;
       }
     } finally { this.state.busy = false; this.changed(); }

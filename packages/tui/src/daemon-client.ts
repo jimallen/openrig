@@ -144,7 +144,10 @@ export class DaemonClient {
       }
       this.refusalSink?.report({ ...refusal, origin: this.origin });
     }
-    if (refusal.whatToDo !== null || (required && this.origin === "ambient")) throw new DaemonRefusalError(refusal);
+    if (refusal.whatToDo !== null || (required && this.origin === "ambient")) {
+      const freshAllowed = body !== null && typeof body === "object" && "freshAllowed" in body && body.freshAllowed === false ? false : undefined;
+      throw new DaemonRefusalError(refusal, freshAllowed);
+    }
   }
 
   private get headers(): Record<string, string> {

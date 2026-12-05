@@ -13,7 +13,7 @@ export interface RefusalSink {
 }
 
 export class DaemonRefusalError extends Error {
-  constructor(readonly refusal: DaemonRefusal) {
+  constructor(readonly refusal: DaemonRefusal, readonly freshAllowed?: boolean) {
     super([refusal.error, ...(refusal.whatToDo ? [`what to do: ${refusal.whatToDo}`] : [])].join("\n"));
   }
 }
