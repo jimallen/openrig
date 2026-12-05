@@ -43,7 +43,7 @@ describe("TUI daemon refusal boundary", () => {
         ? Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 })
         : Response.json([]); } });
     await expect(client.forAction().launchNode("rig", "operator.agent")).rejects.toThrow("Connect first.");
-    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action", whatToDo: "Connect first." }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action", presentation: "caller", whatToDo: "Connect first." }));
     await expect(client.rigsSummary()).resolves.toEqual([]);
     expect(calls).toBe(2);
   });

@@ -42,6 +42,7 @@ beforeEach(() => {
   service = new TerminalService({ resolveProvider: name => name === "herdr" ? provider : null, viewsStore: { get: id => id === "fixture" ? saved : null, list: () => [saved] }, listRigNames: () => ["fixture"], listRigSeats: name => name === "fixture" ? [{ canonicalSessionName: mintSessionName("derived"), tmuxSession: mintSessionName("member-1"), attachmentType: "tmux", rigName: "fixture", logicalId: mintLogicalId("derived") }] : null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "http", transport: "http", url: "http://fixture" }) as any, hasSession: name => name !== "missing" && (alive || name !== "member-1") });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("terminalService" as never, service); await next(); });
+  app.get("/api/rigs/summary", c => c.json([]));
   app.route("/api/terminal", terminalRoutes());
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
     const u = new URL(String(url)); requests.push(`${init?.method ?? "GET"} ${u.pathname}`);

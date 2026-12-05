@@ -83,7 +83,7 @@ async function run(): Promise<void> {
   // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
-  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin }) => void = () => {};
+  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => {};
   const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => reportRefusal(refusal) });
   let startup: StartupController | null = null;
   let nativeAttached = false;
@@ -504,8 +504,7 @@ async function run(): Promise<void> {
     if (refusal.origin === "action") {
       // Startup owns its own notice. Other actions, including file/config
       // reads, can be swallowed by live refresh and need the session notice.
-      if (!startup?.state.open && (refusal.route.startsWith("/api/config") || refusal.route.startsWith("/api/files/") ||
-        refusal.route === "/healthz" || refusal.route === "/api/gateway/connections")) {
+      if (!startup?.state.open && refusal.presentation === "session") {
         view.dispatch({ type: "notice", message }); draw();
       }
       return;

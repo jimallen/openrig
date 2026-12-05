@@ -419,7 +419,7 @@ export async function hydrateSnapshot(
 
   if (viewContext?.file) {
     const target = viewContext.file;
-    const actionClient = client.forAction();
+    const actionClient = client.forAction("session");
     const [result, roots] = await Promise.all([actionClient.readFile(target), safe<Awaited<ReturnType<DaemonClient["fileRoots"]>>>("file-roots", () => actionClient.fileRoots())]);
     if (!("error" in result) && !result.resolvedPath) {
       const canonical = fileTargetForPath(result.absolutePath, roots?.roots ?? []);
@@ -501,7 +501,7 @@ export async function hydrateSnapshot(
   // Failures replace earlier values with an explicit unavailable state.
   if (viewContext?.section === "config") {
     let configError: string | undefined;
-    const actionClient = client.forAction();
+    const actionClient = client.forAction("session");
     const passive = async <T>(label: string, read: () => Promise<unknown>): Promise<T | null> => {
       try { return await read() as T; } catch (error) { if (error instanceof DaemonRefusalError) throw error; readErrors.push(`${label}: unavailable`); return null; }
     };

@@ -21,6 +21,7 @@ export interface DaemonClientOptions {
   headers?: Record<string, string> | ((method?: string) => Record<string, string>);
   refusalSink?: RefusalSink;
   origin?: RefusalOrigin;
+  presentation?: "caller" | "session";
   session?: { refusal?: DaemonRefusal; controller: AbortController };
 }
 
@@ -105,6 +106,7 @@ export class DaemonClient {
   private readonly headerSource: Record<string, string> | ((method?: string) => Record<string, string>);
   private readonly refusalSink?: RefusalSink;
   private readonly origin: RefusalOrigin;
+  private readonly presentation: "caller" | "session";
   private readonly session: { refusal?: DaemonRefusal; controller: AbortController };
 
   constructor(options: DaemonClientOptions = {}) {
@@ -123,18 +125,19 @@ export class DaemonClient {
     this.headerSource = options.headers ?? {};
     this.refusalSink = options.refusalSink;
     this.origin = options.origin ?? "ambient";
+    this.presentation = options.presentation ?? "caller";
   }
 
   forPage(page: PageRead, signal: AbortSignal): DaemonClient {
     const client = new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource,
-      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, session: this.session });
+      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, presentation: this.presentation, session: this.session });
     client.optionalFetchImpl = page.fetch(this.fetchImpl, signal, true);
     return client;
   }
 
-  forAction(): DaemonClient {
+  forAction(presentation: "caller" | "session" = "caller"): DaemonClient {
     return new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource, fetchImpl: this.fetchImpl,
-      refusalSink: this.refusalSink, origin: "action", session: this.session });
+      refusalSink: this.refusalSink, origin: "action", presentation, session: this.session });
   }
 
   private checkRefusal(method: string, route: string, status: number, body: unknown, required = false): void {
@@ -146,7 +149,7 @@ export class DaemonClient {
         this.session.refusal = refusal;
         this.session.controller.abort();
       }
-      this.refusalSink?.report({ ...refusal, origin: this.origin });
+      this.refusalSink?.report({ ...refusal, origin: this.origin, presentation: this.presentation });
     }
     if (refusal.whatToDo !== null || (required && this.origin === "ambient")) {
       const freshAllowed = body !== null && typeof body === "object" && "freshAllowed" in body && body.freshAllowed === false ? false : undefined;

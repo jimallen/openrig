@@ -9,7 +9,7 @@ export interface DaemonRefusal {
 
 export type RefusalOrigin = "ambient" | "action";
 export interface RefusalSink {
-  report(refusal: DaemonRefusal & { origin: RefusalOrigin }): void;
+  report(refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }): void;
 }
 
 export class DaemonRefusalError extends Error {

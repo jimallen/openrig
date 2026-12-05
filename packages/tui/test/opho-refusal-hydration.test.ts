@@ -77,7 +77,7 @@ describe("refusal guidance at hydration and display boundaries", () => {
     const state = section === "config" ? { ...view.get(), section: "config" as const } : view.get();
     await displayed(hydrateSnapshot(client, undefined, null, null, null, state));
     expect(report).toHaveBeenCalledOnce();
-    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action", whatToDo: hint }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action", presentation: "session", whatToDo: hint }));
   });
   it.each([404, 500])("keeps an unguided optional HTTP %s as a read error", async status => {
     const report = vi.fn();
