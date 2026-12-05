@@ -36,6 +36,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
@@ -612,7 +613,12 @@ const ROWS: Row[] = [
       const sessionTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
       return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
-    } },
+    } },  // workspaces-pocg.9.11: a seat-message lane and a queued-message reader on another connection from the outbox (route behaviour at base:
+  // create-app-message-lane-outbox-connection.test.ts).
+  { site: "server.ts", text: "createApp: seatMessages and outboxHandler must share the same db handle",
+    act: (db, other) => createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(other) }) },
+  { site: "server.ts", text: "createApp: queuedMessages and outboxHandler must share the same db handle",
+    act: (db, other) => createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db), seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(other) }) },
 ];
 
 /**

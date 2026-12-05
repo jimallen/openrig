@@ -705,6 +705,16 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.sessionTransport !== undefined && deps.outboxHandler !== undefined && !deps.sessionTransport.servesOutbox(deps.outboxHandler)) {
     throw new Error("createApp: sessionTransport and outboxHandler must share the same db handle");
   }
+  // workspaces-pocg.9.11: the transport and seat routes join one message across these ports (cancel-message finds the row through the outbox and closes it
+  // through the lane; the queued list reads the lane's open rows for the seat the send routes write), and all three are outbox_entries. A lane on another
+  // connection read a live message as gone (red rows at base: create-app-message-lane-outbox-connection.test.ts, 409 "not open" and an empty queued list).
+  // Asked of the ports, not read off a handle. Only a lane given in deps: the fallback above is built over the outbox's own connection. Either side absent stays absent.
+  if (deps.seatMessages !== undefined && deps.outboxHandler !== undefined && !deps.outboxHandler.isConnectionSharedBy(deps.seatMessages)) {
+    throw new Error("createApp: seatMessages and outboxHandler must share the same db handle");
+  }
+  if (deps.queuedMessages !== undefined && deps.outboxHandler !== undefined && !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages)) {
+    throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
+  }
   if (!deps.rigRepo.sharesConnectionWith(deps.sessionReconciler.db)) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }

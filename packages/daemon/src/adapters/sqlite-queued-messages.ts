@@ -30,6 +30,8 @@ interface Row {
 export class SqliteQueuedMessages implements QueuedMessageReader {
   constructor(private readonly db: Database.Database) {}
 
+  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
+
   openRowsFor(seat: string, limit: number): { rows: QueuedRow[]; total: number } {
     return this.db.transaction((): { rows: QueuedRow[]; total: number } => {
       const ids = openMessageIdsFor(this.db, [seat]);
