@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -44,6 +44,14 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
   const rows = () => Object.fromEntries(["queue_items", "queue_transitions", "queue_transition_wakes", "watchdog_jobs", "events"].map((table) => [
     table, db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
   ]));
+
+  it("only resolves generation identity when the store can retain it", async () => {
+    const resolveOccupantGeneration = vi.fn(() => "owned-generation");
+    const subject = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration });
+    const row = await subject.create({ sourceSession: "orch@rig", destinationSession: "worker@rig", body: "work", nudge: false });
+    subject.claim({ qitemId: row.qitemId, destinationSession: "worker@rig" });
+    expect(resolveOccupantGeneration.mock.calls).toEqual(schema === "current" ? [["orch@rig"], ["worker@rig"]] : []);
+  });
 
   it("clears a qitem blocker and returns liveness to the claimant while preserving the sibling park", async () => {
     const blocker = await create("gate@rig");

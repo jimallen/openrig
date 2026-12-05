@@ -26,6 +26,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 
 let db: Database.Database;
 let repo: QueueRepository;
@@ -58,6 +59,20 @@ describe("queue target_repo (PL-007)", () => {
       const item = await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "work", nudge: false });
       expect(isolated.recordHumanAnswer({ qitemId: item.qitemId, actorSession: "human-founder@external", questionId: "q", optionId: "a" }))
         .toEqual({ status: "not-applicable", reason: "schema" });
+    } finally { isolatedDb.close(); }
+  });
+  it.each(["intent", "questions", "reply"] as const)("refuses unsupported human %s without creating a row", async kind => {
+    const isolatedDb = createDb();
+    try {
+      migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
+      if (kind === "reply") isolatedDb.exec("ALTER TABLE queue_items ADD COLUMN human_intent TEXT; ALTER TABLE queue_items ADD COLUMN human_detail TEXT");
+      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const extra = kind === "intent" ? { humanIntent: "decision" as const }
+        : kind === "questions" ? { humanQuestions: [{ id: "q", question: "Choose", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] }
+          : { humanIntent: "update" as const, replyTo: qitemId("missing") };
+      await expect(isolated.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "work", nudge: false, ...extra }))
+        .rejects.toMatchObject({ code: kind === "questions" ? "invalid_human_questions" : "invalid_human_notification" });
+      expect(isolatedDb.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
     } finally { isolatedDb.close(); }
   });
   it("migration 038 adds target_repo column", () => {
