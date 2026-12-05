@@ -151,6 +151,16 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    `Typed to <seat>, still staged (not submitted)`, then the remedy, with no
    `Sent to` or `Verified` line; JSON `ok` is `false`; a fan-out row reads
    `staged, not consumed` and is never counted delivered.
+   A `rig send --host <http host> --verify` runs the same check on the remote
+   seat (workspaces-pna8): the capture and the guarded Enter go to the remote
+   daemon's `/api/transport/capture` and `submitOnly` `/api/transport/send`
+   through `runRemoteHttpOp`, behind the `PaneEffectTransport` port in
+   `send.ts`, and the result renders as above; in its JSON, `result.ok` and
+   `result.data.ok` are `false` when the effect is unresolved. A capture the
+   remote cannot answer leaves the effect unchecked (transport-level verdict
+   only). An Enter whose request may have reached the remote but got no answer
+   ends `submit-unconfirmed` (remedy `submit-unanswered`), never refused or
+   cleared.
 7. Honest result with reason on failure. Reasons missing from the send
    route's status map (among them the runtime-identity refusals) are returned
    with HTTP 500 (`routes/transport.ts:118`–`140`).

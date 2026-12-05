@@ -11,7 +11,7 @@ import { loadHostRegistry, resolveHost, hostDisplayTarget, type HttpHostEntry } 
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure, emitRemoteHttpFailure } from "../cross-host-cli-helpers.js";
 import { resolveCrossHostTarget } from "../cross-host-target.js";
-import { runRemoteHttpOp } from "../remote-host-ops.js";
+import { runRemoteHttpOp, type RemoteHostDeps } from "../remote-host-ops.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { resolveOperatorLabel, resolveRelayedShellOrigin, resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import { COMPOSER_PROMPT_CLASS } from "@openrig/daemon/composer-prompts";
@@ -651,7 +651,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       // return alone when --verify asked for consumption.
       let effect: EffectCheck | undefined;
       if (opts.verify && res.status < 400) {
-        effect = await classifyDeliveryEffect(client, session, stagedIdentityFor(payload, outboundText), waitForIdleMs, res.data["promptInteraction"], opts.dangerouslyInteract);
+        effect = await classifyDeliveryEffect(localPaneEffectTransport(client), session, stagedIdentityFor(payload, outboundText), waitForIdleMs, res.data["promptInteraction"], opts.dangerouslyInteract);
       }
 
       if (opts.json) {
@@ -698,29 +698,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         console.log(`Advisory: ${advisory}`);
       }
       if (opts.verify && effect) {
-        // S3 (OPR.0.5.4.6) — "sent" must mean CONSUMED, never merely typed. A
-        // positive staged residual overrides the transport's answer; absence of
-        // a residual proves nothing (a redrawn pane reads absent), so the
-        // transport's verdict stands unchanged in that case.
-        if (effect.checked && effect.state === "staged") {
-          // Only a cleared staged effect reaches here: an unresolved one returned above (b36y review N7).
-          console.log("Verified: no");
-          for (const line of effectHumanLines(effect, session)) console.log(line);
-        } else {
-          // Legacy line preserved verbatim (existing scripts grep `Verified:`);
-          // the Delivery line below carries the honest three-outcome vocabulary
-          // (OPR.99.0.6.3): `Verified: no` alone collapsed a landed-but-redraw-
-          // raced send into the same line as a miss.
-          const verified = res.data["verified"] as boolean | undefined;
-          console.log(`Verified: ${verified ? "yes" : "no"}`);
-          const outcome = res.data["outcome"] as string | undefined;
-          if (outcome === "delivered") {
-            console.log("Delivery: delivered (message landed; render confirmed)");
-          } else if (outcome === "rendered-unconfirmed") {
-            console.log(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${setOff(`rig capture ${shellWord(session)}`)})`);
-          }
-          for (const line of effectHumanLines(effect, session)) console.log(line);
-        }
+        for (const line of verifiedHumanLines(res.data, effect, session)) console.log(line);
       }
     });
 
@@ -736,7 +714,9 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
  */
 type EffectCheck =
   | {
-    checked: true; state: "staged"; remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused" | "submitted-unconfirmed";
+    checked: true; state: "staged";
+    /** workspaces-pna8: submit-unanswered is a guarded Enter that got no answer (it may have pressed Enter): unconfirmed, never refused. */
+    remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused" | "submitted-unconfirmed" | "submit-unanswered";
     detail?: string;
     /** workspaces-b36y: a refused recheck's own next step (the daemon body's what_to_do), shown with the unconfirmed verdict */
     whatToDo?: string;
@@ -767,8 +747,70 @@ function stagedIdentityFor(payload: string, expectedStagedText: string): StagedI
   };
 }
 
+/**
+ * workspaces-pna8: what the delivery-effect check needs from the host the pane lives on, in the check's own words: read
+ * the pane, and send the one guarded Enter for this send's staged text. The local daemon and an http host each answer it
+ * (the two adapters below), so a send to an http host runs the same check as a local one, over the endpoints both already
+ * serve (build-arch ruling, .workspaces/handoffs/workspaces-pna8.md).
+ */
+interface PaneEffectTransport {
+  capture(session: string, lines: number): Promise<PaneCapture>;
+  submitStaged(session: string, identity: StagedIdentity, waitForIdleMs?: number): Promise<GuardedEnter>;
+}
+
+/** A pane read. `readable` is the host's own success; `detail` names the failure when the body names none. */
+interface PaneCapture { readable: boolean; body: Record<string, unknown>; detail: string }
+
+/** The one guarded Enter. `unanswered`: no answer came back, so the Enter may have been pressed. */
+type GuardedEnter = { kind: "accepted" } | { kind: "refused"; detail: string } | { kind: "unanswered"; detail: string };
+
+function guardedEnterBody(session: string, identity: StagedIdentity): Record<string, unknown> {
+  return { session, submitOnly: true, expectedStagedText: identity.expectedStagedText, expectedStagedLineCount: identity.expectedLines };
+}
+
+function bodyOf(data: unknown): Record<string, unknown> {
+  return typeof data === "object" && data !== null && !Array.isArray(data) ? data as Record<string, unknown> : {};
+}
+
+/** This host's daemon, as before pna8. A guarded Enter whose request throws still throws to the caller. */
+function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
+  return {
+    async capture(session, lines) {
+      try {
+        const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines });
+        return { readable: cap.status === 200, body: bodyOf(cap.data), detail: `capture HTTP ${cap.status}` };
+      } catch (err) {
+        return { readable: false, body: {}, detail: (err as Error).message };
+      }
+    },
+    async submitStaged(session, identity, waitForIdleMs) {
+      const enter = await client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs));
+      return enter.status >= 400
+        ? { kind: "refused", detail: (bodyOf(enter.data)["error"] as string | undefined) ?? `HTTP ${enter.status}` }
+        : { kind: "accepted" };
+    },
+  };
+}
+
+/** An http host's daemon, through the same route `rig capture --host` and the send itself use. A capture with no
+ *  answer is unreadable; an Enter whose request may have reached the remote is unanswered, never refused. */
+function httpHostPaneEffectTransport(hostId: string, deps: RemoteHostDeps): PaneEffectTransport {
+  return {
+    async capture(session, lines) {
+      const r = await runRemoteHttpOp(hostId, "POST", "/api/transport/capture", { session, lines }, deps, {});
+      return { readable: r.ok, body: bodyOf(r.data), detail: r.ok ? `capture on ${hostId}: no pane in the answer` : `capture on ${hostId}: ${r.error ?? r.failedStep}` };
+    },
+    async submitStaged(session, identity, waitForIdleMs) {
+      const r = await runRemoteHttpOp(hostId, "POST", "/api/transport/send", guardedEnterBody(session, identity), deps, { timeoutMs: transportSendBudgetMs(waitForIdleMs) });
+      if (r.ok) return { kind: "accepted" };
+      const detail = (bodyOf(r.data)["error"] as string | undefined) ?? r.error ?? r.failedStep;
+      return r.outcomeUnknown === true ? { kind: "unanswered", detail } : { kind: "refused", detail };
+    },
+  };
+}
+
 async function classifyDeliveryEffect(
-  client: DaemonClient,
+  transport: PaneEffectTransport,
   session: string,
   identity: StagedIdentity,
   waitForIdleMs?: number,
@@ -784,19 +826,13 @@ async function classifyDeliveryEffect(
       ? promptInteraction : "not reported by the daemon";
     return { checked: false, why: `explicit interaction (${disposition}); consumption unverified; no automatic submit retry` };
   }
-  const probe = await detectStagedAtPrompt(client, session, identity);
+  const probe = await detectStagedAtPrompt(transport, session, identity);
   if (probe.state === "unchecked") return { checked: false, why: probe.why, ...(probe.whatToDo ? { whatToDo: probe.whatToDo } : {}) };
   if (probe.state === "not-staged") return { checked: true, state: "no-staged-residual" };
-  const enter = await client.post<Record<string, unknown>>("/api/transport/send", {
-    session,
-    submitOnly: true,
-    expectedStagedText: identity.expectedStagedText,
-    expectedStagedLineCount: identity.expectedLines,
-  }, transportRequestOptions(waitForIdleMs));
-  if (enter.status >= 400) {
-    return { checked: true, state: "staged", remedy: "submit-refused", detail: (enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}` };
-  }
-  const recheck = await detectStagedAtPrompt(client, session, identity);
+  const enter = await transport.submitStaged(session, identity, waitForIdleMs);
+  if (enter.kind === "refused") return { checked: true, state: "staged", remedy: "submit-refused", detail: enter.detail };
+  if (enter.kind === "unanswered") return { checked: true, state: "staged", remedy: "submit-unanswered", detail: enter.detail };
+  const recheck = await detectStagedAtPrompt(transport, session, identity);
   if (recheck.state === "staged") return { checked: true, state: "staged", remedy: "submitted-still-staged" };
   // workspaces-b36y: a recheck that could not read the pane (refused, or no readable pane) proves nothing about
   // whether the Enter consumed the text, so the delivery is unconfirmed, never cleared.
@@ -818,7 +854,7 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
     return [`Note: the pane-effect check could not run (${effect.why}); the verdict above is transport-level only.`];
   }
   if (effect.state === "no-staged-residual") return [];
-  if (effect.remedy === "submitted-unconfirmed") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session);
+  if (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session);
   // workspaces-b36y review N7: a send left at the prompt says so in its first line, never "Sent to"; a cleared one keeps the
   // Delivery line its Remedy explains.
   const out = [effect.remedy === "submitted-cleared"
@@ -834,12 +870,34 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
   return out;
 }
 
+/**
+ * The `--verify` lines after "Sent to", shared by the local and the http host send (workspaces-pna8). S3 (OPR.0.5.4.6):
+ * "sent" must mean CONSUMED, never merely typed. A positive staged residual overrides the transport's answer; absence of a
+ * residual proves nothing (a redrawn pane reads absent), so the transport's verdict stands unchanged in that case.
+ */
+function verifiedHumanLines(data: Record<string, unknown>, effect: EffectCheck, session: string): string[] {
+  // Only a cleared staged effect reaches here: an unresolved one returned before "Sent to" (b36y review N7).
+  if (effect.checked && effect.state === "staged") return ["Verified: no", ...effectHumanLines(effect, session)];
+  // Legacy line preserved verbatim (existing scripts grep `Verified:`); the Delivery line below carries the honest
+  // three-outcome vocabulary (OPR.99.0.6.3): `Verified: no` alone collapsed a landed-but-redraw-raced send into the same
+  // line as a miss.
+  const out = [`Verified: ${data["verified"] ? "yes" : "no"}`];
+  if (data["outcome"] === "delivered") {
+    out.push("Delivery: delivered (message landed; render confirmed)");
+  } else if (data["outcome"] === "rendered-unconfirmed") {
+    out.push(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${setOff(`rig capture ${shellWord(session)}`)})`);
+  }
+  return [...out, ...effectHumanLines(effect, session)];
+}
+
 /** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines: what happened
  *  (typed, one Enter sent), what is unknown (whether it left the prompt), and not to resend; then the refusal's hint, if it gave one. */
 function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string): string[] {
   const hint = refusalHintLine({ what_to_do: effect.whatToDo });
-  const reason = hint === null ? "the recheck could not read the pane" : "the recheck capture was refused";
-  return [`${head} — the text was typed and one guarded Enter sent, but ${reason} (${effect.detail ?? "no reason given"}); `
+  const unknownBecause = effect.remedy === "submit-unanswered"
+    ? `no answer came back for the Enter (${effect.detail ?? "no reason given"})`
+    : `${hint === null ? "the recheck could not read the pane" : "the recheck capture was refused"} (${effect.detail ?? "no reason given"})`;
+  return [`${head} — the text was typed and one guarded Enter sent, but ${unknownBecause}; `
     + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`,
   ...(hint === null ? [] : [hint])];
 }
@@ -847,7 +905,8 @@ function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, hea
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
 function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" | "capture-unconfirmed" | "capture-refused" {
   if (effect && !effect.checked) return effect.whatToDo ? "capture-refused" : "capture-unconfirmed";
-  return effect && effect.checked && effect.state === "staged" && effect.remedy === "submitted-unconfirmed" ? "submit-unconfirmed" : "staged-not-consumed";
+  return effect && effect.checked && effect.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
+    ? "submit-unconfirmed" : "staged-not-consumed";
 }
 
 /** True when a staged detection did not end consumed — a non-silent failure. */
@@ -865,24 +924,19 @@ function effectUnresolved(effect: EffectCheck | undefined): boolean {
  * a consumption proof.
  */
 async function detectStagedAtPrompt(
-  client: DaemonClient,
+  transport: PaneEffectTransport,
   session: string,
   identity: StagedIdentity,
 ): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string; whatToDo?: string }> {
-  let cap: { status: number; data: Record<string, unknown> };
-  try {
-    cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session, lines: 50 });
-  } catch (err) {
-    return { state: "unchecked", why: (err as Error).message };
-  }
-  const pane = cap.data?.["content"] as string | undefined;
+  const cap = await transport.capture(session, 50);
+  const pane = cap.body["content"] as string | undefined;
   // workspaces-b36y review F1: a body carrying what_to_do is a refusal at any status, so it is read before the pane: a guided
   // 200 with a cleared-looking pane proves nothing. refusalHintLine is the shared shape test ("what to do: <text>").
-  const hint = refusalHintLine(cap.data);
-  if (hint !== null || cap.status !== 200 || typeof pane !== "string") {
+  const hint = refusalHintLine(cap.body);
+  if (hint !== null || !cap.readable || typeof pane !== "string") {
     return {
       state: "unchecked",
-      why: (cap.data?.["error"] as string | undefined) ?? `capture HTTP ${cap.status}`,
+      why: (cap.body["error"] as string | undefined) ?? cap.detail,
       ...(hint !== null ? { whatToDo: hint.slice("what to do: ".length) } : {}),
     };
   }
@@ -1122,7 +1176,8 @@ async function sendThroughLocalDaemon(
  * sender verbatim — honest provenance; unknown on the remote it degrades to
  * the shipped non-blocking advisory, never a refusal. `--verify` prints the
  * REMOTE route's verified/outcome verbatim (remote-authoritative, never
- * locally synthesized). Deadline: transportSendBudgetMs(), plus waitForIdleMs
+ * locally synthesized), then runs the pane-effect check on the remote seat
+ * through the same route (workspaces-pna8), exactly as a local send does. Deadline: transportSendBudgetMs(), plus waitForIdleMs
  * when --wait-for-idle. A send that may have arrived reads as unconfirmed.
  *
  * Auth posture (workspaces-06u5, Jim 2026-12-03: "Trust the tailnet"):
@@ -1182,21 +1237,29 @@ async function runHttpHostSend(
     consequence: "Delivery UNCONFIRMED — the remote daemon may have received and delivered the message.",
     action: `Check the target before any resend: ${setOff(`rig capture ${shellWord(session)} --host ${shellWord(host.id)}`)}. A resend without checking risks a duplicate.`,
   };
+  const data = (result.data ?? {}) as Record<string, unknown>;
+
+  // workspaces-pna8: the pane-effect check runs on the remote seat, on the local path's gate (a delivered --verify send,
+  // not one the remote retained), BEFORE any output, so the human and JSON encoders render the same effect truth.
+  let effect: EffectCheck | undefined;
+  if (opts.verify && result.ok && data["outcome"] !== "retained") {
+    effect = await classifyDeliveryEffect(httpHostPaneEffectTransport(host.id, deps), session, stagedIdentityFor(text, outboundText), waitForIdleMs, data["promptInteraction"], opts.dangerouslyInteract);
+  }
+  const unresolved = effectUnresolved(effect);
 
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
-      result: shown,
+      // ONE verdict (round-2 F1): an unresolved effect makes no success claim in any field the remote's answer carries.
+      result: unresolved ? { ...shown, ok: false, data: { ...data, ok: false, verified: false, outcome: unresolvedOutcome(effect) } } : shown,
       ...(urgencyUnconfirmed ? { urgency_warning: URGENCY_UNCONFIRMED } : {}),
       ...(unconfirmed ? { error: { fact: result.error, ...unconfirmedGuidance } } : {}),
-      // S3 wave-1 fix (r2 F2): the origin host cannot run the pane-effect
-      // check on a remote seat — say so, never imply effect verification.
-      ...(opts.verify ? { effectCheck: { checked: false, why: "cross-host http — the pane-effect check does not run cross-host" } } : {}),
+      ...(effect ? { effectCheck: effect } : {}),
       ...(!result.ok && hint ? { hint } : {}),
       ...(atMostOnce ? { guarantee: "at_most_once", guaranteeReason: atMostOnce } : {}),
       ...(binding ? { binding } : {}),
     }));
-    if (!result.ok) process.exitCode = 1;
+    if (!result.ok || unresolved) process.exitCode = 1;
     return;
   }
 
@@ -1213,30 +1276,27 @@ async function runHttpHostSend(
 
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
   if (urgencyUnconfirmed) console.error(URGENCY_UNCONFIRMED);
-  const data = (result.data ?? {}) as Record<string, unknown>;
   if (data["outcome"] === "retained") {
     console.log(`${data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${String(data["messageId"] ?? "")}).` : `Retained for ${session}; not delivered.`} ${data["warning"] ?? ""}`);
     return;
   }
-  console.log(`Sent to ${session}`);
   const advisory = data["warning"] as string | undefined;
+  // workspaces-pna8, as the local send (b36y review F2 and N7): a send that did not end consumed is no success: its own
+  // first line, never "Sent to".
+  if (effect && unresolved) {
+    for (const line of effectHumanLines(effect, session)) console.log(line);
+    if (advisory) console.log(`Advisory: ${advisory}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Sent to ${session}`);
   if (advisory) {
     console.log(`Advisory: ${advisory}`);
   }
-  if (opts.verify) {
-    // The REMOTE route's verdict, verbatim — mirrors the local render so
-    // scripts grepping `Verified:` behave identically across hosts.
-    const verified = data["verified"] as boolean | undefined;
-    console.log(`Verified: ${verified ? "yes" : "no"}`);
-    const outcome = data["outcome"] as string | undefined;
-    if (outcome === "delivered") {
-      console.log("Delivery: delivered (message landed; render confirmed)");
-    } else if (outcome === "rendered-unconfirmed") {
-      console.log(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${setOff(`rig capture ${shellWord(session)}`)})`);
-    }
-    // S3 wave-1 fix (r2 F2): honest cross-host limit — the verdict above is
-    // the REMOTE transport's; the pane-effect check does not run cross-host.
-    console.log("Effect: UNCHECKED — the pane-effect check does not run cross-host; the verdict above is transport-level only.");
+  // The REMOTE route's verdict, verbatim, then the effect: the local render, so scripts grepping `Verified:` behave
+  // identically across hosts.
+  if (opts.verify && effect) {
+    for (const line of verifiedHumanLines(data, effect, session)) console.log(line);
   }
 }
 
@@ -1325,7 +1385,7 @@ async function runFanOutSend(params: {
     for (const r of okRecipients) {
       const effect: EffectCheck = stoppedAfterRefusal
         ? { checked: false, why: "a prior pane capture was refused", stoppedAfterRefusal: true }
-        : await classifyDeliveryEffect(client, r.sessionName, stagedIdentityFor(message, message), undefined, r.promptInteraction, opts.dangerouslyInteract);
+        : await classifyDeliveryEffect(localPaneEffectTransport(client), r.sessionName, stagedIdentityFor(message, message), undefined, r.promptInteraction, opts.dangerouslyInteract);
       effects.push({ sessionName: r.sessionName, effect });
       if ("whatToDo" in effect && effect.whatToDo) stoppedAfterRefusal = true;
     }

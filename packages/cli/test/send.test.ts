@@ -842,7 +842,8 @@ describe("Send CLI", () => {
     it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
       await send(w.deps, "--urgent", ...extra);
-      expect(w.far().map((p) => [p.path, p.body["urgent"]])).toEqual([["/api/transport/send", true]]);
+      // workspaces-pna8: with --verify the far daemon also answers the effect check's capture, which carries no message.
+      expect(w.far().filter((p) => p.path !== "/api/transport/capture").map((p) => [p.path, p.body["urgent"]])).toEqual([["/api/transport/send", true]]);
     });
     it("45hp (control): the far daemon's own route carries no urgency for a routine send", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
@@ -958,7 +959,8 @@ describe("Send CLI", () => {
       const w = wired(() => { throw new Error("no local post"); });
       await send(w.deps, ...flags);
       expect(w.near()).toEqual([]);
-      expect(w.far().length).toBe(1);
+      // workspaces-pna8: --verify adds the effect check's capture on the far daemon; the message itself is posted once.
+      expect(w.far().filter((p) => p.path === "/api/transport/send").length).toBe(1);
     });
   });
 

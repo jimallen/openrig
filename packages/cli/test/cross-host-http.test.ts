@@ -281,18 +281,18 @@ describe("send --host (http branch)", () => {
     });
   });
 
-  // S3 wave-1 fix round 1 (r2 F2): the http cross-host leg cannot run the
-  // pane-effect check from the origin host — with --verify it must say so
-  // honestly instead of echoing the remote transport verdict as if verified.
-  it("http host + --verify: reports the effect check as UNCHECKED (transport-level verdict only), never a silent effect claim", async () => {
+  // S3 wave-1 fix round 1 (r2 F2), workspaces-pna8: with --verify the pane-effect check runs on the remote seat through
+  // the same route; a remote whose capture answer carries no pane leaves the effect unchecked and says so, never a silent
+  // effect claim. (send-http-host-effect.test.ts has the staged, cleared, refused and unconfirmed rows.)
+  it("http host + --verify: the effect check runs on the remote; an answer with no pane is unchecked (transport-level verdict only)", async () => {
     const h = mockClient(() => ({ status: 200, data: { ok: true, verified: true, outcome: "delivered" } }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
 
     const out = captured.stdoutLines.join("\n");
     expect(out).toContain("Verified: yes"); // the remote transport verdict, still rendered
-    expect(out).toMatch(/unchecked/i); // and honestly labeled as effect-unchecked
-    expect(out).toMatch(/transport-level only|not verifiable from this host|does not run cross-host/i);
+    expect(out).toContain("Note: the pane-effect check could not run (capture on vps-b: no pane in the answer); the verdict above is transport-level only.");
+    expect(h.calls.map((c) => [c.url, c.path])).toEqual([["http://vps-b:7433", "/api/transport/send"], ["http://vps-b:7433", "/api/transport/capture"]]);
   });
 
   it("--raw skips the envelope: exact text passthrough", async () => {
