@@ -1558,7 +1558,7 @@
       "verdict": "non-200 inventory response becomes HTTP status error; refusal body discarded",
       "evidence": "packages/cli/src/worktree-seat-inventory.ts:26-31,49",
       "classification": "hint lost",
-      "follow_up_surface": "shared-cli"
+      "resolution": "workspaces-yrq3 group 6: retain inventory refusal guidance in owner-unreadable GC reports"
     },
     {
       "file": "packages/cli/src/mcp-server.ts",

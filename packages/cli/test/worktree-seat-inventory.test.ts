@@ -26,6 +26,10 @@ describe("GC seat inventory adapter", () => {
     const { inventory } = fixture({ request: () => Promise.resolve(response) });
     expect((await inventory.read()).ok).toBe(false);
   });
+  it("keeps the existing status-only error when no guidance is present", async () => {
+    const { inventory } = fixture({ request: () => Promise.resolve({ status: 403, data: { error: "unavailable" } }) });
+    expect(await inventory.read()).toEqual({ ok: false, error: "seat inventory unavailable (HTTP 403)" });
+  });
   it("fails closed when the daemon request throws", async () => {
     const { inventory } = fixture({ request: () => Promise.reject(new Error("offline")) });
     expect(await inventory.read()).toEqual({ ok: false, error: "offline" });

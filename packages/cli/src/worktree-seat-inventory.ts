@@ -2,6 +2,7 @@ import { networkInterfaces } from "node:os";
 import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import type { Read } from "@openrig/daemon/worktree-removal";
 import { DaemonClient, localDaemonUrl } from "./client.js";
+import { refusalHintLine } from "./daemon-refusal.js";
 
 export interface WorktreeSeatInventory {
   read(): Promise<Read<{ sessions: readonly string[]; nodeIds: readonly string[] }>>;
@@ -28,7 +29,9 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
         }
         const response = await deps.request(url.origin);
         if (response.status !== 200 || typeof response.data !== "object" || response.data === null || Array.isArray(response.data)) {
-          return { ok: false, error: `seat inventory unavailable (HTTP ${response.status})` };
+          const hint = refusalHintLine(response.data);
+          const error = `seat inventory unavailable (HTTP ${response.status})`;
+          return { ok: false, error: hint === null ? error : `${error}\n${hint}` };
         }
         const data = response.data as Record<string, unknown>;
         if (!Array.isArray(data.sessions) || !data.sessions.every((x: unknown) => typeof x === "string")

@@ -446,6 +446,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "packages/cli/src/commands/queue.ts:873:queueCommand:resolveContextRef",
       "packages/cli/src/daemon-lifecycle.ts:1444:waitForKernelReady:homeFetch",
       "packages/cli/src/fresh-seat-accept.ts:42:launchAcceptedFreshSeats:post",
+      "packages/cli/src/worktree-seat-inventory.ts:49:<module>:get",
       `${rig}:48:rigCommand:get`, `${rig}:58:rigCommand:getText`,
       `${seat}:562:seatCommand:get`, `${seat}:608:seatCommand:runSeatHandover`, `${seat}:654:seatCommand:post`,
       `${seat}:746:runLifecycleVerb:post`, `${seat}:750:runLifecycleVerb:post`, `${seat}:751:runLifecycleVerb:post`,

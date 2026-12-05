@@ -21,7 +21,7 @@ import * as path from "node:path";
 import type { Command } from "commander";
 import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
-import type { WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
+import { worktreeSeatInventory, type WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
 
 vi.mock("../../daemon/src/adapters/host-process-cwds.js", () => ({ hostProcessCwds: () => () => Promise.resolve({ ok: true, cwds: [] }) }));
 
@@ -591,6 +591,37 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       vi.unstubAllEnvs();
     }
   }, 60_000);
+
+  it.each((["initial", "recheck"] as const).flatMap((phase) => [false, true].map((json) => ({ phase, json }))))("keeps and reports a hinted $phase inventory refusal when json=$json", async ({ phase, json }) => {
+    const f = makeFixture();
+    const tree = f.add(`refusal-${phase}-${json}`);
+    f.age(tree);
+    const hint = "Resolve the owner inventory peer trust.";
+    let reads = 0;
+    const inventory = worktreeSeatInventory({
+      recordedUrl: () => "http://127.0.0.1:1",
+      localAddresses: () => [],
+      request: () => {
+        reads += 1;
+        return Promise.resolve(phase === "recheck" && reads === 1
+          ? { status: 200, data: { sessions: [], nodeIds: [] } }
+          : { status: 403, data: { error: "outside_tailnet", message: "Denied", what_to_do: hint } });
+      },
+    });
+    const args = ["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", ...(json ? ["--json"] : [])];
+    const result = await gc(args, inventory);
+    expect(reads).toBe(phase === "initial" ? 1 : 2);
+    expect(fs.existsSync(tree)).toBe(true);
+    if (json) {
+      const verdict = verdictOf(result.report, tree);
+      expect(verdict?.outcome).toBe("kept");
+      expect(codes(verdict)).toContain("owner-unreadable");
+      expect(verdict?.reasons.find((reason) => reason.code === "owner-unreadable")?.detail).toContain(hint);
+    } else {
+      expect(result.out).toContain("owner-unreadable");
+      expect(result.out).toContain(hint);
+    }
+  });
 
   it("keeps a private tree when its owner returns after the first check", async () => {
     const f = makeFixture();
