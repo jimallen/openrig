@@ -98,15 +98,25 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       const slowStart = join(s.dir, "slow-start.mjs");
-      writeFileSync(slowStart, "await new Promise((resolve) => setTimeout(resolve, 4000));\n");
+      const release = join(s.dir, "release-runner");
+      writeFileSync(slowStart, `import { existsSync } from "node:fs";
+const deadline = Date.now() + 120_000;
+while (!existsSync(${JSON.stringify(release)})) { if (Date.now() >= deadline) throw new Error("runner release timed out"); await new Promise(resolve => setTimeout(resolve, 25)); }
+`);
       daemon(s); await hopSaw(s, "booted");
       await core.client.call("terminal.send", { terminal: s.address,
         text: `cd ${resolve(here, "..")} && exec env PATH=${pi.bin}:$PATH node --import tsx --import ${pathToFileURL(slowStart).href} ${RUNNER} --session-name ${s.name} --state-root ${root} --cwd ${s.dir} --launch-id l2 --no-approve --model openrouter/fixture`, force: true });
-      await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground?.name, (n) => n === "node", "the runner in the foreground", 10_000);
-      expect(await screen(s)).not.toContain("[pi-runner] READY");
-      const res = http(s, "/api/transport/send", { session: s.name, text: "hello via transport" });
-      expect(res.status, res.text).toBe(200);
-      expect(JSON.parse(res.text), res.text).toMatchObject({ reason: "handed_to_pump" });
+      try {
+        await until(async () => (await core.client.call<{ foreground?: { argv: string[] } | null }>("terminal.get", { terminal: s.address })).foreground?.argv,
+          (argv) => !!argv && argv.includes(RUNNER) && argv.includes("--session-name") && argv[argv.indexOf("--session-name") + 1] === s.name
+            && argv.includes("--launch-id") && argv[argv.indexOf("--launch-id") + 1] === "l2", "the runner in the foreground", 10_000);
+        expect(await screen(s)).not.toContain("[pi-runner] READY");
+        const res = http(s, "/api/transport/send", { session: s.name, text: "hello via transport" });
+        expect(res.status, res.text).toBe(200);
+        expect(JSON.parse(res.text), res.text).toMatchObject({ reason: "handed_to_pump" });
+      } finally {
+        writeFileSync(release, "release\n");
+      }
       await until(() => screen(s), (t) => t.includes("[pi-runner] READY"), "the runner up", 30_000);
       expect(readdirSync(s.dir).filter((entry) => entry.startsWith("tsx-")), "transport runner leaves the shared cache alone").toEqual([]);
       const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);

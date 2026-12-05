@@ -2,13 +2,14 @@
 // (startup.ts). A real daemon on an in-memory database, one rig whose seat works in a temp repo with a dirty worktree: one sweep files one
 // notice into the real queue, and a seat launch on the real event bus reaches the sweep as a request for that rig.
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
 import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -46,8 +47,18 @@ describe("worktree sweep wiring (startup.ts)", () => {
       deps.rigRepo.addNode(rig.id, logicalId("build.remaining"), { cwd: repoDir });
       const gitDir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir").trim();
       if (marked) writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
-      child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: "ignore" });
-      await new Promise<void>((resolve, reject) => { child!.once("spawn", resolve); child!.once("error", reject); });
+      child = spawn(process.execPath, ["-e", "process.stdout.write(require('node:fs').readFileSync('/proc/self/comm', 'utf8')); setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: ["ignore", "pipe", "ignore"] });
+      let childCommand = "";
+      child.stdout!.setEncoding("utf8");
+      child.stdout!.on("data", (text: string) => { childCommand += text; });
+      const ready = waitBound(3_000);
+      while (!childCommand.includes("\n")) {
+        if (child.exitCode !== null || child.signalCode !== null || ready.expired()) throw waitTimedOut("child did not report its process name", ready);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      childCommand = childCommand.trim();
+      expect(childCommand).not.toBe("");
+      expect(readFileSync(`/proc/${child.pid}/cmdline`, "utf8")).toContain("fixture-not-a-secret");
       const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error);
@@ -56,7 +67,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
       expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${process.pid}`);
       expect(swept.rendered?.body).toContain(`cwd ${escapeSweepField(tree)}`);
-      expect(swept.rendered?.body).toContain(`command ${path.basename(process.execPath)};`);
+      expect(swept.rendered?.body).toContain(`command ${escapeSweepField(childCommand)};`);
       expect(swept.rendered?.body).not.toContain("fixture-not-a-secret");
       expect(result.warnings?.join("\n")).not.toContain("fixture-not-a-secret");
       expect(child.exitCode).toBeNull();
