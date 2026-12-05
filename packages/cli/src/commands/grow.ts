@@ -1,6 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { Command } from "commander";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -107,6 +107,7 @@ Examples:
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
+      if (opts.json && (rigRes.status < 200 || rigRes.status >= 300) && printJsonRefusal(rigRes.data)) return;
       if (rigRes.status >= 400) {
         if (rigRes.status === 403 && opts.json) console.log(JSON.stringify(rigRes.data));
         else {
@@ -185,7 +186,7 @@ Examples:
           },
           { timeoutMs: 120_000 },
         );
-        if (res.status >= 400 && refusalHintLine(res.data) !== null) refusals.push(res.data);
+        if ((res.status >= 400 || (opts.json && (res.status < 200 || res.status >= 300))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
         nodes = res.data.nodes ?? [];
         warnings = res.data.warnings ?? [];
         retryTargets = res.data.retryTargets ?? [];
@@ -213,7 +214,7 @@ Examples:
             { member, rigRoot: cwd, ...(cultureFile !== undefined ? { cultureFile } : {}), ...(opts.task !== undefined ? { task: opts.task } : {}) },
             { timeoutMs: 120_000 },
           );
-          if (res.status >= 400 && refusalHintLine(res.data) !== null) refusals.push(res.data);
+          if ((res.status >= 400 || (opts.json && (res.status < 200 || res.status >= 300))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
           const responseDetail = res.data.errors?.join("; ")
             ?? res.data.message
             ?? res.data.error
@@ -234,7 +235,7 @@ Examples:
       }
 
       if (opts.json) {
-        console.log(JSON.stringify({
+        const outcome = {
           ok,
           rigId,
           rigName,
@@ -247,7 +248,9 @@ Examples:
           warnings,
           retryTargets,
           ...(refusals.length ? { refusals } : {}),
-        }, null, 2));
+        };
+        if (refusals.length > 0 && printJsonRefusal({ ...(refusals[0] as Record<string, unknown>), ...outcome })) return;
+        console.log(JSON.stringify(outcome, null, 2));
       } else if (ok) {
         console.log(`Grew rig ${rigName ?? rigId}`);
         if (nodes.length === 1) {

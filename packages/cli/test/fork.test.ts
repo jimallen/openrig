@@ -26,22 +26,23 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
     const logs: string[] = [];
+    const stdout: string[] = [], stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try { await fn(); } finally {
       console.log = origLog;
       console.error = origErr;
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
+    resolve({ logs, stdout, stderr, exitCode });
   });
 }
 
@@ -128,8 +129,8 @@ describe("rig fork", () => {
   }
 
   it.each([false, true])("fork preserves daemon refusal guidance (json=%s)", async json => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => {}));
-    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => {}));
+    if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, what_to_do: "Connect to the trusted tailnet first" }); expect(stderr.join("\n")).toContain("Connect to the trusted tailnet first"); }
     else expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     expect(exitCode).toBe(1);
   });

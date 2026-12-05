@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -73,6 +73,7 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
       const res = await client.post<ExpandResult>(`/api/rigs/${encodeURIComponent(rigId)}/expand`, body, { timeoutMs: EXPAND_TIMEOUT_MS });
 
       const data = res.data;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));

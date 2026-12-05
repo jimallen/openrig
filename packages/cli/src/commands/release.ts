@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -33,6 +33,7 @@ Notes:
       const res = await client.post<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/release`, {
         delete: opts.delete === true,
       });
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));

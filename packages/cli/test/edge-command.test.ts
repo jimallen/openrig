@@ -47,10 +47,11 @@ describe("rig edge", () => {
     };
   }
 
-  async function run(args: string[]): Promise<{ output: string; exitCode: number | string | undefined }> {
+  async function run(args: string[]): Promise<{ output: string; stdout: string; stderr: string; exitCode: number | string | undefined }> {
     const logs: string[] = [];
-    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { logs.push(a.join(" ")); });
-    const err = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { logs.push(a.join(" ")); });
+    const stdout: string[] = [], stderr: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { const line = a.join(" "); logs.push(line); stdout.push(line); });
+    const err = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { const line = a.join(" "); logs.push(line); stderr.push(line); });
     process.exitCode = undefined;
     const program = new Command();
     program.exitOverride();
@@ -59,7 +60,7 @@ describe("rig edge", () => {
     program.addCommand(edge);
     try {
       await program.parseAsync(["node", "rig", "edge", ...args]);
-      return { output: logs.join("\n"), exitCode: process.exitCode };
+      return { output: logs.join("\n"), stdout: stdout.join("\n"), stderr: stderr.join("\n"), exitCode: process.exitCode };
     } finally { log.mockRestore(); err.mockRestore(); process.exitCode = undefined; }
   }
   const posted = () => sent.filter((r) => r.method === "POST");
@@ -81,7 +82,8 @@ describe("rig edge", () => {
     reply = { status: 403, body: { ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." } };
     const json = await run([...args, "--json"]);
     expect(json.exitCode).toBe(1);
-    expect(JSON.parse(json.output)).toMatchObject({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+    expect(JSON.parse(json.stdout)).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+    expect(json.stderr).toContain("Connect the violet observatory.");
   });
 
   it("add posts the seats, the kind, the reason and the operator to the rig's edges route, and says what it did", async () => {

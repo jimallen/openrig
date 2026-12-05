@@ -5,7 +5,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -72,6 +72,7 @@ reported as projection drift; conversation continuity is never claimed.`)
         body,
       );
       const data = res.data;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));

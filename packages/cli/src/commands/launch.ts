@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -171,11 +171,13 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           let readError: string | undefined;
           let refusalBody: unknown;
           const refusal = await planSupportRefusal(async (path) => {
+            if (opts.json && refusalBody !== undefined) return undefined;
             const read = await runRemoteHttpOp(host, "GET", path, undefined, deps, {});
             if (!read.ok) readError = read.error;
             if (!read.ok && refusalHintLine(read.data) !== null) refusalBody = read.data;
             return read.ok ? read.data : undefined;
           });
+          if (opts.json && refusalBody !== undefined && printJsonRefusal(refusalBody)) return;
           if (refusal) {
             if (opts.json && refusalBody !== undefined) console.log(JSON.stringify(refusalBody));
             else {
@@ -187,6 +189,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           }
         }
         const result = await runRemoteHttpOp(opts.host, "POST", apiPath, body, deps, opts.plan ? opts : { ...opts, timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
+        if (opts.json && !result.ok && printJsonRefusal(result.data, { ...result })) return;
         // workspaces-uxo3: a remote launch returns a result instead of throwing, so it never reached the re-read the local path
         // names. When no usable answer came back after the request may have arrived, name the read that settles it on THAT host.
         const reread = !result.ok && result.outcomeUnknown && !opts.plan ? `rig ps --host ${shellWord(opts.host)} --nodes -A` : undefined;
@@ -241,17 +244,20 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         if (opts.plan) {
           let readError: string | undefined;
           let refusalBody: unknown;
+          let refusalStatus: number | undefined;
           const refusal = await planSupportRefusal(async (path) => {
+            if (opts.json && refusalBody !== undefined && refusalStatus !== undefined && (refusalStatus < 200 || refusalStatus >= 300)) return undefined;
             try {
               const read = await client.get<unknown>(path);
               if (read.status !== 200) readError = `HTTP ${read.status}`;
-              if (read.status !== 200 && refusalHintLine(read.data) !== null) refusalBody = read.data;
+              if (read.status !== 200 && refusalHintLine(read.data) !== null) { refusalBody = read.data; refusalStatus = read.status; }
               return read.status === 200 ? read.data : undefined;
             } catch (err) {
               readError = (err as Error).message;
               return undefined;
             }
           });
+          if (opts.json && refusalStatus !== undefined && (refusalStatus < 200 || refusalStatus >= 300) && printJsonRefusal(refusalBody)) return;
           if (refusal) {
             if (opts.json && refusalBody !== undefined) console.log(JSON.stringify(refusalBody));
             else {
@@ -264,6 +270,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           body.plan = true;
         }
         const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
+        if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
         const notAPlan = Boolean(opts.plan && !isPlanAnswer(res.data) && answerShowsAction(res.status >= 200 && res.status < 300, res.data));
         if (notAPlan) {
           console.error(notAPlanMessage());
@@ -356,6 +363,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       if (opts.snapshotId) body.snapshotId = opts.snapshotId;
 
       const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400) process.exitCode = 1;

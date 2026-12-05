@@ -71,7 +71,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "resolved", id: "id", byName: false });
   });
   it.each(
-    actions.flatMap(([label, make, args]) => [false, true].flatMap((json) => [200, 403, 429].map((status) => ({ label, make, args, json, status })))),
+    actions.flatMap(([label, make, args]) => [false, true].flatMap((json) => [200, 201, 403, 429].map((status) => ({ label, make, args, json, status })))),
   )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ label, make, args, json, status }) => {
       vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
       const body = { error: "policy_denied", message: "Policy refused this action.", what_to_do: hint };
@@ -91,7 +91,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(Number(process.exitCode)).toBeGreaterThan(0);
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = status !== 200 && (label === "add" || label === "down");
+          const updated = (status < 200 || status >= 300) && (label === "add" || label === "down" || label === "edge add" || label === "edge list");
           expect(JSON.parse(stdout.join("\n"))).toEqual(updated ? { ...body, ok: false } : body);
           expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
         }
@@ -115,7 +115,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(process.exitCode).not.toBeUndefined();
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = label === "add" || label === "down";
+          const updated = label === "add" || label === "down" || label === "edge add" || label === "edge list";
           expect(JSON.parse(stdout.join("\n"))).toMatchObject({ error: "outside_tailnet", what_to_do: hint, ...(updated ? { ok: false } : {}) });
           expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
         }

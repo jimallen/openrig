@@ -1,0 +1,200 @@
+{
+  "base": "e33e53321cceec17c26aee47dc24d3078046b530",
+  "rows": [
+    {
+      "name": "edge resolve",
+      "exit": 1,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/summary?includeArchived=true"
+      ]
+    },
+    {
+      "name": "edge add",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/summary?includeArchived=true",
+        "POST /api/rigs/ob79/edges"
+      ]
+    },
+    {
+      "name": "edge list",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/summary?includeArchived=true",
+        "GET /api/rigs/ob79/edges"
+      ]
+    },
+    {
+      "name": "expand",
+      "exit": 1,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/rigs/ob79/expand"
+      ]
+    },
+    {
+      "name": "fork",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/agent-images/fork"
+      ]
+    },
+    {
+      "name": "grow nodes",
+      "exit": 1,
+      "stdout": "{\"ok\":false,\"error\":{\"code\":\"cli_error\",\"message\":\"rigRes.data.map is not a function\"}}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/ob79/nodes"
+      ]
+    },
+    {
+      "name": "grow new pod",
+      "exit": 1,
+      "stdout": "{\n  \"ok\": false,\n  \"rigId\": \"ob79\",\n  \"rigName\": \"ob79\",\n  \"pod\": \"new\",\n  \"seats\": [\n    \"new.worker\"\n  ],\n  \"source\": \"path:/agents/reviewer\",\n  \"seat\": \"new.worker\",\n  \"node\": {\n    \"logicalId\": \"new.worker\",\n    \"status\": \"failed\",\n    \"error\": \"ob79_refusal\"\n  },\n  \"nodes\": [\n    {\n      \"logicalId\": \"new.worker\",\n      \"status\": \"failed\",\n      \"error\": \"ob79_refusal\"\n    }\n  ],\n  \"detail\": \"ob79_refusal\",\n  \"warnings\": [],\n  \"retryTargets\": []\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/ob79/nodes",
+        "POST /api/rigs/ob79/expand"
+      ]
+    },
+    {
+      "name": "grow member",
+      "exit": 1,
+      "stdout": "{\n  \"ok\": false,\n  \"rigId\": \"ob79\",\n  \"rigName\": \"ob79\",\n  \"pod\": \"main\",\n  \"seats\": [\n    \"main.worker\"\n  ],\n  \"source\": \"path:/agents/reviewer\",\n  \"seat\": \"main.worker\",\n  \"node\": {\n    \"logicalId\": \"main.worker\",\n    \"status\": \"failed\",\n    \"error\": \"ob79_refusal\"\n  },\n  \"nodes\": [\n    {\n      \"logicalId\": \"main.worker\",\n      \"status\": \"failed\",\n      \"error\": \"ob79_refusal\"\n    }\n  ],\n  \"detail\": \"worker: ob79_refusal\",\n  \"warnings\": [],\n  \"retryTargets\": []\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/rigs/ob79/nodes",
+        "POST /api/rigs/ob79/pods/main/members"
+      ]
+    },
+    {
+      "name": "launch subset",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/rigs/ob79/nodes/launch-subset"
+      ]
+    },
+    {
+      "name": "launch single",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/rigs/ob79/nodes/main.worker/launch"
+      ]
+    },
+    {
+      "name": "launch remote subset",
+      "exit": 0,
+      "stdout": "{\"ok\":true,\"failedStep\":\"none\",\"data\":{\"ok\":true,\"error\":\"ob79_refusal\",\"what_to_do\":\"Connect to the trusted tailnet.\"}}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "POST /api/rigs/ob79/nodes/launch-subset"
+      ]
+    },
+    {
+      "name": "launch remote single",
+      "exit": 0,
+      "stdout": "{\"ok\":true,\"failedStep\":\"none\",\"data\":{\"ok\":true,\"error\":\"ob79_refusal\",\"what_to_do\":\"Connect to the trusted tailnet.\"}}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "POST /api/rigs/ob79/nodes/main.worker/launch"
+      ]
+    },
+    {
+      "name": "launch local plan version",
+      "exit": 1,
+      "stdout": "{\"ok\":true,\"error\":\"ob79_refusal\",\"what_to_do\":\"Connect to the trusted tailnet.\"}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /healthz",
+        "GET /api/health-summary/version"
+      ]
+    },
+    {
+      "name": "launch remote plan version",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\nOrigin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\nHost ob79: Not sent: the daemon did not report its version, and --plan needs 0.5.9 or later. An older daemon ignores --plan and launches. Upgrade or have the operator restart the daemon, then retry.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/health-summary/version"
+      ]
+    },
+    {
+      "name": "launch local plan health",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"planOnly\": true\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /healthz",
+        "GET /api/health-summary/version",
+        "POST /api/rigs/ob79/nodes/launch-subset"
+      ]
+    },
+    {
+      "name": "launch remote plan health",
+      "exit": 0,
+      "stdout": "{\"ok\":true,\"failedStep\":\"none\",\"data\":{\"ok\":true,\"planOnly\":true}}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\nOrigin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\nOrigin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "GET /api/health-summary/version",
+        "POST /api/rigs/ob79/nodes/launch-subset"
+      ]
+    },
+    {
+      "name": "parked",
+      "exit": 0,
+      "stdout": "{\"ok\":true,\"error\":\"ob79_refusal\",\"what_to_do\":\"Connect to the trusted tailnet.\"}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /api/activity/parked?seat=main.worker%40ob79"
+      ]
+    },
+    {
+      "name": "reconcile",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/sessions/main.worker%40ob79/reconcile"
+      ]
+    },
+    {
+      "name": "release",
+      "exit": 0,
+      "stdout": "{\n  \"ok\": true,\n  \"error\": \"ob79_refusal\",\n  \"what_to_do\": \"Connect to the trusted tailnet.\"\n}\n",
+      "stderr": "Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n",
+      "requests": [
+        "GET /healthz",
+        "POST /api/rigs/ob79/release"
+      ]
+    }
+  ]
+}

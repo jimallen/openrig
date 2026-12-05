@@ -10,7 +10,7 @@
 //   --keep-image   also capture a durable, PINNED (prune-protected) image
 
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { shellWord } from "@openrig/daemon/command-text";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -85,6 +85,7 @@ Examples:
         if (opts.task !== undefined) body["task"] = opts.task;
 
         const res = await client.post<ForkResponse>("/api/agent-images/fork", body);
+        if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
         const data = res.data;
 
         if (opts.json) {

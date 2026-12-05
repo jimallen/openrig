@@ -28,15 +28,16 @@ function lifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(run: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+function captureLogs(run: () => Promise<unknown>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
     const logs: string[] = [];
+    const stdout: string[] = [], stderr: string[] = [];
     const oldLog = console.log;
     const oldError = console.error;
     const oldExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try {
       await run();
     } finally {
@@ -45,7 +46,7 @@ function captureLogs(run: () => Promise<unknown>): Promise<{ logs: string[]; exi
     }
     const exitCode = process.exitCode;
     process.exitCode = oldExitCode;
-    resolve({ logs, exitCode });
+    resolve({ logs, stdout, stderr, exitCode });
   });
 }
 
@@ -177,8 +178,9 @@ describe("rig grow", () => {
     };
     const program = createProgram({ growDeps: deps(client) });
     program.exitOverride();
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "grow", "rig-1", "worker", "--agent-ref", "path:/agents/reviewer", "--json", ...(stage === "new-pod" ? ["--new-pod", "review"] : ["--pod", "main"])]));
-    expect(JSON.parse(logs.join("\n"))).toMatchObject(stage === "lookup" ? body : { refusals: [body] });
+    const { stdout, stderr, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "grow", "rig-1", "worker", "--agent-ref", "path:/agents/reviewer", "--json", ...(stage === "new-pod" ? ["--new-pod", "review"] : ["--pod", "main"])]));
+    expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, ...body, ...(stage === "lookup" ? {} : { refusals: [body] }) });
+    expect(stderr.join("\n")).toContain(body.what_to_do);
     expect(exitCode).toBe(1);
   });
   it("infers the only pod and adds one launched seat through the existing member ingress", async () => {
