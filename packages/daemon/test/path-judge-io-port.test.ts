@@ -52,7 +52,13 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
 
   it("the node adapter lives under adapters/ and is the only daemon source that wires it", () => {
     const wires = sources.filter((f) => /\bnodePathJudgeIo\(/.test(read(f)));
-    expect(wires.sort()).toEqual(["packages/daemon/src/adapters/node-path-judge-io.ts", "packages/daemon/src/skill-loadout-surface.ts", "packages/daemon/src/startup.ts"]);
+    expect(wires.sort()).toEqual([
+      "packages/daemon/src/adapters/node-path-judge-io.ts",
+      // HarnessTax U5: the offline `rig spec audit` composition builds its own host and node reads, so it wires the node adapter itself.
+      "packages/daemon/src/adapters/offline-spec-footprint-audit.ts",
+      "packages/daemon/src/skill-loadout-surface.ts",
+      "packages/daemon/src/startup.ts",
+    ]);
   });
 });
 
