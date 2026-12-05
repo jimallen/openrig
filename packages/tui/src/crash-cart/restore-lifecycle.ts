@@ -6,6 +6,7 @@
 // cancel endpoint on operator request (plan R8). The daemon's async on-commit route (r1-cleared) is
 // unchanged — this is the client-side consumer that was missing.
 import type { RestoreFleetStatus } from "../daemon-client.js";
+import { DaemonRefusalError } from "../refusal.js";
 import type { TriageRow } from "./triage.js";
 
 /** The daemon surface the lifecycle needs — a structural subset of DaemonClient (injectable for tests). */
@@ -131,7 +132,8 @@ export async function driveRestoreLifecycle(deps: RestoreLifecycleDeps): Promise
       cancelSent = true;
       try {
         await deps.client.cancelRestoreFleet(fleetAttemptId); // reach the endpoint that exists
-      } catch {
+      } catch (error) {
+        if (error instanceof DaemonRefusalError) throw error;
         cancelSent = false; // a failed cancel POST may retry next tick (never swallow the operator's intent)
       }
     }
@@ -139,7 +141,8 @@ export async function driveRestoreLifecycle(deps: RestoreLifecycleDeps): Promise
     try {
       status = await deps.client.restoreFleetStatus(fleetAttemptId);
       consecutiveErrors = 0; // a good poll clears the transient-error streak
-    } catch {
+    } catch (error) {
+      if (error instanceof DaemonRefusalError) throw error;
       // TRANSIENT poll failure (r1 refinement 2): tolerate, DO NOT end the lifecycle on one. Only a
       // sustained streak (a genuinely unreachable daemon) detaches to the operable reattach state.
       if (++consecutiveErrors >= maxConsecutiveErrors) {

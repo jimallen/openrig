@@ -1,0 +1,29 @@
+import { expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/daemon-client.js";
+import { driveRestoreLifecycle } from "../src/crash-cart/restore-lifecycle.js";
+
+it("stops a restore action at a guided refusal without another poll", async () => {
+  const routes: string[] = [];
+  const report = vi.fn();
+  const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async (url, init) => {
+    routes.push(new URL(String(url)).pathname);
+    if (init?.method === "POST") return Response.json({ fleetAttemptId: "attempt", status: "running" });
+    return Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
+  } }).forAction();
+  await expect(driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false,
+    sleep: async () => {}, maxPolls: 3, maxConsecutiveErrors: 2 })).rejects.toThrow("Connect first.");
+  expect(routes).toEqual(["/api/crash-cart/restore-fleet", "/api/crash-cart/restore-fleet/attempt"]);
+  expect(report).toHaveBeenCalledOnce();
+  expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
+});
+
+it("stops a restore action at a guided cancel refusal without polling", async () => {
+  const routes: string[] = [];
+  const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
+    routes.push(new URL(String(url)).pathname);
+    return Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
+  } }).forAction();
+  await expect(driveRestoreLifecycle({ client, attemptId: "attempt", onFrame: () => {}, isCancelRequested: () => true,
+    sleep: async () => {}, maxPolls: 2, maxConsecutiveErrors: 1 })).rejects.toThrow("Connect first.");
+  expect(routes).toEqual(["/api/crash-cart/restore-fleet/attempt/cancel"]);
+});
