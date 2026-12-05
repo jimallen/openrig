@@ -68,6 +68,13 @@ describe("TUI startup choices", () => {
     await f.controller.key("enter");
     expect(f.gets).toHaveLength(readsBefore);
   });
+  it("keeps fresh startup blocked after a guided 403 action", async () => {
+    const f = fixture();
+    await chooseOperator(f);
+    f.response(async () => new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect first." }), { status: 403 }));
+    await f.controller.key("enter");
+    expect(f.controller.state.freshBlocked).toContain("Connect first.");
+  });
   const stagedWarning = "Startup prompt still staged in worker@example; press Enter in that pane.";
   it.each([80, 140])("#736 wraps ordinary launch guidance at %s columns through layout and scroll", cols => {
     const view = createViewState({ instanceId: "test" });
