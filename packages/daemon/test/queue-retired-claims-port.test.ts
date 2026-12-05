@@ -34,6 +34,14 @@ describe("retiring generation Queue claims", () => {
     db.exec("DROP TABLE queue_items");
     expect(() => items.claimsOfGeneration("old")).toThrow();
   });
+  it("propagates a generation-aware store removed after adapter construction", () => {
+    const { db } = fixture();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT, state TEXT, claimed_by_generation_uuid TEXT)");
+    const items = new SqliteQueueItems(db);
+    expect(items.claimsOfGeneration("old")).toEqual([]);
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.claimsOfGeneration("old")).toThrow();
+  });
   it("keeps the generation scan out of QueueRepository", () => {
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");
     expect(source).not.toContain("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?");
