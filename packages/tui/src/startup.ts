@@ -64,6 +64,7 @@ export class StartupController {
         rigs = await this.deps.client.rigsSummary();
         if (!Array.isArray(rigs) || rigs.some((r) => !r || typeof r.id !== "string" || typeof r.name !== "string")) throw new Error("The daemon did not return a usable rig list.");
       } catch (error) {
+        if (error instanceof DaemonRefusalError) throw error;
         const probe = await probeCrashCart(this.deps.probe);
         const readError = error instanceof Error ? error.message : String(error);
         this.state.probe = probe;

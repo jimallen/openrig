@@ -47,6 +47,17 @@ describe("TUI startup choices", () => {
     expect(controller.state.notice).not.toContain("Daemon connected");
     expect(onWork).not.toHaveBeenCalled();
   });
+  it.each([{ status: 403, guided: true }, { status: 503, guided: false }])(
+    "does not run recovery probing after a required rig-list refusal ($status, guided=$guided)", async ({ status, guided }) => {
+      const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async () => Response.json(
+        { error: "denied", ...(guided ? { what_to_do: "Connect first." } : {}) }, { status },
+      ) });
+      const probe = vi.fn(async () => JSON.stringify({ state: "up" }));
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe });
+      await controller.open();
+      expect(probe).not.toHaveBeenCalled();
+    },
+  );
   it("shows a launch refusal and does not reread after it", async () => {
     const f = fixture();
     await chooseOperator(f);

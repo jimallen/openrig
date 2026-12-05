@@ -144,7 +144,7 @@ export class DaemonClient {
       }
       this.refusalSink?.report({ ...refusal, origin: this.origin });
     }
-    if (refusal.whatToDo !== null) throw new DaemonRefusalError(refusal);
+    if (refusal.whatToDo !== null || (required && this.origin === "ambient")) throw new DaemonRefusalError(refusal);
   }
 
   private get headers(): Record<string, string> {
