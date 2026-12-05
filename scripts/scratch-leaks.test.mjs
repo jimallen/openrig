@@ -47,7 +47,7 @@ const NODE_FILES = [
 
 for (const file of NODE_FILES) {
   test(`${file} leaves no scratch directory in the temp dir`, () => inOwnTemp((tmp) => {
-    const r = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--import", "./scripts/seat-path-preload.mjs", file], {
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-concurrency=1", "--import", "./scripts/seat-path-preload.mjs", file], {
       cwd: REPO, env: childEnv(tmp), encoding: "utf8", timeout: 300_000,
     });
     const out = `${r.stdout}\n${r.stderr}`;
