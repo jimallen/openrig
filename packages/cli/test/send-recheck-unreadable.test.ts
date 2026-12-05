@@ -307,6 +307,17 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(json.exitCode).toBe(1);
   });
 
+  // workspaces-fr8q item 3: the unconfirmed line says WHY the recheck proved nothing: a guided refusal is "refused", an
+  // unreadable pane is "could not read the pane"; neither wording stands in for the other.
+  it("fr8q: the unconfirmed line names a refused recheck as refused and an unreadable one as unreadable", async () => {
+    const refused = (await run(["refused-recheck", "hello there", "--verify"])).stdout[0];
+    expect(refused).toMatch(/, but the recheck capture was refused \(/);
+    expect(refused).not.toContain("could not read the pane");
+    const unreadable = (await run(["unreadable-recheck", "hello there", "--verify"])).stdout.find((l) => /unconfirmed/.test(l)) ?? "";
+    expect(unreadable).toContain(", but the recheck could not read the pane (capture failed: pane gone)");
+    expect(unreadable).not.toContain("was refused");
+  });
+
   it("F2 human, refused recheck: one submitted-and-unconfirmed line, then the hint; no bare success line", async () => {
     const { stdout, exitCode } = await run(["refused-recheck", "hello there", "--verify"]);
     expect(stdout.filter((l) => /^Sent to\b/.test(l))).toEqual([]);

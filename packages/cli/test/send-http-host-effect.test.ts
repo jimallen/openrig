@@ -33,6 +33,7 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       if (session === "guided-spaced") return { status: 403, data: { error: "outside_tailnet", what_to_do: SPACED_WHAT_TO_DO } };
       if (session === "paneless-capture") return { status: 200, data: { ok: true } };
       if (session === "not-staged") return { status: 200, data: { ok: true, content: CLEARED_PANE } };
+      if (session === "rendered-unconfirmed") return { status: 200, data: { ok: true, content: CLEARED_PANE } };
       if (seen === 1) return { status: 200, data: { ok: true, sessionName: session, content: STAGED_PANE } };
       if (session === "still-staged") return { status: 200, data: { ok: true, sessionName: session, content: STAGED_PANE } };
       if (session === "refused-recheck") return { status: 403, data: { error: "unauthorized", what_to_do: RECHECK_WHAT_TO_DO } };
@@ -45,6 +46,7 @@ function remote(): { calls: Call[]; deps: SendDeps } {
     }
     if (call.path === "/api/transport/send") {
       const promptInteraction = session === "prompt-enter-sent" ? "enter-sent" : session === "prompt-unverified" ? "unverified" : undefined;
+      if (session === "rendered-unconfirmed") return { status: 200, data: { ok: true, sessionName: session, verified: false, outcome: "rendered-unconfirmed" } };
       return { status: 200, data: { ok: true, sessionName: session, verified: true, outcome: "delivered", ...(promptInteraction ? { promptInteraction } : {}) } };
     }
     throw new Error(`no fixture for ${call.url} ${call.path}`);
@@ -241,6 +243,23 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     expect(resultOf(env)).toMatchObject({ ok: false, data: { outcome: "capture-refused" } });
     expect((env["effectCheck"] as { whatToDo?: unknown }).whatToDo).toBe(SPACED_WHAT_TO_DO);
     expect(json.exitCode).toBe(1);
+  });
+
+  // workspaces-fr8q item 1: every re-read the send tells the operator to run names the host it was given, so it reads the
+  // remote pane and never this host's seat of the same name.
+  it.each([
+    ["guided-capture", /^Delivery UNCONFIRMED — pane capture refused/m],
+    ["still-staged", /^Remedy: one guarded Enter submitted, but the text is STILL at the prompt/m],
+    ["refused-submit", /^Remedy: the single guarded Enter \(submit path\) was refused/m],
+    ["refused-recheck", /^Submitted to refused-recheck, unconfirmed — /m],
+    ["unanswered-submit", /^Submitted to unanswered-submit, unconfirmed — /m],
+    ["rendered-unconfirmed", /^Delivery: rendered-unconfirmed /m],
+  ])("fr8q: %s, human: every inspect or confirm command names --host vps-b", async (session, shape) => {
+    const r = await run(remote().deps, [session, "hello there", "--verify"]);
+    expect(r.stdout).toMatch(shape);
+    const commands = [...r.stdout.matchAll(/(?:[Ii]nspect(?: with)?|confirm with) \S*(rig capture [^`'"\s)]+[^`'")]*)/g)].map((m) => m[1] ?? "");
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(command.trim()).toBe(`rig capture ${session} --host vps-b`);
   });
 
   it("every check call goes to the remote host, never this host's daemon; the Enter is guarded by this send's text", async () => {

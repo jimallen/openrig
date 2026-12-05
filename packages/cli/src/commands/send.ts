@@ -842,19 +842,25 @@ async function classifyDeliveryEffect(
   return { checked: true, state: "staged", remedy: "submitted-cleared" };
 }
 
+/** The re-read of one seat's pane that an effect line tells the operator to run: on an http host, that host's pane
+ *  (`--host`), never this host's seat of the same name (workspaces-fr8q). */
+function paneCaptureCommand(session: string, hostId?: string): string {
+  return setOff(`rig capture ${shellWord(session)}${hostId === undefined ? "" : ` --host ${shellWord(hostId)}`}`);
+}
+
 /** Renders an EffectCheck on the human surface — shared wording across the
- *  single-send and fan-out paths so the report is identical everywhere. */
-function effectHumanLines(effect: EffectCheck, session: string): string[] {
+ *  single-send and fan-out paths so the report is identical everywhere. `hostId` names the http host the send went to. */
+function effectHumanLines(effect: EffectCheck, session: string, hostId?: string): string[] {
   if (!effect.checked) {
     if (effect.whatToDo || effect.stoppedAfterRefusal) {
       const hint = refusalHintLine({ what_to_do: effect.whatToDo });
       const reason = effect.stoppedAfterRefusal ? "pane verification not attempted after a prior refusal" : `pane capture refused (${effect.why})`;
-      return [`Delivery UNCONFIRMED — ${reason}; inspect ${setOff(`rig capture ${shellWord(session)}`)} before any resend.`, ...(hint ? [hint] : [])];
+      return [`Delivery UNCONFIRMED — ${reason}; inspect ${paneCaptureCommand(session, hostId)} before any resend.`, ...(hint ? [hint] : [])];
     }
     return [`Note: the pane-effect check could not run (${effect.why}); the verdict above is transport-level only.`];
   }
   if (effect.state === "no-staged-residual") return [];
-  if (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session);
+  if (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered") return unconfirmedLines(effect, `Submitted to ${session}, unconfirmed`, session, hostId);
   // workspaces-b36y review N7: a send left at the prompt says so in its first line, never "Sent to"; a cleared one keeps the
   // Delivery line its Remedy explains.
   const out = [effect.remedy === "submitted-cleared"
@@ -863,9 +869,9 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
   if (effect.remedy === "submitted-cleared") {
     out.push("Remedy: one guarded Enter submitted — the staged text left the prompt.");
   } else if (effect.remedy === "submitted-still-staged") {
-    out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`);
+    out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${paneCaptureCommand(session, hostId)}.`);
   } else {
-    out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`);
+    out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
   }
   return out;
 }
@@ -875,9 +881,9 @@ function effectHumanLines(effect: EffectCheck, session: string): string[] {
  * "sent" must mean CONSUMED, never merely typed. A positive staged residual overrides the transport's answer; absence of a
  * residual proves nothing (a redrawn pane reads absent), so the transport's verdict stands unchanged in that case.
  */
-function verifiedHumanLines(data: Record<string, unknown>, effect: EffectCheck, session: string): string[] {
+function verifiedHumanLines(data: Record<string, unknown>, effect: EffectCheck, session: string, hostId?: string): string[] {
   // Only a cleared staged effect reaches here: an unresolved one returned before "Sent to" (b36y review N7).
-  if (effect.checked && effect.state === "staged") return ["Verified: no", ...effectHumanLines(effect, session)];
+  if (effect.checked && effect.state === "staged") return ["Verified: no", ...effectHumanLines(effect, session, hostId)];
   // Legacy line preserved verbatim (existing scripts grep `Verified:`); the Delivery line below carries the honest
   // three-outcome vocabulary (OPR.99.0.6.3): `Verified: no` alone collapsed a landed-but-redraw-raced send into the same
   // line as a miss.
@@ -885,20 +891,20 @@ function verifiedHumanLines(data: Record<string, unknown>, effect: EffectCheck, 
   if (data["outcome"] === "delivered") {
     out.push("Delivery: delivered (message landed; render confirmed)");
   } else if (data["outcome"] === "rendered-unconfirmed") {
-    out.push(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${setOff(`rig capture ${shellWord(session)}`)})`);
+    out.push(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${paneCaptureCommand(session, hostId)})`);
   }
-  return [...out, ...effectHumanLines(effect, session)];
+  return [...out, ...effectHumanLines(effect, session, hostId)];
 }
 
 /** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines: what happened
  *  (typed, one Enter sent), what is unknown (whether it left the prompt), and not to resend; then the refusal's hint, if it gave one. */
-function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string): string[] {
+function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string, hostId?: string): string[] {
   const hint = refusalHintLine({ what_to_do: effect.whatToDo });
   const unknownBecause = effect.remedy === "submit-unanswered"
     ? `no answer came back for the Enter (${effect.detail ?? "no reason given"})`
     : `${hint === null ? "the recheck could not read the pane" : "the recheck capture was refused"} (${effect.detail ?? "no reason given"})`;
   return [`${head} — the text was typed and one guarded Enter sent, but ${unknownBecause}; `
-    + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${setOff(`rig capture ${shellWord(session)}`)}.`,
+    + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${paneCaptureCommand(session, hostId)}.`,
   ...(hint === null ? [] : [hint])];
 }
 
@@ -1292,13 +1298,13 @@ async function runHttpHostSend(
   // first line, never "Sent to".
   if (effect && !effect.checked && effectUnconfirmed) {
     console.log(`Delivered to ${session} by transport, effect unconfirmed — the check could not establish whether the text was submitted (${effect.why}); `
-      + `whether it left the prompt is UNKNOWN. Do not resend; inspect with ${setOff(`rig capture ${shellWord(session)} --host ${shellWord(host.id)}`)}.`);
+      + `whether it left the prompt is UNKNOWN. Do not resend; inspect with ${paneCaptureCommand(session, host.id)}.`);
     if (advisory) console.log(`Advisory: ${advisory}`);
     process.exitCode = 1;
     return;
   }
   if (effect && unresolved) {
-    for (const line of effectHumanLines(effect, session)) console.log(line);
+    for (const line of effectHumanLines(effect, session, host.id)) console.log(line);
     if (advisory) console.log(`Advisory: ${advisory}`);
     process.exitCode = 1;
     return;
@@ -1310,7 +1316,7 @@ async function runHttpHostSend(
   // The REMOTE route's verdict, verbatim, then the effect: the local render, so scripts grepping `Verified:` behave
   // identically across hosts.
   if (opts.verify && effect) {
-    for (const line of verifiedHumanLines(data, effect, session)) console.log(line);
+    for (const line of verifiedHumanLines(data, effect, session, host.id)) console.log(line);
   }
 }
 
