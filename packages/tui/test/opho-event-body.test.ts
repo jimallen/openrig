@@ -27,9 +27,10 @@ describe("bounded event-stream refusal body", () => {
   });
   it("ignores a late body even if cancellation does not stop the reader", async () => {
     const report = vi.fn();
-    let deliver: ((result: ReadableStreamReadResult<Uint8Array>) => void) | undefined;
+    type ReadResult = { done: false; value: Uint8Array } | { done: true; value?: undefined };
+    let deliver: ((result: ReadResult) => void) | undefined;
     const read = vi.fn()
-      .mockImplementationOnce(() => new Promise<ReadableStreamReadResult<Uint8Array>>(resolve => { deliver = resolve; }))
+      .mockImplementationOnce(() => new Promise<ReadResult>(resolve => { deliver = resolve; }))
       .mockResolvedValue({ done: true, value: undefined });
     const cancel = vi.fn(() => Promise.resolve());
     const response = new Response(new ReadableStream<Uint8Array>(), { status: 503, headers: { "content-type": "application/json" } });
