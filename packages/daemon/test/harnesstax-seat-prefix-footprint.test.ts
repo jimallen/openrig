@@ -122,6 +122,35 @@ describe("HarnessTax 3E.1 (U5) — pure domain seat prefix token footprint estim
       expect(f.unmeasuredFiles).toEqual([]);
       expect(f.mcpNote).toBe("none");
     }
+
+    // Pin relative order across warning families: permission_policy discovery warnings
+    // MUST precede model_overrides discovery warnings (kills warning-order swap mutant).
+    const multiFamilyYaml = yaml.replace(
+      "    edges:",
+      [
+        "      - id: probe",
+        '        agent_ref: "local:../../../agents/development/qa"',
+        "        runtime: pi",
+        "        profile: default",
+        '        cwd: "."',
+        "        model_overrides:",
+        "          openai-codex:",
+        "            gpt-6-luna:",
+        "              contextWindow: 820000",
+        "    edges:",
+      ].join("\n"),
+    );
+    const multiRes = await rigPreflight({ ...baseInput, rigSpecYaml: multiFamilyYaml, includeFootprints: true });
+    expect(multiRes.ready).toBe(true);
+    const permIndices = multiRes.warnings
+      .map((w, idx) => (w.includes("permission_policy") ? idx : -1))
+      .filter((idx) => idx >= 0);
+    const overrideIndices = multiRes.warnings
+      .map((w, idx) => (w.includes("model_overrides") ? idx : -1))
+      .filter((idx) => idx >= 0);
+    expect(permIndices.length).toBeGreaterThan(0);
+    expect(overrideIndices.length).toBeGreaterThan(0);
+    expect(Math.max(...permIndices)).toBeLessThan(Math.min(...overrideIndices));
   });
 
   it("F3: refuses to count symlinked startup files escaping outside resolved spec sources and reports missing files", async () => {
