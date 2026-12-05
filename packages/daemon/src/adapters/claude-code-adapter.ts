@@ -422,6 +422,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     if (this.readSeatMcpServers) {
       const rendered = renderClaudeSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo, {
         proxyEntryPath: this.mcpFilterProxyPath,
+        nodeExecPath: process.execPath,
       });
       if (!rendered.ok) return { ok: false, error: rendered.error };
       if (rendered.active) {
@@ -433,8 +434,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         this.fs.mkdirp(this.mcpConfigRoot);
         this.fs.writeFile(configPath, rendered.configJson);
         if (this.fs.chmod) try { this.fs.chmod(configPath, 0o600); } catch { /* best-effort */ }
-        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config"];
-        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config`;
+        const allowed = rendered.allowedTools.join(",");
+        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];
+        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
 

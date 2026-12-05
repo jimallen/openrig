@@ -124,14 +124,14 @@ export function piMcpJsonServerNames(
 
 export type RenderedClaudeSeatMcp =
   | { readonly ok: true; readonly active: false }
-  | { readonly ok: true; readonly active: true; readonly configJson: string }
+  | { readonly ok: true; readonly active: true; readonly configJson: string; readonly allowedTools: readonly string[] }
   | { readonly ok: false; readonly error: string };
 
 export interface ClaudeMcpProxyOptions {
   /** Absolute path to OpenRig's compiled `mcp-tool-filter-proxy.js` entrypoint. */
   proxyEntryPath: string;
-  /** Node executable used to run the proxy (defaults to `process.execPath`). */
-  nodeExecPath?: string;
+  /** Node executable used to run the proxy (passed in from the adapter; domain never reads `process`). */
+  nodeExecPath: string;
 }
 
 /**
@@ -140,6 +140,8 @@ export interface ClaudeMcpProxyOptions {
  * - Routes every stdio server through OpenRig's `mcp-tool-filter-proxy.js` so unlisted tools
  *   are filtered out of `tools/list` AND rejected on `tools/call` (even under bypassPermissions),
  *   and re-verifies the binary's SHA-256 pin before spawning.
+ * - Also returns `allowedTools` (`mcp__<server>__<tool>`) so Claude Code keeps pre-approving
+ *   allowlisted tools under non-bypass permission modes alongside the proxy filter.
  */
 export function renderClaudeSeatMcpConfig(
   selection: SeatMcpSelection | undefined,
@@ -150,22 +152,23 @@ export function renderClaudeSeatMcpConfig(
   const verified = verifyActivatedSeatMcpServers(selection, seatCwd, io, "claude-code");
   if (!verified.ok) return verified;
   if (verified.servers.length === 0) return { ok: true, active: false };
-  if (!proxyOpts?.proxyEntryPath) {
+  if (!proxyOpts?.proxyEntryPath || !proxyOpts.nodeExecPath) {
     return {
       ok: false,
-      error: "Claude Code MCP servers for this seat cannot start: no stdio tool-filter proxy entrypoint is configured",
+      error: "Claude Code MCP servers for this seat cannot start: no stdio tool-filter proxy entrypoint or node executable is configured",
     };
   }
 
-  const nodeExec = proxyOpts.nodeExecPath ?? process.execPath;
+  const nodeExec = proxyOpts.nodeExecPath;
   const mcpServers: Record<string, { command: string; args: string[] }> = {};
+  const allowedTools: string[] = [];
   for (const server of verified.servers) {
-    const allowedTools = [...server.declaration.enabledTools].sort();
+    const serverTools = [...server.declaration.enabledTools].sort();
     const proxyArgs: string[] = [
       proxyOpts.proxyEntryPath,
       "--command", server.declaration.command,
       "--sha256", server.commandSha256,
-      "--allow", allowedTools.join(","),
+      "--allow", serverTools.join(","),
     ];
     for (const arg of server.declaration.args) {
       proxyArgs.push("--arg", arg);
@@ -174,11 +177,15 @@ export function renderClaudeSeatMcpConfig(
       command: nodeExec,
       args: proxyArgs,
     };
+    for (const tool of serverTools) {
+      allowedTools.push(`mcp__${server.name}__${tool}`);
+    }
   }
   return {
     ok: true,
     active: true,
     configJson: JSON.stringify({ mcpServers }, null, 2) + "\n",
+    allowedTools,
   };
 }
 

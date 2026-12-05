@@ -152,10 +152,21 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     expect(res.ok).toBe(true);
     expect(commands[0]).toContain("--mcp-config");
     expect(commands[0]).toContain("--strict-mcp-config");
-    expect(commands[0]).not.toContain("--allowedTools");
+    expect(commands[0]).toContain("--allowedTools");
+    expect(commands[0]).toContain("mcp__lsp__definition,mcp__lsp__hover");
     expect(fs.existsSync(nodePath.join(repoDir, ".mcp.json"))).toBe(false);
 
+    const renderedDomain = renderClaudeSeatMcpConfig(selection, repoDir, io, {
+      proxyEntryPath: DIST_PROXY_PATH,
+      nodeExecPath: process.execPath,
+    });
+    expect(renderedDomain.ok).toBe(true);
+    if (renderedDomain.ok && renderedDomain.active) {
+      expect(renderedDomain.allowedTools).toEqual(["mcp__lsp__definition", "mcp__lsp__hover"]);
+    }
+
     const mcpFile = nodePath.join(stateDir, "state", "claude-mcp", "dev-cl@demo.mcp.json");
+    expect(fs.existsSync(mcpFile)).toBe(true);
     const renderedConfig = JSON.parse(fs.readFileSync(mcpFile, "utf8")) as {
       mcpServers: { lsp: { command: string; args: string[] } };
     };
@@ -216,7 +227,10 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
 
     // Tamper binary -> BOTH render-time AND proxy spawn-time refuse (exit 126)!
     fs.writeFileSync(binPath, "#!/bin/sh\necho tampered\n", { mode: 0o700 });
-    const drifted = renderClaudeSeatMcpConfig(selection, repoDir, io, { proxyEntryPath: DIST_PROXY_PATH });
+    const drifted = renderClaudeSeatMcpConfig(selection, repoDir, io, {
+      proxyEntryPath: DIST_PROXY_PATH,
+      nodeExecPath: process.execPath,
+    });
     expect(drifted.ok).toBe(false);
     if (!drifted.ok) expect(drifted.error).toContain("sha256");
 
@@ -271,7 +285,8 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     await resume.resume(sName, "claude_id", "11111111-1111-4111-8111-111111111111", repoDir, "auto", null, undefined, nodeId("n-cl-res"));
     expect(commands[0]).toContain("--mcp-config");
     expect(commands[0]).toContain("--strict-mcp-config");
-    expect(commands[0]).not.toContain("--allowedTools");
+    expect(commands[0]).toContain("--allowedTools");
+    expect(commands[0]).toContain("mcp__lsp__hover");
   });
 
   it("F2 + F3: Pi renders mcp.json, removes stale mcp.json on set-mcp off (launch + resume), and refuses '-'/'_' project collisions", async () => {
@@ -358,6 +373,11 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     expect((await piAdapter.launchHarness(binding, { name: sName })).ok).toBe(true);
     const piMcpFile = nodePath.join(paths.agentDir, "mcp.json");
     expect(fs.existsSync(piMcpFile)).toBe(true);
+    const parsedPiMcp = JSON.parse(fs.readFileSync(piMcpFile, "utf8")) as {
+      mcpServers: Record<string, { exposure?: string; toolExposure?: Record<string, string> }>;
+    };
+    expect(parsedPiMcp.mcpServers["my-srv"]?.exposure).toBe("hidden");
+    expect(parsedPiMcp.mcpServers["my-srv"]?.toolExposure).toEqual({ definition: "direct", hover: "direct" });
 
     // 2. F2 (launch): Turn server OFF -> relaunch REMOVES stale mcp.json!
     activeSelection = { ok: true, servers: [] };
@@ -388,6 +408,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     }, repoDir, io);
     expect(collision.ok).toBe(false);
     if (!collision.ok) {
+      expect(collision.error).toContain("already defined in");
       expect(collision.error).toContain("my_srv");
       expect(collision.error).toContain("'-' and '_'");
     }
