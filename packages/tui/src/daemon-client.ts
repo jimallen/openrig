@@ -5,6 +5,7 @@ import { daemonEndpoint } from "@openrig/daemon/daemon-endpoint";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
+import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin, type RefusalSink } from "./refusal.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
 // endpoint table, ONE module by design: the R7 no-new-data source-check is a
 // one-file read (every route below is an EXISTING, web-consumed daemon read).
@@ -18,6 +19,18 @@ export interface DaemonClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   headers?: Record<string, string> | ((method?: string) => Record<string, string>);
+  refusalSink?: RefusalSink;
+  origin?: RefusalOrigin;
+  session?: { refusal?: DaemonRefusal; controller: AbortController };
+}
+
+/** Translate a daemon answer before any caller interprets it as success. */
+export function refusalOf(method: string, route: string, status: number, body: unknown): DaemonRefusal | null {
+  const record = body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
+  const whatToDo = typeof record?.what_to_do === "string" && record.what_to_do.trim() ? record.what_to_do.trim() : null;
+  if (status >= 200 && status < 300 && whatToDo === null) return null;
+  const error = typeof record?.error === "string" ? record.error : `HTTP ${status}`;
+  return { method, route, status, error, whatToDo };
 }
 
 export class StartupRequestError extends Error {
@@ -90,19 +103,48 @@ export class DaemonClient {
   private readonly fetchImpl: typeof fetch;
   private optionalFetchImpl: typeof fetch;
   private readonly headerSource: Record<string, string> | ((method?: string) => Record<string, string>);
+  private readonly refusalSink?: RefusalSink;
+  private readonly origin: RefusalOrigin;
+  private readonly session: { refusal?: DaemonRefusal; controller: AbortController };
 
   constructor(options: DaemonClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? process.env["OPENRIG_URL"] ?? defaultDaemonUrl()).replace(/\/$/, "");
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.session = options.session ?? { controller: new AbortController() };
+    const fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = (input, init) => {
+      if (this.session.refusal) return Promise.reject(new DaemonRefusalError(this.session.refusal));
+      const signal = init?.signal ? AbortSignal.any([init.signal, this.session.controller.signal]) : this.session.controller.signal;
+      return fetchImpl(input, { ...init, signal });
+    };
     this.optionalFetchImpl = this.fetchImpl;
     this.headerSource = options.headers ?? {};
+    this.refusalSink = options.refusalSink;
+    this.origin = options.origin ?? "ambient";
   }
 
   forPage(page: PageRead, signal: AbortSignal): DaemonClient {
     const client = new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource,
-      fetchImpl: page.fetch(this.fetchImpl, signal) });
+      fetchImpl: page.fetch(this.fetchImpl, signal), refusalSink: this.refusalSink, origin: this.origin, session: this.session });
     client.optionalFetchImpl = page.fetch(this.fetchImpl, signal, true);
     return client;
+  }
+
+  forAction(): DaemonClient {
+    return new DaemonClient({ baseUrl: this.baseUrl, headers: this.headerSource, fetchImpl: this.fetchImpl,
+      refusalSink: this.refusalSink, origin: "action", session: this.session });
+  }
+
+  private checkRefusal(method: string, route: string, status: number, body: unknown, required = false): void {
+    const refusal = refusalOf(method, route, status, body);
+    if (!refusal) return;
+    if (refusal.whatToDo !== null || required) {
+      if (this.origin === "ambient" && !this.session.refusal) {
+        this.session.refusal = refusal;
+        this.session.controller.abort();
+      }
+      this.refusalSink?.report({ ...refusal, origin: this.origin });
+    }
+    if (refusal.whatToDo !== null) throw new DaemonRefusalError(refusal);
   }
 
   private get headers(): Record<string, string> {
@@ -128,7 +170,8 @@ export class DaemonClient {
         signal: controller.signal,
       });
       if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
-        void res.body?.cancel().catch(() => {});
+        const body = await res.json().catch(() => null);
+        this.checkRefusal("GET", "/api/events", res.status, body);
         return null;
       }
       return res;
@@ -146,12 +189,13 @@ export class DaemonClient {
       if (isNoAnswer(error)) throw new DaemonUnreachableError("GET", route, `${this.baseUrl}${route}`, error);
       throw error;
     }
+    const parsed: unknown = await res.json().catch((error: unknown) => { if (res.ok) throw error; return null; });
+    this.checkRefusal("GET", route, res.status, parsed, route === "/api/rigs/summary");
     if (!res.ok) {
-      const parsed = await res.json().catch(() => null);
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
       throw new Error(`daemon read failed: GET ${route} → ${res.status}${detail}`);
     }
-    return res.json();
+    return parsed;
   }
 
   private async post(route: string, body: unknown): Promise<unknown> {
@@ -168,6 +212,7 @@ export class DaemonClient {
       throw error;
     }
     const parsed = await res.json().catch(() => null);
+    this.checkRefusal("POST", route, res.status, parsed);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
       throw new Error(`daemon write failed: POST ${route} → ${res.status}${detail}`);
@@ -188,10 +233,11 @@ export class DaemonClient {
         : "Read failed; the cause was not identified.";
       throw new Error(reason);
     }
+    const data = await res.json().catch(() => null) as Partial<import("./config/config-model.js").ConfigRead> | null;
+    this.checkRefusal("GET", "/api/config?view=browser", res.status, data);
     if (!res.ok) throw new Error(`HTTP ${res.status} · ${res.status === 401 || res.status === 403 ? "Access denied by the displayed daemon."
       : res.status === 404 ? "CONFIG browser endpoint was not found; version compatibility is unverified."
       : "CONFIG could not be read; the cause was not identified."}`);
-    const data = await res.json().catch(() => null) as Partial<import("./config/config-model.js").ConfigRead> | null;
     // Older daemons ignore the view query and return raw settings; never render that response.
     if (!data || data.readOnly !== true || !Array.isArray(data.entries) || !Array.isArray(data.sources) || !Array.isArray(data.exclusions)) {
       throw new Error("Response did not contain the CONFIG browser contract; compatibility is unverified.");
@@ -211,12 +257,13 @@ export class DaemonClient {
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/api/files/read?${query}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
       const data = await response.json() as Record<string, unknown> | null;
+      this.checkRefusal("GET", "/api/files/read", response.status, data);
       if (!response.ok) return { error: String(data?.error ?? `HTTP ${response.status}`), message: String(data?.message ?? "Current file could not be read") };
       if (!data || typeof data.content !== "string" || typeof data.absolutePath !== "string" || typeof data.mtime !== "string" || typeof data.contentHash !== "string" || typeof data.truncated !== "boolean") {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }
       return data as unknown as import("./reading.js").FileRead;
-    } catch (error) { return { error: "read_unavailable", message: noAnswerText("GET", "/api/files/read", error) }; }
+    } catch (error) { if (error instanceof DaemonRefusalError) throw error; return { error: "read_unavailable", message: noAnswerText("GET", "/api/files/read", error) }; }
   }
 
   health() {
@@ -234,6 +281,7 @@ export class DaemonClient {
       return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/provider/status", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+    this.checkRefusal("GET", "/api/provider/status", res.status, data);
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
     if (!data || typeof data !== "object" || Array.isArray(data)) return { status: res.status, error: "the response was not a provider read model" };
     return { model: data };
@@ -253,6 +301,7 @@ export class DaemonClient {
       return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/provider/usage/hosts", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+    this.checkRefusal("GET", "/api/provider/usage/hosts", res.status, data);
     if (!res.ok) {
       return {
         status: res.status,
@@ -274,6 +323,7 @@ export class DaemonClient {
       return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/telemetry/usage/cost", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+    this.checkRefusal("GET", "/api/telemetry/usage/cost", res.status, data);
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
     // Every seat must be an object naming its seat and status, or the whole body isn't a cost view: a malformed
     // member reads as unavailable, never as a partial view or a render failure.
@@ -479,6 +529,7 @@ export class DaemonClient {
       throw error;
     }
     const result = await response.json() as Record<string, unknown>;
+    this.checkRefusal(method, `/api/startup${route}`, response.status, result, method === "GET");
     if (!response.ok || result.ok === false) throw new StartupRequestError(response.status, result);
     return result as T;
   }
@@ -527,7 +578,7 @@ export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: 
  * the TUI adds no Authorization of its own. Without the CLI's chokepoint (`home` null) the client uses the plain transport and the
  * default address (defaultDaemonUrl). workspaces-06u5: no token, and no loopback default.
  */
-export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTokenTransport | null, fetchImpl?: typeof fetch): DaemonClient {
+export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTokenTransport | null, fetchImpl?: typeof fetch, refusalSink?: RefusalSink): DaemonClient {
   let send: typeof fetch = fetchImpl ?? fetch;
   const transport: typeof fetch = (input, init) => send(input, init);
   // workspaces-06u5 F2: OPENRIG_URL goes through the CLI's resolver when it offers one; a refused address stops the TUI with the cause.
@@ -535,7 +586,7 @@ export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTok
   const explicit = baseUrl === undefined && envUrl ? home?.resolveExplicit?.(envUrl) : undefined;
   if (explicit && "refusal" in explicit) throw new Error(`rig tui: ${explicit.refusal}`);
   const resolved = baseUrl ?? explicit?.url ?? envUrl ?? home?.homeUrl?.();
-  const client = new DaemonClient({ baseUrl: resolved, fetchImpl: transport });
+  const client = new DaemonClient({ baseUrl: resolved, fetchImpl: transport, refusalSink });
   if (home) send = home.fetchFor(client.baseUrl);
   return client;
 }
