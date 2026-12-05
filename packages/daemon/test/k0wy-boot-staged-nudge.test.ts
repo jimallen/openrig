@@ -147,8 +147,8 @@ describe("workspaces-k0wy staged wake", () => {
       capturePaneContent: () => { captures++; return Promise.resolve(pane); } });
     const entries = [stubOf<NodeInventoryEntry>({ canonicalSessionName: sessionName("worker@test"), runtime: "claude-code", attachmentType: "tmux", logicalId: logicalId("worker") })];
     const rows = await attachAgentActivity(entries, { host: fixedHostEnvironment(), tmuxAdapter: tmux, captureFallback: true });
-    expect(captures).toBe(2);
     expect(rows[0]!.agentActivity).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+    expect(captures).toBe(2);
   });
 
   it.each([
