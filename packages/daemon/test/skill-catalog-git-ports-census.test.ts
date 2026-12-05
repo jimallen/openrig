@@ -42,7 +42,7 @@ describe("the catalog git judgement's port reaches every production call (worksp
       "daemon/src/domain/host-readiness.ts judgeCatalogGit", "daemon/src/domain/host-readiness.ts catalogGitDirs",
       "daemon/src/domain/rigspec-instantiator.ts resolveNodeConfig", "daemon/src/domain/rigspec-preflight.ts resolveNodeConfig",
       "daemon/src/routes/rigspec.ts rigPreflight", "daemon/src/domain/bootstrap-orchestrator.ts rigPreflight",
-      "daemon/src/startup.ts PodRigInstantiator", "daemon/src/startup.ts HostReadinessService",
+      "daemon/src/startup.ts composePodRigInstantiator", "daemon/src/adapters/sqlite-running-name-composition.ts PodRigInstantiator", "daemon/src/startup.ts HostReadinessService",
       "cli/src/commands/skill.ts reconcileSkillLoadout", "cli/src/commands/context.ts reconcileSkillLoadout",
     ]) expect(where, known).toContain(known);
   });
@@ -188,6 +188,14 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
     expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
     expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
+    expect(whys("composePodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("composePodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
+    const adapterFile = "daemon/src/adapters/sqlite-running-name-composition.ts";
+    const adapter = (body: string) => portCensus([{ name: adapterFile, text: `function composePodRigInstantiator(deps: any) { return new PodRigInstantiator(${body}); }` }]);
+    expect(adapter("{ ...deps, catalogGitReads: deps.catalogGitReads }").violations).toEqual([]);
+    expect(adapter("{ ...deps }").violations).toHaveLength(1);
+    expect(adapter("{ ...deps, catalogGitReads: other.catalogGitReads }").violations).toHaveLength(1);
+    expect(portCensus([{ name: "other.ts", text: "function composePodRigInstantiator(deps: any) { return new PodRigInstantiator({ catalogGitReads: deps.catalogGitReads }); }" }]).violations).toHaveLength(1);
     expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
   });

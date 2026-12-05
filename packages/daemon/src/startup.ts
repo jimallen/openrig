@@ -1,4 +1,4 @@
-import { SqliteRunningNameFacts } from "./adapters/sqlite-running-name-facts.js";
+import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrchestrator } from "./adapters/sqlite-running-name-composition.js";
 import { assertNativeInboxConnections } from "./adapters/native-inbox-connections.js";
 import { SqliteContextUsageRecords } from "./adapters/sqlite-context-usage-records.js";
 import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.js";
@@ -175,7 +175,6 @@ import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js"
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
-import { RigInstantiator } from "./domain/rigspec-instantiator.js";
 import { Reconciler } from "./domain/reconciler.js";
 import { RigEdgeService } from "./domain/rig-edge-service.js";
 import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
@@ -189,7 +188,6 @@ import { RequirementsProbeRegistry } from "./domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "./domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
 import { PackageInstallService } from "./domain/package-install-service.js";
-import { BootstrapOrchestrator } from "./domain/bootstrap-orchestrator.js";
 import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { SessionReconciler } from "./domain/session-reconciler.js";
@@ -1171,8 +1169,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const rigSpecPreflight = new RigSpecPreflight({
     rigRepo, tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
-  const rigInstantiator = new RigInstantiator({
-    db, runningNameFacts: new SqliteRunningNameFacts(db, db), inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
+  const rigInstantiator = composeRigInstantiator({
+    db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
   });
 
   logStartupPhase("transcript resume complete");
@@ -1228,7 +1226,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const bundleIo = createNodeBundleIo(hostEnvironment);
   const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
   // Pod-aware instantiator (AgentSpec reboot)
-  const { PodRigInstantiator } = await import("./domain/rigspec-instantiator.js");
   const { reconcileSkillLoadout } = await import("./domain/skill-catalog.js");
   const { StartupOrchestrator } = await import("./domain/startup-orchestrator.js");
   const { ClaudeCodeAdapter } = await import("./adapters/claude-code-adapter.js");
@@ -1454,8 +1451,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   );
 
-  const podInstantiator = new PodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
-    db, runningNameFacts: new SqliteRunningNameFacts(db, db), projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
+  const podInstantiator = composePodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
+    db, projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
@@ -1497,7 +1494,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion, runningNameFacts: new SqliteRunningNameFacts(db, db),
+  const bootstrapOrchestrator = composeBootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
     preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
     settings: daemonSettings,
     host: hostEnvironment,

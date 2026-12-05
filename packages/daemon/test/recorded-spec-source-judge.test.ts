@@ -193,7 +193,7 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
     const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
     it("hands PodRigInstantiator the MCP spec roots as its recorded-source trust", () => {
       // o9o.91: the same trust carries the running install's daemon folder.
-      expect(startup).toMatch(/new PodRigInstantiator\(\{[\s\S]*?specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{ specRoots: \(\) => mcpTrust\.specRoots\(\), io: pathJudgeIo, runningInstall: \(\) => mcpTrust\.runningInstall\(\) \}, \(\) => hostEnvironment\.sharedDocsRigsRoot\(\)\)/);
+      expect(startup).toMatch(/composePodRigInstantiator\(\{[\s\S]*?specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{ specRoots: \(\) => mcpTrust\.specRoots\(\), io: pathJudgeIo, runningInstall: \(\) => mcpTrust\.runningInstall\(\) \}, \(\) => hostEnvironment\.sharedDocsRigsRoot\(\)\)/);
     });
     it("passes the same mcpTrust to the app deps (SeatLifecycleService, the spec-source route)", () => {
       expect(startup).toMatch(/\n    mcpTrust,\n/);

@@ -24,6 +24,7 @@ export const GUARDED: Record<string, Carry> = {
   catalogGitDirs: { at: 1, shape: "positional" },
   judgeCatalogGit: { at: 2, shape: "positional" },
   PodRigInstantiator: { at: 0, shape: "object", construction: true, adapterByName: true },
+  composePodRigInstantiator: { at: 0, shape: "object", adapterByName: true },
   HostReadinessService: { at: 0, shape: "object", construction: true, adapterByName: true },
 };
 
@@ -125,7 +126,10 @@ export function portCensus(files: Array<{ name: string; text: string }>): Census
             const lit = unwrap(arg);
             const obj = ts.isObjectLiteralExpression(lit) ? lit : undefined;
             if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal written in the call` });
-            else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true })) {
+            else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true }) &&
+              !(node.text === "PodRigInstantiator" && file === "daemon/src/adapters/sqlite-running-name-composition.ts" &&
+                obj.properties.some((p) => ts.isPropertyAssignment(p) && propName(p.name) === "catalogGitReads" && p.initializer.getText(sf) === "deps.catalogGitReads") &&
+                (() => { let p: ts.Node | undefined = direct.parent; while (p && !ts.isFunctionDeclaration(p)) p = p.parent; return p && ts.isFunctionDeclaration(p) && p.name?.text === "composePodRigInstantiator"; })())) {
               violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
             }
           }

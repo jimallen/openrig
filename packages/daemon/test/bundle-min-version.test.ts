@@ -206,9 +206,9 @@ describe("the composition root hands the bootstrap operation the real daemon ver
   it("startup.ts builds BootstrapOrchestrator with daemonVersion: the package's reader, imported from the domain's daemon-version", () => {
     const source = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     expect(source, "the reader is imported under the name startup uses").toMatch(/import \{ getDaemonVersion as readDaemonVersion \} from "\.\/domain\/daemon-version\.js";/);
-    const at = source.indexOf("new BootstrapOrchestrator({");
+    const at = source.indexOf("composeBootstrapOrchestrator({");
     expect(at, "positive control: the construction is found").toBeGreaterThan(-1);
-    expect(source.indexOf("new BootstrapOrchestrator({", at + 1), "exactly one production construction").toBe(-1);
+    expect(source.indexOf("composeBootstrapOrchestrator({", at + 1), "exactly one production composition").toBe(-1);
     expect(source.slice(at, at + 200)).toMatch(/daemonVersion: readDaemonVersion[,\s]/);
   });
 });
