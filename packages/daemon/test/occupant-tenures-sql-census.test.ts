@@ -19,6 +19,8 @@ const TABLE = /\boccupant_tenures\b/;
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
+  // pocg.9.53.2 S10b: the two first-start queries moved unchanged from rigspec-instantiator to this guarded reader.
+  "daemon/src/adapters/sqlite-seat-reader.ts": 2,
   // pocg.9.47: CoS 2026-12-04 permits the unchanged occupant query moved from the domain; the duplicate probe was removed.
   "daemon/src/adapters/sqlite-seat-occupants.ts": 1,
   "daemon/src/adapters/sqlite-session-name-lookup.ts": 1,
@@ -28,7 +30,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-applied-launch-observations.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
   "daemon/src/domain/provider/claude/claude-managed-launch.ts": 1,
-  "daemon/src/domain/rigspec-instantiator.ts": 2,
   "daemon/src/domain/seat-delivery-guard.ts": 1,
 };
 
