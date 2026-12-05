@@ -231,7 +231,12 @@ async function refusesWithheldCredential(response) {
 var GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
 var guidedRedirectPolicy = {
   async stopAt(response) {
-    const clone = response.clone();
+    let clone;
+    try {
+      clone = response.clone();
+    } catch {
+      return false;
+    }
     if (!clone.body) return false;
     const reader = clone.body.getReader();
     const chunks = [];

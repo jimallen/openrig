@@ -69,6 +69,10 @@ it("does not classify a body beyond the bounded inspection limit as guidance", a
   expect(await guidedRedirectPolicy.stopAt(new Response("not json", { status: 302 }))).toBe(false);
   const unreadable = new ReadableStream<Uint8Array>({ start(controller) { controller.error(new Error("unreadable")); } });
   expect(await guidedRedirectPolicy.stopAt(new Response(unreadable, { status: 302 }))).toBe(false);
+  const locked = new Response("{}", { status: 302 });
+  const lock = locked.body!.getReader();
+  expect(await guidedRedirectPolicy.stopAt(locked)).toBe(false);
+  lock.releaseLock();
 });
 
 it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the normal method", async (status) => {

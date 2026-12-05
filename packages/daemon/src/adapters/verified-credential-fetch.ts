@@ -76,9 +76,10 @@ const GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
 /** Inspect a bounded clone so the eventual caller can still read the response. */
 export const guidedRedirectPolicy: RedirectPolicy = {
   async stopAt(response) {
-    const clone = response.clone();
+    let clone: Response;
+    try { clone = response.clone(); } catch { return false; }
     if (!clone.body) return false;
-    const reader = clone.body.getReader();
+    const reader = (clone.body as ReadableStream<Uint8Array>).getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
