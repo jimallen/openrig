@@ -376,6 +376,19 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-yvkm: classify daemon callers and guard the existing call-site baseline", () => {
+  type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown };
+  const auditDigest = (rows: AuditRow[]) => createHash("sha256")
+    .update(rows.map((row) => JSON.stringify([row.file, row.line, row.site, row.classification, row.follow_up_surface ?? null])).sort().join("\n"), "utf8").digest("hex");
+
+  it("detects a lost occurrence reassigned to another follow-up surface", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const rows = (JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as { occurrences: AuditRow[] }).occurrences;
+    const index = rows.findIndex((row) => row.classification === "hint lost" && row.follow_up_surface === "cli-configuration");
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(rows.some((row) => row.follow_up_surface === "tui")).toBe(true);
+    const reassigned = rows.map((row, i) => i === index ? { ...row, follow_up_surface: "tui" } : row);
+    expect(auditDigest(reassigned)).not.toBe(auditDigest(rows));
+  });
   it("keeps the node advice lookup classified as passive until its refusal handling changes", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const fixture = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as {
@@ -389,7 +402,6 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   });
 
   it("keeps every audited occurrence classified and every loss accounted for", () => {
-    type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown };
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const rows = (JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as { occurrences: AuditRow[] }).occurrences;
     const census = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-sites.json"), "utf8")) as Record<string, number>;
@@ -410,9 +422,8 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(counts).toEqual(census);
 
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
-    const classified = rows.map((row) => `${row.file}:${row.line}:${row.site}:${row.classification}`).sort().join("\n");
-    expect(createHash("sha256").update(classified, "utf8").digest("hex"))
-      .toBe("10c1443e0e02798a64f6aa5731cbe62e60ee550ce88bcb8eca5f3f8a4823e618");
+    expect(auditDigest(rows))
+      .toBe("ee6cece30337fac25320ef54a64381ff74e8ff484feb42e6206f15cf4ab4fb7f");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
