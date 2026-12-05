@@ -311,8 +311,9 @@ async function followRedirects(input, init, hop, fallback, policy, credentialed 
       throw error;
     }
     if (stripped && await refusesWithheldCredential(response)) withheldResponses.set(response, "cross-origin-redirect");
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
     const location = response.headers.get("location");
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location || redirect === "manual") return response;
+    if (!location || redirect === "manual") return response;
     if (redirect === "error" || redirects >= 20) {
       await response.body?.cancel();
       throw new TypeError("fetch failed: redirect refused");

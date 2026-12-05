@@ -133,3 +133,13 @@ it("strips a caller's credential before an injected transport follows a cross-or
   await redirectPolicyFetch(transport, guidedRedirectPolicy)("http://first.test/", { headers: { Authorization: "Bearer synthetic" } });
   expect(seen).toEqual(["Bearer synthetic", null]);
 });
+
+it("returns a non-redirect injected stream without reading absent headers", async () => {
+  const body = new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } });
+  const stream = { ok: true, body } as unknown as Response;
+  const transport: typeof fetch = () => Promise.resolve(stream);
+  let calls = 0;
+  const response = await redirectPolicyFetch(transport, { stopAt: () => { calls++; return Promise.resolve(true); } })("http://example.test/stream");
+  expect(response).toBe(stream);
+  expect(calls).toBe(0);
+});
