@@ -114,7 +114,10 @@ export class DaemonClient {
     this.fetchImpl = (input, init) => {
       if (this.session.refusal) return Promise.reject(new DaemonRefusalError(this.session.refusal));
       const signal = init?.signal ? AbortSignal.any([init.signal, this.session.controller.signal]) : this.session.controller.signal;
-      return fetchImpl(input, { ...init, signal });
+      return fetchImpl(input, { ...init, signal }).then(response => {
+        if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
+        return response;
+      });
     };
     this.optionalFetchImpl = this.fetchImpl;
     this.headerSource = options.headers ?? {};
@@ -135,6 +138,7 @@ export class DaemonClient {
   }
 
   private checkRefusal(method: string, route: string, status: number, body: unknown, required = false): void {
+    if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
     const refusal = refusalOf(method, route, status, body);
     if (!refusal) return;
     if (refusal.whatToDo !== null || required) {

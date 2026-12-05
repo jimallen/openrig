@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/daemon-client.js";
+
+const denial = () => Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
+const errorOf = (promise: Promise<unknown>): Promise<{ value?: unknown; error?: unknown }> =>
+  promise.then(value => ({ value }), (error: unknown) => ({ error }));
+
+describe("ambient refusal and in-flight work", () => {
+  it("aborts every outstanding request when a refusal is detected", async () => {
+    const signals: AbortSignal[] = [];
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async (url, init) => {
+      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      const signal = init?.signal;
+      if (!signal) throw new Error("fixture expected a signal");
+      signals.push(signal);
+      return await new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+    } });
+    const first = errorOf(client.ps());
+    const second = errorOf(client.projects());
+    await errorOf(client.rigsSummary());
+    expect(report).toHaveBeenCalledOnce();
+    expect(signals).toHaveLength(2);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    expect((await first).error).toBeInstanceOf(Error);
+    expect((await second).error).toBeInstanceOf(Error);
+  });
+  it("does not start another fetch after detecting a refusal", async () => {
+    const fetchImpl = vi.fn(async () => denial());
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl });
+    await errorOf(client.rigsSummary());
+    await errorOf(client.ps());
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+  it("rejects a late successful response even if its transport ignores abort", async () => {
+    let deliver: ((response: Response) => void) | undefined;
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
+      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      return await new Promise<Response>(resolve => { deliver = resolve; });
+    } });
+    const late = errorOf(client.ps());
+    expect(deliver).toBeDefined();
+    await errorOf(client.rigsSummary());
+    deliver!(Response.json({ success: "late data must not render" }));
+    expect((await late).error).toBeInstanceOf(Error);
+  });
+  it("rejects a late event stream even if its transport ignores abort", async () => {
+    let deliver: ((response: Response) => void) | undefined;
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
+      if (new URL(String(url)).pathname === "/api/rigs/summary") return denial();
+      return await new Promise<Response>(resolve => { deliver = resolve; });
+    } });
+    const late = errorOf(client.openFleetEvents(null));
+    expect(deliver).toBeDefined();
+    await errorOf(client.rigsSummary());
+    deliver!(new Response("data: late\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }));
+    expect((await late).error).toBeInstanceOf(Error);
+  });
+  it("rejects a successful body that completes after refusal detection", async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { body = controller; } });
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) =>
+      new URL(String(url)).pathname === "/api/rigs/summary" ? denial() : new Response(stream, { status: 200 }) });
+    const late = errorOf(client.ps());
+    await errorOf(client.rigsSummary());
+    expect(body).toBeDefined();
+    body!.enqueue(new TextEncoder().encode('{"success":"late body must not render"}'));
+    body!.close();
+    expect((await late).error).toBeInstanceOf(Error);
+  });
+});
