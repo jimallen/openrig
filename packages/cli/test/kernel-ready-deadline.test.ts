@@ -34,11 +34,34 @@ describe("waitForKernelReady deadline bounds", () => {
     }
   });
 
-  it.each(["ready", "booting"])("does not report an earlier refusal after a later %s response", async (state) => {
+  it.each([
+    ["unguided 503", 503, JSON.stringify({ error: "offline" })],
+    ["malformed 200", 200, "{"],
+    ["ready 200", 200, JSON.stringify({ kernel_state: "ready" })],
+    ["booting 200", 200, JSON.stringify({ kernel_state: "booting" })],
+  ])("retains guidance and stops before a later %s", async (_label, status, responseBody) => {
+    let requests = 0;
+    const refusal = { error: "outside_tailnet", what_to_do: "Resolve kernel peer trust." };
+    const server = http.createServer((_req, res) => {
+      requests += 1;
+      if (requests === 1) res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify(refusal));
+      else res.writeHead(status, { "Content-Type": "application/json" }).end(responseBody);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 220, 10);
+      expect(result.refusalBody).toEqual(refusal);
+      expect(result.ok).toBe(false);
+      expect(requests).toBe(1);
+    } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+  });
+
+  it.each(["ready", "booting"])("retries an unguided error and reads a later %s response", async (state) => {
     let requests = 0;
     const server = http.createServer((_req, res) => {
       requests += 1;
-      if (requests === 1) res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify({ what_to_do: "Old refusal guidance." }));
+      if (requests === 1) res.writeHead(503, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "offline" }));
       else res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ kernel_state: state }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

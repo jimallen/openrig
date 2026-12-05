@@ -1439,7 +1439,6 @@ export async function waitForKernelReady(
 ): Promise<KernelReadyResult> {
   const deadline = Date.now() + timeoutMs;
   let last: KernelReadyResult = { ok: false, kernelState: null, variant: null, detail: null };
-  let refusalBody: unknown;
   while (Date.now() < deadline) {
     const remainingMs = Math.max(1, deadline - Date.now());
     try {
@@ -1448,7 +1447,6 @@ export async function waitForKernelReady(
         signal: AbortSignal.timeout(remainingMs),
       });
       if (res.ok) {
-        refusalBody = undefined;
         const body = (await res.json()) as {
           kernel_state?: string;
           variant?: string | null;
@@ -1472,9 +1470,8 @@ export async function waitForKernelReady(
           return last;
         }
       } else {
-        refusalBody = undefined;
         const body: unknown = await res.json();
-        if (refusalHintLine(body) !== null) refusalBody = body;
+        if (refusalHintLine(body) !== null) return { ...last, refusalBody: body };
       }
     } catch {
       // Transient fetch failure; keep polling until the deadline.
@@ -1483,5 +1480,5 @@ export async function waitForKernelReady(
     if (sleepMs <= 0) break;
     await new Promise((r) => setTimeout(r, sleepMs));
   }
-  return refusalBody === undefined ? last : { ...last, refusalBody };
+  return last;
 }

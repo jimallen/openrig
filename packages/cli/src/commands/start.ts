@@ -17,7 +17,6 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { freshSeatLaunchCommand } from "../fresh-seat-advice.js";
 import { launchAcceptedFreshSeats, printFreshSeatNotes, type FreshSeatOutcome } from "../fresh-seat-accept.js";
-import { printRefusalHint } from "../daemon-refusal.js";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { describeRestoreStartupSource, type RestoreStartupSourceReport } from "../restore-startup-source.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
