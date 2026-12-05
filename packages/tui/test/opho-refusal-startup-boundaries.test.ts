@@ -25,7 +25,7 @@ it.each(["rig", "prerequisites", "kernel", "terminal", "reread", "failure-reread
       if (denied) { denialAt = calls.length; return Promise.resolve(Response.json({ error: "outside_tailnet", what_to_do: hint }, { status: 403 })); }
       if (route === "/api/rigs/summary") return Promise.resolve(Response.json(boundary === "kernel" || boundary === "kernel-reread" || boundary === "prerequisites" ? [] : [{ id: "r1", name: "kernel" }]));
       if (route === "/api/startup/r1") return Promise.resolve(Response.json({ rigId: "r1", rigName: "kernel", seats: [seat] }));
-      if (route === "/api/startup/prerequisites") return Promise.resolve(Response.json({}));
+      if (route === "/api/startup/prerequisites") return Promise.resolve(Response.json({ codex: "ready", claudeCode: "ready" }));
       if (route === "/api/startup/kernel") return Promise.resolve(Response.json({ rigId: "r1" }));
       if (boundary === "failure-reread" && init?.method === "POST") return Promise.reject(new Error("launch response lost"));
       if (init?.method === "POST") return Promise.resolve(Response.json({ ok: true, message: "Launch finished successfully." }));

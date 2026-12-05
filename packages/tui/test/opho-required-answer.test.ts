@@ -3,6 +3,55 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { StartupController } from "../src/startup.js";
 
 describe("required startup answers", () => {
+  it.each([
+    { rigName: "kernel", seats: [] },
+    { rigId: "r1", seats: [] },
+    { rigId: "other", rigName: "kernel", seats: [] },
+  ])("rejects an action rig answer with missing or mismatched identity %#", async rig => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : rig));
+    } });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    await controller.open();
+    await controller.key("enter");
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
+    expect(controller.state.page).not.toBe("seats");
+    expect(controller.state.notice).toMatch(/invalid/i);
+  });
+  it.each([{}, { codex: "ready" }, { claudeCode: "ready" }])("rejects incomplete action prerequisites %# without a kernel POST", async prerequisites => {
+    const report = vi.fn();
+    const calls: string[] = [];
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const route = new URL(url).pathname;
+      calls.push(`${init?.method ?? "GET"} ${route}`);
+      return Promise.resolve(Response.json(route === "/api/rigs/summary" ? [] : prerequisites));
+    } });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    await controller.open(); await controller.key("k"); await controller.key("c");
+    expect(calls).toEqual(["GET /api/rigs/summary", "GET /api/startup/prerequisites"]);
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
+    expect(controller.state.page).not.toBe("kernel");
+  });
+  it("advances action reads with valid rig identity and prerequisites", async () => {
+    for (const kernelExists of [true, false]) {
+      const report = vi.fn();
+      const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const route = new URL(url).pathname;
+        return Promise.resolve(Response.json(route === "/api/rigs/summary" ? (kernelExists ? [{ id: "r1", name: "kernel" }] : [])
+          : kernelExists ? { rigId: "r1", rigName: "kernel", seats: [] } : { codex: "ready", claudeCode: "ready" }));
+      } });
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+      await controller.open(); await controller.key(kernelExists ? "enter" : "k");
+      expect(controller.state.page).toBe(kernelExists ? "seats" : "kernel");
+      expect(report).not.toHaveBeenCalled();
+    }
+  });
   it.each(["malformed", "invalid-shape"] as const)("stops without recovery after a %s rig-list answer", async failure => {
     const report = vi.fn();
     const fetchImpl = vi.fn(() => Promise.resolve(failure === "malformed" ? new Response("not json", { status: 200 }) : Response.json({})));

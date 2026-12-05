@@ -104,7 +104,7 @@ export class StartupController {
   private async readRig(id: string, action = false) {
     const client = action ? this.deps.client.forAction() : this.deps.client;
     const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`, undefined, value => {
-      if (!value || typeof value !== "object" || !("seats" in value) || !Array.isArray(value.seats)) return false;
+      if (!value || typeof value !== "object" || !("rigId" in value) || value.rigId !== id || !("rigName" in value) || typeof value.rigName !== "string" || !("seats" in value) || !Array.isArray(value.seats)) return false;
       return value.seats.every((seat: unknown) => !!seat && typeof seat === "object" && "logicalId" in seat && typeof seat.logicalId === "string" && "revision" in seat && typeof seat.revision === "string" && "observed" in seat && !!seat.observed);
     });
     if (!Array.isArray(rig.seats) || rig.seats.some((s) => typeof s.logicalId !== "string" || typeof s.revision !== "string" || !s.observed)) throw new Error("Seat startup choices are unavailable from this daemon.");
@@ -168,7 +168,11 @@ export class StartupController {
       return;
     }
     if (s.page === "rigs" && key === "k" && !s.rigs.some((r) => r.name === "kernel")) {
-      await this.run(async () => { s.prerequisites = await this.deps.client.forAction().startupRequest("/prerequisites"); s.page = "kernel"; }); return;
+      await this.run(async () => {
+        s.prerequisites = await this.deps.client.forAction().startupRequest("/prerequisites", undefined, value =>
+          !!value && typeof value === "object" && "codex" in value && typeof value.codex === "string" && "claudeCode" in value && typeof value.claudeCode === "string");
+        s.page = "kernel";
+      }); return;
     }
     if (s.page === "kernel" && ["c", "l"].includes(key)) {
       await this.run(async () => {
