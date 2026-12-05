@@ -609,11 +609,6 @@
       "count": 2
     }
   },
-  "packages/cli/src/lib/bundle-configuration.ts": {
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    }
-  },
   "packages/cli/src/lib/bundle-source.ts": {
     "no-control-regex": {
       "count": 1
