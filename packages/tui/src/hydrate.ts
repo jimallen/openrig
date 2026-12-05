@@ -2,6 +2,7 @@ import { damagedColumns } from "./damaged.js";
 import { composeHumanUpdates, type DeliveredHumanUpdates } from "./attention/attention-model.js";
 import { readTerminals } from "./terminals/terminal-model.js";
 import { fileTargetForPath } from "./reading.js";
+import { DaemonRefusalError } from "./refusal.js";
 // Snapshot hydrator: maps the §4.A daemon reads (via DaemonClient, the one
 // HTTP module) into FleetSnapshot for the renderer. Mapping discipline
 // (PIN 2/PIN 3, planner Phase-2 reminders):
@@ -410,6 +411,7 @@ export async function hydrateSnapshot(
     try {
       return (await fn()) as T;
     } catch (err) {
+      if (err instanceof DaemonRefusalError) throw err;
       readErrors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
@@ -417,7 +419,7 @@ export async function hydrateSnapshot(
 
   if (viewContext?.file) {
     const target = viewContext.file;
-    const [result, roots] = await Promise.all([client.readFile(target), safe<Awaited<ReturnType<DaemonClient["fileRoots"]>>>("file-roots", () => client.fileRoots())]);
+    const [result, roots] = await Promise.all([client.forAction().readFile(target), safe<Awaited<ReturnType<DaemonClient["fileRoots"]>>>("file-roots", () => client.fileRoots())]);
     if (!("error" in result) && !result.resolvedPath) {
       const canonical = fileTargetForPath(result.absolutePath, roots?.roots ?? []);
       if (canonical?.root === target.root) result.resolvedPath = canonical.path;
@@ -499,10 +501,10 @@ export async function hydrateSnapshot(
   if (viewContext?.section === "config") {
     let configError: string | undefined;
     const passive = async <T>(label: string, read: () => Promise<unknown>): Promise<T | null> => {
-      try { return await read() as T; } catch { readErrors.push(`${label}: unavailable`); return null; }
+      try { return await read() as T; } catch (error) { if (error instanceof DaemonRefusalError) throw error; readErrors.push(`${label}: unavailable`); return null; }
     };
     const [config, controlPlane, connections] = await Promise.all([
-      passive<ConfigRead>("CONFIG", () => client.configBrowser().catch(error => {
+      passive<ConfigRead>("CONFIG", () => client.forAction().configBrowser().catch(error => {
         configError = error instanceof Error ? error.message : "Read failed; cause not identified.";
         throw error;
       })),
@@ -557,7 +559,7 @@ export async function hydrateSnapshot(
 
   // Optional: an older daemon has no manifest route; the page then points at the CLI instead.
   const slackManifest = wantsConnections
-    ? await (client.slackManifest() as Promise<SlackManifestRead>).then((m) => (typeof m?.url === "string" && typeof m?.yaml === "string" ? m : null), () => null)
+    ? await (client.slackManifest() as Promise<SlackManifestRead>).then((m) => (typeof m?.url === "string" && typeof m?.yaml === "string" ? m : null), (error: unknown) => { if (error instanceof DaemonRefusalError) throw error; return null; })
     : null;
 
   const agentSpecNames = new Set((library ?? []).filter((entry) => entry.kind === "agent").map((entry) => entry.name));
@@ -587,7 +589,7 @@ export async function hydrateSnapshot(
     (blocked ?? []).map(async (item) => {
       const read = toQueueRead(item);
       if (read.blockedOn && !isHumanSeatSession(read.blockedOn) && read.blockedOn.startsWith("qitem-")) {
-        const blocker = (await client.queueItem(read.blockedOn, { optional: true }).catch(() => null)) as QueueItemRead | null;
+        const blocker = (await client.queueItem(read.blockedOn, { optional: true }).catch((error: unknown) => { if (error instanceof DaemonRefusalError) throw error; return null; })) as QueueItemRead | null;
         read.blockerSession = blocker?.destinationSession ?? null;
       }
       return read;

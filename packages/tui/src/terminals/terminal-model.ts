@@ -52,6 +52,7 @@ export async function readTerminals(client: DaemonClient, view?: string | null):
     result.catalogLoaded = true;
     if (view) result.preview = await client.previewTerminal(view);
   } catch (error) {
+    if (error instanceof DaemonRefusalError) throw error;
     result.error = error instanceof Error ? error.message : String(error);
   }
   return result;
@@ -148,3 +149,4 @@ export function terminalLines(state: ViewState, snap: FleetSnapshot, width: numb
   }
   return wrapDetailLines(lines, width);
 }
+import { DaemonRefusalError } from "../refusal.js";
