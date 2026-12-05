@@ -1446,8 +1446,10 @@ export async function waitForKernelReady(
       const res = await new DaemonClient(baseUrl).homeFetch()(`${baseUrl}/api/kernel/status`, {
         signal: AbortSignal.timeout(remainingMs),
       });
+      const responseBody: unknown = await res.json();
+      if (refusalHintLine(responseBody) !== null) return { ...last, refusalBody: responseBody };
       if (res.ok) {
-        const body = (await res.json()) as {
+        const body = responseBody as {
           kernel_state?: string;
           variant?: string | null;
           detail?: string | null;
@@ -1469,9 +1471,6 @@ export async function waitForKernelReady(
         ) {
           return last;
         }
-      } else {
-        const body: unknown = await res.json();
-        if (refusalHintLine(body) !== null) return { ...last, refusalBody: body };
       }
     } catch {
       // Transient fetch failure; keep polling until the deadline.

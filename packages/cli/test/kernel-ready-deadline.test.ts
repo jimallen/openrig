@@ -34,6 +34,27 @@ describe("waitForKernelReady deadline bounds", () => {
     }
   });
 
+  it.each(
+    [false, true].flatMap((after503) => [false, true].map((readyInBody) => ({ after503, readyInBody }))),
+  )("stops at guided HTTP 200 after503=$after503 readyInBody=$readyInBody", async ({ after503, readyInBody }) => {
+      let requests = 0;
+      const refusal = { error: "outside_tailnet", what_to_do: "Resolve kernel peer trust.", ...(readyInBody ? { kernel_state: "ready" } : {}) };
+      const server = http.createServer((_req, res) => {
+        requests += 1;
+        if (after503 && requests === 1) res.writeHead(503, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "offline" }));
+        else if (requests === (after503 ? 2 : 1)) res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(refusal));
+        else res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ kernel_state: "ready" }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        const port = (server.address() as { port: number }).port;
+        const result = await waitForKernelReady(`http://127.0.0.1:${port}`, 700, 10);
+        expect(result.refusalBody).toEqual(refusal);
+        expect(result.ok).toBe(false);
+        expect(requests).toBe(after503 ? 2 : 1);
+      } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+    });
+
   it.each([
     ["unguided 503", 503, JSON.stringify({ error: "offline" })],
     ["malformed 200", 200, "{"],
