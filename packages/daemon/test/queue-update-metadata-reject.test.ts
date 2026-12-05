@@ -2,7 +2,7 @@
 // optional metadata never holds finished work at pending. A blank summary is the one value not stored (it would
 // erase the row's subject); the route reports it, so a caller never believes it was saved.
 // Migration-faithful: the canonical queue set PLUS 044 (summary) + 048 (evidence_ref).
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -218,8 +218,9 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   it("ROUTE: when the repository can't write either field, the state still changes, the caller is told, and the event agrees with the stored row", async () => {
     const created = await post("/api/queue/create", { sourceSession: "orch@rig", destinationSession: "dev-x@rig", body: "r", summary: "Original subject" }, "orch@rig");
     const id = ((await created.json()) as { qitemId: string }).qitemId;
-    // A column probe that read false at construction (its PRAGMA read failed), while the columns exist.
-    Object.assign(repo, { hasSummaryColumn: false, hasEvidenceRefColumn: false });
+    // The adapter can decline optional metadata even while the stored row remains readable.
+    vi.spyOn(repo["items"], "setSummary").mockImplementation(() => {});
+    vi.spyOn(repo["items"], "setEvidenceRef").mockImplementation(() => {});
     const events: PersistedEvent[] = [];
     bus.subscribe((e) => { events.push(e); });
     const res = await post(`/api/queue/${id}/update`, { actorSession: "dev-x@rig", state: "in-progress", summary: "New subject", evidenceRef: "/proof/new.md" }, "dev-x@rig");
