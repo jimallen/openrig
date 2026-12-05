@@ -59,4 +59,22 @@ describe("queue list storage strategy", () => {
     } finally { db.close(); }
   });
 
+  it.each([
+    { name: "unrelated_created_index", bounded: false },
+    { name: "idx_queue_items_ts_created", bounded: true },
+  ])("chooses the bounded strategy only for the named index ($name)", ({ name, bounded }) => {
+    const db = createDb();
+    try {
+      migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
+      db.exec(`CREATE INDEX ${name} ON queue_items(ts_created)`);
+      const ports = sqliteQueuePorts(db);
+      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports);
+      const prepare = vi.spyOn(db, "prepare");
+      let items: unknown;
+      try { items = repo.list(); } catch (error) { items = String(error); }
+      expect({ items, bounded: prepare.mock.calls.some(([sql]) => sql.includes("INDEXED BY idx_queue_items_ts_created")) })
+        .toEqual({ items: [], bounded });
+    } finally { db.close(); }
+  });
+
 });
