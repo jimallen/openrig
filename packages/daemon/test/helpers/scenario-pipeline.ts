@@ -220,7 +220,7 @@ export interface RunScenarioFileOptions {
   /**
    * 51-04 opt-in: how the scenario-local daemon is stood up. ABSENT => host-mode,
    * byte-identical to pre-51-04 (`defaultHostDaemon` = spawnScenarioDaemon with rigBin).
-   * Container-mode (scenario-container.ts) supplies its own spawner here; nothing else
+   * Container-mode supplied its own spawner here (its spawner was retired in workspaces-p584); nothing else
    * on the host-mode path changes, so the 51-02 contract stays byte-intact.
    */
   daemon?: ScenarioDaemonSpawner;
@@ -362,7 +362,7 @@ export async function runScenarioFile(
   let tui: ProvisionedTui | undefined;
   let returned: RunScenarioResult | undefined;
   try {
-    // L6 STEP-0 — container-mode translates the HOST topology path to the in-container staged path
+    // Container-mode STEP-0 — container-mode translates the HOST topology path to the in-container staged path
     // (host-mode has no stageTopology → the host path passes through unchanged). A stage/fence
     // failure throws here (loud, named) and the finally tears the container down — never a mystery
     // "Source not found" from `rig up` reading a host path it cannot see inside the container.

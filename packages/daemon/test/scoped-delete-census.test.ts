@@ -548,8 +548,6 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/helpers/hc-scratch.ts|hcServerUntilUpResult|args": { count: 1, why: "hcServerUntilUpResult's injected spawn (a callback named spawn that runs hc), not child_process; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/hc-scratch.ts|run|hcBin": { count: 1, why: "the scratch core's hc binary; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/process-table.ts|processTable|command": { count: 1, why: "ps (the command parameter, default \"ps\"; process-table.test.ts passes stand-in ps scripts); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|command": { count: 1, why: "docker (opts.command, default \"docker\"); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|tarCommand": { count: 1, why: "tar (opts.tarCommand, default \"tar\"); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/started-child.ts|runStartedChild|options.command": { count: 1, why: "the probe child a test runs (options.command, the test passes process.execPath); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hermetic-tmux.test.ts|it(callback)|execFile": { count: 2, why: "execFile destructured from a dynamic import of node:child_process and promisified; listed (CoS ruling 1)" },
   "daemon/test/host-readiness.real.test.ts|it(callback)|zsh": { count: 1, why: "zsh (`command -v zsh`), printing its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },

@@ -19,7 +19,8 @@
 // Excluded as a class: one-shot setTimeout rejects are not censused. A `setTimeout(() => reject(...))` watchdog has no structure that
 // tells it apart from a fake that simulates a slow dependency (hc-seat-terminal-status's "late", plugin-vendor-service's "timeout").
 // The real ones known on 2026-11-19 were converted by hand (CoS ruling, verify-qa round 2): ps-summary-stall-red, slow-op-recorder,
-// helpers/scenario-surfaces and staging-docker-invoker's "parent did not end"; each sets its timer to its bound's scaled `bound.ms`.
+// helpers/scenario-surfaces, and a container staging helper's "parent did not end" (retired in workspaces-p584); each sets its timer
+// to its bound's scaled `bound.ms`.
 // A new one is not caught here.
 import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

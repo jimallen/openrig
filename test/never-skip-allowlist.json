@@ -1284,18 +1284,6 @@
   "when": "!findHc()"
  },
  {
-  "file": "packages/daemon/test/staging-docker-invoker-fake.test.ts",
-  "kind": "skipIf",
-  "task": "makeRealStagingDocker — cleanup paths (fake processes)",
-  "when": "process.platform === \"win32\""
- },
- {
-  "file": "packages/daemon/test/staging-docker-invoker.test.ts",
-  "kind": "skipIf",
-  "task": "makeRealStagingDocker — real process groups and parent signals (POSIX only)",
-  "when": "process.platform === \"win32\""
- },
- {
   "file": "packages/daemon/test/startup-pump.real.test.ts",
   "kind": "skipIf",
   "task": "startup text through the pump, on a real daemon and a private core",

@@ -6,7 +6,7 @@
 # One repo-relative path per line; comments (#) and blank lines are ignored.
 #
 # RESOLVED (2026-08-06 VM-side) — the concrete zero-token stub payload: a runtime:stub rig.yaml +
-# its agent fixture + culture.md that boot a settled topology for the L3 daemon-in-container leg.
+# its agent fixture + culture.md that boot a settled topology (its daemon-in-container leg was retired in workspaces-p584).
 # Shape grounded on the proven 51-02 runner fixture (test/fixtures/scenarios/topo-stub-baton.yaml),
 # not guessed. The base-image digest slot (docker/testbed/base-image) remains host-resolved (L0.1).
 docker/testbed/stub-assets/rig.yaml

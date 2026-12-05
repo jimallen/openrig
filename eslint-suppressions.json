@@ -8937,11 +8937,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/helpers/staging-docker-invoker.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "packages/daemon/test/helpers/startup-pump-daemon.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -12222,25 +12217,6 @@
       "count": 3
     }
   },
-  "packages/daemon/test/scenario-container-stage.test.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/scenario-container.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    }
-  },
   "packages/daemon/test/scenario-daemon-mode.test.ts": {
     "@typescript-eslint/require-await": {
       "count": 2
@@ -13670,16 +13646,6 @@
   "packages/daemon/test/spec-validation-advisory.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
-    }
-  },
-  "packages/daemon/test/staging-docker-invoker-fake.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/staging-docker-invoker.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
     }
   },
   "packages/daemon/test/starter-spec-loader.test.ts": {
