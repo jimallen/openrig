@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 
 const hint = "Connect this host to the private network before retrying.";
@@ -17,10 +17,15 @@ const cases: Array<[string, (client: DaemonClient) => Promise<unknown>]> = [
 describe("daemon refusal guidance", () => {
   it.each(cases.flatMap(([label, call]) => [403, 200].map(status => ({ label, call, status }))))(
     "$label rejects a guided $status instead of returning success", async ({ call, status }) => {
-      const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async () => new Response(
+      const report = vi.fn();
+      const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: async () => new Response(
         JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status },
       ) });
-      await expect(call(client)).rejects.toThrow(hint);
+      const result = await call(client).catch((error: unknown) => error);
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "ambient", whatToDo: hint }));
+      expect(result).toBeInstanceOf(Error);
+      expect((result as Error).message).toContain(hint);
     },
   );
 });

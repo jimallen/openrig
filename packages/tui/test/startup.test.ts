@@ -55,6 +55,7 @@ describe("TUI startup choices", () => {
     const readsBefore = f.gets.length;
     await f.controller.key("enter");
     expect(f.controller.state.notice).toContain(hint);
+    expect(startupLines(f.controller.state).map(line => line.text).join("\n")).toContain(hint);
     expect(f.gets).toHaveLength(readsBefore);
     expect(f.posts).toHaveLength(1);
     expect(f.onWork).not.toHaveBeenCalled();
