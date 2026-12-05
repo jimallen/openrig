@@ -40,6 +40,27 @@ describe("context lookup refusal reaches its delivery commands", () => {
     await expect(resolveContextRef(fixture(503, {}).client, "packs/brief"))
       .rejects.toThrow("Daemon returned HTTP 503 resolving context ref 'packs/brief'.");
   });
+  it.each(["send", "broadcast", "queue"] as const)("%s --json keeps the status-only error when guidance is absent", async (action) => {
+    vi.stubEnv("OPENRIG_HOME", fileURLToPath(new URL("../.yrq3-private-home", import.meta.url)));
+    vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
+    vi.stubEnv("OPENRIG_SESSION_NAME", "fixture@rig");
+    const { deps, calls } = fixture(503, { error: "offline" });
+    const stdout: string[] = [], stderr: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...x: unknown[]) => { stdout.push(x.join(" ")); });
+    vi.spyOn(console, "error").mockImplementation((...x: unknown[]) => { stderr.push(x.join(" ")); });
+    const previousExit = process.exitCode;
+    process.exitCode = undefined;
+    try {
+      const program = createProgram({ sendDeps: deps, broadcastDeps: deps, queueDeps: deps });
+      program.exitOverride();
+      await program.parseAsync(["node", "rig", ...args[action], "--json"]);
+      expect(stdout).toEqual([]);
+      expect(stderr.join("\n")).toContain("Daemon returned HTTP 503 resolving context ref 'packs/brief'.");
+      expect(process.exitCode).toBe(1);
+      expect(calls).toContain(`GET ${refPath}`);
+      expect(calls.some((call) => call.startsWith("POST "))).toBe(false);
+    } finally { process.exitCode = previousExit; }
+  });
   it("still resolves the full content on success", async () => {
     await expect(resolveContextRef(fixture(200, { text: "whole", bytes: 5 }).client, "packs/brief"))
       .resolves.toEqual({ ref: "packs/brief", text: "whole", bytes: 5 });
