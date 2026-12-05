@@ -50,23 +50,21 @@ function splitMarkedBlock(block) {
 
 function replayGateLog(logPath) {
   const states = new Map();
-  try {
-    if (!fs.existsSync(logPath)) return states;
-    const text = fs.readFileSync(logPath, "utf8");
-    for (const line of text.split("\n")) {
-      if (!line) continue;
-      let rec;
-      try { rec = JSON.parse(line); } catch { continue; }
-      if (!rec || typeof rec !== "object" || !Array.isArray(rec.markers)) continue;
-      for (const m of rec.markers) {
-        if (!m || typeof m.id !== "string" || typeof m.nonce !== "string") continue;
-        const key = seatMarkerKey(m);
-        if (rec.op === "intent") states.set(key, "intent");
-        else if (rec.op === "seen") states.set(key, "seen");
-        else if (rec.op === "cleared") states.delete(key);
-      }
+  if (!fs.existsSync(logPath)) return states;
+  const text = fs.readFileSync(logPath, "utf8");
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    if (!rec || typeof rec !== "object" || !Array.isArray(rec.markers)) continue;
+    for (const m of rec.markers) {
+      if (!m || typeof m.id !== "string" || typeof m.nonce !== "string") continue;
+      const key = seatMarkerKey(m);
+      if (rec.op === "intent") states.set(key, "intent");
+      else if (rec.op === "seen") states.set(key, "seen");
+      else if (rec.op === "cleared") states.delete(key);
     }
-  } catch { /* best-effort */ }
+  }
   return states;
 }
 
@@ -267,7 +265,8 @@ export default function openrigTuiBridge(pi) {
       inFlightIntents.push({ markers, textSha });
       return { action: "transform", text };
     } catch {
-      return undefined;
+      // Fail closed on gate fault: never admit a potentially marked delivery without a recorded gate decision.
+      return { action: "handled" };
     }
   });
 

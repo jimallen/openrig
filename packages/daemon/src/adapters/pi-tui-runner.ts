@@ -18,7 +18,7 @@
 
 import fs from "node:fs";
 import nodePath from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { sanitizeForPane } from "./runner-pane-guard.js";
 import { resolveActivityEndpoint } from "./runner-pane-io.js";
@@ -37,8 +37,20 @@ import {
   type PiModelOverrides,
   type PiRunnerState,
 } from "./pi-runner-protocol.js";
+import { piSeatMetadataReader } from "./pi-operator-login.js";
+import {
+  credentialTaint,
+  judgeChargeProvenance,
+  piCredentialEvidence,
+  piCredentialLaunchGate,
+  piCredentialSource,
+  piVersionNumber,
+  type PiCredentialEvidence,
+} from "./pi-readiness.js";
+import { OpenRouterChargeLookup, openRouterGenerationFetcher, type ChargeProvenance } from "./pi-openrouter-charge.js";
+import { interpretChargesReply, interpretUsageFactsReply } from "./pi-runner.js";
 import { buildPiTuiChildPlan, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
-import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary } from "../domain/pi-usage-facts.js";
+import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
 
 export interface PiTuiRunnerArgs {
@@ -144,18 +156,55 @@ function writeExitedSidecar(sidecarPath: string, launchId: string, code: number 
   } catch { /* best-effort */ }
 }
 
+export interface PiTuiUsageSyncState {
+  postedIds: Set<string>;
+  lastReportedMalformed: number;
+  loggedUnsafeCountEntryIds: Set<string>;
+  lastCredentialEvidence?: PiCredentialEvidence;
+  credentialTainted: string | null;
+  chargeProvenance: Map<string, ChargeProvenance>;
+}
+
+export function createPiTuiUsageSyncState(initialCredentialEvidence?: PiCredentialEvidence): PiTuiUsageSyncState {
+  const tainted = initialCredentialEvidence ? (credentialTaint(initialCredentialEvidence)?.sticky ?? null) : null;
+  return {
+    postedIds: new Set<string>(),
+    lastReportedMalformed: 0,
+    loggedUnsafeCountEntryIds: new Set<string>(),
+    lastCredentialEvidence: initialCredentialEvidence,
+    credentialTainted: tainted,
+    chargeProvenance: new Map<string, ChargeProvenance>(),
+  };
+}
+
 /**
  * Read persisted Pi session JSONL entries from `sessionFile`, extract usage facts with
- * `extractPiUsageFacts`, and POST unseen facts to `/api/activity/pi-usage`.
+ * `extractPiUsageFacts`, and POST unseen facts to `/api/activity/pi-usage` with full
+ * `pi-runner.ts` parity:
+ * - includes `generation`, `sessionCreatedAt`, `forked`, `malformed`, and `wantCharged`
+ * - re-sends facts whose `origin === "unknown"` until their origin settles
+ * - gives up on HTTP 413 chunks (never retries forever) and logs the refusal code
+ * - reports malformed counts even when there are no new valid facts
+ * - computes OpenRouter charge provenance and enqueues lookups when `openRouterCharge` is enabled
  */
 export async function syncPiTuiUsageFacts(opts: {
   sessionFile: string;
   sessionName: string;
   nodeId?: string;
+  generation?: string;
   piSessionId: string;
-  postedIds: Set<string>;
+  postedIds?: Set<string>;
+  syncState?: PiTuiUsageSyncState;
+  openRouterCharge?: boolean;
+  credentialEvidence?: () => PiCredentialEvidence;
+  enqueueChargeLookups?: (
+    piSessionId: string,
+    items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>,
+    charged: ReadonlySet<string>,
+  ) => void;
   postUrl: string;
   fetchFn?: typeof fetch;
+  logLine?: (line: string) => void;
 }): Promise<number> {
   if (!fs.existsSync(opts.sessionFile)) return 0;
   let raw: string;
@@ -165,17 +214,52 @@ export async function syncPiTuiUsageFacts(opts: {
   const header = parsePiSessionHeader(lines[0]!);
   const boundary: PiSessionBoundary | null = header ? { createdAt: header.createdAt, parentSession: header.parentSession } : null;
   const entries: unknown[] = [];
+  let unparseableLines = 0;
   for (const line of lines.slice(1)) {
-    try { entries.push(JSON.parse(line)); } catch { /* partial line */ }
+    try { entries.push(JSON.parse(line)); } catch { unparseableLines += 1; }
   }
-  const facts = extractPiUsageFacts(entries, boundary).facts.filter((f) => !opts.postedIds.has(f.entryId));
-  if (facts.length === 0) return 0;
+  const state = opts.syncState ?? {
+    postedIds: opts.postedIds ?? new Set<string>(),
+    lastReportedMalformed: 0,
+    loggedUnsafeCountEntryIds: new Set<string>(),
+    credentialTainted: null,
+    chargeProvenance: new Map<string, ChargeProvenance>(),
+  };
+  const log = opts.logLine ?? ((line: string) => { process.stdout.write(`${sanitizeForPane(line)}\n`); });
+  const { facts, malformed: extractedMalformed, unsafeCountEntryIds } = extractPiUsageFacts(entries, boundary);
+  const malformed = extractedMalformed + unparseableLines;
+  for (const entryId of unsafeCountEntryIds) {
+    if (state.loggedUnsafeCountEntryIds.has(entryId)) continue;
+    state.loggedUnsafeCountEntryIds.add(entryId);
+    log(`[pi-tui-runner] usage fact skipped: code=usage_count_not_safe_integer entry=${entryId}`);
+  }
+  if (opts.openRouterCharge && opts.credentialEvidence) {
+    const now = opts.credentialEvidence();
+    state.credentialTainted ??= credentialTaint(now)?.sticky ?? null;
+    for (const fact of facts) {
+      if (!state.chargeProvenance.has(fact.entryId)) {
+        state.chargeProvenance.set(
+          fact.entryId,
+          state.credentialTainted
+            ? { ok: false, reason: state.credentialTainted }
+            : judgeChargeProvenance(state.lastCredentialEvidence ?? null, now, fact.entryTimestamp),
+        );
+      }
+    }
+    state.lastCredentialEvidence = now;
+  }
+
+  const fresh = facts.filter((f) => !state.postedIds.has(f.entryId));
+  const reportMalformed = malformed > state.lastReportedMalformed;
+  if (fresh.length === 0 && !reportMalformed) return 0;
 
   const doFetch = opts.fetchFn ?? safeCredentialFetch();
+  const chunks = fresh.length > 0 ? chunkUsagePost(fresh) : [[] as PiUsageFact[]];
   let posted = 0;
-  for (const chunk of chunkUsagePost(facts)) {
+  for (const [index, chunk] of chunks.entries()) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
+    let reply: false | { charged: string[]; rejected?: number } | { refused: string };
     try {
       const res = await doFetch(opts.postUrl, {
         method: "POST",
@@ -183,20 +267,47 @@ export async function syncPiTuiUsageFacts(opts: {
         body: JSON.stringify({
           sessionName: opts.sessionName,
           nodeId: opts.nodeId,
+          generation: opts.generation,
           piSessionId: opts.piSessionId,
+          sessionCreatedAt: boundary?.createdAt ?? null,
+          forked: boundary ? boundary.parentSession !== null : null,
           facts: chunk,
+          malformed: index === 0 ? malformed : 0,
+          ...(opts.openRouterCharge ? { wantCharged: true } : {}),
         }),
         signal: controller.signal,
       });
-      if (res.ok) {
-        for (const f of chunk) opts.postedIds.add(f.entryId);
-        posted += chunk.length;
-      }
+      reply = await interpretUsageFactsReply(res);
     } catch {
-      /* best-effort: next tick retries */
+      return posted;
     } finally {
       clearTimeout(timeout);
     }
+    if (reply === false) return posted;
+    if ("refused" in reply) {
+      for (const f of chunk) state.postedIds.add(f.entryId);
+      if (index === 0) state.lastReportedMalformed = malformed;
+      log(`[pi-tui-runner] usage facts refused: code=${reply.refused} count=${chunk.length}; not retried`);
+      continue;
+    }
+    if (index === 0) state.lastReportedMalformed = malformed;
+    for (const f of chunk) {
+      if (f.origin !== "unknown") state.postedIds.add(f.entryId);
+    }
+    if ((reply.rejected ?? 0) > 0) {
+      log(`[pi-tui-runner] usage facts rejected by the daemon: code=usage_fact_rejected count=${reply.rejected}`);
+    }
+    if (opts.openRouterCharge && opts.enqueueChargeLookups && chunk.length > 0) {
+      opts.enqueueChargeLookups(
+        opts.piSessionId,
+        chunk.map((fact) => ({
+          fact,
+          provenance: state.chargeProvenance.get(fact.entryId) ?? { ok: false, reason: "its credential wasn't observed" },
+        })),
+        new Set(reply.charged),
+      );
+    }
+    posted += chunk.length;
   }
   return posted;
 }
@@ -256,6 +367,50 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     process.stdout.write(`[pi-tui-runner] WARN launch: ${sanitizeForPane(warning)}\n`);
   }
 
+  // OF-279: Credential launch gate (exact parity with pi-runner.ts).
+  // A launch with no credential for the provider the spec names is refused (exit 78) before Pi spawns.
+  const readMetadata = piSeatMetadataReader(args.operatorLoginDir);
+  const credentialEvidence = (): PiCredentialEvidence => piCredentialEvidence({
+    agentDir: paths.agentDir,
+    cwd: args.cwd,
+    env: plan.env,
+    now: () => Date.now(),
+    readFile: readMetadata,
+    statId: (file) => {
+      try { const st = fs.statSync(file); return `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`; }
+      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "absent"; throw error; }
+    },
+    listDir: (dir) => {
+      try { return fs.readdirSync(dir); }
+      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []; throw error; }
+    },
+  });
+  const credSource = piCredentialSource({ model: args.model, agentDir: paths.agentDir, env: plan.env, readFile: readMetadata });
+  const credGate = piCredentialLaunchGate(
+    credSource,
+    credSource.kind === "none" ? credentialEvidence().extensions : "none",
+    paths.agentDir,
+    plan.env,
+    () => {
+      const v = spawnSync("pi", ["--version"], {
+        cwd: args.cwd,
+        env: plan.env,
+        encoding: "utf8",
+        timeout: 3000,
+        killSignal: "SIGKILL",
+        maxBuffer: 4096,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      if (v.error || v.status !== 0) return undefined;
+      return piVersionNumber(v.stdout.trim() || v.stderr.trim());
+    },
+  );
+  if (credGate.action === "refuse") {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${credGate.message}`));
+    writeExitedSidecar(paths.runnerStatePath, args.launchId, 78);
+    return 78;
+  }
+
   // Seat gate startup crash reconciliation (parity with pi-runner.ts): settle any
   // open intents left in seat-gate.log against the persisted session file before spawning pi.
   try {
@@ -265,7 +420,31 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} seat-gate reconcile failed: ${(err as Error).message}`));
   }
 
-  const postedUsageIds = new Set<string>();
+  const launchCredentialEvidence = args.openRouterCharge === true ? credentialEvidence() : undefined;
+  const usageSyncState = createPiTuiUsageSyncState(launchCredentialEvidence);
+  const chargeLookup = args.openRouterCharge === true && endpoint
+    ? new OpenRouterChargeLookup({
+      fetchGeneration: openRouterGenerationFetcher(() => plan.env["OPENROUTER_API_KEY"]),
+      postCharges: async (piSessionId, charges) => {
+        if (typeof fetch !== "function") return false;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            sessionName: args.sessionName,
+            nodeId: process.env.OPENRIG_NODE_ID,
+            piSessionId,
+            charges,
+          }),
+          signal: controller.signal,
+        }).then(interpretChargesReply, () => false as const).finally(() => clearTimeout(timeout));
+      },
+      schedule: (fn, ms) => { setTimeout(fn, ms).unref(); },
+      notice: (line) => { process.stdout.write(`${sanitizeForPane(line)}\n`); },
+    })
+    : null;
   const usageUrl = args.usageFacts && endpoint ? new URL("/api/activity/pi-usage", endpoint.baseUrl).toString() : null;
   const pollUsage = async (): Promise<void> => {
     if (!usageUrl) return;
@@ -276,13 +455,25 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
         sessionFile: current.sessionFile,
         sessionName: args.sessionName,
         nodeId: process.env.OPENRIG_NODE_ID,
+        generation: process.env.OPENRIG_OCCUPANT_GENERATION,
         piSessionId: current.sessionId,
-        postedIds: postedUsageIds,
+        syncState: usageSyncState,
+        openRouterCharge: args.openRouterCharge === true,
+        ...(args.openRouterCharge === true ? {
+          credentialEvidence,
+          enqueueChargeLookups: (piSessionId, items, charged) => chargeLookup?.enqueue(piSessionId, items, charged),
+        } : {}),
         postUrl: usageUrl,
       });
     } catch { /* best-effort */ }
   };
-  const usageTimer = usageUrl ? setInterval(() => { void pollUsage(); }, 15_000) : null;
+  const usageTimer = usageUrl
+    ? setInterval(() => {
+      pollUsage().catch((err) => {
+        console.error(sanitizeForPane(`[pi-tui-runner] usage poll failed: ${(err as Error).message}`));
+      });
+    }, 15_000)
+    : null;
   usageTimer?.unref();
 
   const exitCode = await new Promise<number>((resolve) => {

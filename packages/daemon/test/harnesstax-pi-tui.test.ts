@@ -7,7 +7,8 @@ import ts from "typescript";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/pi-launch-mode.js";
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
-import { syncPiTuiUsageFacts } from "../src/adapters/pi-tui-runner.js";
+import { PI_CREDENTIAL_TABLE_PI_VERSION } from "../src/adapters/pi-readiness.js";
+import { createPiTuiUsageSyncState, syncPiTuiUsageFacts } from "../src/adapters/pi-tui-runner.js";
 import { parsePiRunnerState, piSeatPaths, piSidecarAlive } from "../src/adapters/pi-runner-protocol.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
@@ -303,6 +304,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       sessionFile,
       sessionName: "arch@openrig",
       nodeId: "n-arch",
+      generation: "gen-42",
       piSessionId: "pi-sess-1",
       postedIds,
       postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
@@ -312,7 +314,10 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     expect(postedPayloads).toHaveLength(1);
     expect(postedPayloads[0]).toMatchObject({
       sessionName: "arch@openrig",
+      generation: "gen-42",
       piSessionId: "pi-sess-1",
+      malformed: 0,
+      forked: false,
     });
 
     // Second pass skips already-posted entryId
@@ -320,6 +325,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       sessionFile,
       sessionName: "arch@openrig",
       nodeId: "n-arch",
+      generation: "gen-42",
       piSessionId: "pi-sess-1",
       postedIds,
       postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
@@ -327,6 +333,272 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     });
     expect(second).toBe(0);
     expect(postedPayloads).toHaveLength(1);
+  });
+
+  it("U-1 parity: syncPiTuiUsageFacts re-sends unknown-origin facts, gives up on HTTP 413, reports malformed counts, and wires openRouterCharge", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-u1-"));
+    dirs.push(tmp);
+
+    // 1. Unknown origin (no valid session header) -> NOT marked posted so later refresh re-sends!
+    const unknownFile = nodePath.join(tmp, "unknown.jsonl");
+    fs.writeFileSync(unknownFile, [
+      JSON.stringify({ type: "not_a_header" }),
+      JSON.stringify({
+        type: "message",
+        id: "unk-1",
+        timestamp: "2026-12-04T10:00:05.000Z",
+        message: {
+          role: "assistant",
+          provider: "openrouter",
+          model: "anthropic/claude-opus-4-6",
+          stopReason: "stop",
+          responseId: "gen-or-1",
+          usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, cost: { total: 0.002 } },
+        },
+      }),
+      "{broken-json-line",
+    ].join("\n") + "\n", "utf8");
+
+    const payloads: Array<Record<string, unknown>> = [];
+    const chargeCalls: Array<{ piSessionId: string; count: number; charged: ReadonlySet<string> }> = [];
+    const okFetch: typeof fetch = (_url, init) => {
+      payloads.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, charged: [] }), { status: 200 }));
+    };
+    const syncState = createPiTuiUsageSyncState();
+    await syncPiTuiUsageFacts({
+      sessionFile: unknownFile,
+      sessionName: "arch@openrig",
+      generation: "gen-99",
+      piSessionId: "pi-unk",
+      syncState,
+      openRouterCharge: true,
+      enqueueChargeLookups: (piSessionId, items, charged) => {
+        chargeCalls.push({ piSessionId, count: items.length, charged });
+      },
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: okFetch,
+      logLine: () => undefined,
+    });
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toMatchObject({
+      generation: "gen-99",
+      malformed: 1,
+      wantCharged: true,
+    });
+    expect(chargeCalls).toHaveLength(1);
+    expect(chargeCalls[0]?.count).toBe(1);
+    expect(syncState.postedIds.has("unk-1")).toBe(false);
+
+    // Second pass re-sends unknown-origin fact until origin settles!
+    await syncPiTuiUsageFacts({
+      sessionFile: unknownFile,
+      sessionName: "arch@openrig",
+      generation: "gen-99",
+      piSessionId: "pi-unk",
+      syncState,
+      openRouterCharge: true,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: okFetch,
+      logLine: () => undefined,
+    });
+    expect(payloads).toHaveLength(2);
+
+    // 2. HTTP 413 refusal -> chunk is marked given-up and NEVER retried forever!
+    const refusedFile = nodePath.join(tmp, "refused.jsonl");
+    fs.writeFileSync(refusedFile, [
+      JSON.stringify({ type: "session", version: 3, id: "pi-413", timestamp: "2026-12-04T10:00:00.000Z" }),
+      JSON.stringify({
+        type: "message",
+        id: "big-1",
+        timestamp: "2026-12-04T10:00:05.000Z",
+        message: {
+          role: "assistant",
+          provider: "google",
+          model: "gemini-4-neon",
+          stopReason: "stop",
+          usage: { input: 500, output: 100, cacheRead: 0, cacheWrite: 0, cost: { total: 0.001 } },
+        },
+      }),
+    ].join("\n") + "\n", "utf8");
+    const logs: string[] = [];
+    let calls413 = 0;
+    const fetch413: typeof fetch = () => {
+      calls413 += 1;
+      return Promise.resolve(new Response(JSON.stringify({ code: "usage_body_too_large" }), { status: 413 }));
+    };
+    const state413 = createPiTuiUsageSyncState();
+    await syncPiTuiUsageFacts({
+      sessionFile: refusedFile,
+      sessionName: "arch@openrig",
+      piSessionId: "pi-413",
+      syncState: state413,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: fetch413,
+      logLine: (l) => logs.push(l),
+    });
+    await syncPiTuiUsageFacts({
+      sessionFile: refusedFile,
+      sessionName: "arch@openrig",
+      piSessionId: "pi-413",
+      syncState: state413,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: fetch413,
+      logLine: (l) => logs.push(l),
+    });
+    expect(calls413).toBe(1);
+    expect(logs.join("\n")).toContain("usage_body_too_large");
+
+    // 3. Malformed-only session (0 valid facts, 1 malformed line) still reports malformed count!
+    const malformedOnlyFile = nodePath.join(tmp, "malformed-only.jsonl");
+    fs.writeFileSync(malformedOnlyFile, [
+      JSON.stringify({ type: "session", version: 3, id: "pi-m", timestamp: "2026-12-04T10:00:00.000Z" }),
+      "{not-json",
+    ].join("\n") + "\n", "utf8");
+    const mPayloads: Array<Record<string, unknown>> = [];
+    const mState = createPiTuiUsageSyncState();
+    await syncPiTuiUsageFacts({
+      sessionFile: malformedOnlyFile,
+      sessionName: "arch@openrig",
+      piSessionId: "pi-m",
+      syncState: mState,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: (_url, init) => {
+        mPayloads.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      },
+      logLine: () => undefined,
+    });
+    expect(mPayloads).toHaveLength(1);
+    expect(mPayloads[0]).toMatchObject({ facts: [], malformed: 1 });
+  });
+
+  it("credential launch gate refuses interactive Pi TUI launch (exit 78) when provider has no credential, never spawning pi", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-credgate-"));
+    dirs.push(tmp);
+    const stateRoot = nodePath.join(tmp, "state", "pi");
+    const fakeBin = nodePath.join(tmp, "bin");
+    const spawnMarker = nodePath.join(tmp, "pi-was-spawned");
+    fs.mkdirSync(fakeBin, { recursive: true });
+    const fakePi = nodePath.join(fakeBin, "pi");
+    fs.writeFileSync(
+      fakePi,
+      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log(${JSON.stringify(PI_CREDENTIAL_TABLE_PI_VERSION)}); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
+      { mode: 0o755 },
+    );
+    const sName = "credgate@demo";
+    const paths = piSeatPaths(stateRoot, sName);
+    const cleanEnv: Record<string, string | undefined> = {
+      PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+      HOME: tmp,
+      TERM: "xterm-256color",
+    };
+    const out: string[] = [];
+    const child = spawn(
+      process.execPath,
+      [
+        "--import", "tsx", TUI_RUNNER_SRC,
+        "--session-name", sName,
+        "--state-root", stateRoot,
+        "--cwd", tmp,
+        "--launch-id", "cg-1",
+        "--model", "openrouter/anthropic/claude-opus-4-6",
+        "--approve",
+        "--assets-dir", piAssetsDir(),
+      ],
+      { cwd: PACKAGE_DIR, env: cleanEnv, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    child.stdout.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    child.stderr.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    const code = await new Promise<number | null>((resolve) => {
+      child.on("exit", (c) => resolve(c));
+      setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 30_000);
+    });
+    expect(code).toBe(78);
+    expect(fs.existsSync(spawnMarker)).toBe(false);
+    expect(out.join("")).toContain("[pi-runner] ERROR launch:");
+    const sidecar = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
+    expect(sidecar?.exited?.code).toBe(78);
+  }, 60_000);
+
+  it("openrig-tui-bridge fails closed ({ action: 'handled' }) when seat-gate.log faults", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-failclosed-"));
+    dirs.push(tmp);
+    const sidecarPath = nodePath.join(tmp, "runner-state.json");
+    // Sabotage seat-gate.log by making it a directory so fs.readFileSync throws EISDIR
+    fs.mkdirSync(nodePath.join(tmp, "seat-gate.log"), { recursive: true });
+    const prevSidecar = process.env.OPENRIG_PI_SIDECAR_PATH;
+    const prevSeatRoot = process.env.OPENRIG_PI_SEAT_ROOT;
+    process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
+    process.env.OPENRIG_PI_SEAT_ROOT = tmp;
+    try {
+      const handlers = new Map<string, (ev: unknown, ctx?: unknown) => unknown>();
+      const mod = await import(pathToFileURL(BRIDGE_PATH).href) as {
+        default: (pi: { on: (name: string, fn: (ev: unknown, ctx?: unknown) => unknown) => void }) => void;
+      };
+      mod.default({ on: (name, fn) => { handlers.set(name, fn); } });
+      const res = handlers.get("input")?.({ text: "Deliver me\n[openrig-msg m-fc:abcdef1234567890]" }, {});
+      expect(res).toEqual({ action: "handled" });
+    } finally {
+      if (prevSidecar === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
+      else process.env.OPENRIG_PI_SIDECAR_PATH = prevSidecar;
+      if (prevSeatRoot === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
+      else process.env.OPENRIG_PI_SEAT_ROOT = prevSeatRoot;
+    }
+  });
+
+  it("D1 pin: default PiRuntimeAdapter (no launchMode) stays on rpc and launches pi-runner.js, not pi-tui-runner.js", async () => {
+    expect(DEFAULT_DAEMON_PI_LAUNCH_MODE).toBe("rpc");
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-default-rpc-"));
+    dirs.push(tmp);
+    const stateRoot = nodePath.join(tmp, "state", "pi");
+    const sName = sessionName("dev-default@demo");
+    const paths = piSeatPaths(stateRoot, sName);
+    const sessionFile = nodePath.join(paths.sessionsDir, "2026-12-04_rpc.jsonl");
+    fs.mkdirSync(paths.sessionsDir, { recursive: true });
+    fs.writeFileSync(sessionFile, '{"type":"session","id":"rpc-1"}\n', "utf8");
+
+    const commands: string[] = [];
+    const tmux = mockTmuxAdapter();
+    tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
+      commands.push(cmd);
+      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+      fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+        ready: true,
+        busy: false,
+        seatGate: SEAT_GATE_VERSION,
+        launchId: pending.launchId,
+        sessionFile,
+        sessionId: "rpc-1",
+        updatedAt: new Date().toISOString(),
+        aliveAt: new Date().toISOString(),
+      }));
+      return Promise.resolve({ ok: true as const });
+    });
+    const adapter = new PiRuntimeAdapter({
+      tmux,
+      stateRoot,
+      runnerEntryPath: "/dist/adapters/pi-runner.js",
+      fsOps: {
+        readFile: (p) => fs.readFileSync(p, "utf8"),
+        writeFile: (p, c) => { fs.mkdirSync(nodePath.dirname(p), { recursive: true }); fs.writeFileSync(p, c, "utf8"); },
+        exists: (p) => fs.existsSync(p),
+        mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
+      },
+    });
+    const binding: NodeBinding = {
+      id: "b-rpc",
+      nodeId: nodeId("n-rpc"),
+      tmuxSession: sName,
+      tmuxWindow: null,
+      tmuxPane: null,
+      updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
+      cwd: tmp,
+    };
+    const res = await adapter.launchHarness(binding, { name: sName });
+    expect(res.ok).toBe(true);
+    expect(commands[0]).toContain("/dist/adapters/pi-runner.js");
+    expect(commands[0]).not.toContain("pi-tui-runner.js");
   });
 
   it("PiRuntimeAdapter and PiResumeAdapter in launchMode='tui' launch pi-tui-runner with seatGate=1 and ZERO provider keys on command line", async () => {
