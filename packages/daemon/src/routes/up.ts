@@ -34,6 +34,7 @@ import { shellWord } from "../domain/active-occupant.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { RigId } from "../domain/rig-id.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
+import type { DeclaredConfigurationChoice } from "../domain/declared-configuration.js";
 
 export const upRoutes = new Hono();
 
@@ -267,6 +268,33 @@ upRoutes.post("/", async (c) => {
   if (startupFrom !== undefined && parseStartupFrom(startupFrom) === null) {
     return c.json({ ok: false, code: "invalid_startup_from", error: `startupFrom must be ${STARTUP_FROM_FORMS}.` }, 400);
   }
+  const rawConfig = body["configuration"];
+  let configuration: DeclaredConfigurationChoice | undefined;
+  if (rawConfig !== undefined) {
+    if (!rawConfig || typeof rawConfig !== "object" || Array.isArray(rawConfig)) {
+      return c.json({ ok: false, code: "invalid_configuration", error: "configuration must be an object with optional preset, seats, and runtime." }, 400);
+    }
+    const cfg = rawConfig as Record<string, unknown>;
+    const preset = cfg["preset"];
+    const runtime = cfg["runtime"];
+    const seats = cfg["seats"];
+    if (preset !== undefined && typeof preset !== "string") {
+      return c.json({ ok: false, code: "invalid_configuration", error: "configuration.preset must be a string." }, 400);
+    }
+    if (runtime !== undefined && typeof runtime !== "string") {
+      return c.json({ ok: false, code: "invalid_configuration", error: "configuration.runtime must be a string." }, 400);
+    }
+    if (seats !== undefined && (!Array.isArray(seats) || !seats.every((s) => typeof s === "string"))) {
+      return c.json({ ok: false, code: "invalid_configuration", error: "configuration.seats must be an array of pod.member=runtime strings." }, 400);
+    }
+    if (preset !== undefined || runtime !== undefined || (seats !== undefined && seats.length > 0)) {
+      configuration = {
+        ...(preset !== undefined ? { preset } : {}),
+        ...(runtime !== undefined ? { runtime } : {}),
+        ...(seats !== undefined && seats.length > 0 ? { seats } : {}),
+      };
+    }
+  }
 
   if (!sourceRef) {
     return c.json({ error: "sourceRef is required" }, 400);
@@ -281,6 +309,9 @@ upRoutes.post("/", async (c) => {
 
     // Rig name: restore from latest auto-pre-down snapshot
     if (sourceKind === "rig_name") {
+      if (configuration) {
+        return c.json({ ok: false, code: "configuration_not_applicable", error: "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig." }, 400);
+      }
       const { rigRepo } = getDeps(c);
       const freshLogicalIdsOf = () => Array.isArray(body["freshLogicalIds"])
         ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
@@ -417,6 +448,9 @@ upRoutes.post("/", async (c) => {
   }
 
   // Bundle apply requires targetRoot
+  if (sourceKind === "rig_bundle" && configuration) {
+    return c.json({ ok: false, code: "configuration_not_applicable", error: "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec." }, 400);
+  }
   if (sourceKind === "rig_bundle" && !plan && !targetRoot) {
     return c.json({ error: "targetRoot is required for bundle apply mode" }, 400);
   }
@@ -437,6 +471,8 @@ upRoutes.post("/", async (c) => {
         targetRoot,
         skipVersionCheck: body["skipVersionCheck"] === true,
         cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
+        ...(specSourceRef ? { specSourceRef } : {}),
+        ...(configuration ? { configuration } : {}),
       });
 
       if (result.status === "planned") {
@@ -468,6 +504,7 @@ upRoutes.post("/", async (c) => {
         skipVersionCheck: body["skipVersionCheck"] === true,
         cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
         ...(specSourceRef ? { specSourceRef } : {}),
+        ...(configuration ? { configuration } : {}),
       });
 
       if (result.status === "completed") {

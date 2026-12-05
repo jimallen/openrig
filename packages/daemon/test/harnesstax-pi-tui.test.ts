@@ -23,13 +23,13 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it("resolvePiLaunchMode defaults to 'tui' and supports explicit OPENRIG_PI_MODE=rpc/tui override", () => {
-    expect(DEFAULT_DAEMON_PI_LAUNCH_MODE).toBe("tui");
-    expect(resolvePiLaunchMode()).toBe("tui");
-    expect(resolvePiLaunchMode({ env: {} })).toBe("tui");
+  it("resolvePiLaunchMode defaults to 'rpc' and supports explicit OPENRIG_PI_MODE=rpc/tui override", () => {
+    expect(DEFAULT_DAEMON_PI_LAUNCH_MODE).toBe("rpc");
+    expect(resolvePiLaunchMode()).toBe("rpc");
+    expect(resolvePiLaunchMode({ env: {} })).toBe("rpc");
     expect(resolvePiLaunchMode({ env: { OPENRIG_PI_MODE: "rpc" } })).toBe("rpc");
     expect(resolvePiLaunchMode({ env: { OPENRIG_PI_MODE: "TUI" }, configuredMode: "rpc" })).toBe("tui");
-    expect(resolvePiLaunchMode({ configuredMode: "rpc", env: {} })).toBe("rpc");
+    expect(resolvePiLaunchMode({ configuredMode: "tui", env: {} })).toBe("tui");
   });
 
   it("buildPiTuiCommand launches interactive pi directly (never --mode rpc) with required guard + tui-bridge extensions and fails closed if missing", () => {

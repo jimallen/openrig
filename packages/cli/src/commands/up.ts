@@ -1,8 +1,7 @@
 import nodePath from "node:path";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { isGitHubBundleLink, importGitHubBundle, bundleIdentityLines, printBundleLinkError } from "../lib/bundle-source.js";
-import { authoredMapping, readDeclaredConfigurations, resolveConfiguration, stageConfiguration, ConfigurationError } from "../lib/bundle-configuration.js";
-import { removeOwnedTemp } from "@openrig/daemon/owned-temp";
+import { applyDeclaredConfigurationToYaml, authoredMapping, readDeclaredConfigurations, resolveConfiguration, ConfigurationError } from "../lib/bundle-configuration.js";
 import { bundleRoutingSummary, bundleInstallError, startupAttentionSummary } from "./bundle.js";
 import { buildUpBody } from "../up-request.js";
 import { showBundleBehaviourBeforeAction } from "../bundle-behaviour.js";
@@ -209,6 +208,17 @@ release rather than from the repository.
       }
 
       if (opts.host) {
+        const hasRemoteConfigChoice = opts.preset !== undefined || (opts.seat?.length ?? 0) > 0 || opts.runtime !== undefined;
+        if (hasRemoteConfigChoice) {
+          const msg = "--preset/--seat/--runtime cannot be combined with --host; run 'rig up' on the target host or build a configured archive with 'rig bundle create --preset/--seat'.";
+          if (opts.json) {
+            console.log(JSON.stringify({ ok: false, error: msg, code: "configuration_not_supported_remote" }));
+          } else {
+            console.error(msg);
+          }
+          process.exitCode = 1;
+          return;
+        }
         // OPR.0.4.4.11 R11-2: --host + topology source is REJECTED before
         // any dispatch — per-entry 'host:' is the only topology placement
         // mechanism. The daemon route carries the same rejection on its
@@ -523,7 +533,13 @@ release rather than from the repository.
       };
 
       const hasConfigChoice = opts.preset !== undefined || (opts.seat?.length ?? 0) > 0 || opts.runtime !== undefined;
-      let configurationStaging: string | undefined;
+      const configurationChoice = hasConfigChoice
+        ? {
+            ...(opts.preset !== undefined ? { preset: opts.preset } : {}),
+            ...(opts.runtime !== undefined ? { runtime: opts.runtime } : {}),
+            ...((opts.seat?.length ?? 0) > 0 ? { seats: opts.seat } : {}),
+          }
+        : undefined;
       let chosenConfiguration: { id: string; preset?: string } | undefined;
       if (hasConfigChoice) {
         if (opts.existing || (isRigName && sourceRef === source)) {
@@ -540,35 +556,27 @@ release rather than from the repository.
           process.exitCode = 1;
           return;
         }
-        try {
-          const rigDir = nodePath.dirname(sourceRef);
-          const declared = readDeclaredConfigurations(rigDir);
-          if (!declared) {
-            throw new ConfigurationError(`This spec has no configurations.yaml beside ${sourceRef}; add configurations.yaml or launch without --preset/--seat/--runtime.`);
+        if (existsSync(sourceRef)) {
+          try {
+            const rigDir = nodePath.dirname(sourceRef);
+            const declared = readDeclaredConfigurations(rigDir);
+            if (!declared) {
+              throw new ConfigurationError(`This spec has no configurations.yaml beside ${sourceRef}; add configurations.yaml or launch without --preset/--seat/--runtime.`);
+            }
+            const rawSpecText = readFileSync(sourceRef, "utf-8");
+            const chosen = resolveConfiguration(declared, authoredMapping(sourceRef), configurationChoice!);
+            applyDeclaredConfigurationToYaml(rawSpecText, declared, chosen);
+            chosenConfiguration = { id: chosen.configurationId, ...(chosen.preset ? { preset: chosen.preset } : {}) };
+            if (!opts.json) {
+              console.log(`Configuration: ${chosen.preset ? `${chosen.preset} (${chosen.configurationId})` : chosen.configurationId}`);
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "invalid_configuration" }));
+            else console.error(msg);
+            process.exitCode = 1;
+            return;
           }
-          const chosen = resolveConfiguration(declared, authoredMapping(sourceRef), {
-            preset: opts.preset,
-            seats: opts.seat,
-            runtime: opts.runtime,
-          });
-          const staged = stageConfiguration(rigDir, sourceRef, declared, chosen, { anchorEscapingLocalRefs: true });
-          configurationStaging = staged.stagingDir;
-          if (!opts.cwd && defaultLibraryCwdOverride === undefined) {
-            defaultLibraryCwdOverride = rigDir;
-          }
-          sourceRef = staged.rigSpecPath;
-          specSourceRef = undefined;
-          chosenConfiguration = { id: chosen.configurationId, ...(chosen.preset ? { preset: chosen.preset } : {}) };
-          if (!opts.json) {
-            console.log(`Configuration: ${chosen.preset ? `${chosen.preset} (${chosen.configurationId})` : chosen.configurationId}`);
-          }
-        } catch (err) {
-          if (configurationStaging) removeOwnedTemp(configurationStaging);
-          const msg = err instanceof Error ? err.message : String(err);
-          if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "invalid_configuration" }));
-          else console.error(msg);
-          process.exitCode = 1;
-          return;
         }
       }
 
@@ -576,7 +584,6 @@ release rather than from the repository.
         "/api/bundles/inspect", { bundlePath: sourceRef },
       )) : undefined;
       if (opts.onExisting !== undefined && opts.onExisting !== "resume" && opts.onExisting !== "fresh") {
-        if (configurationStaging) removeOwnedTemp(configurationStaging);
         console.error(`--on-existing takes resume or fresh (got "${opts.onExisting}").`);
         process.exitCode = 1;
         return;
@@ -594,6 +601,7 @@ release rather than from the repository.
           ...startupFromBody,
           ...(opts.onExisting === "fresh" ? { onExisting: "fresh" } : {}),
           ...(specSourceRef ? { specSourceRef } : {}),
+          ...(configurationChoice ? { configuration: configurationChoice } : {}),
         }, opts), opts.plan ? undefined : { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
 
         // A project rig whose project already has a stopped rig: resume it or start fresh,
@@ -639,6 +647,7 @@ release rather than from the repository.
               freshLogicalIds: opts.fresh,
               onExisting: "fresh",
               ...(specSourceRef ? { specSourceRef } : {}),
+              ...(configurationChoice ? { configuration: configurationChoice } : {}),
             }, opts), { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           }
         }
@@ -648,8 +657,6 @@ release rather than from the repository.
           return;
         }
         throw err;
-      } finally {
-        if (configurationStaging) removeOwnedTemp(configurationStaging);
       }
 
       if (behaviour) res.data = { ...res.data, behaviour };

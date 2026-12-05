@@ -34,6 +34,15 @@ import type { ShellExec } from "./shell-exec.js";
 import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
 import { bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
+import {
+  applyDeclaredConfigurationToYaml,
+  authoredMappingFromYaml,
+  CONFIGURATIONS_FILE,
+  ConfigurationError,
+  parseDeclaredConfigurations,
+  resolveConfiguration,
+  type DeclaredConfigurationChoice,
+} from "./declared-configuration.js";
 
 /** Bootstrap mode */
 export type BootstrapMode = "plan" | "apply";
@@ -61,6 +70,9 @@ export interface BootstrapOptions {
   skipVersionCheck?: boolean;
   /** The calling CLI's version, when the client sends it; absent, the bundle's minimum CLI version is not judged. */
   cliVersion?: string;
+  /** HarnessTax 3B.1 (U7): declared configuration choice (`--preset`/`--seat`/`--runtime`) applied in memory
+   *  against `<specDir>/configurations.yaml` so `specDir`, `spec_source_path`, `cwd`, and `project_rig` stay exact. */
+  configuration?: DeclaredConfigurationChoice;
 }
 
 /** Stage result */
@@ -83,6 +95,9 @@ export interface BootstrapResult {
   /** What a pod-aware bundle's pre-launch routing did, when it ran */
   bundleRouting?: BundleContentRouting;
   bundleInstall?: BundleInstallContext;
+  /** Resolved configuration ID and preset name when a declared configuration choice was applied. */
+  configurationId?: string;
+  preset?: string;
 }
 
 import type { PodRigInstantiator } from "./rigspec-instantiator.js";
@@ -382,7 +397,32 @@ export class BootstrapOrchestrator {
 
         // Pod-aware format detection: if has pods[], delegate to PodRigInstantiator
         if (raw && Array.isArray(raw["pods"]) && this.deps.podInstantiator) {
-          return this.handlePodAwareSpec(opts, run, rawYaml, specDir, stages, errors, warnings, undefined, this.recordedSpecSource(opts));
+          let effectiveYaml = rawYaml;
+          let chosenConfig: { configurationId: string; preset?: string } | undefined;
+          if (opts.configuration && (opts.configuration.preset !== undefined || opts.configuration.runtime !== undefined || (opts.configuration.seats?.length ?? 0) > 0)) {
+            const configPath = nodePath.join(specDir, CONFIGURATIONS_FILE);
+            if (!this.deps.fsOps.exists(configPath)) {
+              const msg = `This spec has no ${CONFIGURATIONS_FILE} beside ${nodePath.resolve(sourceRef)}; add ${CONFIGURATIONS_FILE} or launch without --preset/--seat/--runtime.`;
+              stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "invalid_configuration", error: msg } });
+              errors.push(msg);
+              this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
+              return { runId: run.id, status: "failed", stages, errors, warnings };
+            }
+            try {
+              const declared = parseDeclaredConfigurations(this.deps.fsOps.readFile(configPath), configPath);
+              const chosen = resolveConfiguration(declared, authoredMappingFromYaml(rawYaml), opts.configuration);
+              effectiveYaml = applyDeclaredConfigurationToYaml(rawYaml, declared, chosen);
+              chosenConfig = { configurationId: chosen.configurationId, ...(chosen.preset ? { preset: chosen.preset } : {}) };
+            } catch (err) {
+              const msg = err instanceof ConfigurationError ? err.message : (err instanceof Error ? err.message : String(err));
+              stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "invalid_configuration", error: msg } });
+              errors.push(msg);
+              this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
+              return { runId: run.id, status: "failed", stages, errors, warnings };
+            }
+          }
+          const podResult = await this.handlePodAwareSpec(opts, run, effectiveYaml, specDir, stages, errors, warnings, undefined, this.recordedSpecSource(opts));
+          return chosenConfig ? { ...podResult, ...chosenConfig } : podResult;
         }
 
         // Legacy path: validate as flat-node spec
@@ -853,7 +893,15 @@ export class BootstrapOrchestrator {
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
         const spec = PodSchema.normalize(raw as Record<string, unknown>);
-        stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: spec.name, specVersion: spec.version } });
+        stages.push({
+          stage: "resolve_spec",
+          status: "ok",
+          detail: {
+            specName: spec.name,
+            specVersion: spec.version,
+            members: spec.pods.flatMap((p) => p.members.map((m) => ({ logicalId: `${p.id}.${m.id}`, runtime: m.runtime }))),
+          },
+        });
 
         const preflight = await rigPreflight({
           host: this.deps.host,
