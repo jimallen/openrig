@@ -1,0 +1,187 @@
+// workspaces-b36y: after the one guarded Enter, `rig send --verify` captures the pane again to see whether the staged
+// text left the prompt. A recheck it cannot read (refused 403, or no readable pane) proves nothing, so the delivery is
+// unconfirmed, never "submitted-cleared", and a refusal's what_to_do is shown. A readable cleared recheck still reports
+// cleared. Driven through the real send command against a stub daemon, in human and JSON mode, single send and fan-out.
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import http from "node:http";
+import { Command } from "commander";
+import { sendCommand } from "../src/commands/send.js";
+import { DaemonClient } from "../src/client.js";
+import { STATE_FILE, type DaemonState } from "../src/daemon-lifecycle.js";
+import type { StatusDeps } from "../src/commands/status.js";
+
+const STAGED_PANE = "❯ hello there\n  ⏵⏵ accept edits on (shift+tab to cycle)";
+const CLEARED_PANE = "· processing: hello there\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)";
+const FIXTURE_WHAT_TO_DO = "fixture: ask the far operator to admit this host, then run rig capture refused-recheck";
+
+describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitted-cleared", () => {
+  let server: http.Server;
+  let port: number;
+  let captures: Record<string, number> = {};
+  let submits: string[] = [];
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("end", () => {
+        const parsed = (body ? JSON.parse(body) : {}) as Record<string, unknown>;
+        const session = String(parsed["session"] ?? "");
+        const reply = (status: number, data: unknown): void => {
+          res.writeHead(status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(data));
+        };
+        if (req.method === "POST" && req.url === "/api/transport/capture") {
+          const seen = captures[session] = (captures[session] ?? 0) + 1;
+          // The first capture (the staged detector) always sees the text at the prompt; the recheck differs by seat.
+          if (seen === 1) return reply(200, { ok: true, sessionName: session, content: STAGED_PANE });
+          if (session === "refused-recheck") {
+            return reply(403, { error: "unauthorized", message: "capture refused", what_failed: "the pane capture",
+              why_it_matters: "the pane could not be read", what_to_do: FIXTURE_WHAT_TO_DO });
+          }
+          if (session === "unreadable-recheck") return reply(500, { error: "capture failed: pane gone" });
+          return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE });
+        }
+        if (req.method === "POST" && req.url === "/api/transport/send") {
+          if (parsed["submitOnly"]) { submits.push(session); return reply(200, { ok: true, sessionName: session }); }
+          return reply(200, { ok: true, sessionName: session, verified: true, outcome: "delivered" });
+        }
+        if (req.method === "POST" && req.url === "/api/transport/broadcast") {
+          const sessions = (parsed["sessions"] as string[] | undefined) ?? [];
+          return reply(200, { total: sessions.length, sent: sessions.length, failed: 0, results: sessions.map((s) => ({ ok: true, sessionName: s })) });
+        }
+        reply(404, { error: `no fixture for ${req.method} ${req.url}` });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("no port");
+    port = address.port;
+  });
+  afterAll(() => { server.close(); });
+
+  beforeEach(() => {
+    vi.stubEnv("OPENRIG_SESSION_NAME", "sender@my-rig");
+    vi.stubEnv("RIGGED_SESSION_NAME", "");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  function deps(): StatusDeps {
+    return {
+      lifecycleDeps: {
+        fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
+        spawn: vi.fn(() => { throw new Error("unexpected spawn"); }),
+        fetch: vi.fn(async () => ({ ok: true })),
+        kill: vi.fn(() => true),
+        readFile: vi.fn((p: string) => p === STATE_FILE
+          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" } satisfies DaemonState) : null),
+        writeFile: vi.fn(),
+        removeFile: vi.fn(),
+        exists: vi.fn((p: string) => p === STATE_FILE),
+        mkdirp: vi.fn(),
+        openForAppend: vi.fn(() => 3),
+        isProcessAlive: vi.fn(() => true),
+      },
+      clientFactory: (baseUrl) => new DaemonClient(baseUrl),
+    };
+  }
+
+  async function run(args: string[]): Promise<{ stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const origLog = console.log, origErr = console.error, origExit = process.exitCode;
+    // Each send starts a fresh pane story: the first capture is the staged detector, the next is the recheck.
+    captures = {};
+    submits = [];
+    process.exitCode = undefined;
+    console.log = (...a: unknown[]) => stdout.push(a.join(" "));
+    console.error = (...a: unknown[]) => stderr.push(a.join(" "));
+    try {
+      const prog = new Command();
+      prog.exitOverride();
+      prog.addCommand(sendCommand(deps()));
+      await prog.parseAsync(["node", "rig", "send", ...args]);
+      return { stdout, stderr, exitCode: process.exitCode };
+    } finally { console.log = origLog; console.error = origErr; process.exitCode = origExit; }
+  }
+
+  const envelopeOf = (lines: string[]): Record<string, unknown> =>
+    JSON.parse(lines.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
+
+  it("human, refused (403) recheck: unconfirmed, the refusal's what_to_do is shown, no cleared claim, not a success", async () => {
+    const { stdout, stderr, exitCode } = await run(["refused-recheck", "hello there", "--verify"]);
+    const all = [...stdout, ...stderr].join("\n");
+    expect(submits).toEqual(["refused-recheck"]); // the one guarded Enter fired, and only one
+    expect(captures["refused-recheck"]).toBe(2); // the detector, then the refused recheck
+    expect(all).not.toMatch(/left the prompt|cleared/i);
+    expect(all).toMatch(/unconfirmed/i);
+    expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
+    expect(all).toContain("Verified: no");
+    expect(exitCode).toBe(1);
+  });
+
+  it("json, refused (403) recheck: the effect is submitted-unconfirmed with the refusal's what_to_do; no delivered claim", async () => {
+    const { stdout, exitCode } = await run(["refused-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(stdout);
+    const effect = envelope["effectCheck"] as Record<string, unknown>;
+    expect(effect).toMatchObject({ checked: true, state: "staged", remedy: "submitted-unconfirmed", whatToDo: FIXTURE_WHAT_TO_DO });
+    expect(String(effect["detail"])).toMatch(/unauthorized|403/);
+    expect(envelope["verified"]).toBe(false);
+    expect(envelope["outcome"]).toBe("submit-unconfirmed");
+    expect(JSON.stringify(envelope)).not.toContain("submitted-cleared");
+    expect(exitCode).toBe(1);
+  });
+
+  it("human and json, unreadable (500, no pane) recheck: unconfirmed with the capture's own reason, no what_to_do invented", async () => {
+    const human = await run(["unreadable-recheck", "hello there", "--verify"]);
+    const all = [...human.stdout, ...human.stderr].join("\n");
+    expect(all).not.toMatch(/left the prompt|cleared/i);
+    expect(all).toMatch(/unconfirmed/i);
+    expect(all).toContain("capture failed: pane gone");
+    expect(all).not.toContain("what to do:");
+    expect(human.exitCode).toBe(1);
+    const json = await run(["unreadable-recheck", "hello there", "--verify", "--json"]);
+    const effect = envelopeOf(json.stdout)["effectCheck"] as Record<string, unknown>;
+    expect(effect).toMatchObject({ remedy: "submitted-unconfirmed", detail: "capture failed: pane gone" });
+    expect(effect).not.toHaveProperty("whatToDo");
+    expect(json.exitCode).toBe(1);
+  });
+
+  it("control: a readable cleared recheck still reports submitted-cleared, in human and JSON, and is not a failure", async () => {
+    const human = await run(["cleared-recheck", "hello there", "--verify"]);
+    const all = [...human.stdout, ...human.stderr].join("\n");
+    expect(all).toContain("the staged text left the prompt");
+    expect(all).not.toMatch(/unconfirmed/i);
+    expect(human.exitCode).toBeUndefined();
+    const json = await run(["cleared-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(json.stdout);
+    expect((envelope["effectCheck"] as Record<string, unknown>)["remedy"]).toBe("submitted-cleared");
+    expect(envelope["outcome"]).toBe("delivered");
+    expect(json.exitCode).toBeUndefined();
+  });
+
+  it("fan-out, human: the refused recipient is unconfirmed (with what_to_do), never counted delivered; the cleared one is", async () => {
+    const { stdout, stderr, exitCode } = await run(["--to", "refused-recheck,cleared-recheck", "hello there", "--verify"]);
+    const all = [...stdout, ...stderr].join("\n");
+    const refusedLines = stdout.filter((l) => l.startsWith("refused-recheck:"));
+    expect(refusedLines).toHaveLength(1);
+    expect(refusedLines[0]).toMatch(/unconfirmed/i);
+    expect(refusedLines[0]).not.toMatch(/consumed\)|cleared/i);
+    expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
+    expect(stdout.filter((l) => l.startsWith("cleared-recheck:"))[0]).toMatch(/cleared by one guarded Enter \(consumed\)/);
+    expect(all).toContain("1/2 delivered, 1 unconfirmed");
+    expect(exitCode).toBe(1);
+  });
+
+  it("fan-out, json: the refused recipient's row is not a delivery and says unconfirmed; the aggregate counts only the cleared one", async () => {
+    const { stdout, exitCode } = await run(["--to", "refused-recheck,cleared-recheck", "hello there", "--verify", "--json"]);
+    const envelope = envelopeOf(stdout);
+    const rows = envelope["results"] as Array<Record<string, unknown>>;
+    expect(rows.find((r) => r["sessionName"] === "refused-recheck")).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
+    expect(rows.find((r) => r["sessionName"] === "cleared-recheck")).toMatchObject({ ok: true });
+    expect(envelope["sent"]).toBe(1);
+    const checks = envelope["effectChecks"] as Array<{ sessionName: string; effect: Record<string, unknown> }>;
+    expect(checks.find((c) => c.sessionName === "refused-recheck")?.effect).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: FIXTURE_WHAT_TO_DO });
+    expect(exitCode).toBe(1);
+  });
+});
