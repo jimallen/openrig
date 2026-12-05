@@ -8719,6 +8719,166 @@
       "verdict": "starts TUI; rejected error is printed at module boundary",
       "evidence": "packages/tui/src/main.ts:770-772",
       "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/fetch-with-timeout.ts",
+      "line": 45,
+      "site": "fetchWithTimeout:fetch#stored",
+      "verdict": "Forwards the response to its caller; downstream handling remains open.",
+      "evidence": "packages/cli/src/fetch-with-timeout.ts:45 and subsequent response handling",
+      "classification": "not applicable",
+      "follow_up_surface": "shared-cli",
+      "status": "open"
+    },
+    {
+      "file": "packages/cli/src/client.ts",
+      "line": 310,
+      "site": "homeFetch:fetch#stored",
+      "verdict": "Forwards the response to its caller; downstream handling remains open.",
+      "evidence": "packages/cli/src/client.ts:310 and subsequent response handling",
+      "classification": "not applicable",
+      "follow_up_surface": "shared-cli",
+      "status": "open"
+    },
+    {
+      "file": "packages/cli/src/commands/stream.ts",
+      "line": 191,
+      "site": "streamCommand:fetch#stored",
+      "verdict": "Reports the HTTP status and discards the refusal body and guidance.",
+      "evidence": "packages/cli/src/commands/stream.ts:191 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "shared-cli",
+      "status": "open"
+    },
+    {
+      "file": "packages/cli/src/commands/startup-proof.ts",
+      "line": 108,
+      "site": "submitStartupProof:fetch#stored",
+      "verdict": "Reports the body error and discards the refusal guidance.",
+      "evidence": "packages/cli/src/commands/startup-proof.ts:108 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "shared-cli",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/page-read.ts",
+      "line": 30,
+      "site": "fetch:fetch#stored",
+      "verdict": "Optional page wrapper forwards the response; downstream handling remains open.",
+      "evidence": "packages/tui/src/page-read.ts:30 and subsequent response handling",
+      "classification": "not applicable",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/page-read.ts",
+      "line": 33,
+      "site": "fetch:fetch#stored",
+      "verdict": "Forwards the response; the page error path records status without the refusal guidance.",
+      "evidence": "packages/tui/src/page-read.ts:33 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 126,
+      "site": "openFleetEvents:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:126 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 143,
+      "site": "get:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:143 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 160,
+      "site": "post:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:160 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 182,
+      "site": "configBrowser:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:182 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 212,
+      "site": "readFile:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:212 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 232,
+      "site": "providerStatus:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:232 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 251,
+      "site": "usageAcrossHosts:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:251 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 272,
+      "site": "usageCost:fetch#stored",
+      "verdict": "The refusal path omits the body guidance from its resulting error or status.",
+      "evidence": "packages/tui/src/daemon-client.ts:272 and subsequent response handling",
+      "classification": "hint lost",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 471,
+      "site": "startupRequest:fetch#stored",
+      "verdict": "Passes the full response body to StartupRequestError; downstream rendering remains open.",
+      "evidence": "packages/tui/src/daemon-client.ts:471 and subsequent response handling",
+      "classification": "not applicable",
+      "follow_up_surface": "tui",
+      "status": "open"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 532,
+      "site": "transport:fetch#stored",
+      "verdict": "Forwards the response to its caller; downstream handling remains open.",
+      "evidence": "packages/tui/src/daemon-client.ts:532 and subsequent response handling",
+      "classification": "not applicable",
+      "follow_up_surface": "tui",
+      "status": "open"
     }
   ]
 }

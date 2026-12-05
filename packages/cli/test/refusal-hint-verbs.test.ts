@@ -64,6 +64,53 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
     };
     collectAliases(file);
   }
+  // Track callback identities, not identifier spelling: a stored field or alias
+  // inherits an explicitly injected fetch (or a DaemonClient homeFetch).
+  const storedFetch = new Set<ts.Symbol>();
+  const assignments: Array<{ target: ts.Symbol; value: ts.Node }> = [];
+  const scanFiles = program.getSourceFiles().filter((file) => {
+    const relative = path.relative(root, file.fileName).split(path.sep).join("/");
+    return /^packages\/(cli|tui)\/src\//.test(relative) || (extraFile !== undefined && relative.startsWith(`${path.posix.dirname(extraFile)}/`));
+  });
+  const symbolOf = (node: ts.Node): ts.Symbol | undefined => {
+    if (ts.isPropertyAccessExpression(node)) return checker.getSymbolAtLocation(node.name);
+    if (ts.isIdentifier(node)) return checker.getSymbolAtLocation(node);
+    return undefined;
+  };
+  const hasFetchType = (node: ts.Node): boolean => {
+    if (ts.isTypeQueryNode(node) && node.exprName.getText() === "fetch") return true;
+    return ts.isUnionTypeNode(node) && node.types.some(hasFetchType);
+  };
+  for (const file of scanFiles) {
+    const collect = (node: ts.Node): void => {
+      if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) && node.name) {
+        const target = symbolOf(node.name);
+        if (target && ((node.type && hasFetchType(node.type)) || ("initializer" in node && node.initializer &&
+            ts.isIdentifier(node.initializer) && node.initializer.text === "fetch" &&
+            checker.getSymbolAtLocation(node.initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
+        if (target && "initializer" in node && node.initializer) assignments.push({ target, value: node.initializer });
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        const target = symbolOf(node.left);
+        if (target) assignments.push({ target, value: node.right });
+      }
+      ts.forEachChild(node, collect);
+    };
+    collect(file);
+  }
+  const referencesFetch = (node: ts.Node): boolean => {
+    const symbol = symbolOf(node);
+    if (symbol && (storedFetch.has(symbol) || homeFetchAliases.has(symbol))) return true;
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "homeFetch") return true;
+    return ts.forEachChild(node, referencesFetch) ?? false;
+  };
+  let added = true;
+  while (added) {
+    added = false;
+    for (const { target, value } of assignments) {
+      if (!storedFetch.has(target) && checker.getSignaturesOfType(checker.getTypeAtLocation(value), ts.SignatureKind.Call).length > 0 && referencesFetch(value)) { storedFetch.add(target); added = true; }
+    }
+  }
   const edges = new Map<ts.Node, Set<ts.Node>>();
   const reached = new Set<ts.Node>();
   const calls: Array<{ node: ts.CallExpression; declaration: ts.SignatureDeclaration | ts.JSDocSignature; direct: boolean; source: string }> = [];
@@ -96,7 +143,7 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
   };
   for (const file of program.getSourceFiles()) {
     const relative = path.relative(root, file.fileName).split(path.sep).join("/");
-    if (!/^packages\/(cli|tui)\/src\//.test(relative) && relative !== extraFile) continue;
+    if (!/^packages\/(cli|tui)\/src\//.test(relative) && !(extraFile && relative.startsWith(`${path.posix.dirname(extraFile)}/`))) continue;
     const visit = (node: ts.Node, containing: ts.Node): void => {
       if (ts.isFunctionLike(node) && node !== containing) {
         addEdge(containing, node);
@@ -201,6 +248,83 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
     const method = "name" in declaration ? declaration.name?.getText() ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText()) :
       ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
     recordSite(node, source, method);
+  }
+  // API literals identify a request directly; dynamically forwarded input is
+  // counted only in a daemon client or in a wrapper passed that client's fetch.
+  const daemonWrappers = new Set<ts.Node>();
+  const isClient = (node: ts.Node): boolean => {
+    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+      if (ts.isClassDeclaration(current)) {
+        const source = path.relative(root, current.getSourceFile().fileName).split(path.sep).join("/");
+        return current.name?.text === "DaemonClient" && /packages\/(cli\/src\/client|tui\/src\/daemon-client)\.ts$/.test(source);
+      }
+    }
+    return false;
+  };
+  for (const { node, declaration } of calls) {
+    if (node.arguments.some(referencesFetch) && (isClient(node) ||
+        (ts.isCallExpression(node.parent) && node.parent.expression === node && node.parent.arguments.some((arg) => arg.getText().includes("/api/"))))) daemonWrappers.add(declaration);
+  }
+  const inDaemonWrapper = (node: ts.Node): boolean => {
+    for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
+      if (daemonWrappers.has(current)) return true;
+      if (ts.isVariableDeclaration(current) && current.initializer && ts.isArrowFunction(current.initializer) &&
+          current.type && hasFetchType(current.type)) {
+        const symbol = symbolOf(current.name);
+        // A callback installed as a daemon client's fetch is invoked by that client.
+        const file = current.getSourceFile();
+        let installed = false;
+        const findInstall = (n: ts.Node): void => {
+          if (ts.isNewExpression(n) && n.expression.getText() === "DaemonClient" &&
+              n.arguments?.some((arg) => {
+                let found = false;
+                const find = (child: ts.Node): void => { if (symbolOf(child) === symbol) found = true; ts.forEachChild(child, find); };
+                find(arg); return found;
+              })) installed = true;
+          ts.forEachChild(n, findInstall);
+        };
+        findInstall(file);
+        if (installed) return true;
+      }
+    }
+    return false;
+  };
+  const isStoredCallee = (expression: ts.Expression): boolean => {
+    if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isNonNullExpression(expression)) return isStoredCallee(expression.expression);
+    if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) return isStoredCallee(expression.left) || isStoredCallee(expression.right);
+    const symbol = symbolOf(expression);
+    if (symbol && (storedFetch.has(symbol) || homeFetchAliases.has(symbol))) return true;
+    return ts.isCallExpression(expression) && referencesFetch(expression) && checker.getSignaturesOfType(checker.getTypeAtLocation(expression), ts.SignatureKind.Call).length > 0;
+  };
+  for (const { node, direct, source } of calls) {
+    if (direct || !isStoredCallee(node.expression)) continue;
+    // An immediately returned homeFetch was already inventoried as a method
+    // call; it is not a callback stored for a later invocation.
+    if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
+        node.expression.expression.name.text === "homeFetch") continue;
+    const argument = node.arguments[0];
+    const apiRoute = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
+      if (visited.has(value)) return false;
+      visited.add(value);
+      if (value.getText().includes("/api/") && !/https?:\/\//.test(value.getText())) return true;
+      if (ts.isIdentifier(value)) {
+        const declaration = symbolOf(value)?.valueDeclaration;
+        if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && apiRoute(declaration.initializer, visited)) return true;
+        if (declaration && ts.isParameter(declaration) && ts.isFunctionLike(declaration.parent)) {
+          const owner = declaration.parent;
+          const index = owner.parameters.indexOf(declaration);
+          return calls.some(({ node: call, declaration: target }) => target === owner && index >= 0 && call.arguments[index] !== undefined &&
+            (call.getSourceFile() === owner.getSourceFile() || node.getSourceFile() === owner.getSourceFile()) && apiRoute(call.arguments[index], visited));
+        }
+      }
+      return false;
+    };
+    const literalApi = argument && apiRoute(argument);
+    const explicitOtherRoute = argument && /\/healthz|https?:\/\//.test(argument.getText());
+    if (literalApi || (!explicitOtherRoute && (isClient(node) || inDaemonWrapper(node)))) {
+      recordSite(node, source, "fetch#stored");
+      files.add(source);
+    }
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
   for (const { node, method, source } of references) recordSite(node, source, `${method}#reference`);
@@ -376,7 +500,7 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-yvkm: classify daemon callers and guard the existing call-site baseline", () => {
-  type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown };
+  type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown; status?: string };
   const auditDigest = (rows: AuditRow[]) => createHash("sha256")
     .update(rows.map((row) => JSON.stringify([row.file, row.line, row.site, row.classification, row.follow_up_surface ?? null])).sort().join("\n"), "utf8").digest("hex");
 
@@ -410,6 +534,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       const key = `${row.file}:${row.site}`;
       counts[key] = (counts[key] ?? 0) + 1;
       expect(["hint kept", "hint lost", "not applicable"]).toContain(row.classification);
+      if (row.site.endsWith(":fetch#stored")) {
+        expect(row.status).toBe("open");
+        expect(row.follow_up_surface).toEqual(expect.any(String));
+      }
       if (row.classification === "hint lost") {
         const surface = Object.hasOwn(row, "follow_up_surface");
         const resolved = Object.hasOwn(row, "resolution");
@@ -633,6 +761,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     "packages/cli/src/commands/workflow-follow.ts": "stream refusal falls back to a snapshot that prints its response body",
     "packages/cli/src/node-launchd-daemon.ts": "launchd polling returns an owned daemon state or times out",
     "packages/cli/src/client.ts": "defines homeFetch; it prints nothing",
+    "packages/cli/src/fetch-with-timeout.ts": "returns the response to its caller, where refusal output is handled",
     "packages/cli/src/host-readiness.ts": "maps a 403 to its own tailnet diagnosis and fix",
     "packages/cli/src/commands/terminal.ts": "a refused open has no opened list, so human output prints the whole body (what_to_do included)",
     "packages/cli/src/mcp-server.ts": "a refused call returns the whole body to the agent as the tool result; no human stderr",
@@ -662,6 +791,8 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   // Verified losses (partial), one example per file. Follow-up workspaces-t0hf
   // audits the remaining existing call sites and fixes the losses.
   const HINT_LOSS: Record<string, string> = {
+    "packages/cli/src/commands/startup-proof.ts:submitStartupProof:fetch#stored": "packages/cli/src/commands/startup-proof.ts",
+    "packages/tui/src/page-read.ts:fetch:fetch#stored": "packages/tui/src/page-read.ts",
     "packages/cli/src/commands/add.ts:addMemberCommand:post": "packages/cli/src/commands/add.ts",
     "packages/cli/src/commands/agent-image.ts:resolveImage:get": "packages/cli/src/commands/agent-image.ts",
     "packages/cli/src/commands/agent.ts:agentCommand:postText": "packages/cli/src/commands/agent.ts",
@@ -747,6 +878,29 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       .toEqual(["file:fn:get: 1 -> 2", "file:other:post: 0 -> 1"]);
     expect(baselineDrift(new Map([["file:fn:get", 1]]), { "file:fn:get": 2, "file:gone:post": 1 }))
       .toEqual(["file:fn:get: 2 -> 1 (lower baseline)", "file:gone:post: 1 -> 0 (lower baseline)"]);
+  });
+  it("counts each stored TUI daemon fetch callback invocation", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const sites = daemonCalls(root).sites;
+    const file = "packages/tui/src/daemon-client.ts";
+    const names = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "startupRequest", "transport"];
+    const actual = names.map((name) => [name, sites.get(`${file}:${name}:fetch#stored`) ?? 0]);
+    console.log(`owfo stored TUI fetch census: ${actual.reduce((sum, [, count]) => sum + Number(count), 0)} / ${names.length} invocation sites`);
+    expect(actual).toEqual(names.map((name) => [name, 1]));
+  });
+  it("counts stored daemon callbacks in fields, variables and closures, but not unrelated fetches", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    const expected = ["field", "variable", "saved"];
+    const counts = expected.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
+    const boundary = ["variableRoute", "routeHelper", "bridge", "inferred"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    boundary.push(sites.get("packages/cli/test/fixtures/refusal-hint-stored-fetch-helper.ts:wrap:fetch#stored") ?? 0);
+    const unrelated = ["unrelated", "factory", "unrelatedApi"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    console.log(`owfo synthetic callback census: ${counts.reduce((sum, [, count]) => sum + Number(count), 0)} / ${expected.length} direct; ${boundary.reduce((sum, count) => sum + count, 0)} / ${boundary.length} route and boundary; ${unrelated.reduce((sum, count) => sum + count, 0)} / ${unrelated.length} unrelated or factory`);
+    expect(counts).toEqual(expected.map((name) => [name, 1]));
+    expect(boundary).toEqual([1, 1, 1, 1, 1]);
+    expect(unrelated).toEqual([0, 0, 0]);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
