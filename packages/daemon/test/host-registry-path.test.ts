@@ -32,7 +32,8 @@ describe("the composition root wires the hosts registry path from the host (work
 
   it("population: the far daemons, the workflow runtime and the host resolver each name it, as a function where the consumer asks for one", () => {
     expect(startup).toMatch(/new FarDaemons\(\{[^}]*hostRegistryPath: \(\) => hostRegistryPath\(hostEnvironment\)/);
-    expect(startup).toMatch(/new WorkflowRuntime\(\{[^]*?hostRegistryPath: \(\) => hostRegistryPath\(hostEnvironment\)/);
+    // Since workspaces-pocg.9.52 startup composes the runtime at the adapter edge (composeWorkflowRuntime), which forwards this dep.
+    expect(startup).toMatch(/composeWorkflowRuntime\(\{[^]*?hostRegistryPath: \(\) => hostRegistryPath\(hostEnvironment\)/);
     expect(startup).toMatch(/loadHostRegistry\(nodeCredentialFileReader, hostRegistryPath\(hostEnvironment\)\)/);
     expect(startup.match(WIRED)?.length, "wired uses in startup.ts").toBe(3);
   });
