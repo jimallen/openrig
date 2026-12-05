@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -249,10 +250,15 @@ describe("the native permission store is handed in on the handle the domain used
     const built = constructions(startup, "StartupOrchestrator");
     expect(built).toHaveLength(1);
     expect(built[0]).toContain(STORE_ON_DB);
-    const restoreAt = startup.indexOf("composeRestoreOrchestrator({");
-    expect(restoreAt).toBeGreaterThan(-1);
-    const restore = startup.slice(restoreAt, startup.indexOf("});", restoreAt));
-    expect(restore).toContain(STORE_ON_DB);
+    const source = ts.createSourceFile("startup.ts", startup, ts.ScriptTarget.Latest, true);
+    const restores: ts.CallExpression[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") restores.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(restores, "exactly one restore composition is built").toHaveLength(1);
+    expect(restores[0]!.getText(source)).toContain(STORE_ON_DB);
   });
 
   it("a restore hands its own store to the StartupOrchestrator it builds", () => {
