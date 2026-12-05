@@ -204,7 +204,7 @@ Supported notes:
       if (session) body.session = session;
 
       const res = await client.post<Record<string, unknown>>("/api/transport/capture", body);
-      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
       if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {

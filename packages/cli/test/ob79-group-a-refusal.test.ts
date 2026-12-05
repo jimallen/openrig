@@ -66,6 +66,18 @@ const preservedRows: Array<{ name: string; target: string; responses: Record<str
   { name: "summary", target: summary, responses: {}, fact: "the rig list could not be read (HTTP 200)" },
   { name: "nodes", target: "GET /api/rigs/ob79/nodes", responses: { [summary]: rigList }, fact: "the seats of rig ob79 (ob79) could not be read (HTTP 200)" },
 ];
+it("keeps a local guided 201 broadcast response unchanged for ob79.4", async () => {
+  const target = "POST /api/transport/broadcast";
+  const daemon = await guidedRefusalDaemon({ responses: { [target]: { status: 201, body: GUIDED_REFUSAL } } });
+  try {
+    const result = await daemon.run(["broadcast", "ob79 text", "--rig", "ob79"]);
+    expect(daemon.requests.at(-1)).toBe(target);
+    expect(result.exit).toBe(0);
+    expect(result.stdout).toBe(JSON.stringify(GUIDED_REFUSAL) + "\n");
+    expect(result.stderr).toBe("Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n");
+  } finally { await daemon.close(); }
+}, 20_000);
+
 it.each(preservedRows)("down folder $name leaves the existing guided-200 output byte-identical", async ({ target, responses, fact }) => {
   const daemon = await guidedRefusalDaemon({ responses: { ...responses, [target]: { status: 200, body: GUIDED_REFUSAL } } });
   try {

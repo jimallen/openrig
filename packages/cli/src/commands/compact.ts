@@ -72,7 +72,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
       { timeoutMs: MANUAL_COMPACT_REQUEST_TIMEOUT_MS },
     );
 
-    if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+    if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
     if (opts.json) {
       console.log(JSON.stringify(res.data));
       if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;

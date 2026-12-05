@@ -44,7 +44,7 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
         { force: opts.force ?? false },
       );
 
-      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

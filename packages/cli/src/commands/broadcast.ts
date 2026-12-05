@@ -134,7 +134,7 @@ selection, not the agent@rig@host sugar.`)
         throw err;
       });
 
-      if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
         const results = ((res.data as Record<string, unknown>)["results"] as Array<{ ok: boolean }> | undefined) ?? [];

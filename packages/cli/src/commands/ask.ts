@@ -154,7 +154,7 @@ Exit codes:
         const client = deps.clientFactory(getDaemonUrl(status));
         const { seat, generation } = parseSeatGen(target);
         const res = await client.post<WakeResolution>("/api/wake-resolve", { seat, generation });
-        if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+        if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
         if (res.status >= 400) {
           console.error(`Failed to resolve seat (HTTP ${res.status}). Check daemon status with: rig status`);
           process.exitCode = 2;
@@ -213,7 +213,7 @@ Exit codes:
     // (workspaces-1tob).
     });
 
-    if (opts.json && res.status !== 200 && printJsonRefusal(res.data)) return;
+    if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
     if (res.status >= 400) {
       console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
       printRefusalHint(res.data);

@@ -125,7 +125,7 @@ Examples:
       // mutation, rather than add the member to whichever rig matched first.
       const resolution = await resolveRigHandle(client, rigHandle);
       if (resolution.kind === "refused") {
-        if (opts.json && resolution.status !== 200 && printJsonRefusal(resolution.body)) return;
+        if (opts.json && (resolution.status < 200 || resolution.status >= 300) && printJsonRefusal(resolution.body)) return;
         reportRigHandleRefusal(resolution, opts.json);
         process.exitCode = 1;
         return;
@@ -163,7 +163,7 @@ Examples:
       );
       const data = res.data;
 
-      if (opts.json && res.status !== 200 && printJsonRefusal(data)) return;
+      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
         // Non-zero if the HTTP failed OR the new node did not fully launch.
