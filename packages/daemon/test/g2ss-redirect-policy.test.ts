@@ -1,0 +1,88 @@
+import { createServer, type Server } from "node:http";
+import { expect, it } from "vitest";
+import { guidedRedirectPolicy, redirectPolicyFetch, verifiedHomeFetch } from "../src/adapters/verified-credential-fetch.js";
+import { carriesGuidance } from "../src/domain/refusal-guidance.js";
+
+async function listen(server: Server): Promise<string> {
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
+  return `http://127.0.0.1:${address.port}`;
+}
+async function close(server: Server): Promise<void> {
+  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+}
+
+it.each(["raw", "verified"] as const)("%s transport returns a guided 302 without following", async (kind) => {
+  const seen: string[] = [];
+  const server = createServer((request, response) => {
+    seen.push(`${request.method} ${request.url}`);
+    if (request.url === "/first") { response.writeHead(302, { location: "/next" }); response.end('{"what_to_do":"Connect first."}'); }
+    else response.end("{}");
+  });
+  const url = await listen(server);
+  try {
+    const transport = kind === "raw" ? redirectPolicyFetch(fetch, guidedRedirectPolicy)
+      : verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true }, guidedRedirectPolicy);
+    const response = await transport(`${url}/first`, { method: "POST", headers: kind === "verified" ? { authorization: "Bearer synthetic" } : {}, body: "{}" });
+    expect(seen).toEqual(["POST /first"]);
+    expect(response.status).toBe(302);
+    expect(await response.json()).toEqual({ what_to_do: "Connect first." });
+  } finally { await close(server); }
+});
+
+it("inspects a subsequent redirect after credentials are stripped across origins", async () => {
+  const seen: string[] = [];
+  const second = createServer((request, response) => {
+    seen.push(`${request.method} ${request.url} ${request.headers.authorization ?? "none"}`);
+    if (request.url === "/second") { response.writeHead(302, { location: "/third" }); response.end('{"what_to_do":"Reconnect."}'); }
+    else response.end("{}");
+  });
+  const secondUrl = await listen(second);
+  const first = createServer((_request, response) => { response.writeHead(302, { location: `${secondUrl}/second` }); response.end("{}"); });
+  const firstUrl = await listen(first);
+  try {
+    const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: () => true }, guidedRedirectPolicy)(`${firstUrl}/first`, { headers: { authorization: "Bearer synthetic" } });
+    expect(seen).toEqual(["GET /second none"]);
+    expect(response.status).toBe(302);
+    expect(await response.json()).toEqual({ what_to_do: "Reconnect." });
+  } finally { await close(first); await close(second); }
+});
+
+it("does not run the policy in manual or error mode", async () => {
+  let calls = 0;
+  const hop: typeof fetch = async () => new Response('{"what_to_do":"Reconnect."}', { status: 302, headers: { location: "/next" } });
+  const transport = redirectPolicyFetch(hop, { stopAt: async () => { calls++; return true; } });
+  expect((await transport("http://example.test/", { redirect: "manual" })).status).toBe(302);
+  await expect(transport("http://example.test/", { redirect: "error" })).rejects.toThrow();
+  expect(calls).toBe(0);
+});
+
+it("only accepts non-empty string guidance", () => {
+  for (const body of [null, {}, { what_to_do: "" }, { what_to_do: "  " }, { what_to_do: 4 }]) expect(carriesGuidance(body)).toBe(false);
+  expect(carriesGuidance({ what_to_do: "Connect first." })).toBe(true);
+});
+
+it("does not classify a body beyond the bounded inspection limit as guidance", async () => {
+  const body = JSON.stringify({ padding: "x".repeat(65_536), what_to_do: "Connect first." });
+  expect(await guidedRedirectPolicy.stopAt(new Response(body, { status: 302 }))).toBe(false);
+  expect(await guidedRedirectPolicy.stopAt(new Response("not json", { status: 302 }))).toBe(false);
+  const unreadable = new ReadableStream<Uint8Array>({ start(controller) { controller.error(new Error("unreadable")); } });
+  expect(await guidedRedirectPolicy.stopAt(new Response(unreadable, { status: 302 }))).toBe(false);
+});
+
+it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the normal method", async (status) => {
+  const seen: string[] = [];
+  const server = createServer((request, response) => {
+    seen.push(`${request.method} ${request.url}`);
+    if (request.url === "/first") { response.writeHead(status, { location: "/next" }); response.end('{"what_to_do":"  "}'); }
+    else response.end("{}");
+  });
+  const url = await listen(server);
+  try {
+    const result = await redirectPolicyFetch(fetch, guidedRedirectPolicy)(`${url}/first`, { method: "POST", body: "body" });
+    expect(result.status).toBe(200);
+    expect(seen).toEqual(["POST /first", `${status === 307 || status === 308 ? "POST" : "GET"} /next`]);
+    await result.text();
+  } finally { await close(server); }
+});

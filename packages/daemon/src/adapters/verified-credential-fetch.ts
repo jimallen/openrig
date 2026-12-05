@@ -7,6 +7,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
 import type { ConnectionLocality, ConnectionOwnership, WithheldReason } from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
 
 /** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
@@ -14,14 +15,14 @@ const withheldResponses = new WeakMap<Response, WithheldReason>();
 export function responseWithheldReason(response: Response): WithheldReason | undefined { return withheldResponses.get(response); }
 
 /** Send credentials only after the server side of this very connection is proven to be ours. */
-export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership): typeof fetch {
-  return credentialFetch(fallback, ownership, undefined, true);
+export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership, policy?: RedirectPolicy): typeof fetch {
+  return credentialFetch(fallback, ownership, undefined, true, policy);
 }
 
 /** Check local peers while retaining explicitly configured remote destinations. */
 export function verifiedLocalFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership,
-  locality: ConnectionLocality = localConnectionLocality, trustLoopback = false): typeof fetch {
-  return credentialFetch(fallback, ownership, locality, trustLoopback);
+  locality: ConnectionLocality = localConnectionLocality, trustLoopback = false, policy?: RedirectPolicy): typeof fetch {
+  return credentialFetch(fallback, ownership, locality, trustLoopback, policy);
 }
 
 /** An opaque injected fetch has no proof about which socket it uses. */
@@ -31,15 +32,16 @@ export interface CredentialProtection {
 }
 
 export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, protection?: CredentialProtection,
-  options?: { trustLoopback?: boolean }): typeof fetch {
+  options?: { trustLoopback?: boolean; redirectPolicy?: RedirectPolicy }): typeof fetch {
   if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
-    return protection.protectFetch(transport, protection.ownership);
+    const protectedFetch = protection.protectFetch(transport, protection.ownership);
+    return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;
   }
-  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback);
+  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy);
   return (input, init = {}) => {
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
     if (headers.has("authorization") || headers.has(SEAT_CREDENTIAL_HEADER)) return Promise.reject(unverifiedConnection());
-    return transport(input, init);
+    return options?.redirectPolicy ? redirectPolicyFetch(transport, options.redirectPolicy)(input, init) : transport(input, init);
   };
 }
 
@@ -68,51 +70,102 @@ async function refusesWithheldCredential(response: Response): Promise<boolean> {
   return typeof body === "object" && body !== null && (body as { error?: unknown }).error === "seat_credential_required";
 }
 
-function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality, trustLoopback = false): typeof fetch {
+export interface RedirectPolicy { stopAt(response: Response): Promise<boolean> }
+
+const GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
+/** Inspect a bounded clone so the eventual caller can still read the response. */
+export const guidedRedirectPolicy: RedirectPolicy = {
+  async stopAt(response) {
+    const clone = response.clone();
+    if (!clone.body) return false;
+    const reader = clone.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > GUIDANCE_INSPECTION_LIMIT) { void reader.cancel().catch(() => {}); return false; }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      return carriesGuidance(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+    } catch { return false; }
+    finally { reader.releaseLock(); }
+  },
+};
+
+type RedirectHop = (url: URL, options: RequestInit, headers: Headers) => Promise<Response>;
+
+/** A raw transport joins the same redirect loop using one manual hop at a time. */
+export function redirectPolicyFetch(transport: typeof fetch, policy: RedirectPolicy): typeof fetch {
+  return (input, init = {}) => followRedirects(input, init, (url, options, headers) =>
+    transport(url, { ...options, headers, redirect: "manual" }), transport, policy);
+}
+
+function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality,
+  trustLoopback = false, policy?: RedirectPolicy): typeof fetch {
   return async (input, init = {}) => {
-    let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
-    if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(input, init);
-    if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
-    let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
-      signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
-    const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
-    for (let redirects = 0; ; redirects++) {
-      let response: Response;
-      try {
-        response = await connectedFetch(url, options, new Headers(headers), ownership, locality, trustLoopback);
-      } catch (error) {
-        // A prior redirecting request was already sent, so a later refusal cannot prove the overall operation was not sent.
-        if (redirects > 0 && (error as { code?: unknown })?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
-          throw Object.assign(new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
-            { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
-        }
-        throw error;
-      }
-      const location = response.headers.get("location");
-      if (![301, 302, 303, 307, 308].includes(response.status) || !location || redirect === "manual") return response;
-      if (redirect === "error" || redirects >= 20) {
-        await response.body?.cancel();
-        throw new TypeError("fetch failed: redirect refused");
-      }
-      const next = new URL(location, url);
-      if (next.origin !== url.origin) {
-        for (const name of ["authorization", "proxy-authorization", "cookie", SEAT_CREDENTIAL_HEADER]) headers.delete(name);
-      }
-      if (response.status === 303 && options.method !== "HEAD"
-        || (response.status === 301 || response.status === 302) && options.method === "POST") {
-        options = { ...options, method: "GET", body: undefined };
-        for (const name of ["content-encoding", "content-language", "content-location", "content-type", "content-length"]) headers.delete(name);
-      }
-      await response.body?.cancel();
-      url = next;
-      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
-        const next = await fallback(url, { ...options, headers });
-        if (await refusesWithheldCredential(next)) withheldResponses.set(next, "cross-origin-redirect");
-        return next;
-      }
+    if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
+      return policy ? redirectPolicyFetch(fallback, policy)(input, init) : fallback(input, init);
     }
+    if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
+    return followRedirects(input, init, (url, options, hopHeaders) =>
+      connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, policy, true);
   };
+}
+
+async function followRedirects(input: string | URL | Request, init: RequestInit, hop: RedirectHop,
+  fallback: typeof fetch, policy?: RedirectPolicy, credentialed = false): Promise<Response> {
+  let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+  const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+  let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
+    signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
+  const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
+  let stripped = false;
+  for (let redirects = 0; ; redirects++) {
+    let response: Response;
+    try {
+      response = stripped ? await fallback(url, { ...options, headers, redirect: "manual" }) : await hop(url, options, new Headers(headers));
+    } catch (error) {
+      if (redirects > 0 && (error as { code?: unknown })?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
+        throw Object.assign(new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
+          { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
+      }
+      throw error;
+    }
+    if (stripped && await refusesWithheldCredential(response)) withheldResponses.set(response, "cross-origin-redirect");
+    const location = response.headers.get("location");
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location || redirect === "manual") return response;
+    if (redirect === "error" || redirects >= 20) {
+      await response.body?.cancel();
+      throw new TypeError("fetch failed: redirect refused");
+    }
+    if (policy && await policy.stopAt(response)) return response;
+    const next = new URL(location, url);
+    if (next.origin !== url.origin) {
+      for (const name of ["authorization", "proxy-authorization", "cookie", SEAT_CREDENTIAL_HEADER]) headers.delete(name);
+    }
+    if (response.status === 303 && options.method !== "HEAD"
+      || (response.status === 301 || response.status === 302) && options.method === "POST") {
+      options = { ...options, method: "GET", body: undefined };
+      for (const name of ["content-encoding", "content-language", "content-location", "content-type", "content-length"]) headers.delete(name);
+    }
+    await response.body?.cancel();
+    url = next;
+    if (credentialed && !headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
+      if (!policy) {
+        const result = await fallback(url, { ...options, headers });
+        if (await refusesWithheldCredential(result)) withheldResponses.set(result, "cross-origin-redirect");
+        return result;
+      }
+      stripped = true;
+    }
+  }
 }
 
 function checkSocketOwnership(
