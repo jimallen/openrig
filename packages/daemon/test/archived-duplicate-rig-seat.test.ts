@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -33,13 +34,13 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
 
 describe("#174 archived duplicate rig vs the live seat with the same name", () => {
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
@@ -60,13 +61,13 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession } as unknown as TmuxAdapter,
     });
     // The reported shape: the stale record was archived; the live rig re-created the same seat name.

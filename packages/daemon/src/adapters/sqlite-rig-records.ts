@@ -6,6 +6,7 @@ import type { PodRepository } from "../domain/pod-repository.js";
 import { SqlitePodRepository } from "./sqlite-pod-repository.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { Committed, EdgeCommitted, EdgeToAdd, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
@@ -13,9 +14,11 @@ import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 export class SqliteRigRecords implements RigRecords {
   private readonly podRepo: PodRepository;
 
-  constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {
-    // The check the spec-source service used to make over the repository and the event bus (same text), now over the one connection this adapter writes on.
-    if (!rigRepo.sharesConnectionWith(db)) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
+  private readonly rigRepo: RigRepository;
+
+  constructor(private readonly db: Database.Database, rig: ComposedRigRepository) {
+    if (!rig.connection.sharesConnectionWith(db)) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
+    this.rigRepo = rig.repository;
     this.podRepo = new SqlitePodRepository(db);
   }
 
@@ -89,8 +92,4 @@ export class SqliteRigRecords implements RigRecords {
     return handle === this.db;
   }
 
-  /** TRANSITIONAL (see RigRecords.servesRepository). */
-  servesRepository(repo: RigRepository): boolean {
-    return repo.sharesConnectionWith(this.db);
-  }
 }

@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -23,7 +24,6 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 //   demo3 → W1-c  (guard shown FIRING at the seam)
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -39,9 +39,7 @@ import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 interface SendCall {
   session: string;
@@ -559,7 +557,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const id = `wake-intent-${item.qitemId}`;
     h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
     // `rig remove`'s own records path: it writes session.detached and node.removed, then deletes the node, as production does.
-    new SqliteRigRecords(h.db, new RigRepository(new SqliteRigRepositoryRecords(h.db))).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
+    new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
@@ -575,7 +573,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
     h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "original wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
-    new SqliteRigRecords(h.db, new RigRepository(new SqliteRigRepositoryRecords(h.db))).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
+    new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
     await h.repo.drainPendingWakeIntents();
     await h.repo.drainPendingWakeIntents();

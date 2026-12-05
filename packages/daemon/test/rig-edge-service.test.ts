@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -39,12 +40,12 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const WORK_DIR = existingRigRoot("work");
 
 describe("rig edge add / list", () => {
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let eventBus: EventBus;
   let rigRecords: SqliteRigRecords;
@@ -55,9 +56,9 @@ describe("rig edge add / list", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    rigRecords = new SqliteRigRecords(db, rigRepo);
+    rigRecords = new SqliteRigRecords(db, composedRigRepo);
     service = new RigEdgeService({ db, rigRepo, eventBus, rigRecords });
     const rig = rigRepo.createRig("kernel");
     rigId = rig.id;

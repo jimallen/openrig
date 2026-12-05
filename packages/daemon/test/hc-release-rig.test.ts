@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover W32: `rig release` is not a leftover of the removed adoption commands. Its input is a seat whose latest session row is
 // origin 'claimed', and `rig reconcile-session` (which still ships and works on hc, see hc-reconcile-binding.test.ts) is what makes one.
@@ -31,7 +32,6 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -57,13 +57,14 @@ class HcHostStandIn extends TmuxAdapter {
 describe("rig release of a seat that reconcile-session claimed on an hc host (W32)", () => {
   let db: Database.Database;
   let registry: SessionRegistry;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let eventBus: EventBus;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
@@ -73,7 +74,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
   const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
-    db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+    db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 

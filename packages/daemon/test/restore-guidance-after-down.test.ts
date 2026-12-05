@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -57,7 +58,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const TOKEN = "tok-lead";
 
@@ -99,6 +99,7 @@ interface SeatOptions {
 
 describe("a seat's guidance across rig down then rig up --existing (exact resume)", () => {
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
@@ -111,7 +112,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
@@ -196,7 +197,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   async function downThenUpExisting(rigId: string, guidanceFile: string, opts: SeatOptions & { betweenDownAndUp?: () => void; noPane?: boolean } = {}) {
     const runtime = opts.runtime ?? "claude-code";
     const tmux = mockTmux({ noPane: opts.noPane });
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus })
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus })
       .teardown(mintRigId(rigId));
     expect(down.snapshotId).toBeTruthy();
     opts.betweenDownAndUp?.();
@@ -405,7 +406,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(result.rigResult).toBe("partially_restored");
     expect(result.warnings.join("\n")).toMatch(/would strip together with other text/);
     // And the next rig down leaves the notes alone (on the base this file was never written either).
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes, written after that stray marker.");
   });
 
@@ -449,7 +450,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes after a marker cut short.");
   });
 
@@ -463,7 +464,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     });
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(result.rigResult).toBe("fully_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     const after = fs.readFileSync(guidanceFile, "utf-8");
     expect(after).toContain("My own notes after a legacy marker cut short.");
     expect(after).not.toContain(MANAGED_BLOCK_START("lead-role"));
@@ -480,7 +481,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes below it.");
   });
 

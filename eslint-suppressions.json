@@ -5903,7 +5903,7 @@
   },
   "packages/daemon/src/routes/rig-spec-source.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -7041,9 +7041,6 @@
     }
   },
   "packages/daemon/test/claude-full-restore.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 30
     },
@@ -10768,9 +10765,6 @@
     }
   },
   "packages/daemon/test/queue-transactional-closure.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }

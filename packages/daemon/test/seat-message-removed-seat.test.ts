@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
@@ -62,7 +63,6 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -109,6 +109,7 @@ class KillRefusingHost extends TmuxAdapter {
 describe("a seat removed from a live rig (OF-209)", () => {
   let db: Database.Database;
   let rigs: RigRepository;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let registry: SessionRegistry;
   let store: CountingStore;
   let gate: StubGate;
@@ -147,7 +148,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigs = composedRigRepo.repository;
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     // The ten archived "eztrack" rigs of the live database, as two: each held a verify.ops node whose binding was never written.
     for (let i = 0; i < 2; i++) {
@@ -170,7 +172,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
-      db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }),
     });
   });
@@ -820,7 +822,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const partial = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      const partial = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });
@@ -841,7 +843,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("fixture must not access tmux")));
-      const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
+      const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
       expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
       const replacementRig = rigs.createRig("eztrack");
       const replacement = rigs.addNode(replacementRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });

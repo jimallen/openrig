@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -14,7 +15,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import nodePath from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -42,7 +42,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -63,7 +62,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     ["not declared", false, ""],
   ])("seat %s -> the restored launch command is exact", async (_label, remoteControl, flag) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -101,7 +100,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
       { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "sh", command: "/bin/sh /tmp/fixture-launch.txt", startedAt },
       { pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: "claude", command: `/opt/claude.exe --permission-mode auto${flag} --resume ${token} --name ${name}`, startedAt },
     ];
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
       claudeManagedLaunch: { prepare: async () => ({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => {}, configDir: "/fixture", executable: "/opt/claude.exe" }) } as unknown as ClaudeManagedLaunch,
@@ -123,7 +122,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
 
   it.each([[true], [false]])("remote_control=%s", async (remoteControl) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

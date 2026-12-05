@@ -1,3 +1,8 @@
+import { composeRigSpecSourceService } from "./adapters/sqlite-rig-source-composition.js";
+import { nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
+import { broadcastOver } from "./domain/rig-record-lifecycle.js";
+import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
+import { resolveSharedDocsRigsRoot } from "./openrig-compat.js";
 import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { rigId as mintRigId } from "./domain/rig-id.js";
@@ -734,6 +739,11 @@ export function createApp(deps: CreateAppDeps): Hono {
   }
 
   const seatStatusService = composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations });
+  const rigSpecSourceService = deps.mcpTrust ? composeRigSpecSourceService(deps.composedRigRepo, {
+    rigRecords: deps.rigRecords,
+    broadcast: broadcastOver(deps.eventBus),
+    trust: specSourceTrustOf(nodeSpecSourceFiles, deps.mcpTrust, resolveSharedDocsRigsRoot),
+  }) : undefined;
 
   const app = new Hono();
   // First, so it is outside every other middleware and route: no answer carries a message's native nonce (middleware/native-nonce-redaction.ts).
@@ -752,6 +762,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("rigRepo" as never, deps.composedRigRepo.repository);
     c.set("composedRigRepo" as never, deps.composedRigRepo);
     c.set("seatStatusService" as never, seatStatusService);
+    c.set("rigSpecSourceService" as never, rigSpecSourceService);
     c.set("hostEnvironment" as never, deps.hostEnvironment);
     c.set("listProcesses" as never, deps.listProcesses);
     c.set("resolveHomeDirByPid" as never, deps.resolveHomeDirByPid);

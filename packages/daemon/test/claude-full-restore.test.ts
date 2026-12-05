@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -12,7 +13,6 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -26,7 +26,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -39,7 +39,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
@@ -53,7 +52,7 @@ describe("managed Claude full down/up", () => {
   it.each(["exact", "native", "bare-shell", "wrong-token", "unobserved-pane-process", "ambiguous"])(
     "keeps identity proof separate from ordinary delivery: %s", async (mode) => {
       const db = createFullTestDb(); dbs.push(db);
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -94,7 +93,7 @@ describe("managed Claude full down/up", () => {
         ...(mode === "bare-shell" ? [] : [{ pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: mode === "native" ? "2.1.285" : "claude", command: `${mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe"} --permission-mode auto --resume ${mode === "wrong-token" ? "different" : token} --name ${name}`, startedAt }]),
       ];
       // Real teardown captures the running occupant, exits the old row and clears bindings.
-      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
       expect(down.errors).toEqual([]);
       expect(down.sessionsKilled).toBe(1);
       expect(snapshotRepo.getSnapshot(down.snapshotId!)?.kind).toBe("auto-pre-down");
@@ -162,7 +161,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
 
   it.each(["generic-exit", "missing", "attention", "success"])("%s", async (mode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -205,7 +204,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
       { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "sh", command: "/bin/sh /tmp/fixture-launch.txt", startedAt },
       { pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: "claude", command: `/opt/claude.exe --permission-mode auto --resume ${token} --name ${name}`, startedAt },
     ];
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
     expect(down.errors).toEqual([]);
     const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
       claudeManagedLaunch: {

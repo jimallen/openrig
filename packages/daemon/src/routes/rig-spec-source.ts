@@ -15,22 +15,9 @@
 //     because earlier events carry it.
 import nodePath from "node:path";
 import { Hono } from "hono";
-import type { EventBus } from "../domain/event-bus.js";
-import type { RigRepository } from "../domain/rig-repository.js";
-import type { RigRecords } from "../domain/rig-records.js";
-import { broadcastOver } from "../domain/rig-record-lifecycle.js";
-import { RigSpecSourceService, type SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
-import { specSourceTrustOf } from "../domain/recorded-spec-source-judge.js";
-import { nodeSpecSourceFiles } from "../adapters/node-guarded-file-reader.js";
-import type { SeatLifecycleDeps } from "../domain/seat-lifecycle-service.js";
-import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
+import type { RigSpecSourceService, SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
-
-export interface RigSpecSourceRoutesOpts {
-  /** This route's own trusted root. Default: <OPENRIG_HOME>/shared-docs/rigs of this daemon. */
-  sharedDocsRigsRoot?: string;
-}
 
 function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
   if (code === "rig_records_unavailable") return 503;
@@ -39,21 +26,10 @@ function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
   return 409;
 }
 
-export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
+export function rigSpecSourceRoutes(): Hono {
   const router = new Hono();
-  const sharedDocsRigsRoot = () => opts?.sharedDocsRigsRoot ?? resolveSharedDocsRigsRoot();
-
-  const service = (c: { get: (key: string) => unknown }) => {
-    // The MCP trust roots (released copies, spec library) and their judging io, read here, never widened for them.
-    const mcpTrust = c.get("mcpTrust" as never) as SeatLifecycleDeps["mcpTrust"] | undefined;
-    if (!mcpTrust) return null;
-    return new RigSpecSourceService({
-      rigRepo: c.get("rigRepo" as never) as RigRepository,
-      rigRecords: c.get("rigRecords") as RigRecords | undefined,
-      broadcast: broadcastOver(c.get("eventBus" as never) as EventBus),
-      trust: specSourceTrustOf(nodeSpecSourceFiles, mcpTrust, sharedDocsRigsRoot),
-    });
-  };
+  const service = (c: { get: (key: string) => unknown }): RigSpecSourceService | null =>
+    (c.get("rigSpecSourceService") as RigSpecSourceService | undefined) ?? null;
 
   const unconfigured = { ok: false, code: "path_trust_unconfigured", message: "This daemon has no path trust configured, so a spec source cannot be judged." } as const;
 

@@ -7,7 +7,6 @@
 // The edge, node and pod writes joined in U12a-2. Still not here: the detach transaction, which also writes the session registry (U12d).
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
-import type { RigRepository } from "./rig-repository.js";
 import type { PersistedEvent } from "./types.js";
 
 
@@ -56,8 +55,6 @@ export interface RigRecords {
   removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[];
   /** Delete one pod's record: the `pod.deleted` event is stored first, then the pod goes, in one commit (its seats keep their rows, unpodded). */
   deletePod(rigId: RigId, podId: string): PersistedEvent;
-  /** TRANSITIONAL (deleted at U12d): whether this port writes on `handle`, the connection a domain class that opens its own transaction holds. */
+  /** TRANSITIONAL: removed when the rig-edge, rig-lifecycle and rig-teardown guards move in slice F. */
   sharesConnectionWith(handle: object): boolean;
-  /** TRANSITIONAL (deleted at U12d): whether this port writes on the connection `repo` reads, so the composition root asks the port instead of reading `repo.db`. */
-  servesRepository(repo: RigRepository): boolean;
 }

@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -358,7 +359,7 @@ function queueFixture() {
   const guard = new SeatDeliveryGuard(db, name=>resolveGuardTarget(db,name));
   const writes:string[]=[];
   const tmux = new TmuxAdapter(async command=>{writes.push(command);return "";}); tmux.deliveryGuard=guard;
-  const rigRepo=new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
+  const composedRigRepo=composeRigRepository(db), rigRepo=composedRigRepo.repository, sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
   db.exec("INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');");
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
@@ -367,7 +368,7 @@ function queueFixture() {
   const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
-  return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,sessionRegistry};
+  return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,composedRigRepo,sessionRegistry};
 }
 
 it("refuses a repeated direct send whose recorded node has been removed", async () => {
@@ -470,7 +471,7 @@ function httpFixture(withOutbox = true) {
     setContextValue(c,"rigEdges",rigEdges);
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new SqliteAppliedLaunchObservations(f.db));
     setContextValue(c,"seatStatusService",new SeatStatusService({rigRepo:f.rigRepo,eventLog:f.bus.eventLog,inventory:inventoryOver(f.db),nativePermissions:new NativePermissionStore(new SqliteNativePermissionRecords(f.db)),launchObservations:new SqliteAppliedLaunchObservations(f.db)}));
-    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
+    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.composedRigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());
@@ -557,7 +558,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("remove refuses before fallback queue mutation and any terminal effect",async()=>{
     const f=queueFixture();const work=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"owned",nudge:false});
-    const lifecycle=new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
+    const lifecycle=new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
     await expect(lifecycle.removeNode(mintRigId("rig"),"a",{fallbackDestination:"sibling@test"})).rejects.toMatchObject({code:"typing_guard_enabled"});
     expect(f.repo.getById(work.qitemId)!.destinationSession).toBe("worker@test");
@@ -597,7 +598,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const snapshot={sharesConnectionWith:(handle:unknown)=>handle===f.db,capture:vi.fn()} as never;
   const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db),eventBus:f.bus,tmuxAdapter:f.tmux});
-  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
+  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});
   await expect(teardown.teardown(mintRigId("rig"),{delete:true,force:true})).rejects.toMatchObject({code:"typing_guard_enabled"});
   for(const verb of ["stop","clean","launch"]) {

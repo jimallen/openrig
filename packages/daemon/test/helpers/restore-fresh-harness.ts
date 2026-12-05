@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
@@ -96,7 +97,7 @@ export function writeRelease(dir: string, version: string) {
 
 export interface RestoreHarness {
   root: string; current: string; linkSpec: string; workdir: string;
-  db: Database.Database; rigRepo: RigRepository; snapshotRepo: SnapshotRepository; sessionRegistry: SessionRegistry;
+  db: Database.Database; rigRepo: RigRepository; composedRigRepo: ReturnType<typeof composeRigRepository>; snapshotRepo: SnapshotRepository; sessionRegistry: SessionRegistry;
   snapshotCapture: SnapshotCapture; tmux: TmuxAdapter; adapter: RuntimeAdapter; inst: PodRigInstantiator;
   restore: RestoreOrchestrator; delivered: ResolvedStartupFile[][];
   /** The trust the instantiator judges a recorded spec source by; a row that needs an untrusted source empties `roots`. */
@@ -121,7 +122,7 @@ export function createRestoreHarness(): RestoreHarness {
   fs.mkdirSync(workdir);
 
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -200,7 +201,7 @@ export function createRestoreHarness(): RestoreHarness {
     seatStartupSource: inst,
   } as never)).orchestrator;
   const harness: RestoreHarness = {
-    root, current, linkSpec, workdir, db, rigRepo, snapshotRepo, sessionRegistry, snapshotCapture, tmux, adapter, inst, restore, delivered, specSourceTrust,
+    root, current, linkSpec, workdir, db, rigRepo, composedRigRepo, snapshotRepo, sessionRegistry, snapshotCapture, tmux, adapter, inst, restore, delivered, specSourceTrust,
     async launchRig(opts) {
       const realSpec = fs.realpathSync(linkSpec);
       const outcome = await inst.instantiate(fs.readFileSync(realSpec, "utf-8"), path.dirname(realSpec), {
@@ -213,7 +214,7 @@ export function createRestoreHarness(): RestoreHarness {
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },
     async down(rigId) {
-      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
       if (!result.snapshotId) throw new Error(`teardown wrote no snapshot: ${JSON.stringify(result)}`);
       delivered.length = 0;
       return result.snapshotId;

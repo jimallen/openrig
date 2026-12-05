@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -5,7 +6,6 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -27,7 +27,6 @@ import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-reposi
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -52,7 +51,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
     const hc = new HcAdapter(client);
     try {
       expect(await hc.createSession(sessionName, temp)).toEqual({ ok: true });
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("kill-fixture");
@@ -61,7 +60,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       forceSessionStatus(sessionRegistry, session.id, "running");
       const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
-      const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
+      const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
       const outputPath = path.join(temp, "transcript.log");
       startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
       const firstCapture = waitBound(5_000);

@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-yx6 (unit 1a): the guards read through ports in their own nouns, so their procedures run without node:fs. These rows
 // drive each procedure through an in-memory fake of its port: the shared guarded file reader (culture-file-guard.ts
 // checkGuardedFileWith over GuardedReadOps), the persona file reader (agent-ref-guard.ts readPersonaFileWith), the vendored tree
@@ -24,7 +25,6 @@ import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // ---------------------------------------------------------------------------------------------------------------- fake reader
 
@@ -250,12 +250,13 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
   const SPEC = `version: "0.2"\nname: team\npods:\n  - id: dev\n    label: dev\n    members:\n      - id: impl\n        agent_ref: "local:agents/impl"\n        profile: default\n        runtime: claude-code\n        cwd: .\n    edges: []\nedges: []\n`;
   let root: string;
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let rigId: string;
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), "yx6-spec-")));
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     rigId = rigRepo.createRig("team").id;
     rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
   });
@@ -272,7 +273,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       realpath: (p) => { asked.push(`realpath ${p}`); return `${p}#via-port`; },
       readText: (p) => { asked.push(`read ${p}`); return SPEC; },
     };
-    const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+    const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
     const set = service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(set).toMatchObject({ ok: true, to: file, resolvedPath: `${file}#via-port`, changed: true });
     expect(asked).toEqual([`realpath ${file}`, `read ${file}#via-port`]);
@@ -289,7 +290,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       readText: () => { throw Object.assign(new Error(code), { code }); },
     });
     for (const [code, expected] of [["ENOENT", `${file} does not exist (or a link on its path leads nowhere).`], ["EACCES", `${file} could not be read (EACCES).`]] as const) {
-      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
       expect(service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
         .toEqual({ ok: false, code: "spec_unreadable", message: expected });
     }

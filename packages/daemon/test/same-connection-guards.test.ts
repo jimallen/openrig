@@ -1,4 +1,5 @@
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
+import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
@@ -90,7 +91,7 @@ import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
-import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
+import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
@@ -167,7 +168,7 @@ function on(db: DB) {
     eventLog,
     eventBus,
     discoveryRepo: new SqliteDiscoveryRepository(db),
-    rigRecords: new SqliteRigRecords(db, rigRepo),
+    rigRecords: new SqliteRigRecords(db, composedRigRepo),
     snapshotRepo: new SqliteSnapshotRepository(db),
     checkpointStore: new SqliteCheckpointStore(db),
     continuityStates: new SqliteContinuityStates(db),
@@ -383,7 +384,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
     act: (db, other) => composeRigSpecExporter(on(other).composedRigRepo, { sessionRegistry: on(db).sessionRegistry, sessionRecords: on(db).sessionRecords }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
-    act: (db, other) => new SqliteRigRecords(db, on(other).rigRepo) },
+    act: (db, other) => new SqliteRigRecords(db, on(other).composedRigRepo) },
   { site: "adapters/sqlite-rig-materialization-store.ts", text: "RigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => new SqliteRigMaterializationStore(db, on(other).rigRepo) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: rigRepo must share the same db handle",
@@ -512,11 +513,11 @@ const ROWS: Row[] = [
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] })),
   })),
-  { site: "domain/rig-spec-source-service.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
-    act: (db, other) => new RigSpecSourceService({ rigRepo: on(db).rigRepo, rigRecords: on(db).rigRecords, broadcast: broadcastOver(on(other).eventBus),
+  { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
+    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(db).rigRecords, broadcast: broadcastOver(on(other).eventBus),
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
-  { site: "domain/rig-spec-source-service.ts", text: "RigSpecSourceService: rigRecords must share the rig repository's db handle",
-    act: (db, other) => new RigSpecSourceService({ rigRepo: on(db).rigRepo, rigRecords: on(other).rigRecords, broadcast: broadcastOver(on(db).eventBus),
+  { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: rigRecords must share the rig repository's db handle",
+    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(other).rigRecords, broadcast: broadcastOver(on(db).eventBus),
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
     act: (db, other) => new PodRigInstantiator(withSeatEffortReads(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({

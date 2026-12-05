@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -121,6 +122,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   let workdir: string;
   let catalog: string;
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let snapshotCapture: SnapshotCapture;
@@ -157,7 +159,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
 
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -257,7 +259,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     return { rigId: outcome.result.rigId, nodeId: node.id };
   }
   const down = async (rigId: string) => {
-    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(mintRigId(rigId));
+    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     return result.snapshotId!;
   };

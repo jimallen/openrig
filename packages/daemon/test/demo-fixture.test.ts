@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { describe, it, expect } from "vitest";
@@ -18,7 +19,6 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -126,7 +126,6 @@ describe("Demo fixture validation", () => {
   // Test 8: Demo teardown leaves clean state (via RigTeardownOrchestrator mock)
   it("demo rig teardown cleans up sessions and bindings", async () => {
     const { createFullTestDb } = await import("./helpers/test-app.js");
-    const { RigRepository } = await import("../src/domain/rig-repository.js");
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
     const { EventBus } = await import("../src/domain/event-bus.js");
     const { SqliteSnapshotCapture: SnapshotCapture } = await import("../src/adapters/sqlite-snapshot-capture.js");
@@ -135,7 +134,7 @@ describe("Demo fixture validation", () => {
     const { RigTeardownOrchestrator } = await import("../src/domain/rig-teardown.js");
 
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -159,7 +158,7 @@ describe("Demo fixture validation", () => {
       listPanes: async () => [],
     } as any;
 
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
     const result = await teardown.teardown(rig.id);
 
     expect(result.sessionsKilled).toBe(1);

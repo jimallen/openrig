@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -131,6 +132,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
   let workdir: string;
   let catalog: string;
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let snapshotCapture: SnapshotCapture;
@@ -163,7 +165,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
 
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -337,7 +339,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
 
   it("RED row 5: rig up --existing --fresh <seat> --startup-from stored warns and records the drift", async () => {
     const seat = await launchRig();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     retarget("bbbbbbb");
     const before = tree(workdir);
@@ -411,7 +413,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     retarget("bbbbbbb");
     expect((await freshLaunch("stored")).ok).toBe(true);
     expect(status().skills_drift).not.toBeNull();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
 
     const outcome = await restore.restore(down.snapshotId!, {
       adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")],
@@ -525,7 +527,7 @@ edges: []
     execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
 
     db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -586,7 +588,7 @@ edges: []
     const rigId = launched.result.rigId;
     const nodeOf = (logicalId: string) => rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === logicalId)!.id;
     const nodes = { impl: nodeOf("dev.impl"), qa: nodeOf("dev.qa") };
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(rigId);
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     fs.unlinkSync(current);
     fs.symlinkSync(path.join(root, "releases", "bbbbbbb"), current);

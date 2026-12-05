@@ -1,9 +1,11 @@
+import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-pocg.9 U12a-1a, U12a-2: the RigRecords port and its SQLite adapter. One contract table of rows over the real adapter (the port has no fake
 // yet: its only consumers, the lifecycle and the spec-source service, are tested over this adapter), the atomicity rows, the same-connection
 // guard rows (the adapter's own, the spec-source service's, and the honest "unavailable" shape where the port is not wired).
 import { readFileSync } from "node:fs";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
@@ -17,7 +19,6 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -25,7 +26,6 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createApp } from "../src/server.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const AUDIT = { operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" } as const;
 const GUARD_TEXT = "RigSpecSourceService: eventBus must share the rig repository's db handle";
@@ -36,8 +36,8 @@ const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  return { db, rigRepo, records: new SqliteRigRecords(db, rigRepo) };
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
+  return { db, rigRepo, composedRigRepo, records: new SqliteRigRecords(db, composedRigRepo) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });
 
@@ -391,7 +391,28 @@ describe("RigRecords: the same-connection guards survive", () => {
   it("the adapter refuses a repository on another connection, naming the repository, not the bus", () => {
     const one = fresh();
     const other = fresh();
-    expect(() => new SqliteRigRecords(one.db, other.rigRepo)).toThrow(ADAPTER_TEXT);
+    expect(() => new SqliteRigRecords(one.db, other.composedRigRepo)).toThrow(ADAPTER_TEXT);
+  });
+
+  it("spec source reads the exact paired repository on a shared database", () => {
+    const one = fresh();
+    const rig = one.rigRepo.createRig("paired-repository");
+    const getRig = vi.spyOn(one.rigRepo, "getRig");
+    const source = composeRigSpecSourceService(one.composedRigRepo, {
+      rigRecords: one.records,
+      broadcast: broadcastOver(new EventBus(one.db, new SqliteRigEventLog(one.db))),
+      trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
+    });
+    expect(source.show(rig.id).ok).toBe(true);
+    expect(getRig).toHaveBeenCalledWith(rig.id);
+  });
+
+  it("rig records writes through the exact paired repository on a shared database", () => {
+    const one = fresh();
+    const rig = one.rigRepo.createRig("paired-repository");
+    const archiveRig = vi.spyOn(one.rigRepo, "archiveRig");
+    one.records.archiveRig(rig.id);
+    expect(archiveRig).toHaveBeenCalledWith(rig.id);
   });
 
   it("sharesConnectionWith is true for its own connection and false for any other", () => {
@@ -401,26 +422,26 @@ describe("RigRecords: the same-connection guards survive", () => {
     expect(one.records.sharesConnectionWith(other.db)).toBe(false);
   });
 
-  const service = (rigRepo: RigRepository, rigRecords: SqliteRigRecords | undefined, db: Database.Database) => new RigSpecSourceService({
-    rigRepo, rigRecords, broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))),
+  const service = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords | undefined, db: Database.Database) => composeRigSpecSourceService(rig, {
+    rigRecords, broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))),
     trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
   });
 
   it("the spec-source service refuses a rigRecords that writes on another connection than its repository, naming the records", () => {
     const one = fresh();
     const other = fresh();
-    expect(() => service(one.rigRepo, other.records, one.db)).toThrow(RECORDS_TEXT);
-    expect(() => service(one.rigRepo, one.records, one.db)).not.toThrow();
+    expect(() => service(one.composedRigRepo, other.records, one.db)).toThrow(RECORDS_TEXT);
+    expect(() => service(one.composedRigRepo, one.records, one.db)).not.toThrow();
   });
 
   it("the spec-source service refuses an event bus on another connection than its repository, in the same words", () => {
     const one = fresh();
     const other = fresh();
-    const onOther = (rigRepo: RigRepository, rigRecords: SqliteRigRecords) => new RigSpecSourceService({
-      rigRepo, rigRecords, broadcast: broadcastOver(new EventBus(other.db, new SqliteRigEventLog(other.db))),
+    const onOther = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords) => composeRigSpecSourceService(rig, {
+      rigRecords, broadcast: broadcastOver(new EventBus(other.db, new SqliteRigEventLog(other.db))),
       trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
     });
-    expect(() => onOther(one.rigRepo, one.records)).toThrow(GUARD_TEXT);
+    expect(() => onOther(one.composedRigRepo, one.records)).toThrow(GUARD_TEXT);
   });
 
   it("broadcastOver reports whether its bus reads on a given connection", () => {
@@ -432,9 +453,9 @@ describe("RigRecords: the same-connection guards survive", () => {
   });
 
   it("where the port is not wired, set answers rig_records_unavailable and records nothing", () => {
-    const { db, rigRepo } = fresh();
+    const { db, rigRepo, composedRigRepo } = fresh();
     const rig = rigRepo.createRig("h-rig");
-    const result = service(rigRepo, undefined, db).set({ rigId: rig.id, path: "/specs/one.yaml", operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
+    const result = service(composedRigRepo, undefined, db).set({ rigId: rig.id, path: "/specs/one.yaml", operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(result).toMatchObject({ ok: false, code: "rig_records_unavailable" });
     expect(rigRepo.getRigSpecSource(rig.id)).toBeNull();
   });
@@ -453,10 +474,34 @@ describe("the archive routes where the port is not wired", () => {
   });
 });
 
+describe("spec source route composition", () => {
+  it("the real app injects the service that reads its paired repository", async () => {
+    const db = createFullTestDb();
+    opened.push(db);
+    const setup = createTestApp(db, { appDeps: { mcpTrust: { io: PERMISSIVE_JUDGE_IO, exactDepthRoot: () => "/specs" } } });
+    const rig = setup.rigRepo.createRig("source-route");
+    const getRig = vi.spyOn(setup.rigRepo, "getRig");
+    const response = await setup.app.request(`/api/rigs/${rig.id}/spec-source`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, rigId: rig.id });
+    expect(getRig).toHaveBeenCalledWith(rig.id);
+  });
+
+  it("the real app refuses source reads when path trust is unconfigured", async () => {
+    const db = createFullTestDb();
+    opened.push(db);
+    const setup = createTestApp(db, { appDeps: { mcpTrust: undefined } });
+    const rig = setup.rigRepo.createRig("source-route");
+    const response = await setup.app.request(`/api/rigs/${rig.id}/spec-source`);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, code: "path_trust_unconfigured" });
+  });
+});
+
 describe("the composition root wires the port (the optional dep must not silently be absent in production)", () => {
   const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
   it("startup builds the adapter over the repository's connection, and hands it to the app", () => {
-    expect(startup).toMatch(/new SqliteRigRecords\(db, rigRepo\)/);
+    expect(startup).toMatch(/new SqliteRigRecords\(db, composedRigRepo\)/);
     expect(startup).toMatch(/deps\.rigRecords = rigRecords;/);
   });
   it("no domain file builds the adapter (positive control: startup and the test helper do)", () => {

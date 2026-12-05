@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 137) and the real
 // session records, so a credential's tenure is the one registerSession wrote. One row per invariant in the domain file's header.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -5,7 +6,6 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatCredentialStore } from "../src/adapters/sqlite-seat-credentials.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
@@ -14,7 +14,6 @@ import { SeatCredential, SEAT_CREDENTIAL_PREFIX } from "../src/domain/seat-ident
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -41,7 +40,7 @@ function world() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   open.push(db);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const rig = rigRepo.createRig("rig-c").id;
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
@@ -50,7 +49,7 @@ function world() {
   const creds = new SeatCredentials({ store, source: countingSource(), records });
   /** Register a launch of `seat` under `generation` through the real registration, which makes that generation the seat's current tenure. */
   const register = (seat: NodeId, name: string, generation: string) => records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
-  return { db, a, b, rig, records, store, creds, register, rigRepo };
+  return { db, a, b, rig, records, store, creds, register, rigRepo, composedRigRepo };
 }
 
 describe("the seat credential value", () => {
@@ -133,7 +132,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     w.register(w.a, "a@rig-c", "gen-1");
     const prepared = w.creds.respawnIssuer().issue(w.a);
     expect(prepared.ok).toBe(true);
-    new SqliteRigRecords(w.db, w.rigRepo).archiveRig(w.rig);
+    new SqliteRigRecords(w.db, w.composedRigRepo).archiveRig(w.rig);
     if (prepared.ok) prepared.giveBack();
     expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
   });
@@ -208,7 +207,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;
     w.register(w.a, "a@rig-c", "gen-1");
-    new SqliteRigRecords(w.db, w.rigRepo).removeNode(w.rig, w.a, ["a@rig-c"]); // the real removal path, as rig remove and shrink take it
+    new SqliteRigRecords(w.db, w.composedRigRepo).removeNode(w.rig, w.a, ["a@rig-c"]); // the real removal path, as rig remove and shrink take it
     expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "unknown" });
   });
 
@@ -220,7 +219,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const other = w.creds.mint(otherSeat, "gen-b", "launch")!;
     w.register(w.a, "a@rig-c", "gen-a");
     w.register(otherSeat, "other@other", "gen-b");
-    new SqliteRigRecords(w.db, w.rigRepo).archiveRig(w.rig);
+    new SqliteRigRecords(w.db, w.composedRigRepo).archiveRig(w.rig);
     expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
     expect(w.creds.resolve(other.credential.reveal())).toMatchObject({ kind: "seat", seat: otherSeat });
   });

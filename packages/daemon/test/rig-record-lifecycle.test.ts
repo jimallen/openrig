@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-pocg.8 F3: the rig record transitions, run with in-memory fakes of their ports: no HTTP, no database, no terminal. They answer with a
 // typed outcome (no status, no body, no wording); the route's words are pinned by rig-record-transitions.test.ts and the existing route tests.
 import { describe, it, expect, vi } from "vitest";
@@ -9,13 +10,11 @@ import type { PersistedEvent, RigLifecycleState } from "../src/domain/types.js";
 import type { RemovedSeat } from "../src/domain/simulator-lifecycle.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: mintRigId("r1"), seq: 7, createdAt: "2026-11-22 23:00:00" };
 const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: mintRigId("r1"), seq: 8, createdAt: "t" };
@@ -139,8 +138,8 @@ describe("the commits over the repository and the event bus", () => {
   function real() {
     const db = createFullTestDb();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    return { db, eventBus, rigRepo, transitions: rigRecordTransitionsOver(new SqliteRigRecords(db, rigRepo)) };
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
+    return { db, eventBus, rigRepo, transitions: rigRecordTransitionsOver(new SqliteRigRecords(db, composedRigRepo)) };
   }
   const events = (db: ReturnType<typeof createFullTestDb>, type: string) => db.prepare("SELECT seq FROM events WHERE type = ?").all(type);
 

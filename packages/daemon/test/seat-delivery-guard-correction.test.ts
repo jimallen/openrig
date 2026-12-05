@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -9,7 +10,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
@@ -22,7 +22,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -44,10 +43,10 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.hasSession = async () => true;
   tmux.getPaneCommand = async () => "bash";
   tmux.probeSession = async () => ({ state: "present" });
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
-  const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === db, captureSnapshot: () => ({ id: "private" }) } as never });
+  const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === db, captureSnapshot: () => ({ id: "private" }) } as never });
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }

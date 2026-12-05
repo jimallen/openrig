@@ -1,3 +1,8 @@
+import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
+import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
+import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // OF-102: an operator records the spec source of a rig that was created before OpenRig recorded one, through
 // /api/rigs/:rigId/spec-source. Production consequence pinned here: rigs.spec_source_path is what a later
 // `rig seat launch --fresh --startup-from spec` re-reads, so a wrong record (a spec for another rig, a path
@@ -29,7 +34,6 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -56,6 +60,7 @@ const PERMISSIVE_IO: PathJudgeIo = {
 describe("OF-102 rig spec-source route", () => {
   let root: string;
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let app: Hono;
   let rigId: string;
@@ -71,19 +76,26 @@ describe("OF-102 rig spec-source route", () => {
     a.use("*", async (c, next) => {
       const put = (key: string, value: unknown): void => { c.set(key as never, value as never); };
       put("rigRepo", rigRepo);
+      put("composedRigRepo", composedRigRepo);
       put("eventBus", eventBus);
-      if (!opts.withoutRigRecords) put("rigRecords", new SqliteRigRecords(db, rigRepo));
-      put("mcpTrust", { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], io: opts.io ?? NODE_PATH_JUDGE_IO });
+      if (!opts.withoutRigRecords) put("rigRecords", new SqliteRigRecords(db, composedRigRepo));
+      const mcpTrust = { specRoots: () => [...mcpSpecRoots({ home, specLibraryRoots: [trusted] }), ...(opts.extraRoots ?? [])], io: opts.io ?? NODE_PATH_JUDGE_IO };
+      put("mcpTrust", mcpTrust);
+      put("rigSpecSourceService", composeRigSpecSourceService(composedRigRepo, {
+        rigRecords: opts.withoutRigRecords ? undefined : new SqliteRigRecords(db, composedRigRepo),
+        broadcast: broadcastOver(eventBus),
+        trust: specSourceTrustOf(nodeSpecSourceFiles, mcpTrust, () => sharedDocsRigs),
+      }));
       await next();
     });
-    a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes({ sharedDocsRigsRoot: sharedDocsRigs }));
+    a.route("/api/rigs/:rigId/spec-source", rigSpecSourceRoutes());
     return a;
   }
 
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of102-")));
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     trusted = path.join(root, "trusted");           // stands in for the spec library root
     home = path.join(root, "home");                 // stands in for the daemon's home (released copies: <home>/.agents-release)

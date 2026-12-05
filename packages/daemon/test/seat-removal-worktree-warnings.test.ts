@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-2kk9 U1: `rig remove` and `rig shrink` (removeNode, shrinkPod) carry the seat's worktree warnings: the trees it leaves behind, listed
 // by seatWorktreeWarnings (seat-worktree-processes.test.ts pins those lines). Warn, never refuse: the seat is removed whatever the trees are, and a
 // failed read is a warning line, never silence. No tmux: the seats' sessions have exited, so nothing is killed.
@@ -22,19 +23,19 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const LINE = "Worktree /r/.rig-worktrees/x (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run";
 
 describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let asked: Array<{ nodeId: string; sessionNames: readonly string[] }>;
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     asked = [];
   });
@@ -44,7 +45,7 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   function lifecycle(worktreeWarnings: WorktreeWarnings): RigLifecycleService {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     return new RigLifecycleService({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }), worktreeWarnings });
   }
   function seat(rigId: RigId, logical: string, session: string, podId?: string) {

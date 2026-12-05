@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -164,7 +165,7 @@ function fixture(managedBlocksYaml: string, opts?: { claudeMd?: string; claudeLo
 }
 
 function wire(db: ReturnType<typeof createDb>, home: string) {
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -182,7 +183,7 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
     fsOps: resolverFs, tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
   } as never));
-  return { rigRepo, podRepo, sessionRegistry, eventBus, tmux, nodeLauncher, startupOrchestrator, claude, inst };
+  return { rigRepo, composedRigRepo, podRepo, sessionRegistry, eventBus, tmux, nodeLauncher, startupOrchestrator, claude, inst };
 }
 
 async function launched(f: ReturnType<typeof fixture>): Promise<string> {
@@ -464,7 +465,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db),
-      db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.rigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
+      db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
       snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
     });
   }
