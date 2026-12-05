@@ -46,6 +46,8 @@ import { launchProcess, runSpecLaunch } from "./specs/launch.js";
 import { runCopySession, processCopyTerminal } from "./print-for-copy.js";
 import { openTerminalInWindow, terminalWindowNotice } from "./terminals/open-window.js";
 import { assertInstanceId } from "./instance-id.js";
+import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin } from "./refusal.js";
+import { createTuiSessionStop } from "./session-stop.js";
 
 function argOf(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -81,7 +83,8 @@ async function run(): Promise<void> {
   // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
-  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home);
+  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin }) => void = () => {};
+  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => reportRefusal(refusal) });
   let startup: StartupController | null = null;
   let nativeAttached = false;
   let launching = false;
@@ -159,7 +162,7 @@ async function run(): Promise<void> {
   }
 
   function draw(): void {
-    if (nativeAttached) return;
+    if (nativeAttached || shuttingDown) return;
     const cols = process.stdout.columns ?? 120;
     const rows = process.stdout.rows ?? 32;
     const nowMs = Date.now();
@@ -281,7 +284,7 @@ async function run(): Promise<void> {
   // fires ONLY on a genuine kick/start-side failure — never on a single blipped poll (r1 refinement 2).
   function pollRestore(daemonClient: DaemonClient, attemptId?: string): void {
     void driveRestoreLifecycle({
-      client: daemonClient,
+      client: daemonClient.forAction(),
       attemptId,
       onFrame: (frame) => {
         // render progress from the poll stream — a mid-run frame every poll, not only at completion
@@ -292,7 +295,7 @@ async function run(): Promise<void> {
     }).catch((e: unknown) => {
       crashCartOpts = { ...crashCartOpts, restore: undefined };
       view.dispatch({ type: "notice", message: `fleet restore failed: ${e instanceof Error ? e.message : String(e)}` });
-      void refreshCrashCart();
+      if (!(e instanceof DaemonRefusalError)) void refreshCrashCart();
     });
   }
 
@@ -416,6 +419,7 @@ async function run(): Promise<void> {
       return;
     }
     if (action.act === "open-terminal" && openingTerminal) return;
+    let refused = false;
     try {
       if (action.act === "open-terminal") {
         openingTerminal = true;
@@ -427,10 +431,11 @@ async function run(): Promise<void> {
         view.dispatch({ type: "terminal-result", view: action.view, message });
         view.dispatch({ type: "notice", message });
       } else if (action.act === "run") {
-        const result = await client.launchNode(action.rigId, action.agent);
+        const result = await client.forAction().launchNode(action.rigId, action.agent);
         view.dispatch({ type: "notice", message: launchNodeNotice(action.agent, result) });
       }
     } catch (err) {
+      refused = err instanceof DaemonRefusalError;
       const message = err instanceof Error ? err.message : String(err);
       if (action.act === "open-terminal") view.dispatch({ type: "terminal-result", view: action.view, message });
       view.dispatch({ type: "notice", message: action.act === "open-terminal" ? `Terminal view not confirmed\n${message}` : message });
@@ -438,7 +443,7 @@ async function run(): Promise<void> {
       if (action.act === "open-terminal") openingTerminal = false;
     }
     draw();
-    refreshFromActivity();
+    if (!refused) refreshFromActivity();
   }
 
   function perform(action: Action): void {
@@ -480,17 +485,33 @@ async function run(): Promise<void> {
     if (!["palette-open", "palette-close", "time-setting"].includes(action.type)) refreshFromActivity();
   }
 
-  async function shutdown(): Promise<void> {
+  const stopSession = createTuiSessionStop({
+      stopDrawing: () => { process.stdout.off("resize", draw); if (motionTimer) clearTimeout(motionTimer); },
+      live,
+      restoreTerminal: () => { unsubscribeCopyMode(); process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF); },
+      closeSocket: () => socket.close(),
+      closeEvents: () => changeEvents?.close(),
+      writeHint: message => { process.stderr.write(`${message}\n`); },
+      exit: code => process.exit(code),
+  });
+  async function shutdown(exitCode = 0, hint?: string): Promise<void> {
+    if (shuttingDown) return;
     shuttingDown = true;
-    process.stdout.off("resize", draw);
-    if (motionTimer) clearTimeout(motionTimer);
-    live?.close();
-    unsubscribeCopyMode();
-    process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF);
-    await socket.close();
-    changeEvents?.close();
-    process.exit(0);
+    await stopSession(exitCode, hint);
   }
+  reportRefusal = refusal => {
+    const message = [refusal.error, ...(refusal.whatToDo ? [`what to do: ${refusal.whatToDo}`] : [])].join("\n");
+    if (refusal.origin === "action") {
+      // Startup owns its own notice. Other actions, including file/config
+      // reads, can be swallowed by live refresh and need the session notice.
+      if (!startup?.state.open && (refusal.route.startsWith("/api/config") || refusal.route.startsWith("/api/files/") ||
+        refusal.route === "/healthz" || refusal.route === "/api/gateway/connections")) {
+        view.dispatch({ type: "notice", message }); draw();
+      }
+      return;
+    }
+    void shutdown(1, message);
+  };
   process.stdout.on("resize", draw);
   // In cooked mode Ctrl-C reaches both us and rig up. Let the child stop while
   // keeping its result and the Enter-to-return prompt available in this TUI.
