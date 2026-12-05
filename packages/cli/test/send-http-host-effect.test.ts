@@ -21,7 +21,8 @@ function remote(): { calls: Call[]; deps: SendDeps } {
   const calls: Call[] = [];
   const captures: Record<string, number> = {};
   const answer = (call: Call): { status: number; data: Record<string, unknown> } => {
-    const session = String(call.body["session"] ?? "");
+    const named = call.body["session"];
+    const session = typeof named === "string" ? named : "";
     if (call.path === "/api/transport/capture") {
       const seen = captures[session] = (captures[session] ?? 0) + 1;
       if (session === "unreadable-capture") return { status: 500, data: { error: "capture failed: pane gone" } };
@@ -41,18 +42,19 @@ function remote(): { calls: Call[]; deps: SendDeps } {
     throw new Error(`no fixture for ${call.url} ${call.path}`);
   };
   const clientFactory = (url: string) => ({
-    post: async (path: string, body?: unknown) => {
+    post: (path: string, body?: unknown) => {
       const call: Call = { url, path, body: (body ?? {}) as Record<string, unknown> };
       calls.push(call);
-      return answer(call);
+      // A fixture that throws (connection refused, timeout) rejects, as the real client's request does.
+      return new Promise<{ status: number; data: Record<string, unknown> }>((resolve) => { resolve(answer(call)); });
     },
-    get: async (path: string) => { throw new Error(`no GET fixture for ${url} ${path}`); },
+    get: (path: string) => Promise.reject(new Error(`no GET fixture for ${url} ${path}`)),
   }) as never;
   const deps: SendDeps = {
     lifecycleDeps: { exists: () => false } as never,
     clientFactory,
     hostRegistryLoader: () => REGISTRY,
-    crossHostRun: (() => { throw new Error("ssh runner must not run for an http host"); }) as never,
+    crossHostRun: () => { throw new Error("ssh runner must not run for an http host"); },
   };
   return { calls, deps };
 }
