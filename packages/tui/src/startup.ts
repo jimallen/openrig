@@ -103,7 +103,10 @@ export class StartupController {
   }
   private async readRig(id: string, action = false) {
     const client = action ? this.deps.client.forAction() : this.deps.client;
-    const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`);
+    const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`, undefined, value => {
+      if (!value || typeof value !== "object" || !("seats" in value) || !Array.isArray(value.seats)) return false;
+      return value.seats.every((seat: unknown) => !!seat && typeof seat === "object" && "logicalId" in seat && typeof seat.logicalId === "string" && "revision" in seat && typeof seat.revision === "string" && "observed" in seat && !!seat.observed);
+    });
     if (!Array.isArray(rig.seats) || rig.seats.some((s) => typeof s.logicalId !== "string" || typeof s.revision !== "string" || !s.observed)) throw new Error("Seat startup choices are unavailable from this daemon.");
     rig.seats.sort((a, b) => Number(b.logicalId === "operator.agent") - Number(a.logicalId === "operator.agent") || a.logicalId.localeCompare(b.logicalId));
     this.state.rig = rig;

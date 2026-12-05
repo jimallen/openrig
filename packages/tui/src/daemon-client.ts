@@ -186,16 +186,28 @@ export class DaemonClient {
     const refusal = refusalOf(method, route, status, body);
     if (!refusal) return;
     if (refusal.whatToDo !== null || required) {
-      if (this.origin === "ambient" && !this.session.refusal) {
+      const origin = this.origin;
+      if (origin === "ambient" && !this.session.refusal) {
         this.session.refusal = refusal;
         this.session.controller.abort();
       }
-      this.refusalSink?.report({ ...refusal, origin: this.origin, presentation: this.presentation });
+      this.refusalSink?.report({ ...refusal, origin, presentation: this.presentation });
     }
-    if (refusal.whatToDo !== null || (required && this.origin === "ambient")) {
+    if (refusal.whatToDo !== null || required) {
       const freshAllowed = body !== null && typeof body === "object" && "freshAllowed" in body && body.freshAllowed === false ? false : undefined;
       throw new DaemonRefusalError(refusal, freshAllowed);
     }
+  }
+
+  private failRequiredRead(method: string, route: string, status: number, error: string): never {
+    if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
+    const refusal: DaemonRefusal = { method, route, status, error, whatToDo: null };
+    if (this.origin === "ambient") {
+      this.session.refusal = refusal;
+      this.session.controller.abort();
+    }
+    this.refusalSink?.report({ ...refusal, origin: this.origin, presentation: this.presentation });
+    throw new DaemonRefusalError(refusal);
   }
 
   private get headers(): Record<string, string> {
@@ -237,7 +249,7 @@ export class DaemonClient {
     }
   }
 
-  private async get(route: string, fetchImpl = this.fetchImpl, required = false): Promise<unknown> {
+  private async get(route: string, fetchImpl = this.fetchImpl, required = false, valid?: (value: unknown) => boolean): Promise<unknown> {
     let res: Response;
     try {
       res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
@@ -246,8 +258,13 @@ export class DaemonClient {
       if (isNoAnswer(error)) throw new DaemonUnreachableError("GET", route, `${this.baseUrl}${route}`, error);
       throw error;
     }
-    const parsed: unknown = await res.json().catch((error: unknown) => { if (res.ok) throw error; return null; });
+    const parsed: unknown = await res.json().catch((error: unknown) => {
+      if (required) return this.failRequiredRead("GET", route, res.status, `Invalid JSON in required daemon read: GET ${route} (HTTP ${res.status})`);
+      if (res.ok) throw error;
+      return null;
+    });
     this.checkRefusal("GET", route, res.status, parsed, required);
+    if (required && valid && !valid(parsed)) this.failRequiredRead("GET", route, res.status, `The daemon did not return a usable rig list. (GET ${route})`);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
       throw new Error(`daemon read failed: GET ${route} → ${res.status}${detail}`);
@@ -424,7 +441,8 @@ export class DaemonClient {
     return this.get(`/api/ps`);
   }
   rigsSummary(options: { required?: boolean } = {}) {
-    return this.get(`/api/rigs/summary`, this.fetchImpl, options.required === true);
+    return this.get(`/api/rigs/summary`, this.fetchImpl, options.required === true,
+      options.required ? value => Array.isArray(value) && value.every((r: unknown) => !!r && typeof r === "object" && "id" in r && typeof r.id === "string" && "name" in r && typeof r.name === "string") : undefined);
   }
   rigNodes(rigId: string) {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
@@ -571,7 +589,7 @@ export class DaemonClient {
     return (await this.post(`/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/launch`, {})) as LaunchNodeResult;
   }
 
-  async startupRequest<T>(route: string, body?: unknown): Promise<T> {
+  async startupRequest<T>(route: string, body?: unknown, valid?: (value: unknown) => boolean): Promise<T> {
     const method = body === undefined ? "GET" : "POST";
     let response: Response;
     try {
@@ -585,9 +603,15 @@ export class DaemonClient {
       if (isNoAnswer(error)) throw new DaemonUnreachableError(method, `/api/startup${route}`, `${this.baseUrl}/api/startup${route}`, error);
       throw error;
     }
-    const result = await response.json() as Record<string, unknown>;
+    const result: unknown = await response.json().catch((error: unknown) => {
+      if (method === "GET") return this.failRequiredRead(method, `/api/startup${route}`, response.status, `Invalid JSON in required daemon read: GET /api/startup${route}`);
+      throw error;
+    });
     this.checkRefusal(method, `/api/startup${route}`, response.status, result, method === "GET");
-    if (!response.ok || result.ok === false) throw new StartupRequestError(response.status, result);
+    if (method === "GET" && (!result || typeof result !== "object" || Array.isArray(result) || (valid && !valid(result)) || ("ok" in result && result.ok === false))) {
+      this.failRequiredRead(method, `/api/startup${route}`, response.status, `Invalid response to required daemon read: GET /api/startup${route}`);
+    }
+    if (!response.ok || (result as Record<string, unknown>).ok === false) throw new StartupRequestError(response.status, result as Record<string, unknown>);
     return result as T;
   }
 }
