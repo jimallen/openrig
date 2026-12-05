@@ -105,7 +105,7 @@ selection, not the agent@rig@host sugar.`)
         try {
           resolved = await resolveContextRef(client, opts.context);
         } catch (err) {
-          if (opts.json && err instanceof ContextRefusal && printJsonRefusal(err.body)) return;
+          if (opts.json && err instanceof ContextRefusal && (err.status < 200 || err.status >= 300) && printJsonRefusal(err.body)) return;
           reportContextResolutionError(err, Boolean(opts.json));
           process.exitCode = 1;
           return;

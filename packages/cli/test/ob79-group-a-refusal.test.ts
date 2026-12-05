@@ -78,6 +78,19 @@ it("keeps a local guided 201 broadcast response unchanged for ob79.4", async () 
   } finally { await daemon.close(); }
 }, 20_000);
 
+it("keeps a guided 201 context lookup byte-identical to base", async () => {
+  const target = "GET /api/context-packs/library/by-ref/pieces?ref=packs%2Fob79";
+  const body = { ok: true, text: "context body", error: "qa_refusal", what_to_do: "QA connect first." };
+  const daemon = await guidedRefusalDaemon({ responses: { [target]: { status: 201, body } } });
+  try {
+    const result = await daemon.run(["broadcast", "hello", "--context", "packs/ob79"]);
+    expect(daemon.requests.at(-1)).toBe(target);
+    expect(result.exit).toBe(1);
+    expect(result.stdout).toBe(JSON.stringify(body) + "\n");
+    expect(result.stderr).toBe("Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n");
+  } finally { await daemon.close(); }
+}, 20_000);
+
 it.each(preservedRows)("down folder $name leaves the existing guided-200 output byte-identical", async ({ target, responses, fact }) => {
   const daemon = await guidedRefusalDaemon({ responses: { ...responses, [target]: { status: 200, body: GUIDED_REFUSAL } } });
   try {

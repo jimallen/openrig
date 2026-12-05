@@ -31,7 +31,7 @@ export const WALK_SIZED_THRESHOLD_BYTES = 8_192;
 
 /** A refused context lookup, retaining the daemon's recovery guidance. */
 export class ContextRefusal extends Error {
-  constructor(message: string, readonly body: unknown) {
+  constructor(message: string, readonly body: unknown, readonly status: number) {
     super(message);
   }
 }
@@ -52,7 +52,7 @@ export async function resolveContextRef(client: DaemonClient, ref: string): Prom
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
   if (res.status !== 200 && refusalHintLine(res.data) !== null) {
-    throw new ContextRefusal(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`, res.data);
+    throw new ContextRefusal(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`, res.data, res.status);
   }
   if (res.status === 404) {
     throw new Error(`Context pack '${ref}' not found in library. Run 'rig context list' to see the available refs.`);
