@@ -28,7 +28,7 @@ export interface DaemonClientOptions {
 export function refusalOf(method: string, route: string, status: number, body: unknown): DaemonRefusal | null {
   const record = body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
   const whatToDo = typeof record?.what_to_do === "string" && record.what_to_do.trim() ? record.what_to_do.trim() : null;
-  if (status >= 200 && status < 300 && whatToDo === null) return null;
+  if (whatToDo === null && (typeof status !== "number" || (status >= 200 && status < 300))) return null;
   const error = typeof record?.error === "string" ? record.error : `HTTP ${status}`;
   return { method, route, status, error, whatToDo };
 }
