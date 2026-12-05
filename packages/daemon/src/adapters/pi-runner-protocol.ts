@@ -150,14 +150,13 @@ export function buildPendingRunnerState(
   launchId: string,
   updatedAt: string,
   prior: PiRunnerState | null,
-  opts?: { includeSeatGate?: boolean },
 ): PiRunnerState {
   return {
     ready: false,
     launchId,
     lastEntryId: prior?.lastEntryId,
     updatedAt,
-    ...(opts?.includeSeatGate === false ? {} : { seatGate: SEAT_GATE_VERSION }),
+    seatGate: SEAT_GATE_VERSION,
   };
 }
 

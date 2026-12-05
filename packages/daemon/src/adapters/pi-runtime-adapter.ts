@@ -38,7 +38,8 @@ import {
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
-import { buildPiTuiCommand, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
+import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
+import { shellQuote } from "./shell-quote.js";
 import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -332,60 +333,34 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const prior = this.readRunnerState(sessionName);
     this.fs.writeFile(
       paths.runnerStatePath,
-      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior, { includeSeatGate: !useTui })),
+      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior)),
     );
 
     const trust = piTrust(this.trustPosture, process.env, binding.launchPosture);
     const appliedLaunch = observePiResourceTrust(trust);
-    let cmd: string;
-    if (useTui) {
-      const prepared = preparePiTuiSeatAgentDir({
-        stateRoot: this.stateRoot,
-        sessionName,
-        modelOverrides: this.modelOverridesFor(sessionName),
-        operatorLoginDir: this.operatorLoginDirFor(),
-        linkOperatorModels: this.linkOperatorModelsFor(sessionName),
-      });
-      if (!prepared.ok) {
-        return { ok: false, error: `pi tui launch: ${prepared.error}` };
-      }
-      const built = buildPiTuiCommand({
-        sessionName,
-        stateRoot: this.stateRoot,
-        cwd: binding.cwd,
-        model: binding.model,
-        trust,
-        sessionFile: opts.resumeToken,
-        forkRef,
-        launchId,
-        envPassthrough: this.envPassthroughFor(sessionName),
-        assetsDir: this.tuiAssetsDir,
-      });
-      if (!built.ok) {
-        return { ok: false, error: `pi tui launch: ${built.error}` };
-      }
-      cmd = built.command;
-    } else {
-      cmd = buildPiRunnerCommand({
-        runtime: this.runtime,
-        runnerEntryPath: this.runnerEntryPath,
-        sessionName,
-        stateRoot: this.stateRoot,
-        cwd: binding.cwd,
-        model: binding.model,
-        // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). YOLO forces `approve` on every
-        // seat; otherwise the configured posture. Same decision used on the restore path (pi-resume).
-        trust,
-        sessionFile: opts.resumeToken,
-        forkRef,
-        launchId,
-        usageFacts: this.runtime === "pi" && this.usageFactsEnabled(),
-        openRouterCharge: this.runtime === "pi" && this.openRouterChargeEnabled(),
-        envPassthrough: this.envPassthroughFor(sessionName),
-        modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
-        operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
-        linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
-      });
+    const entryPath = useTui ? defaultPiTuiRunnerEntryPath(this.runnerEntryPath) : this.runnerEntryPath;
+    let cmd = buildPiRunnerCommand({
+      runtime: this.runtime,
+      runnerEntryPath: entryPath,
+      sessionName,
+      stateRoot: this.stateRoot,
+      cwd: binding.cwd,
+      model: binding.model,
+      // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). YOLO forces `approve` on every
+      // seat; otherwise the configured posture. Same decision used on the restore path (pi-resume).
+      trust,
+      sessionFile: opts.resumeToken,
+      forkRef,
+      launchId,
+      usageFacts: this.runtime === "pi" && this.usageFactsEnabled(),
+      openRouterCharge: this.runtime === "pi" && this.openRouterChargeEnabled(),
+      envPassthrough: this.envPassthroughFor(sessionName),
+      modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
+      operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
+      linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
+    });
+    if (useTui && this.tuiAssetsDir) {
+      cmd = `${cmd} --assets-dir ${shellQuote(this.tuiAssetsDir)}`;
     }
 
     const command = this.runtime === "pi" && this.seatLaunchEnvironment

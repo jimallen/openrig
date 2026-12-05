@@ -1,14 +1,29 @@
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/pi-launch-mode.js";
-import { buildPiTuiCommand, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
+import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
+import { syncPiTuiUsageFacts } from "../src/adapters/pi-tui-runner.js";
 import { parsePiRunnerState, piSeatPaths, piSidecarAlive } from "../src/adapters/pi-runner-protocol.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
+import { SEAT_GATE_VERSION } from "../src/domain/seat-gate-marker.js";
+import { gateLogInFlight, gateLogRecord, SeatGateStore, seatGateLogPath } from "../src/adapters/seat-gate-store.js";
 import { nodeId } from "../src/domain/node-id.js";
+
+function unsanitizedExprParts(expr: ts.Expression, sf: ts.SourceFile): string[] {
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isNonNullExpression(expr)) return unsanitizedExprParts(expr.expression, sf);
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return [];
+  if (ts.isCallExpression(expr) && expr.expression.getText(sf) === "sanitizeForPane") return [];
+  if (ts.isTemplateExpression(expr)) return expr.templateSpans.flatMap((span) => unsanitizedExprParts(span.expression, sf));
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) return [...unsanitizedExprParts(expr.left, sf), ...unsanitizedExprParts(expr.right, sf)];
+  if (ts.isConditionalExpression(expr)) return [...unsanitizedExprParts(expr.whenTrue, sf), ...unsanitizedExprParts(expr.whenFalse, sf)];
+  return [expr.getText(sf)];
+}
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
@@ -16,14 +31,15 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const BRIDGE_PATH = nodePath.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "openrig-tui-bridge.mjs");
+const TUI_RUNNER_SRC = nodePath.join(PACKAGE_DIR, "src", "adapters", "pi-tui-runner.ts");
 
-describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
+describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, seat-gate, usage, pane-writes)", () => {
   const dirs: string[] = [];
   afterAll(() => {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it("resolvePiLaunchMode defaults to 'rpc' and supports explicit OPENRIG_PI_MODE=rpc/tui override", () => {
+  it("default stays 'rpc' and interactive TUI is strictly opt-in via OPENRIG_PI_MODE=tui", () => {
     expect(DEFAULT_DAEMON_PI_LAUNCH_MODE).toBe("rpc");
     expect(resolvePiLaunchMode()).toBe("rpc");
     expect(resolvePiLaunchMode({ env: {} })).toBe("rpc");
@@ -32,18 +48,24 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     expect(resolvePiLaunchMode({ configuredMode: "tui", env: {} })).toBe("tui");
   });
 
-  it("buildPiTuiCommand launches interactive pi directly (never --mode rpc) with required guard + tui-bridge extensions and fails closed if missing", () => {
-    const built = buildPiTuiCommand({
+  it("buildPiTuiChildPlan builds deny-by-default child env via buildPiChildEnv and fails closed on missing required extensions", () => {
+    const built = buildPiTuiChildPlan({
       sessionName: "dev-pi@demo",
       stateRoot: "/state/pi",
       cwd: "/repo",
-      model: "anthropic/claude-opus-4-6",
+      model: "openrouter/anthropic/claude-opus-4-6",
       trust: "approve",
       launchId: "launch-1",
+      sourceEnv: {
+        PATH: "/usr/bin:/bin",
+        HOME: "/home/op",
+        OPENROUTER_API_KEY: "sk-or-test-secret",
+        AMBIENT_PANE_SECRET: "must-never-leak",
+        ZAI_API_KEY: "other-provider-must-not-leak",
+      },
     });
     expect(built.ok).toBe(true);
     if (!built.ok) return;
-    expect(built.argv[0]).toBe("pi");
     expect(built.argv).not.toContain("--mode");
     expect(built.argv).not.toContain("rpc");
     expect(built.argv).toContain("--session-dir");
@@ -52,11 +74,14 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     expect(built.argv).toContain("--model");
     expect(built.argv).toContain(piRigBodyGuardPath());
     expect(built.argv).toContain(piTuiBridgeExtensionPath());
-    expect(built.envAssignments.OPENRIG_PI_SIDECAR_PATH).toBe(piSeatPaths("/state/pi", "dev-pi@demo").runnerStatePath);
-    expect(built.envAssignments.OPENRIG_PI_LAUNCH_ID).toBe("launch-1");
+    // Deny-by-default env: declared provider key passes, ambient/other-provider keys blocked!
+    expect(built.env["OPENROUTER_API_KEY"]).toBe("sk-or-test-secret");
+    expect(built.env["AMBIENT_PANE_SECRET"]).toBeUndefined();
+    expect(built.env["ZAI_API_KEY"]).toBeUndefined();
+    expect(built.env["OPENRIG_PI_SIDECAR_PATH"]).toBe(piSeatPaths("/state/pi", "dev-pi@demo").runnerStatePath);
+    expect(built.env["OPENRIG_PI_SEAT_ROOT"]).toBe(piSeatPaths("/state/pi", "dev-pi@demo").seatRoot);
 
-    // Fails closed if openrig-tui-bridge.cjs is absent
-    const missing = buildPiTuiCommand({
+    const missing = buildPiTuiChildPlan({
       sessionName: "dev-pi@demo",
       stateRoot: "/state/pi",
       cwd: "/repo",
@@ -68,23 +93,45 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     if (!missing.ok) expect(missing.error).toContain("openrig-tui-bridge");
   });
 
-  it("openrig-tui-bridge.mjs updates runner-state.json across session_start, agent_start, message_end, agent_end, and session_shutdown without seatGate", async () => {
+  it("AST pane-writes census: every console/stream write in pi-tui-runner.ts passes through sanitizeForPane", () => {
+    const source = fs.readFileSync(TUI_RUNNER_SRC, "utf8");
+    const sf = ts.createSourceFile("pi-tui-runner.ts", source, ts.ScriptTarget.Latest, true);
+    const writes: Array<{ line: number; callee: string; unsanitized: string[] }> = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression.getText(sf);
+        if (/^console\.(log|error|warn|info|debug|trace)$/.test(callee) || /^process\.(stdout|stderr)\.write$/.test(callee)) {
+          const unsanitized = node.arguments.flatMap((a) => unsanitizedExprParts(a, sf));
+          writes.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, callee, unsanitized });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(writes.length).toBeGreaterThanOrEqual(5);
+    expect(writes.filter((w) => w.unsanitized.length > 0)).toEqual([]);
+  });
+
+  it("openrig-tui-bridge.mjs enforces full S2 seat-gate parity (seatGate=1, duplicate drop, intent->seen) and sidecar lifecycle", async () => {
     expect(fs.existsSync(BRIDGE_PATH)).toBe(true);
     const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-pi-tui-bridge-"));
     dirs.push(tmp);
     const sidecarPath = nodePath.join(tmp, "runner-state.json");
     const sessionFile = nodePath.join(tmp, "sessions", "2026-12-04_abc.jsonl");
+    const gateLog = seatGateLogPath(tmp);
     fs.mkdirSync(nodePath.dirname(sessionFile), { recursive: true });
     fs.writeFileSync(sessionFile, '{"type":"session","id":"sess-1"}\n', "utf8");
 
     const prevSidecar = process.env.OPENRIG_PI_SIDECAR_PATH;
     const prevLaunch = process.env.OPENRIG_PI_LAUNCH_ID;
+    const prevSeatRoot = process.env.OPENRIG_PI_SEAT_ROOT;
     process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
     process.env.OPENRIG_PI_LAUNCH_ID = "tui-launch-42";
+    process.env.OPENRIG_PI_SEAT_ROOT = tmp;
 
     try {
-      const handlers = new Map<string, (event: unknown, ctx: unknown) => void | Promise<void>>();
-      const fakePi = { on: (name: string, fn: (event: unknown, ctx: unknown) => void | Promise<void>) => handlers.set(name, fn) };
+      const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+      const fakePi = { on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn) };
       const mod = await import(pathToFileURL(BRIDGE_PATH).href) as { default: (pi: typeof fakePi) => void };
       mod.default(fakePi);
 
@@ -96,8 +143,28 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
       expect(started.launchId).toBe("tui-launch-42");
       expect(started.sessionFile).toBe(sessionFile);
       expect(started.sessionId).toBe("sess-1");
-      expect(started.seatGate).toBeUndefined();
+      expect(started.seatGate).toBe(SEAT_GATE_VERSION);
       expect(piSidecarAlive(started, Date.now())).toBe(true);
+
+      // Seat gate: marked `rig send` input is admitted (markers stripped, intent fsync'd)
+      const marker = { id: "msg-42", nonce: "0123456789abcdef" };
+      const markedText = `Please review PR 7\n[openrig-msg ${marker.id}:${marker.nonce}]`;
+      const firstInput = handlers.get("input")!({ text: markedText }, ctx);
+      expect(firstInput).toEqual({ action: "transform", text: "Please review PR 7" });
+      expect(gateLogInFlight(fs.readFileSync(gateLog, "utf8"), marker)).toBe(true);
+
+      // Seat gate: duplicate resend while in-flight is dropped!
+      const dupInFlight = handlers.get("input")!({ text: markedText }, ctx);
+      expect(dupInFlight).toEqual({ action: "handled" });
+
+      // Seat gate: user message_start settles `seen` in seat-gate.log
+      handlers.get("message_start")!({ message: { role: "user", content: "Please review PR 7" } }, ctx);
+      expect(gateLogInFlight(fs.readFileSync(gateLog, "utf8"), marker)).toBe(false);
+      expect(gateLogRecord(fs.readFileSync(gateLog, "utf8"), marker)).not.toBeNull();
+
+      // Seat gate: duplicate resend after `seen` is also dropped!
+      const dupAfterSeen = handlers.get("input")!({ text: markedText }, ctx);
+      expect(dupAfterSeen).toEqual({ action: "handled" });
 
       await handlers.get("agent_start")!({}, ctx);
       expect(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))?.busy).toBe(true);
@@ -106,6 +173,7 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
       await handlers.get("agent_end")!({}, ctx);
       const afterErr = parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))!;
       expect(afterErr.busy).toBe(false);
+      expect(afterErr.seatGate).toBe(SEAT_GATE_VERSION);
       expect(afterErr.modelErrorLoop?.reason).toBe("provider-rejected");
 
       await handlers.get("message_end")!({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }] } }, ctx);
@@ -114,16 +182,154 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
       await handlers.get("session_shutdown")!({}, ctx);
       const afterShutdown = parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))!;
       expect(afterShutdown.ready).toBe(false);
+      expect(afterShutdown.seatGate).toBe(SEAT_GATE_VERSION);
       expect(afterShutdown.exited?.code).toBe(0);
     } finally {
       if (prevSidecar === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
       else process.env.OPENRIG_PI_SIDECAR_PATH = prevSidecar;
       if (prevLaunch === undefined) delete process.env.OPENRIG_PI_LAUNCH_ID;
       else process.env.OPENRIG_PI_LAUNCH_ID = prevLaunch;
+      if (prevSeatRoot === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
+      else process.env.OPENRIG_PI_SEAT_ROOT = prevSeatRoot;
     }
   });
 
-  it("PiRuntimeAdapter and PiResumeAdapter launch interactive pi directly in launchMode='tui' without seatGate", async () => {
+  it("real pi-tui-runner process strips ambient env, passes provider key inside wrapper only, reconciles seat-gate, and sanitizes hostile CSI errors", async () => {
+    const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-proc-"));
+    dirs.push(root);
+    const bin = nodePath.join(root, "bin");
+    fs.mkdirSync(bin);
+    const observedPath = nodePath.join(root, "observed.json");
+    fs.writeFileSync(
+      nodePath.join(bin, "pi"),
+      `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(observedPath)}, JSON.stringify({ argv: process.argv.slice(2), env: process.env }));\nprocess.exit(0);\n`,
+      { mode: 0o700 },
+    );
+
+    const stateRoot = nodePath.join(root, "state");
+    const paths = piSeatPaths(stateRoot, "tui@demo");
+    fs.mkdirSync(paths.sessionsDir, { recursive: true });
+    // Seed an open crash intent in seat-gate.log to verify startup reconciliation!
+    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    const orphanMarker = { id: "orphan-1", nonce: "abcdef0123456789" };
+    gate.admit([orphanMarker], "orphaned prompt", null);
+    expect(gateLogInFlight(fs.readFileSync(seatGateLogPath(paths.seatRoot), "utf8"), orphanMarker)).toBe(true);
+
+    const env = {
+      PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`,
+      HOME: root,
+      TMPDIR: root,
+      OPENRIG_HOME: nodePath.join(root, "home"),
+      OPENROUTER_API_KEY: "sk-or-inside-wrapper-only",
+      AMBIENT_LEAK: "must-not-reach-pi-child",
+      TSX_DISABLE_CACHE: "1",
+    };
+    const child = spawn(
+      process.execPath,
+      [
+        "--import", "tsx", TUI_RUNNER_SRC,
+        "--session-name", "tui@demo",
+        "--state-root", stateRoot,
+        "--cwd", root,
+        "--launch-id", "tui-proc-1",
+        "--model", "openrouter/anthropic/claude-opus-4-6",
+        "--approve",
+      ],
+      { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const exited = await new Promise<number | null>((resolve) => {
+      child.on("exit", (code) => resolve(code));
+      setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 60_000);
+    });
+    expect(exited).toBe(0);
+
+    const observed = JSON.parse(fs.readFileSync(observedPath, "utf8")) as { argv: string[]; env: Record<string, string> };
+    expect(observed.argv).not.toContain("--mode");
+    expect(observed.argv).toContain(piRigBodyGuardPath());
+    expect(observed.argv).toContain(piTuiBridgeExtensionPath());
+    expect(observed.env["OPENROUTER_API_KEY"]).toBe("sk-or-inside-wrapper-only");
+    expect(observed.env["AMBIENT_LEAK"]).toBeUndefined();
+    // Crash reconciliation cleared the orphan in-flight intent!
+    expect(gateLogInFlight(fs.readFileSync(seatGateLogPath(paths.seatRoot), "utf8"), orphanMarker)).toBe(false);
+
+    // Measure hostile CSI error sanitization on stderr when given a hostile unknown flag
+    const hostileOut: string[] = [];
+    const hostile = spawn(
+      process.execPath,
+      ["--import", "tsx", TUI_RUNNER_SRC, "--unknown-\x1b[999;1H-csi"],
+      { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    hostile.stdout.on("data", (d: Buffer) => hostileOut.push(d.toString("utf8")));
+    hostile.stderr.on("data", (d: Buffer) => hostileOut.push(d.toString("utf8")));
+    const hostileCode = await new Promise<number | null>((resolve) => {
+      hostile.on("exit", (code) => resolve(code));
+      setTimeout(() => { hostile.kill("SIGKILL"); resolve(null); }, 30_000);
+    });
+    expect(hostileCode).toBe(2);
+    const rendered = hostileOut.join("");
+    expect(rendered).toContain("[pi-runner] ERROR");
+    expect(rendered).not.toContain("\x1b[999;1H");
+  }, 120_000);
+
+  it("syncPiTuiUsageFacts extracts persisted JSONL usage facts and posts them to /api/activity/pi-usage without duplicates", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-usage-"));
+    dirs.push(tmp);
+    const sessionFile = nodePath.join(tmp, "sess.jsonl");
+    fs.writeFileSync(sessionFile, [
+      JSON.stringify({ type: "session", version: 3, id: "pi-sess-1", timestamp: "2026-12-04T10:00:00.000Z" }),
+      JSON.stringify({
+        type: "message",
+        id: "entry-1",
+        parentId: null,
+        timestamp: "2026-12-04T10:00:05.000Z",
+        message: {
+          role: "assistant",
+          provider: "google",
+          model: "gemini-4-neon",
+          stopReason: "stop",
+          usage: { input: 1200, output: 300, cacheRead: 100, cacheWrite: 0, cost: { total: 0.012 } },
+        },
+      }),
+    ].join("\n") + "\n", "utf8");
+
+    const postedPayloads: Array<Record<string, unknown>> = [];
+    const fakeFetch: typeof fetch = (_url, init) => {
+      const bodyText = typeof init?.body === "string" ? init.body : "{}";
+      postedPayloads.push(JSON.parse(bodyText) as Record<string, unknown>);
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    };
+    const postedIds = new Set<string>();
+    const first = await syncPiTuiUsageFacts({
+      sessionFile,
+      sessionName: "arch@openrig",
+      nodeId: "n-arch",
+      piSessionId: "pi-sess-1",
+      postedIds,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: fakeFetch,
+    });
+    expect(first).toBe(1);
+    expect(postedPayloads).toHaveLength(1);
+    expect(postedPayloads[0]).toMatchObject({
+      sessionName: "arch@openrig",
+      piSessionId: "pi-sess-1",
+    });
+
+    // Second pass skips already-posted entryId
+    const second = await syncPiTuiUsageFacts({
+      sessionFile,
+      sessionName: "arch@openrig",
+      nodeId: "n-arch",
+      piSessionId: "pi-sess-1",
+      postedIds,
+      postUrl: "http://127.0.0.1:7433/api/activity/pi-usage",
+      fetchFn: fakeFetch,
+    });
+    expect(second).toBe(0);
+    expect(postedPayloads).toHaveLength(1);
+  });
+
+  it("PiRuntimeAdapter and PiResumeAdapter in launchMode='tui' launch pi-tui-runner with seatGate=1 and ZERO provider keys on command line", async () => {
     const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-pi-tui-adapter-"));
     dirs.push(tmp);
     const stateRoot = nodePath.join(tmp, "state", "pi");
@@ -133,73 +339,81 @@ describe("HarnessTax 3B-tui — Full Interactive Pi TUI launch mode", () => {
     fs.mkdirSync(paths.sessionsDir, { recursive: true });
     fs.writeFileSync(sessionFile, '{"type":"session","id":"s1"}\n', "utf8");
 
-    const commands: string[] = [];
-    const tmux = mockTmuxAdapter();
-    tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
-      commands.push(cmd);
-      // Simulate openrig-tui-bridge.mjs marking the sidecar ready
-      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
-      expect(pending.seatGate).toBeUndefined();
-      fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
-        ready: true,
-        busy: false,
-        launchId: pending.launchId,
-        sessionFile,
-        sessionId: "s1",
-        updatedAt: new Date().toISOString(),
-        aliveAt: new Date().toISOString(),
-      }));
-      return Promise.resolve({ ok: true as const });
-    });
+    const prevKey = process.env.OPENROUTER_API_KEY;
+    process.env.OPENROUTER_API_KEY = "sk-or-top-secret-never-on-cmdline";
+    try {
+      const commands: string[] = [];
+      const tmux = mockTmuxAdapter();
+      tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
+        commands.push(cmd);
+        const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+        expect(pending.seatGate).toBe(SEAT_GATE_VERSION);
+        fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+          ready: true,
+          busy: false,
+          seatGate: SEAT_GATE_VERSION,
+          launchId: pending.launchId,
+          sessionFile,
+          sessionId: "s1",
+          updatedAt: new Date().toISOString(),
+          aliveAt: new Date().toISOString(),
+        }));
+        return Promise.resolve({ ok: true as const });
+      });
 
-    const fsOps = {
-      readFile: (p: string) => fs.readFileSync(p, "utf8"),
-      writeFile: (p: string, c: string) => { fs.mkdirSync(nodePath.dirname(p), { recursive: true }); fs.writeFileSync(p, c, "utf8"); },
-      exists: (p: string) => fs.existsSync(p),
-      mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    };
+      const fsOps = {
+        readFile: (p: string) => fs.readFileSync(p, "utf8"),
+        writeFile: (p: string, c: string) => { fs.mkdirSync(nodePath.dirname(p), { recursive: true }); fs.writeFileSync(p, c, "utf8"); },
+        exists: (p: string) => fs.existsSync(p),
+        mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
+      };
 
-    const adapter = new PiRuntimeAdapter({
-      tmux,
-      fsOps,
-      stateRoot,
-      runnerEntryPath: "/unused/pi-runner.js",
-      launchMode: "tui",
-      tuiAssetsDir: piAssetsDir(),
-      newLaunchId: () => "launch-tui-1",
-    });
+      const adapter = new PiRuntimeAdapter({
+        tmux,
+        fsOps,
+        stateRoot,
+        runnerEntryPath: "/dist/adapters/pi-runner.js",
+        launchMode: "tui",
+        tuiAssetsDir: piAssetsDir(),
+        newLaunchId: () => "launch-tui-1",
+      });
 
-    const binding: NodeBinding = {
-      id: "b-pi",
-      nodeId: nodeId("n-pi"),
-      tmuxSession: sName,
-      tmuxWindow: null,
-      tmuxPane: null,
-      updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
-      cwd: tmp,
-    };
+      const binding: NodeBinding = {
+        id: "b-pi",
+        nodeId: nodeId("n-pi"),
+        tmuxSession: sName,
+        tmuxWindow: null,
+        tmuxPane: null,
+        updatedAt: timeTextOf("2026-12-04T00:00:00Z"),
+        cwd: tmp,
+        model: "openrouter/anthropic/claude-opus-4-6",
+      };
 
-    const launchRes = await adapter.launchHarness(binding, { name: sName });
-    expect(launchRes.ok).toBe(true);
-    if (launchRes.ok) expect(launchRes.resumeToken).toBe(sessionFile);
-    expect(commands[0]).not.toContain("pi-runner");
-    expect(commands[0]).not.toContain("--mode");
-    expect(commands[0]).toContain("openrig-tui-bridge.mjs");
-    expect(commands[0]).toContain("rig-body-guard.cjs");
+      const launchRes = await adapter.launchHarness(binding, { name: sName });
+      expect(launchRes.ok).toBe(true);
+      if (launchRes.ok) expect(launchRes.resumeToken).toBe(sessionFile);
+      expect(commands[0]).toContain("pi-tui-runner.js");
+      expect(commands[0]).not.toContain("sk-or-top-secret-never-on-cmdline");
+      expect(commands[0]).not.toContain("OPENROUTER_API_KEY");
 
-    const readiness = await adapter.sendReadiness({ sessionName: sName, nodeId: binding.nodeId });
-    expect(readiness?.state).toBe("idle");
-    expect(adapter.readLiveIdentity(sName)?.sessionFile).toBe(sessionFile);
+      const readiness = await adapter.sendReadiness({ sessionName: sName, nodeId: binding.nodeId });
+      expect(readiness?.state).toBe("idle");
+      expect(adapter.readLiveIdentity(sName)?.sessionFile).toBe(sessionFile);
 
-    const resume = new PiResumeAdapter(tmux, fsOps, { stateRoot, runnerEntryPath: "/unused/pi-runner.js" }, {
-      launchMode: "tui",
-      tuiAssetsDir: piAssetsDir(),
-      newLaunchId: () => "resume-tui-1",
-    });
-    const resumeRes = await resume.resume(sName, "pi_session_file", sessionFile, tmp);
-    expect(resumeRes.ok).toBe(true);
-    expect(commands[1]).toContain("--session");
-    expect(commands[1]).toContain(sessionFile);
-    expect(commands[1]).not.toContain("pi-runner");
+      const resume = new PiResumeAdapter(tmux, fsOps, { stateRoot, runnerEntryPath: "/dist/adapters/pi-runner.js" }, {
+        launchMode: "tui",
+        tuiAssetsDir: piAssetsDir(),
+        newLaunchId: () => "resume-tui-1",
+      });
+      const resumeRes = await resume.resume(sName, "pi_session_file", sessionFile, tmp, "openrouter/anthropic/claude-opus-4-6");
+      expect(resumeRes.ok).toBe(true);
+      expect(commands[1]).toContain("pi-tui-runner.js");
+      expect(commands[1]).toContain("--session");
+      expect(commands[1]).toContain(sessionFile);
+      expect(commands[1]).not.toContain("sk-or-top-secret-never-on-cmdline");
+    } finally {
+      if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = prevKey;
+    }
   });
 });

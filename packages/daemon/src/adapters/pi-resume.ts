@@ -23,7 +23,8 @@ import {
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
-import { buildPiTuiCommand, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
+import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
+import { shellQuote } from "./shell-quote.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -123,60 +124,35 @@ export class PiResumeAdapter implements PiSeatResume {
     const prior = this.fs.exists(seat.runnerStatePath) ? parsePiRunnerState(this.readSafe(seat.runnerStatePath)) : null;
     this.fs.writeFile(
       seat.runnerStatePath,
-      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior, { includeSeatGate: !useTui })),
+      JSON.stringify(buildPendingRunnerState(launchId, new Date().toISOString(), prior)),
     );
 
     const trust = piTrust(this.options.trustPosture, process.env, resolvedPosture);
     const appliedLaunch = observePiResourceTrust(trust);
-    let cmd: string;
-    if (useTui) {
-      const prepared = preparePiTuiSeatAgentDir({
-        stateRoot: this.paths.stateRoot,
-        sessionName: tmuxSessionName,
-        modelOverrides: this.options.modelOverridesFor?.(tmuxSessionName),
-        operatorLoginDir: this.options.operatorLoginDirFor?.(),
-        linkOperatorModels: this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false,
-      });
-      if (!prepared.ok) {
-        return { ok: false, code: "resume_failed", message: `${this.label} resume failed: ${prepared.error}` };
-      }
-      const built = buildPiTuiCommand({
-        sessionName: tmuxSessionName,
-        stateRoot: this.paths.stateRoot,
-        cwd,
-        model: model ?? undefined,
-        trust,
-        sessionFile,
-        launchId,
-        envPassthrough: this.options.envPassthroughFor?.(tmuxSessionName) ?? [],
-        assetsDir: this.options.tuiAssetsDir,
-      });
-      if (!built.ok) {
-        return { ok: false, code: "resume_failed", message: `${this.label} resume failed: ${built.error}` };
-      }
-      cmd = built.command;
-    } else {
-      cmd = buildPiRunnerCommand({
-        runtime: this.runtime,
-        runnerEntryPath: this.paths.runnerEntryPath,
-        sessionName: tmuxSessionName,
-        stateRoot: this.paths.stateRoot,
-        cwd,
-        // The model declaration must survive resume: the runner's provider-key
-        // allowlist keys off the declared provider (VM leg finding).
-        model: model ?? undefined,
-        // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). Same decision as the launch path:
-        // YOLO forces `approve` on every restored seat; otherwise the configured posture.
-        trust,
-        sessionFile,
-        launchId,
-        usageFacts: this.runtime === "pi" && (this.options.usageFactsEnabled?.() ?? false),
-        openRouterCharge: this.runtime === "pi" && (this.options.openRouterChargeEnabled?.() ?? false),
-        envPassthrough: this.options.envPassthroughFor?.(tmuxSessionName) ?? [],
-        modelOverrides: this.runtime === "pi" ? this.options.modelOverridesFor?.(tmuxSessionName) : undefined,
-        operatorLoginDir: this.runtime === "pi" ? this.options.operatorLoginDirFor?.() : undefined,
-        linkOperatorModels: this.runtime === "pi" ? (this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false) : false,
-      });
+    const entryPath = useTui ? defaultPiTuiRunnerEntryPath(this.paths.runnerEntryPath) : this.paths.runnerEntryPath;
+    let cmd = buildPiRunnerCommand({
+      runtime: this.runtime,
+      runnerEntryPath: entryPath,
+      sessionName: tmuxSessionName,
+      stateRoot: this.paths.stateRoot,
+      cwd,
+      // The model declaration must survive resume: the runner's provider-key
+      // allowlist keys off the declared provider (VM leg finding).
+      model: model ?? undefined,
+      // OPR.0.4.8.2: Pi RESOURCE TRUST (not a permission policy). Same decision as the launch path:
+      // YOLO forces `approve` on every restored seat; otherwise the configured posture.
+      trust,
+      sessionFile,
+      launchId,
+      usageFacts: this.runtime === "pi" && (this.options.usageFactsEnabled?.() ?? false),
+      openRouterCharge: this.runtime === "pi" && (this.options.openRouterChargeEnabled?.() ?? false),
+      envPassthrough: this.options.envPassthroughFor?.(tmuxSessionName) ?? [],
+      modelOverrides: this.runtime === "pi" ? this.options.modelOverridesFor?.(tmuxSessionName) : undefined,
+      operatorLoginDir: this.runtime === "pi" ? this.options.operatorLoginDirFor?.() : undefined,
+      linkOperatorModels: this.runtime === "pi" ? (this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false) : false,
+    });
+    if (useTui && this.options.tuiAssetsDir) {
+      cmd = `${cmd} --assets-dir ${shellQuote(this.options.tuiAssetsDir)}`;
     }
 
     const command = this.runtime === "pi" && this.options.seatLaunchEnvironment

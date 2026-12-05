@@ -1,20 +1,23 @@
-// HarnessTax 3B-tui: interactive full-TUI Pi command builder & seat environment prep.
+// HarnessTax U7b: interactive full-TUI Pi command/argv builders & seat environment prep.
 //
-// Launches `pi` directly inside the seat's tmux pane (interactive TUI, never the
-// read-only transcript mirror) backed by OpenRig's managed Pi extensions:
-// - rig-body-guard.cjs (REQUIRED; fails closed if missing)
-// - openrig-tui-bridge.mjs (REQUIRED; writes runner-state.json sidecar from Pi events)
-// - killed-command-note.cjs (OPTIONAL; appended when present)
-//
-// Keeps RPC child argv construction strictly confined to `pi-runner-protocol.ts`
-// and `pi-runner.ts` per the `pi-runner-rig-body-guard.test.ts` census invariant.
+// Security contract (verify-sec U7b):
+// - The pane runs `node <pi-tui-runner.js> ...` via `buildPiRunnerCommand` — NEVER
+//   an `env KEY=... pi ...` shell line. Zero provider keys or env values appear in
+//   the command line, staged scripts, or argv.
+// - Inside `pi-tui-runner.ts`, the child `pi` process receives ONLY the deny-by-default
+//   env constructed by `buildPiChildEnv` plus four non-secret OpenRig bridge pointers
+//   (`OPENRIG_PI_SIDECAR_PATH`, `OPENRIG_PI_LAUNCH_ID`, `OPENRIG_PI_SESSION_NAME`,
+//   `OPENRIG_PI_SEAT_ROOT`).
+// - Required extensions (`rig-body-guard.cjs`, `openrig-tui-bridge.mjs`) fail closed;
+//   optional extensions (`killed-command-note.cjs`) warn through `sanitizeForPane`.
+// - Keeps RPC child argv construction strictly confined to `pi-runner-protocol.ts`
+//   and `pi-runner.ts` per the `pi-runner-rig-body-guard.test.ts` census invariant.
 
 import fs from "node:fs";
 import nodePath from "node:path";
-import { shellQuote } from "./shell-quote.js";
 import {
+  buildPiChildEnv,
   piSeatPaths,
-  PI_PROVIDER_ENV_VARS,
   piEnvPassthroughRefusal,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
@@ -38,7 +41,12 @@ export function piKilledCommandNotePath(fromDir = import.meta.dirname): string {
   return nodePath.join(piAssetsDir(fromDir), "killed-command-note.cjs");
 }
 
-export interface BuildPiTuiCommandOptions {
+/** Default compiled path for `pi-tui-runner.js` beside `pi-runner.js`. */
+export function defaultPiTuiRunnerEntryPath(runnerEntryPath: string): string {
+  return nodePath.join(nodePath.dirname(runnerEntryPath), "pi-tui-runner.js");
+}
+
+export interface BuildPiTuiChildPlanOptions {
   sessionName: string;
   stateRoot: string;
   cwd: string;
@@ -52,18 +60,23 @@ export interface BuildPiTuiCommandOptions {
   noMcp?: boolean;
   assetsDir?: string;
   exists?: (filePath: string) => boolean;
+  sourceEnv?: Record<string, string | undefined>;
+  nodeId?: string;
+  openrigHome?: string;
+  openrigUrl?: string;
 }
 
-export type BuildPiTuiCommandResult =
-  | { ok: true; command: string; argv: string[]; envAssignments: Record<string, string> }
+export type BuildPiTuiChildPlanResult =
+  | { ok: true; argv: string[]; env: Record<string, string>; warnings: string[] }
   | { ok: false; error: string };
 
 /**
- * Pure interactive Pi TUI command builder. Resolves required & optional extensions via
- * the domain `resolvePiExtensions` policy (failing closed on missing required extensions)
- * and builds the direct interactive `pi` argv + explicit seat env assignments.
+ * Pure interactive Pi TUI child plan builder (used inside `pi-tui-runner.ts` — NEVER
+ * interpolated into a shell command). Resolves required & optional extensions via the
+ * domain `resolvePiExtensions` policy and constructs the deny-by-default child env via
+ * `buildPiChildEnv`.
  */
-export function buildPiTuiCommand(opts: BuildPiTuiCommandOptions): BuildPiTuiCommandResult {
+export function buildPiTuiChildPlan(opts: BuildPiTuiChildPlanOptions): BuildPiTuiChildPlanResult {
   const exists = opts.exists ?? ((p: string) => fs.existsSync(p));
   const dir = opts.assetsDir ?? piAssetsDir();
   const guardPath = nodePath.join(dir, "rig-body-guard.cjs");
@@ -87,34 +100,30 @@ export function buildPiTuiCommand(opts: BuildPiTuiCommandOptions): BuildPiTuiCom
   }
 
   const paths = piSeatPaths(opts.stateRoot, opts.sessionName);
-  const envAssignments: Record<string, string> = {
-    PI_CODING_AGENT_DIR: paths.agentDir,
-    PI_CODING_AGENT_SESSION_DIR: paths.sessionsDir,
-    OPENRIG_PI_SIDECAR_PATH: paths.runnerStatePath,
-    OPENRIG_PI_LAUNCH_ID: opts.launchId,
-    OPENRIG_PI_SESSION_NAME: opts.sessionName,
-  };
-
-  // Forward the declared provider's key if present in the daemon env (matching BR-3),
-  // plus any spec-approved env_passthrough names that are set.
-  const provider = opts.model?.includes("/") ? opts.model.slice(0, opts.model.indexOf("/")).trim().toLowerCase() : undefined;
-  const providerKey = provider ? PI_PROVIDER_ENV_VARS[provider] : undefined;
-  if (providerKey && process.env[providerKey]) {
-    envAssignments[providerKey] = process.env[providerKey]!;
-  }
-  for (const name of opts.envPassthrough ?? []) {
-    if (process.env[name] !== undefined) {
-      envAssignments[name] = process.env[name]!;
-    }
-  }
+  const env = buildPiChildEnv(opts.sourceEnv ?? process.env, {
+    agentDir: paths.agentDir,
+    sessionsDir: paths.sessionsDir,
+    model: opts.model,
+    runtime: "pi",
+    sessionName: opts.sessionName,
+    nodeId: opts.nodeId,
+    openrigHome: opts.openrigHome,
+    openrigUrl: opts.openrigUrl,
+    extraNames: opts.envPassthrough,
+  });
+  // Non-secret bridge pointers so openrig-tui-bridge.mjs knows where to write
+  // runner-state.json and seat-gate.log.
+  env.OPENRIG_PI_SIDECAR_PATH = paths.runnerStatePath;
+  env.OPENRIG_PI_LAUNCH_ID = opts.launchId;
+  env.OPENRIG_PI_SESSION_NAME = opts.sessionName;
+  env.OPENRIG_PI_SEAT_ROOT = paths.seatRoot;
 
   const argv: string[] = [
-    "pi",
     "--session-dir", paths.sessionsDir,
     "--name", opts.sessionName,
     opts.trust === "approve" ? "--approve" : "--no-approve",
   ];
-  if (opts.model) argv.push("--model", opts.model);
+  if (opts.model?.trim()) argv.push("--model", opts.model.trim());
   if (opts.sessionFile) argv.push("--session", opts.sessionFile);
   else if (opts.forkRef) argv.push("--fork", opts.forkRef);
   if (opts.noMcp) argv.push("--no-mcp");
@@ -125,9 +134,7 @@ export function buildPiTuiCommand(opts: BuildPiTuiCommandOptions): BuildPiTuiCom
     argv.push("--extension", ext);
   }
 
-  const envParts = Object.entries(envAssignments).map(([k, v]) => `${k}=${shellQuote(v)}`);
-  const command = `env ${envParts.join(" ")} ${argv.map(shellQuote).join(" ")}`;
-  return { ok: true, command, argv, envAssignments };
+  return { ok: true, argv, env, warnings: [...resolvedExt.warnings] };
 }
 
 /**

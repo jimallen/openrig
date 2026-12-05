@@ -1,0 +1,332 @@
+// HarnessTax U7b: pane-hosted wrapper for opt-in full interactive Pi TUI seats.
+//
+// Why this thin wrapper exists (verify-sec U7b requirements):
+// 1. Deny-by-default child env: filters process.env through `buildPiChildEnv` so the
+//    interactive `pi` child NEVER inherits the ambient pane environment.
+// 2. Zero secret exposure on command lines/argv: provider keys stay in the daemon/tmux
+//    session environment and are read strictly inside this wrapper (never interpolated
+//    into argv, shell lines, or staged scripts).
+// 3. Seat gate parity: opens and reconciles `seat-gate.log` on startup before spawning
+//    `pi`, and stamps `seatGate: SEAT_GATE_VERSION` on every sidecar write.
+// 4. Usage facts parity: when `--usage-facts` is enabled, extracts persisted Pi session
+//    JSONL usage entries via `extractPiUsageFacts` and POSTs them to `/api/activity/pi-usage`.
+// 5. Sanitized pane writes: every diagnostic line written by this wrapper passes through
+//    `sanitizeForPane` (enforced by AST census).
+//
+// Interactive `pi` runs directly attached to the pane TTY (`stdio: "inherit"`), giving
+// operators the full native Pi TUI with zero read-only mirror overhead.
+
+import fs from "node:fs";
+import nodePath from "node:path";
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { sanitizeForPane } from "./runner-pane-guard.js";
+import { resolveActivityEndpoint } from "./runner-pane-io.js";
+import { safeCredentialFetch } from "./verified-credential-fetch.js";
+import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
+import { SeatGateStore, seatGateLogPath } from "./seat-gate-store.js";
+import {
+  buildPendingRunnerState,
+  normalizePiModelOverrides,
+  parsePiRunnerState,
+  PI_ENV_PASSTHROUGH_MAX,
+  PI_RUNNER_ERROR_MARKER,
+  piEnvPassthroughRefusal,
+  piModelOverridesErrors,
+  piSeatPaths,
+  type PiModelOverrides,
+  type PiRunnerState,
+} from "./pi-runner-protocol.js";
+import { buildPiTuiChildPlan, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
+import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary } from "../domain/pi-usage-facts.js";
+import { chunkUsagePost } from "../domain/usage-post-limits.js";
+
+export interface PiTuiRunnerArgs {
+  sessionName: string;
+  stateRoot: string;
+  cwd: string;
+  launchId: string;
+  trust: "approve" | "no-approve";
+  model?: string;
+  sessionFile?: string;
+  forkRef?: string;
+  usageFacts?: boolean;
+  openRouterCharge?: boolean;
+  envPassthrough?: string[];
+  modelOverrides?: PiModelOverrides;
+  operatorLoginDir?: string;
+  linkOperatorModels?: boolean;
+  assetsDir?: string;
+}
+
+export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
+  const args: Partial<PiTuiRunnerArgs> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i]!;
+    const next = (): string => {
+      const value = argv[++i];
+      if (value === undefined) throw new Error(`${flag} requires a value`);
+      return value;
+    };
+    switch (flag) {
+      case "--session-name": args.sessionName = next(); break;
+      case "--state-root": args.stateRoot = next(); break;
+      case "--cwd": args.cwd = next(); break;
+      case "--launch-id": args.launchId = next(); break;
+      case "--model": args.model = next(); break;
+      case "--session": args.sessionFile = next(); break;
+      case "--fork": args.forkRef = next(); break;
+      case "--approve": args.trust = "approve"; break;
+      case "--no-approve": args.trust = "no-approve"; break;
+      case "--usage-facts": args.usageFacts = true; break;
+      case "--openrouter-charge": args.openRouterCharge = true; break;
+      case "--assets-dir": args.assetsDir = next(); break;
+      case "--operator-login-dir": args.operatorLoginDir = next(); break;
+      case "--link-operator-models": args.linkOperatorModels = true; break;
+      case "--env-pass": {
+        const names = next().split(",").map((s) => s.trim()).filter(Boolean);
+        if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass exceeds ${PI_ENV_PASSTHROUGH_MAX} entries`);
+        for (const name of names) {
+          const refusal = piEnvPassthroughRefusal(name);
+          if (refusal) throw new Error(`--env-pass "${name}": ${refusal}`);
+        }
+        args.envPassthrough = names;
+        break;
+      }
+      case "--model-overrides": {
+        let parsed: unknown;
+        try { parsed = JSON.parse(next()); } catch { throw new Error("--model-overrides must be valid JSON"); }
+        const errs = piModelOverridesErrors(parsed);
+        if (errs.length > 0) throw new Error(`--model-overrides: ${errs.join("; ")}`);
+        const normalized = normalizePiModelOverrides(parsed);
+        if (normalized) args.modelOverrides = normalized;
+        break;
+      }
+      case "--runtime": {
+        const rt = next();
+        if (rt !== "pi") throw new Error(`unsupported runtime "${rt}" for pi-tui-runner`);
+        break;
+      }
+      default:
+        throw new Error(`unknown argument: ${flag}`);
+    }
+  }
+  if (!args.sessionName) throw new Error("--session-name is required");
+  if (!args.stateRoot) throw new Error("--state-root is required");
+  if (!args.cwd) throw new Error("--cwd is required");
+  if (!args.launchId) throw new Error("--launch-id is required");
+  if (!args.trust) throw new Error("--approve or --no-approve is required");
+  return args as PiTuiRunnerArgs;
+}
+
+function writeSidecarAtomic(sidecarPath: string, state: PiRunnerState): void {
+  fs.mkdirSync(nodePath.dirname(sidecarPath), { recursive: true });
+  const tmp = `${sidecarPath}.tmp.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(state), "utf8");
+  fs.renameSync(tmp, sidecarPath);
+}
+
+function writeExitedSidecar(sidecarPath: string, launchId: string, code: number | null): void {
+  const at = new Date().toISOString();
+  try {
+    const prior = fs.existsSync(sidecarPath) ? parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8")) : null;
+    const exitedState: PiRunnerState = {
+      ready: false,
+      launchId,
+      lastEntryId: prior?.lastEntryId,
+      sessionFile: prior?.sessionFile,
+      sessionId: prior?.sessionId,
+      updatedAt: at,
+      seatGate: SEAT_GATE_VERSION,
+      exited: { code, at },
+    };
+    writeSidecarAtomic(sidecarPath, exitedState);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * Read persisted Pi session JSONL entries from `sessionFile`, extract usage facts with
+ * `extractPiUsageFacts`, and POST unseen facts to `/api/activity/pi-usage`.
+ */
+export async function syncPiTuiUsageFacts(opts: {
+  sessionFile: string;
+  sessionName: string;
+  nodeId?: string;
+  piSessionId: string;
+  postedIds: Set<string>;
+  postUrl: string;
+  fetchFn?: typeof fetch;
+}): Promise<number> {
+  if (!fs.existsSync(opts.sessionFile)) return 0;
+  let raw: string;
+  try { raw = fs.readFileSync(opts.sessionFile, "utf8"); } catch { return 0; }
+  const lines = raw.split("\n").filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return 0;
+  const header = parsePiSessionHeader(lines[0]!);
+  const boundary: PiSessionBoundary | null = header ? { createdAt: header.createdAt, parentSession: header.parentSession } : null;
+  const entries: unknown[] = [];
+  for (const line of lines.slice(1)) {
+    try { entries.push(JSON.parse(line)); } catch { /* partial line */ }
+  }
+  const facts = extractPiUsageFacts(entries, boundary).facts.filter((f) => !opts.postedIds.has(f.entryId));
+  if (facts.length === 0) return 0;
+
+  const doFetch = opts.fetchFn ?? safeCredentialFetch();
+  let posted = 0;
+  for (const chunk of chunkUsagePost(facts)) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      const res = await doFetch(opts.postUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sessionName: opts.sessionName,
+          nodeId: opts.nodeId,
+          piSessionId: opts.piSessionId,
+          facts: chunk,
+        }),
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        for (const f of chunk) opts.postedIds.add(f.entryId);
+        posted += chunk.length;
+      }
+    } catch {
+      /* best-effort: next tick retries */
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return posted;
+}
+
+export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Promise<number> {
+  let args: PiTuiRunnerArgs;
+  try {
+    args = parsePiTuiRunnerArgs(argv);
+  } catch (err) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} ${(err as Error).message}`));
+    return 2;
+  }
+
+  const paths = piSeatPaths(args.stateRoot, args.sessionName);
+  fs.mkdirSync(paths.agentDir, { recursive: true });
+  fs.mkdirSync(paths.sessionsDir, { recursive: true });
+
+  const prior = fs.existsSync(paths.runnerStatePath) ? parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")) : null;
+  writeSidecarAtomic(paths.runnerStatePath, buildPendingRunnerState(args.launchId, new Date().toISOString(), prior));
+
+  const prepared = preparePiTuiSeatAgentDir({
+    stateRoot: args.stateRoot,
+    sessionName: args.sessionName,
+    modelOverrides: args.modelOverrides,
+    operatorLoginDir: args.operatorLoginDir,
+    linkOperatorModels: args.linkOperatorModels,
+  });
+  if (!prepared.ok) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${prepared.error}`));
+    writeExitedSidecar(paths.runnerStatePath, args.launchId, 78);
+    return 78;
+  }
+
+  const endpoint = resolveActivityEndpoint(process.env);
+  const plan = buildPiTuiChildPlan({
+    sessionName: args.sessionName,
+    stateRoot: args.stateRoot,
+    cwd: args.cwd,
+    model: args.model,
+    trust: args.trust,
+    sessionFile: args.sessionFile,
+    forkRef: args.forkRef,
+    launchId: args.launchId,
+    envPassthrough: args.envPassthrough,
+    assetsDir: args.assetsDir,
+    sourceEnv: process.env,
+    nodeId: process.env.OPENRIG_NODE_ID,
+    openrigHome: process.env.OPENRIG_HOME,
+    openrigUrl: endpoint?.baseUrl ?? process.env.OPENRIG_URL,
+  });
+  if (!plan.ok) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${plan.error}`));
+    writeExitedSidecar(paths.runnerStatePath, args.launchId, 127);
+    return 127;
+  }
+  for (const warning of plan.warnings) {
+    process.stdout.write(`[pi-tui-runner] WARN launch: ${sanitizeForPane(warning)}\n`);
+  }
+
+  // Seat gate startup crash reconciliation (parity with pi-runner.ts): settle any
+  // open intents left in seat-gate.log against the persisted session file before spawning pi.
+  try {
+    const gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
+    gate.reconcile();
+  } catch (err) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} seat-gate reconcile failed: ${(err as Error).message}`));
+  }
+
+  const postedUsageIds = new Set<string>();
+  const usageUrl = args.usageFacts && endpoint ? new URL("/api/activity/pi-usage", endpoint.baseUrl).toString() : null;
+  const pollUsage = async (): Promise<void> => {
+    if (!usageUrl) return;
+    try {
+      const current = fs.existsSync(paths.runnerStatePath) ? parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")) : null;
+      if (!current?.sessionFile || !current.sessionId) return;
+      await syncPiTuiUsageFacts({
+        sessionFile: current.sessionFile,
+        sessionName: args.sessionName,
+        nodeId: process.env.OPENRIG_NODE_ID,
+        piSessionId: current.sessionId,
+        postedIds: postedUsageIds,
+        postUrl: usageUrl,
+      });
+    } catch { /* best-effort */ }
+  };
+  const usageTimer = usageUrl ? setInterval(() => { void pollUsage(); }, 15_000) : null;
+  usageTimer?.unref();
+
+  const exitCode = await new Promise<number>((resolve) => {
+    let settled = false;
+    const finish = (code: number): void => {
+      if (settled) return;
+      settled = true;
+      resolve(code);
+    };
+    const child = spawn("pi", plan.argv, {
+      cwd: args.cwd,
+      env: plan.env,
+      stdio: "inherit",
+    });
+    child.on("error", (err) => {
+      console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} failed to spawn pi: ${err.message}`));
+      finish(127);
+    });
+    child.on("exit", (code, signal) => {
+      if (signal) {
+        console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} pi terminated by signal ${signal}`));
+        finish(1);
+        return;
+      }
+      finish(code ?? 0);
+    });
+    const forward = (sig: NodeJS.Signals): void => {
+      try { child.kill(sig); } catch { /* ignore */ }
+    };
+    process.on("SIGTERM", () => forward("SIGTERM"));
+    process.on("SIGHUP", () => forward("SIGHUP"));
+  });
+
+  if (usageTimer) clearInterval(usageTimer);
+  await pollUsage();
+  writeExitedSidecar(paths.runnerStatePath, args.launchId, exitCode);
+  return exitCode;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(nodePath.resolve(process.argv[1])).href) {
+  runPiTuiRunner().then((code) => {
+    process.exitCode = code;
+  }).catch((err) => {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} ${(err as Error).message}`));
+    process.exitCode = 1;
+  });
+}

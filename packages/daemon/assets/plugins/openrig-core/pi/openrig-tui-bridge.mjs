@@ -1,24 +1,101 @@
-// HarnessTax 3B-tui: managed OpenRig Pi extension for full interactive Pi TUI seats.
+// HarnessTax U7b: managed OpenRig Pi extension for full interactive Pi TUI seats.
 //
-// Runs inside interactive `pi` (`pi --extension <this file>`) so operators get the
-// full native Pi TUI while OpenRig keeps exact structured sidecar state (`runner-state.json`):
-// - ready + launchId + sessionFile + sessionId (for checkReady, resume, Roadmap #41)
-// - busy + aliveAt heartbeat (for sendReadiness / `rig send` gating without pane scraping)
-// - modelErrorLoop tracking (for `rig ps` / `rig health`)
-// - exited record on shutdown (for honest failure / exit detection)
-//
-// Intentionally omits `seatGate` so SessionTransport delivers text directly to Pi's
-// interactive TUI pane (the same native surface used for Claude Code and Codex).
+// Runs inside interactive `pi` (`pi --extension <this file>`, spawned by `pi-tui-runner.js`)
+// so operators get the full native Pi TUI while OpenRig keeps exact structured sidecar state
+// (`runner-state.json`) AND full S2 seat-gate parity (`seat-gate.log`, `seatGate: 1`):
+// - ready + launchId + sessionFile + sessionId + seatGate (checkReady, resume, Roadmap #41)
+// - busy + aliveAt heartbeat (sendReadiness / `rig send` gating without pane scraping)
+// - seat-gate admission on `input` (duplicate suppression + fsync intent before model runs)
+//   and settlement (`seen` on user `message_start` / `message_end`)
+// - modelErrorLoop tracking (`rig ps` / `rig health`)
+// - exited record on shutdown (honest failure / exit detection)
 //
 // Standalone ESM (Node built-ins only; zero @earendil-works/* imports).
 // Never throws: a bridge fault must never disrupt interactive Pi usage.
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 const SIDECAR_TICK_MS = 60_000;
 const ERROR_LOOP_THRESHOLD = 3;
 const ERROR_LOOP_WINDOW_MS = 300_000;
+const SEAT_GATE_VERSION = 1;
+const MARKER_LINE = /^\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]$/;
+
+function seatMarkerKey(marker) {
+  return `${marker.id}:${marker.nonce}`;
+}
+
+function gateTextSha(text) {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function splitMarkedBlock(block) {
+  const lines = String(block).split("\n");
+  let end = lines.length;
+  while (end > 0 && lines[end - 1].trim() === "") end -= 1;
+  const markers = [];
+  let start = end;
+  while (start > 0) {
+    const match = MARKER_LINE.exec(lines[start - 1].replace(/\r$/, ""));
+    if (!match) break;
+    markers.unshift({ id: match[1], nonce: match[2] });
+    start -= 1;
+  }
+  if (markers.length === 0) return { text: String(block), markers };
+  while (start > 0 && lines[start - 1].trim() === "") start -= 1;
+  return { text: lines.slice(0, start).join("\n"), markers };
+}
+
+function replayGateLog(logPath) {
+  const states = new Map();
+  try {
+    if (!fs.existsSync(logPath)) return states;
+    const text = fs.readFileSync(logPath, "utf8");
+    for (const line of text.split("\n")) {
+      if (!line) continue;
+      let rec;
+      try { rec = JSON.parse(line); } catch { continue; }
+      if (!rec || typeof rec !== "object" || !Array.isArray(rec.markers)) continue;
+      for (const m of rec.markers) {
+        if (!m || typeof m.id !== "string" || typeof m.nonce !== "string") continue;
+        const key = seatMarkerKey(m);
+        if (rec.op === "intent") states.set(key, "intent");
+        else if (rec.op === "seen") states.set(key, "seen");
+        else if (rec.op === "cleared") states.delete(key);
+      }
+    }
+  } catch { /* best-effort */ }
+  return states;
+}
+
+function appendGateRecord(logPath, record) {
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    const fd = fs.openSync(logPath, "a", 0o600);
+    try {
+      fs.writeSync(fd, `${JSON.stringify(record)}\n`, undefined, "utf8");
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function userMessageText(msg) {
+  if (!msg || msg.role !== "user") return null;
+  if (typeof msg.content === "string") return msg.content;
+  if (!Array.isArray(msg.content)) return null;
+  const parts = [];
+  for (const part of msg.content) {
+    if (part && part.type === "text" && typeof part.text === "string") parts.push(part.text);
+  }
+  return parts.length > 0 ? parts.join("") : null;
+}
 
 function readExistingSidecar(sidecarPath) {
   try {
@@ -74,6 +151,8 @@ export default function openrigTuiBridge(pi) {
   if (!sidecarPath || !pi || typeof pi.on !== "function") return;
 
   const launchId = process.env.OPENRIG_PI_LAUNCH_ID || undefined;
+  const seatRoot = process.env.OPENRIG_PI_SEAT_ROOT || path.dirname(sidecarPath);
+  const gateLogPath = path.join(seatRoot, "seat-gate.log");
   const prior = readExistingSidecar(sidecarPath);
   const lastEntryId = prior && typeof prior.lastEntryId === "string" ? prior.lastEntryId : undefined;
 
@@ -82,10 +161,13 @@ export default function openrigTuiBridge(pi) {
     ...(launchId ? { launchId } : {}),
     ...(lastEntryId ? { lastEntryId } : {}),
     busy: false,
+    seatGate: SEAT_GATE_VERSION,
     updatedAt: new Date().toISOString(),
     aliveAt: new Date().toISOString(),
   };
 
+  /** Pending in-flight intents keyed by textSha so user message_start/message_end settles them `seen`. */
+  const inFlightIntents = [];
   let errorTimestamps = [];
   let errorTotal = 0;
   let errorSince = null;
@@ -95,6 +177,7 @@ export default function openrigTuiBridge(pi) {
   const flush = () => {
     const now = new Date().toISOString();
     state.updatedAt = now;
+    state.seatGate = SEAT_GATE_VERSION;
     if (!state.exited) state.aliveAt = now;
     writeSidecarAtomic(sidecarPath, state);
   };
@@ -106,6 +189,21 @@ export default function openrigTuiBridge(pi) {
     state.ready = true;
     delete state.exited;
     flush();
+  };
+
+  const settleUserMessage = (msg, via) => {
+    const body = userMessageText(msg);
+    if (body === null || inFlightIntents.length === 0) return;
+    const sha = gateTextSha(body);
+    const idx = inFlightIntents.findIndex((item) => item.textSha === sha);
+    if (idx === -1) return;
+    const [matched] = inFlightIntents.splice(idx, 1);
+    appendGateRecord(gateLogPath, {
+      op: "seen",
+      markers: matched.markers,
+      via,
+      at: new Date().toISOString(),
+    });
   };
 
   const recordShutdown = (code) => {
@@ -132,6 +230,55 @@ export default function openrigTuiBridge(pi) {
   pi.on("session_fork", (_event, ctx) => {
     try { syncSession(ctx); } catch { /* ignore */ }
   });
+
+  // S2 Seat Gate admission: deduplicate marked `rig send` deliveries and fsync intent before model execution.
+  pi.on("input", (event, ctx) => {
+    try {
+      const rawText = event && typeof event.text === "string" ? event.text : null;
+      if (rawText === null) return undefined;
+      const { text, markers } = splitMarkedBlock(rawText);
+      if (markers.length === 0) return undefined;
+
+      const states = replayGateLog(gateLogPath);
+      const alreadySeenOrInFlight = markers.some((m) => {
+        const s = states.get(seatMarkerKey(m));
+        return s === "intent" || s === "seen";
+      });
+      if (alreadySeenOrInFlight) {
+        return { action: "handled" };
+      }
+
+      const info = extractSessionInfo(ctx);
+      const sessionFile = info.sessionFile || state.sessionFile || null;
+      let sessionOffset = 0;
+      if (sessionFile) {
+        try { sessionOffset = fs.statSync(sessionFile).size; } catch { sessionOffset = 0; }
+      }
+      const textSha = gateTextSha(text);
+      const recorded = appendGateRecord(gateLogPath, {
+        op: "intent",
+        at: new Date().toISOString(),
+        markers,
+        textSha,
+        sessionFile,
+        sessionOffset,
+      });
+      if (!recorded) return { action: "handled" };
+      inFlightIntents.push({ markers, textSha });
+      return { action: "transform", text };
+    } catch {
+      return undefined;
+    }
+  });
+
+  pi.on("message_start", (event) => {
+    try {
+      if (event && event.message && event.message.role === "user") {
+        settleUserMessage(event.message, "tui_message_start");
+      }
+    } catch { /* ignore */ }
+  });
+
   pi.on("agent_start", (_event, ctx) => {
     try {
       turnHadError = false;
@@ -145,6 +292,10 @@ export default function openrigTuiBridge(pi) {
   });
   pi.on("message_end", (event) => {
     try {
+      if (event && event.message && event.message.role === "user") {
+        settleUserMessage(event.message, "tui_message_end");
+        return;
+      }
       const verdict = classifyAssistantMessage(event && event.message);
       if (verdict.kind === "error") {
         turnHadError = true;
