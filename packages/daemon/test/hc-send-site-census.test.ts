@@ -135,8 +135,14 @@ describe("every daemon send into SessionTransport is classified", () => {
   it("startup persists the enforcer's stages and binds a watchdog fire to its occupant", () => {
     const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
     expect(startup).toContain("stageStore: new SqliteCompactionStageStore(db)");
-    // A watchdog fire is bound to its occupant, so the generation gate can hold at attempt time, later than fire (design-delivery-s4 N5).
-    expect(startup).toMatch(/actorSession: "watchdog@system"[^\n]*occupantGeneration: sessionRecords\.currentGenerationOfSessionName\(targetSession\)/);
+    // A watchdog fire is bound to its occupant before sending, so the generation gate can hold at attempt time (design-delivery-s4 N5).
+    const engine = startup.indexOf("const watchdogPolicyEngine = new WatchdogPolicyEngine({");
+    const nextPort = startup.indexOf("resolveTargetGeneration:", engine);
+    expect(engine).toBeGreaterThanOrEqual(0);
+    expect(nextPort).toBeGreaterThan(engine);
+    const delivery = startup.slice(engine, nextPort);
+    expect(delivery.match(/deliver: async \(\{ targetSession, message, continuityAction \}, source\)/g)).toHaveLength(1);
+    expect(delivery).toMatch(/deliver: async \(\{ targetSession, message, continuityAction \}, source\) => \{[\s\S]*?const occupantGeneration = sessionRecords\.currentGenerationOfSessionName\(targetSession\);\s*stage = "in-send";\s*const result = await sessionTransport\.send\(targetSession, payload,\s*\{ deliveryId, actorSession: "watchdog@system", auditPointer: source\.jobId, freezeBody: true, occupantGeneration \}\);/);
   });
 
   it("post-restart commits to the pump itself on a gated seat, and the two consumers' checks are registered before the pump starts (S4b, S4c)", () => {
