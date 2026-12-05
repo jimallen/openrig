@@ -38,7 +38,6 @@ const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/rigspec-instantiator.ts::addMemberToPod::materializeValidatedSpec": ["GATED", 1],
   "domain/rigspec-instantiator.ts::materializeValidatedSpec::materializeTopology": ["GUARDED", 1],
   "adapters/sqlite-rig-materialization-store.ts::materializeTopology::addNode": ["SHARED", 1],
-  "domain/rigspec-instantiator.ts::createMemberNode::addNode": ["SHARED", 1],
   "domain/rigspec-instantiator.ts::materialize::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materialize::admitNewSeats": ["GUARDED", 1],
