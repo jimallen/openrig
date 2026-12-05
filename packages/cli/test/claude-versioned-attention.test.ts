@@ -18,7 +18,7 @@ import { Hono } from "hono";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
-import { RigRepository } from "../../daemon/src/domain/rig-repository.js";
+import { composeRigRepository } from "../../daemon/src/adapters/compose-rig-repository.js";
 import { SessionRegistry } from "../../daemon/src/domain/session-registry.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { SqliteSnapshotRepository } from "../../daemon/src/adapters/sqlite-snapshot-repository.js";
@@ -44,7 +44,6 @@ import { sessionName as mintSessionName } from "../../daemon/src/domain/session-
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
 import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
-import { SqliteRigRepositoryRecords } from "../../daemon/src/adapters/sqlite-rig-repository-records.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -53,7 +52,7 @@ afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "login required"])("#273 full restore clear-attention composition: %s", async mode => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
@@ -89,7 +88,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
-    const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
+    const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,

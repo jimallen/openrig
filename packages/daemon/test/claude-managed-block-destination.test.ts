@@ -367,7 +367,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: s2.rigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
+      db: db2, composedRigRepo: s2.composedRigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
       snapshotCapture: new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,

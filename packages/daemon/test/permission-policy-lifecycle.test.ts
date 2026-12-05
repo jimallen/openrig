@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -30,7 +31,6 @@ import { tmpdir } from "node:os";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { createFullTestDb, createTestApp, migrationsForFullTestDb } from "./helpers/test-app.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -60,7 +60,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -155,7 +154,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     db1.close(); // ── restart boundary ──
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -170,7 +169,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
       })),
     });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
+      db: db2, composedRigRepo: composedRigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
@@ -304,7 +303,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     db1.close(); // ── restart; the persisted target path is unreadable on this real fs ──
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -316,7 +315,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
+      db: db2, composedRigRepo: composedRigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
@@ -451,7 +450,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     db1.close();
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -463,7 +462,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
+      db: db2, composedRigRepo: composedRigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
       tmuxAdapter: tmux,
@@ -527,7 +526,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       db1.close();
 
       const db2 = createDb(dbFile);
-      const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+      const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
       const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -547,7 +546,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         return { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as ClaudeAdapterFsOps;
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
+        db: db2, composedRigRepo: composedRigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         listProcesses: async () => [
           { pid: 1234, ppid: 1, command: "claude --resume tok-pod" },
@@ -692,7 +691,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       db1.close();
 
       const db2 = createDb(dbFile);
-      const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+      const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
       const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -704,7 +703,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
         resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
       });
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-        db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
+        db: db2, composedRigRepo: composedRigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
         tmuxAdapter: tmux,

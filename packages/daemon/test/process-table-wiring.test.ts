@@ -68,7 +68,7 @@ const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]>
   ["SeatIdentityReconciler", 1, ["listProcesses"]],
   ["SeatAttentionReconciler", 1, ["listProcesses"]],
   ["SeatLifecycleService", 1, ["listProcesses", "resolveHomeDirByPid"]],
-  ["StartupOrchestrator", 2, ["listProcesses"]],
+  ["StartupOrchestrator", 1, ["listProcesses"]],
   ["SessionTransport", 2, ["listProcesses"]],
   ["ResumeMetadataRefresher", 1, ["listProcesses", "listClaudeProcesses", "resolveHomeDirByPid"]],
   ["CodexThreadIdResolver", 4, ["resolveHomeDirByPid"]],
@@ -77,6 +77,11 @@ const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]>
 ];
 
 describe("every production construction of a process-table reader names its dependency", () => {
+  it("both startup composers carry the process lister", () => {
+    const sites = sitesOf("composeStartupOrchestrator", "call");
+    expect(sites.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
+    for (const site of sites) expect(site.args).toContain("listProcesses");
+  });
   it.each(TABLE_TAKERS)("%s: %i construction(s) in src, each naming its dependency", (name, constructions, deps) => {
     const sites = sitesOf(name, "new");
     expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);

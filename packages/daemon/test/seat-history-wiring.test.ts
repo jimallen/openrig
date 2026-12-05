@@ -19,15 +19,15 @@ it("every production transport and orchestrator construction carries seat histor
     const visit = (node: ts.Node): void => {
       if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression)
         && ((ts.isNewExpression(node) && ["SessionTransport", "StartupOrchestrator"].includes(node.expression.text))
-          || (ts.isCallExpression(node) && node.expression.text === "composeRestoreOrchestrator"))) {
+          || (ts.isCallExpression(node) && ["composeRestoreOrchestrator", "composeStartupOrchestrator"].includes(node.expression.text)))) {
         const name = node.expression.text;
         sites.push(`${rel}:${name}`);
-        const opts = node.arguments?.[0];
+        const opts = node.arguments?.[name === "composeStartupOrchestrator" ? 1 : 0];
         if (!opts || !ts.isObjectLiteralExpression(opts)) { failures.push(`${rel}:${name}: no literal options`); }
         else {
           const properties = opts.properties.filter((p) => p.name?.getText(source) === "seatHistory");
           const property = properties[0];
-          const expected = rel === "startup.ts" ? "seatHistory" : rel === "domain/startup-orchestrator.ts" ? "deps.seatHistory" : rel === "adapters/sqlite-restore-composition.ts" ? "deps.seatHistory" : "<unreviewed>";
+          const expected = rel === "startup.ts" ? "seatHistory" : ["domain/startup-orchestrator.ts", "adapters/sqlite-restore-composition.ts", "adapters/sqlite-lifecycle-a-composition.ts"].includes(rel) ? "deps.seatHistory" : "<unreviewed>";
           const value = property && ts.isShorthandPropertyAssignment(property) ? property.name.text
             : property && ts.isPropertyAssignment(property) ? property.initializer.getText(source) : "<missing>";
           if (properties.length !== 1 || value !== expected) failures.push(`${rel}:${name}: ${value}, expected one ${expected}`);
@@ -40,11 +40,12 @@ it("every production transport and orchestrator construction carries seat histor
     visit(source);
   }
   expect(sites.sort()).toEqual([
-    "adapters/sqlite-restore-composition.ts:StartupOrchestrator",
+    "adapters/sqlite-lifecycle-a-composition.ts:StartupOrchestrator",
+    "adapters/sqlite-restore-composition.ts:composeStartupOrchestrator",
     "domain/startup-orchestrator.ts:SessionTransport",
     "startup.ts:SessionTransport",
-    "startup.ts:StartupOrchestrator",
     "startup.ts:composeRestoreOrchestrator",
+    "startup.ts:composeStartupOrchestrator",
   ]);
   expect(failures).toEqual([]);
   const startupPath = path.join(ROOT, "startup.ts");

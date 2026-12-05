@@ -213,12 +213,14 @@ describe("persistence and the fresh launch env", () => {
     });
 
     // The production launcher gets its reader only from startup.ts; without it nothing is read and no seat is warned.
-    // Instrument: a text scan of the one `new NodeLauncher({` in packages/daemon/src/startup.ts (as the OF-183 census does).
+    // Instrument: the startup composition and its one NodeLauncher construction.
     it("the daemon's node launcher is wired with a Claude-home reader", () => {
       const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
-      const constructions = startup.match(/new NodeLauncher\(\{[\s\S]*?\n  \}\);/g) ?? [];
+      const constructions = startup.match(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?\n  \}\);/g) ?? [];
       expect(constructions).toHaveLength(1);
       expect(constructions[0]).toMatch(/\n    claudeHomeRead: \{ exists: /);
+      const composer = fs.readFileSync(path.resolve(import.meta.dirname, "../src/adapters/sqlite-lifecycle-a-composition.ts"), "utf-8");
+      expect(composer).toMatch(/new NodeLauncher\(\{[^\n]*claudeHomeRead: deps\.claudeHomeRead/);
     });
 
     // workspaces-o9o.10 review: a handover's successor is launched by SuccessorSessionLauncher, built inside

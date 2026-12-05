@@ -101,6 +101,15 @@ const TAKERS: Array<[name: string, constructions: number, how: { prop: string } 
 ];
 
 describe("every production construction of a workspace-repository reader hands it a real repository", () => {
+  it("startup supplies the real repository to the node launcher composition", () => {
+    const sites = sitesOf("composeNodeLauncher", "call");
+    expect(sites.map((site) => site.rel)).toEqual(["startup.ts"]);
+    const options = optionsAt(sites[0]!, 1);
+    expect(options).not.toBeNull();
+    const value = propertyValue(options!, "workspaceRepository");
+    expect(value).not.toBeNull();
+    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+  });
   it("startup supplies the real repository to the bootstrap composition", () => {
     const sites = sitesOf("composeBootstrapOrchestrator", "call");
     expect(sites).toHaveLength(1);

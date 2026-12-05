@@ -101,11 +101,13 @@ describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
   });
 
   it("the StartupOrchestrator its adapter builds receives the bundle and the injectable sleep", () => {
-    const at = restore.indexOf("new StartupOrchestrator(");
-    expect(at, "the inline construction is in the file").toBeGreaterThan(-1);
+    const at = restore.indexOf("composeStartupOrchestrator(");
+    expect(at, "the composition is in the file").toBeGreaterThan(-1);
     const call = restore.slice(at, restore.indexOf("});", at));
     expect(call).toContain("outboxPorts: deps.outboxPorts");
     expect(call).toMatch(/deps\.startupSleep \? \{ sleep: deps\.startupSleep \} : \{\}/);
+    const composer = codeOf("adapters/sqlite-lifecycle-a-composition.ts");
+    expect(composer).toMatch(/new StartupOrchestrator\(\{[^\n]*outboxPorts: deps\.outboxPorts, sleep: deps\.sleep/);
   });
 
   it("the pin reader finds the construction and not a comment (negative control)", () => {

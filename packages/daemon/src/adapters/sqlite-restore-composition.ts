@@ -1,3 +1,5 @@
+import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import { composeStartupOrchestrator } from "./sqlite-lifecycle-a-composition.js";
 import nodeFs from "node:fs";
 import type Database from "better-sqlite3";
 import { guardedReadOpsFrom } from "../domain/credential-file.js";
@@ -12,8 +14,9 @@ import { SqliteSeatStartupRecords } from "./sqlite-seat-startup-records.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 
 type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext";
-export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts> {
+export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo"> {
   db: Database.Database;
+  composedRigRepo: ComposedRigRepository;
   seatHistory: SeatHistory;
   seatInventoryFacts: import("../domain/seat/seat-inventory-facts.js").SeatInventoryFacts;
   personaLaunchWriter?: import("../domain/persona-release-drift.js").PersonaLaunchWriter;
@@ -33,9 +36,10 @@ export interface ComposedRestore {
 /** Bind restore's aggregate ports and its startup/pane adapters to one checked connection. */
 export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): ComposedRestore {
   const { db } = deps;
+  const rigRepo = deps.composedRigRepo.repository;
   if (!deps.seatEffortReads.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
   if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
-  if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
+  if (!rigRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
   if (db !== deps.eventBus.db) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
@@ -48,7 +52,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   const orchestrator = new RestoreOrchestrator({
     seatEffortReads: deps.seatEffortReads, notifyHeldSeats: deps.notifyHeldSeats, workspaceRepository: deps.workspaceRepository,
     launchObservations: deps.launchObservations, nativePermissions: deps.nativePermissions, continuityStates: deps.continuityStates,
-    startupStore: deps.startupStore, rigRepo: deps.rigRepo, sessionRecords: deps.sessionRecords, seatWriter: deps.seatWriter,
+    startupStore: deps.startupStore, rigRepo: rigRepo, sessionRecords: deps.sessionRecords, seatWriter: deps.seatWriter,
     eventBus: deps.eventBus, snapshotRepo: deps.snapshotRepo, snapshotCapture: deps.snapshotCapture, checkpointStore: deps.checkpointStore,
     nodeLauncher: deps.nodeLauncher, tmuxAdapter: deps.tmuxAdapter, claudeResume: deps.claudeResume, codexResume: deps.codexResume,
     piResume: deps.piResume, seatLeases: deps.seatLeases, transcriptStore: deps.transcriptStore,
@@ -56,10 +60,9 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     piIdentityReader: deps.piIdentityReader, seatHomeAgentsPath: deps.seatHomeAgentsPath, seatHomeFs: deps.seatHomeFs,
     host: deps.host,
     startupLaunch: { start: async (input) => {
-      const { StartupOrchestrator } = await import("../domain/startup-orchestrator.js");
-      const startup = new StartupOrchestrator({ launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
+      const startup = composeStartupOrchestrator(deps.composedRigRepo, { launchObservations: deps.launchObservations, seatInventoryFacts: deps.seatInventoryFacts,
         seatWriter: deps.seatWriter, guardedRead: guardedReadOpsFrom(nodeFs), readinessSettings: deps.settings, db,
-        nativePermissions: deps.nativePermissions, rigRepo: deps.rigRepo, sessionRecords: deps.sessionRecords, eventBus: deps.eventBus,
+        nativePermissions: deps.nativePermissions, sessionRecords: deps.sessionRecords, eventBus: deps.eventBus,
         tmuxAdapter: deps.tmuxAdapter, host: deps.host, launchLines: deps.launchLines,
         personaLaunchWriter: deps.personaLaunchWriter, personaDeliveryEvidence: deps.personaDeliveryEvidence,
         outboxPorts: deps.outboxPorts, ...(deps.startupSleep ? { sleep: deps.startupSleep } : {}),

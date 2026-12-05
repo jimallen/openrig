@@ -1,3 +1,5 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -54,7 +56,6 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { processStart } from "./helpers/process-start-stamp.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -135,6 +136,7 @@ describe("StartupOrchestrator", () => {
   let db: Database.Database;
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let tmux: TmuxAdapter;
 
@@ -142,7 +144,8 @@ describe("StartupOrchestrator", () => {
     db = createFullTestDb();
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigRepo = composedRigRepo.repository;
     tmux = mockTmux();
   });
 
@@ -151,7 +154,7 @@ describe("StartupOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = createFullTestDb();
     try {
-      expect(() => new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      expect(() => composeStartupOrchestrator(composeRigRepository(db), { launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
         db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
@@ -163,7 +166,7 @@ describe("StartupOrchestrator", () => {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
       : (opts ?? {});
-    return new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    return composeStartupOrchestrator(composedRigRepo, { launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
@@ -188,6 +191,16 @@ describe("StartupOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
+
+  it("startup reads the repository paired with the checked connection", async () => {
+    const seed = seedSession();
+    const other = composeRigRepository(db);
+    const pairedRead = vi.spyOn(rigRepo, "getRigNonInterruptive");
+    const otherRead = vi.spyOn(other.repository, "getRigNonInterruptive");
+    await createOrchestrator().startNode(makeInput(seed));
+    expect(pairedRead).toHaveBeenCalledWith(seed.rigId);
+    expect(otherRead).not.toHaveBeenCalled();
+  });
 
   it("its real transport carries the records lookup on the start connection", () => {
     const orch = createOrchestrator();

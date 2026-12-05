@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -321,7 +322,7 @@ describe("Hono server (production app)", () => {
     const db2 = createFullTestDb();
 
     // Build a self-consistent orchestrator on db2
-    const r2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
+    const composedR2 = composeRigRepository(db2), r2 = composedR2.repository;
     const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
@@ -330,7 +331,7 @@ describe("Hono server (production app)", () => {
     const tmux2 = mockTmuxAdapter();
     const nl2 = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, tmuxAdapter: tmux2 });
     const otherComposedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, rigRepo: r2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2,
+      db: db2, composedRigRepo: composedR2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,
       claudeResume: new ClaudeResumeAdapter(tmux2), codexResume: new CodexResumeAdapter(tmux2),

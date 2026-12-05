@@ -312,13 +312,8 @@ export class StartupOrchestrator {
   private startupTextWaitMs: number;
 
   constructor(deps: StartupOrchestratorDeps) {
-    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
-    if (!deps.nativePermissions.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: rigRepo must share the same db handle");
     this.db = deps.db;
     this.nativePermissions = deps.nativePermissions;
     this.rigRepo = deps.rigRepo;

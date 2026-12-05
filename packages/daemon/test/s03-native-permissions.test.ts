@@ -247,22 +247,26 @@ describe("the native permission store is handed in on the handle the domain used
 
   it("startup.ts composes both orchestrators with a store on the daemon db", () => {
     const startup = src("startup.ts");
-    const built = constructions(startup, "StartupOrchestrator");
-    expect(built).toHaveLength(1);
-    expect(built[0]).toContain(STORE_ON_DB);
     const source = ts.createSourceFile("startup.ts", startup, ts.ScriptTarget.Latest, true);
     const restores: ts.CallExpression[] = [];
+    const startups: ts.CallExpression[] = [];
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") restores.push(node);
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeStartupOrchestrator") startups.push(node);
       ts.forEachChild(node, visit);
     };
     visit(source);
     expect(restores, "exactly one restore composition is built").toHaveLength(1);
     expect(restores[0]!.getText(source)).toContain(STORE_ON_DB);
+    expect(startups).toHaveLength(1);
+    expect(startups[0]!.getText(source)).toContain(STORE_ON_DB);
   });
 
   it("a restore hands its own store to the StartupOrchestrator it builds", () => {
-    const built = constructions(src("adapters/sqlite-restore-composition.ts"), "StartupOrchestrator");
+    const restore = src("adapters/sqlite-restore-composition.ts");
+    expect(restore.match(/composeStartupOrchestrator\(deps\.composedRigRepo,/g)).toHaveLength(1);
+    expect(restore).toMatch(/composeStartupOrchestrator\(deps\.composedRigRepo,\s*\{[^}]*nativePermissions: deps\.nativePermissions/s);
+    const built = constructions(src("adapters/sqlite-lifecycle-a-composition.ts"), "StartupOrchestrator");
     expect(built).toHaveLength(1);
     expect(built[0]).toContain("nativePermissions: deps.nativePermissions");
   });

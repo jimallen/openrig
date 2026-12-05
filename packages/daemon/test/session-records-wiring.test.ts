@@ -382,10 +382,17 @@ describe("every production construction of an ownership reader hands it the sess
       expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe(site.rel === "startup.ts" ? "seatInventoryFacts" : "deps.seatInventoryFacts");
     }
     const orchestrators = constructionsOf("StartupOrchestrator");
-    expect(orchestrators.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
+    expect(orchestrators.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-lifecycle-a-composition.ts"]);
     for (const site of orchestrators) {
       const opts = optionsOf(site);
-      expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe(site.rel === "startup.ts" ? "seatInventoryFacts" : "deps.seatInventoryFacts");
+      expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe("deps.seatInventoryFacts");
+    }
+    const startupComposers = callsOf("composeStartupOrchestrator");
+    expect(startupComposers.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
+    for (const site of startupComposers) {
+      const opts = site.node.arguments?.[1];
+      expect(opts && ts.isObjectLiteralExpression(opts) && propertyValue(opts, "seatInventoryFacts")?.getText(site.source))
+        .toBe(site.rel === "startup.ts" ? "seatInventoryFacts" : "deps.seatInventoryFacts");
     }
     const restores = constructionsOf("RestoreOrchestrator");
     expect(restores.map((site) => site.rel)).toEqual(["adapters/sqlite-restore-composition.ts"]);

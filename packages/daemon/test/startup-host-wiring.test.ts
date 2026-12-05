@@ -37,7 +37,7 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["bootKernelIfNeeded", 1],
   ["seatRestartEnv", 1],
   ["startupCodexConfigWritePolicy", 1],
-  ["NodeLauncher", 1],
+  ["composeNodeLauncher", 1],
   ["ClaudeCompactionEnforcer", 1],
   ["ResumeMetadataRefresher", 1],
   ["CodexThreadIdResolver", 2],

@@ -1,3 +1,5 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -190,7 +192,7 @@ describe("BootstrapOrchestrator", () => {
     };
   }
 
-  function buildOrchestrator(opts?: { exec?: ExecFn; instantiator?: unknown; podInstantiator?: unknown; host?: HostEnvironment }) {
+  function buildOrchestrator(opts?: { exec?: ExecFn; instantiator?: unknown; podInstantiator?: unknown; host?: HostEnvironment; composedRigRepo?: ReturnType<typeof composeRigRepository> }) {
     const exec = opts?.exec ?? createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
@@ -215,7 +217,7 @@ describe("BootstrapOrchestrator", () => {
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const instantiator = opts?.instantiator ?? createMockInstantiator(db);
 
-    return new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
+    return composeBootstrapOrchestrator({ composedRigRepo: opts?.composedRigRepo ?? composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo,
       runtimeVerifier,
@@ -401,6 +403,18 @@ describe("BootstrapOrchestrator", () => {
         expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail, mode).toMatchObject({ code: "project_rig_foreign" });
       }
       expect(instantiate).not.toHaveBeenCalled();
+    });
+
+    it("project rig lookup uses the repository paired with the checked connection", async () => {
+      const pair = composeRigRepository(db), other = composeRigRepository(db);
+      const pairedRead = vi.spyOn(pair.repository, "findUnarchivedRigsByName");
+      const otherRead = vi.spyOn(other.repository, "findUnarchivedRigsByName");
+      const project = path.join(tmpDir, "paired-project");
+      fs.mkdirSync(project);
+      const orch = buildOrchestrator({ composedRigRepo: pair, podInstantiator: { db, instantiate: vi.fn() } });
+      await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
+      expect(pairedRead).toHaveBeenCalled();
+      expect(otherRead).not.toHaveBeenCalled();
     });
 
     it("asks about a stopped rig whose seats work in this project's .workspaces", async () => {
@@ -933,7 +947,7 @@ edges: []
     migrate(db2, ALL_MIGRATIONS);
 
     expect(() => {
-      new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      composeBootstrapOrchestrator({ composedRigRepo: composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
         bootstrapRepo: new BootstrapRepository(db2), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, verifications: new SqliteRuntimeVerifications(db), hcHello }),

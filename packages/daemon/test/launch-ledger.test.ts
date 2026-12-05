@@ -134,7 +134,8 @@ describe("wiring: one LaunchGenerations instance", () => {
     const startup = src("../src/startup.ts");
     expect(startup.match(/new LaunchGenerations\(/g)).toHaveLength(1);
     expect(startup.match(/new InMemoryLaunchLedger\(/g)).toHaveLength(1);
-    expect(startup).toMatch(/new NodeLauncher\(\{ seatWriter, workspaceRepository, launchGenerations,/);
+    expect(startup).toMatch(/composeNodeLauncher\(composedRigRepo, \{ seatWriter, workspaceRepository, launchGenerations,/);
+    expect(src("../src/adapters/sqlite-lifecycle-a-composition.ts")).toMatch(/new NodeLauncher\(\{[^\n]*launchGenerations: deps\.launchGenerations/);
     expect(startup).toMatch(/sessionRecords,\n\s+launchGenerations,/);
   });
   it("server.ts puts it on the request context, the seat route builds its handover service from it, and the hook route reads the ledger from it", () => {

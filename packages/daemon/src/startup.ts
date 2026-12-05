@@ -89,7 +89,7 @@ import { isHumanSeatSessionRef, parseSessionName, sessionName, type SessionName 
 import { resolveExternal } from "./domain/gateway/external-admission.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
-import { NodeLauncher } from "./domain/node-launcher.js";
+import { composeNodeLauncher, composeStartupOrchestrator } from "./adapters/sqlite-lifecycle-a-composition.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { readStoredStartupContext } from "./domain/seat-startup-source.js";
@@ -939,11 +939,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   if (seatCredentialEnforce.routes.size > 0) console.log(`[openrig] seat credential enforced on: ${[...seatCredentialEnforce.routes].join(", ")}`);
   const personaLaunchWriter = new SqlitePersonaLaunchWriter(db);
   const personaDeliveryEvidence = new NodePersonaDeliveryEvidence(deployedAgentsReleaseRoot());
-  const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository, launchGenerations, seatCredentials, personaLaunchWriter,
+  const nodeLauncher = composeNodeLauncher(composedRigRepo, { seatWriter, workspaceRepository, launchGenerations, seatCredentials, personaLaunchWriter,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
     db,
-    rigRepo,
     sessionRegistry, sessionRecords,
     eventBus,
     tmuxAdapter,
@@ -1081,7 +1080,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
-    db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
+    db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
     seatHomeAgentsPath,
@@ -1223,7 +1222,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
   // Pod-aware instantiator (AgentSpec reboot)
   const { reconcileSkillLoadout } = await import("./domain/skill-catalog.js");
-  const { StartupOrchestrator } = await import("./domain/startup-orchestrator.js");
   const { ClaudeCodeAdapter } = await import("./adapters/claude-code-adapter.js");
   // P20 — the projection manifest: record-at-apply so the projector can later
   // discriminate a stale re-projection (safe overwrite) from an operator edit (protect).
@@ -1246,7 +1244,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { CodexRuntimeAdapter } = await import("./adapters/codex-runtime-adapter.js");
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
+  const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1496,7 +1494,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: resolverFsOps,
     bundleSourceResolver, podInstantiator, podBundleSourceResolver, bundleIo,
-    serviceOrchestrator, rigRepo,
+    serviceOrchestrator, composedRigRepo,
     // A bundle's packs land in context.root before its seats launch; rescan
     // so the live library serves them on the first turn.
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, {

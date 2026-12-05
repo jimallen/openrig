@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
@@ -16,7 +17,7 @@ function common(db: Database.Database) {
   type Rig = Parameters<typeof composeRigInstantiator>[0];
   type Pod = Parameters<typeof composePodRigInstantiator>[0];
   type Bootstrap = Parameters<typeof composeBootstrapOrchestrator>[0];
-  return { db, rigRepo: stubOf<Rig["rigRepo"]>({ sharesConnectionWith: same }), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ db }),
+  return { db, composedRigRepo: composeRigRepository(db), rigRepo: stubOf<Rig["rigRepo"]>({ sharesConnectionWith: same }), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ db }),
     eventBus: stubOf<Rig["eventBus"]>({ db }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ db }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),

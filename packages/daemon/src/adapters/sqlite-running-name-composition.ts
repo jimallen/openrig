@@ -1,3 +1,4 @@
+import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
@@ -39,6 +40,12 @@ export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeo
   return new PodRigInstantiator({ ...deps, host: deps.host, fsOps: deps.fsOps, catalogGitReads: deps.catalogGitReads, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
 }
 
-export function composeBootstrapOrchestrator(deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts">): BootstrapOrchestrator {
-  return new BootstrapOrchestrator({ ...deps, host: deps.host, workspaceRepository: deps.workspaceRepository, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+export function composeBootstrapOrchestrator(deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo"> & { composedRigRepo: ComposedRigRepository }): BootstrapOrchestrator {
+  if (deps.bootstrapRepo.db !== deps.db) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
+  if (!deps.runtimeVerifier.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
+  if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
+  if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
+  const { composedRigRepo, ...domainDeps } = deps;
+  return new BootstrapOrchestrator({ ...domainDeps, rigRepo: composedRigRepo.repository, host: deps.host, workspaceRepository: deps.workspaceRepository, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
 }

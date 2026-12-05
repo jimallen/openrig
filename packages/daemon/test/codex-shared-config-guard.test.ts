@@ -540,7 +540,9 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     const startup = fs.readFileSync(path.join(srcRoot, "startup.ts"), "utf-8");
     expect(startup).toMatch(/const codexConfigWritePolicy = startupCodexConfigWritePolicy\(import\.meta\.dirname, OPENRIG_HOME, hostEnvironment\);/);
     expect(startup).toMatch(/new CodexRuntimeAdapter\(\{[^\n]*configWritePolicy: codexConfigWritePolicy/);
-    expect(startup).toMatch(/new NodeLauncher\(\{[\s\S]*?codexConfigWritePolicy,\n  \}\);/);
+    expect(startup).toMatch(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?codexConfigWritePolicy,\n  \}\);/);
+    const composer = fs.readFileSync(path.join(srcRoot, "adapters/sqlite-lifecycle-a-composition.ts"), "utf-8");
+    expect(composer).toMatch(/new NodeLauncher\(\{[^\n]*codexConfigWritePolicy: deps\.codexConfigWritePolicy/);
     expect(startup).toMatch(/const deps: AppDeps = \{[\s\S]*?codexConfigWritePolicy,/);
   });
 });

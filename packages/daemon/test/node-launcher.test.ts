@@ -1,3 +1,5 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
@@ -41,7 +43,6 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -68,6 +69,7 @@ function mockTmuxAdapter(overrides?: {
 
 describe("NodeLauncher", () => {
   let db: Database.Database;
+  let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
@@ -90,7 +92,7 @@ describe("NodeLauncher", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
@@ -109,9 +111,8 @@ describe("NodeLauncher", () => {
     seatCredentials?: SeatCredentials,
     personaLaunchWriter?: SqlitePersonaLaunchWriter,
   ) {
-    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
+    return composeNodeLauncher(composedRigRepo, { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
       db,
-      rigRepo,
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,
       tmuxAdapter: tmux ?? mockTmuxAdapter(),
@@ -149,6 +150,16 @@ describe("NodeLauncher", () => {
     expect(launched.ok).toBe(true);
     expect(begin).toHaveBeenCalledOnce();
     expect(db.prepare("SELECT launch_nonce FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ launch_nonce: null });
+  });
+
+  it("launch lookup uses the repository paired with the checked connection", async () => {
+    const other = composeRigRepository(db);
+    const pairedRead = vi.spyOn(rigRepo, "getRig");
+    const otherRead = vi.spyOn(other.repository, "getRig");
+    const result = await createLauncher().launchNode(mintRigId("absent-paired-rig"), mintLogicalId("seat"));
+    expect(result).toMatchObject({ ok: false, code: "node_not_found" });
+    expect(pairedRead).toHaveBeenCalledWith(mintRigId("absent-paired-rig"));
+    expect(otherRead).not.toHaveBeenCalled();
   });
 
   it("refuses a persona writer on another database before launching", () => {
@@ -806,13 +817,12 @@ describe("NodeLauncher", () => {
   it("constructor throws if services use mismatched db handles", () => {
     const otherDb = createDb();
     migrate(otherDb, [coreSchema, bindingsSessionsSchema, eventsSchema]);
-    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
+    const otherRepo = composeRigRepository(otherDb);
 
     expect(
       () =>
-        new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+        composeNodeLauncher(otherRepo, { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
           db,
-          rigRepo: otherRepo, // different handle
           sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
           eventBus,
           tmuxAdapter: mockTmuxAdapter(),
@@ -1265,7 +1275,7 @@ describe("NodeLauncher", () => {
 
       db.close();
       db = setupDb();
-      rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
       sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const noCwd = seatWithCwd(undefined);

@@ -135,15 +135,9 @@ export class NodeLauncher {
   private readonly seatWriter: SeatWriter;
 
   constructor(deps: NodeLauncherDeps) {
-    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.host = deps.host;
-    // Hard runtime invariant: all domain services must share the same db handle.
-    // Without this, db.transaction() in launchNode cannot span all writes atomically.
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
-      throw new Error("NodeLauncher: rigRepo must share the same db handle");
-    }
     if (deps.db !== deps.sessionRegistry.db) {
       throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
     }

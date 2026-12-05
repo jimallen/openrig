@@ -1,3 +1,5 @@
+import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
@@ -375,10 +377,10 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
   // workspaces-yn3o.1: these guards compared a handle with rigRepo.db; they ask the repository now, and each has its row.
-  { site: "domain/node-launcher.ts", text: "NodeLauncher: rigRepo must share the same db handle",
-    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), rigRepo: on(other).rigRepo })) },
-  { site: "domain/node-launcher.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
-    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: rigRepo must share the same db handle",
+    act: (db, other) => composeNodeLauncher(on(other).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment() })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
+    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
     act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ db, personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
@@ -425,25 +427,26 @@ const ROWS: Row[] = [
       snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ db }),
     }))).orchestrator },
-  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
-    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), rigRepo: on(other).rigRepo })) },
-  { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: runtimeVerifier must share the same db handle",
-    act: (db, other) => new BootstrapOrchestrator(partial<BootstrapDeps>({ db,
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(other).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db) })) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: runtimeVerifier must share the same db handle",
+    act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
-      runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
-  { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: packageInstallService must share the same db handle",
-    act: (db, other) => new BootstrapOrchestrator(partial<BootstrapDeps>({ db,
+      runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === other }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: packageInstallService must share the same db handle",
+    act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
-  { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: rigRepo must share the same db handle",
-    act: (db, other) => new BootstrapOrchestrator(partial<BootstrapDeps>({ db,
+  { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: rigRepo must share the same db handle",
+    act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      rigRepo: on(other).rigRepo })) },
-  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
-    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
-  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: personaLaunchWriter must share the same db handle",
-    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+      composedRigRepo: on(other).composedRigRepo })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: personaLaunchWriter must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
     act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), nativePermissions: on(other).nativePermissions }) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatSwitchClientService: nativePermissions must share the same db handle",
@@ -461,16 +464,16 @@ const ROWS: Row[] = [
     act: (db, other) => composeSeatHandoverPlanner(on(db).composedRigRepo, { ...on(db), launchObservations: on(other).launchObservations }) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: launchObservations must share the same db handle",
     act: (db, other) => composeSeatHandoverService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), launchObservations: on(other).launchObservations, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
-  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
-    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   ...(["composedRigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-lifecycle-ports.ts", text: `SeatLifecycleService: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => sqliteSeatLifecycleStore(db, { ...on(db), [member]: on(other)[member] }),
   })),
 
   // ---- rig records, teardown, snapshot and restore ----
-  ...(["rigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
-    site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
+  ...(["composedRigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
+    site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] }))).orchestrator,
   })),
@@ -958,6 +961,60 @@ function guardsInWritten(text: string) {
   return { vocab, ...guardsInSource(source, "x.ts", vocab) };
 }
 
+describe("lifecycle A edge rejects foreign direct database handles", () => {
+  it("refuses the startup event bus on another connection", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), eventBus: on(foreign).eventBus,
+    }))).toThrow("StartupOrchestrator: eventBus must share the same db handle");
+  });
+
+  it("refuses the bootstrap repository on another connection", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db: foreign }),
+      runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    }))).toThrow("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
+  });
+
+  it("refuses the bootstrap install executor on another connection", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
+      runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db: foreign }),
+      packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    }))).toThrow("BootstrapOrchestrator: installExecutor must share the same db handle");
+  });
+});
+
+describe("lifecycle A reports the first foreign collaborator", () => {
+  it("reports node launcher persona before a foreign rig repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeNodeLauncher(on(foreign).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
+      ...on(db), host: fixedHostEnvironment(),
+      personaLaunchWriter: new SqlitePersonaLaunchWriter(foreign),
+    }))).toThrow("NodeLauncher: personaLaunchWriter must share the same db handle");
+  });
+
+  it("reports startup native permissions before a foreign rig repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(foreign).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), nativePermissions: on(foreign).nativePermissions,
+    }))).toThrow("StartupOrchestrator: nativePermissions must share the same db handle");
+  });
+
+  it("reports bootstrap runtime verifier before a foreign rig repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
+      runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
+      composedRigRepo: on(foreign).composedRigRepo,
+    }))).toThrow("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
+  });
+});
+
 describe("a native permission store on another database is refused before it decides a launch (workspaces-pocg.15.4 N1)", () => {
   it("a foreign store holding bypassPermissions for a seat with no selection here is refused at construction", () => {
     const db = database();
@@ -971,7 +1028,7 @@ describe("a native permission store on another database is refused before it dec
     // The case is real: the foreign store would decide bypassPermissions for this seat, and this database holds no selection for it.
     expect(foreignStore.read(seat.id)?.mode).toBe("bypassPermissions");
     expect(on(db).nativePermissions.read(seat.id)).toBeNull();
-    expect(() => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: foreignStore })))
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), nativePermissions: foreignStore })))
       .toThrow("StartupOrchestrator: nativePermissions must share the same db handle");
   });
 });

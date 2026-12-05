@@ -1,3 +1,4 @@
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +11,6 @@ import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -20,7 +20,6 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -58,7 +57,7 @@ function buildPiRestoreOrchestrator(opts: {
   piIdentityReader?: PiSeatIdentityReader;
 }) {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -115,7 +114,7 @@ function buildPiRestoreOrchestrator(opts: {
 
   const orchestrator = composeRestoreOrchestrator({
     db,
-    rigRepo,
+    composedRigRepo,
     sessionRecords,
     eventBus,
     snapshotRepo,
@@ -161,7 +160,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
   it("N1: SeatIdentityReconciler running-seat sweep flags a Pi pane sitting on a bare shell as mismatch", async () => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       const sessionRecords = new SqliteSessionRecords(db);
       const sessionRegistry = new SessionRegistry(db, sessionRecords);
       const rig = rigRepo.createRig("sweep-pi");
