@@ -165,7 +165,7 @@ export class DaemonClient {
       const response = await this.fetchImpl(input, init);
       if (response.status >= 500) {
         const body: unknown = await response.clone().json().catch(() => null);
-        const url = new URL(String(input));
+        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
         this.checkRefusal(init?.method ?? "GET", `${url.pathname}${url.search}`, response.status, body);
       }
       return response;
