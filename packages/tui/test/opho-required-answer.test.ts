@@ -1,8 +1,63 @@
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 import { StartupController } from "../src/startup.js";
+import { isStartupSeat } from "../src/startup-lines.js";
 
 describe("required startup answers", () => {
+  const fullSeat = { logicalId: "operator.agent", nodeId: "n1", runtime: "codex", model: null, revision: "rev1", hasHistory: true,
+    intendedAction: "resume", freshRequired: false, tokenState: "present", observed: { state: "stopped", detail: "Stopped", sessionName: "operator-agent@kernel" } };
+  it.each([
+    ["logicalId", 1], ["nodeId", 1], ["runtime", 1], ["model", false], ["revision", 1], ["hasHistory", "yes"],
+    ["intendedAction", 1], ["freshRequired", "yes"], ["tokenState", 1], ["observed", "stopped"],
+    ["reason", false], ["freshAllowed", "yes"], ["prerequisite", false], ["contextPending", "yes"],
+  ])("rejects an incorrect type for seat field %s", (field, invalid) => {
+    expect(isStartupSeat({ ...fullSeat, [field]: invalid })).toBe(false);
+  });
+  it.each(["state", "detail", "sessionName"])("rejects an incorrect type for observed.%s", field => {
+    expect(isStartupSeat({ ...fullSeat, observed: { ...fullSeat.observed, [field]: 123 } })).toBe(false);
+  });
+  it.each(["logicalId", "nodeId", "runtime", "model", "revision", "hasHistory", "intendedAction", "freshRequired", "tokenState", "observed"] as const)(
+    "rejects an action seat missing required field %s", async missing => {
+      const seat = Object.fromEntries(Object.entries(fullSeat).filter(([key]) => key !== missing));
+      const report = vi.fn();
+      const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [seat] }));
+      } });
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+      await controller.open(); await controller.key("enter");
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
+      expect(controller.state.page).not.toBe("seats");
+    },
+  );
+  it.each(["state", "detail", "sessionName"] as const)("rejects an action seat missing observed.%s", async missing => {
+    const observed = Object.fromEntries(Object.entries(fullSeat.observed).filter(([key]) => key !== missing));
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [{ ...fullSeat, observed }] }));
+    } });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    await controller.open(); await controller.key("enter");
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
+    expect(controller.state.page).not.toBe("seats");
+  });
+  it("advances an action with a complete seat", async () => {
+    const report = vi.fn();
+    const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [{ ...fullSeat, runtime: null }] }));
+    } });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    await controller.open(); await controller.key("enter");
+    expect(report).not.toHaveBeenCalled();
+    expect(controller.state.page).toBe("seats");
+  });
+  it("accepts a complete seat with an unspecified runtime", () => {
+    expect(isStartupSeat({ ...fullSeat, runtime: null })).toBe(true);
+  });
   it.each([
     { rigName: "kernel", seats: [] },
     { rigId: "r1", seats: [] },

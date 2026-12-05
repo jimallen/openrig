@@ -6,14 +6,54 @@ import { plainWords } from "./words.js";
 // workspaces-egy6.3: the Start screen's state shape and its words. Pure: render.ts reads this module, never startup.ts (the controller: the daemon
 // client, the crash-cart probe, the local reader's process).
 
+export interface StartupObserved { state: string; detail: string; sessionName: string }
 export interface StartupSeat {
-  logicalId: string; nodeId: string; runtime: string; model: string | null;
+  logicalId: string; nodeId: string; runtime: string | null; model: string | null;
   revision: string; hasHistory: boolean; intendedAction: string; reason?: string;
   freshRequired: boolean; tokenState: string;
   freshAllowed?: boolean; prerequisite?: string; contextPending?: boolean;
-  observed: { state: string; detail: string; sessionName: string };
+  observed: StartupObserved;
 }
 export interface StartupRig { rigId: string; rigName: string; seats: StartupSeat[] }
+export interface StartupPrerequisites { codex: string; claudeCode: string }
+
+type FieldRules<T> = { [K in keyof T]-?: {
+  required: undefined extends T[K] ? false : true;
+  valid: (value: unknown) => value is Exclude<T[K], undefined>;
+} };
+const stringField = (value: unknown): value is string => typeof value === "string";
+const booleanField = (value: unknown): value is boolean => typeof value === "boolean";
+const nullableStringField = (value: unknown): value is string | null => value === null || typeof value === "string";
+function matchesFields<T>(value: unknown, rules: FieldRules<T>): value is T {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  for (const [key, rule] of Object.entries<{ required: boolean; valid: (value: unknown) => boolean }>(rules)) {
+    if (!Object.hasOwn(record, key)) { if (rule.required) return false; continue; }
+    if (!rule.valid(record[key])) return false;
+  }
+  return true;
+}
+const observedRules = {
+  state: { required: true, valid: stringField }, detail: { required: true, valid: stringField }, sessionName: { required: true, valid: stringField },
+} satisfies FieldRules<StartupObserved>;
+export function isStartupObserved(value: unknown): value is StartupObserved { return matchesFields<StartupObserved>(value, observedRules); }
+const seatRules = {
+  logicalId: { required: true, valid: stringField }, nodeId: { required: true, valid: stringField }, runtime: { required: true, valid: nullableStringField },
+  model: { required: true, valid: nullableStringField }, revision: { required: true, valid: stringField }, hasHistory: { required: true, valid: booleanField },
+  intendedAction: { required: true, valid: stringField }, reason: { required: false, valid: stringField }, freshRequired: { required: true, valid: booleanField },
+  tokenState: { required: true, valid: stringField }, freshAllowed: { required: false, valid: booleanField }, prerequisite: { required: false, valid: stringField },
+  contextPending: { required: false, valid: booleanField }, observed: { required: true, valid: isStartupObserved },
+} satisfies FieldRules<StartupSeat>;
+export function isStartupSeat(value: unknown): value is StartupSeat { return matchesFields<StartupSeat>(value, seatRules); }
+const seatArray = (value: unknown): value is StartupSeat[] => Array.isArray(value) && value.every(isStartupSeat);
+const rigRules = {
+  rigId: { required: true, valid: stringField }, rigName: { required: true, valid: stringField }, seats: { required: true, valid: seatArray },
+} satisfies FieldRules<StartupRig>;
+export function isStartupRig(value: unknown): value is StartupRig { return matchesFields<StartupRig>(value, rigRules); }
+const prerequisiteRules = {
+  codex: { required: true, valid: stringField }, claudeCode: { required: true, valid: stringField },
+} satisfies FieldRules<StartupPrerequisites>;
+export function isStartupPrerequisites(value: unknown): value is StartupPrerequisites { return matchesFields<StartupPrerequisites>(value, prerequisiteRules); }
 export interface StartupState {
   connection: "probing" | "up" | "down" | "unverified";
   local?: LocalReadingState;
@@ -21,7 +61,7 @@ export interface StartupState {
   target: string; home: string; notice: string; detail: string; expanded: boolean;
   selected: number; scroll: number; rigs: Array<{ id: string; name: string }>;
   rig?: StartupRig; probe?: CrashCartRenderOpts; freshBlocked?: string;
-  prerequisites?: { codex: string; claudeCode: string };
+  prerequisites?: StartupPrerequisites;
   consent?: { rigId: string; seat: StartupSeat };
 }
 

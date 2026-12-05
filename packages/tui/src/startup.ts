@@ -3,6 +3,7 @@ import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit
 import { LocalReadingController } from "./local-reading.js";
 import type { LocalRequest, LocalResult } from "./local-reading-lines.js";
 import type { StartupRig, StartupSeat, StartupState } from "./startup-lines.js";
+import { isStartupPrerequisites, isStartupRig } from "./startup-lines.js";
 import { DaemonUnreachableError } from "./network-words.js";
 import { DaemonRefusalError } from "./refusal.js";
 
@@ -103,11 +104,7 @@ export class StartupController {
   }
   private async readRig(id: string, action = false) {
     const client = action ? this.deps.client.forAction() : this.deps.client;
-    const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`, undefined, value => {
-      if (!value || typeof value !== "object" || !("rigId" in value) || value.rigId !== id || !("rigName" in value) || typeof value.rigName !== "string" || !("seats" in value) || !Array.isArray(value.seats)) return false;
-      return value.seats.every((seat: unknown) => !!seat && typeof seat === "object" && "logicalId" in seat && typeof seat.logicalId === "string" && "revision" in seat && typeof seat.revision === "string" && "observed" in seat && !!seat.observed);
-    });
-    if (!Array.isArray(rig.seats) || rig.seats.some((s) => typeof s.logicalId !== "string" || typeof s.revision !== "string" || !s.observed)) throw new Error("Seat startup choices are unavailable from this daemon.");
+    const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`, undefined, value => isStartupRig(value) && value.rigId === id);
     rig.seats.sort((a, b) => Number(b.logicalId === "operator.agent") - Number(a.logicalId === "operator.agent") || a.logicalId.localeCompare(b.logicalId));
     this.state.rig = rig;
     this.state.page = "seats";
@@ -169,8 +166,7 @@ export class StartupController {
     }
     if (s.page === "rigs" && key === "k" && !s.rigs.some((r) => r.name === "kernel")) {
       await this.run(async () => {
-        s.prerequisites = await this.deps.client.forAction().startupRequest("/prerequisites", undefined, value =>
-          !!value && typeof value === "object" && "codex" in value && typeof value.codex === "string" && "claudeCode" in value && typeof value.claudeCode === "string");
+        s.prerequisites = await this.deps.client.forAction().startupRequest("/prerequisites", undefined, isStartupPrerequisites);
         s.page = "kernel";
       }); return;
     }
