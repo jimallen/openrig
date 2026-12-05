@@ -25,10 +25,10 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", (chunk: Buffer) => { body += chunk.toString("utf8"); });
       req.on("end", () => {
         const parsed = (body ? JSON.parse(body) : {}) as Record<string, unknown>;
-        const session = String(parsed["session"] ?? "");
+        const session = typeof parsed["session"] === "string" ? parsed["session"] : "";
         const reply = (status: number, data: unknown): void => {
           res.writeHead(status, { "Content-Type": "application/json" });
           res.end(JSON.stringify(data));
@@ -73,7 +73,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
       lifecycleDeps: {
         fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => { throw new Error("unexpected spawn"); }),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
         kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE
           ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" } satisfies DaemonState) : null),
