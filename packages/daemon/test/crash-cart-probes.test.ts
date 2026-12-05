@@ -134,18 +134,18 @@ describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabrica
     });
     // Before the cause-walking fix this returned "timeout" → "unverified" → no cockpit. The daemon-down
     // signal must survive Node's cause-nesting for the crash-cart to reach the cockpit + RESTORE.
-    expect(r).toBe("refused");
+    expect(r.result).toBe("refused");
   });
 });
 
 describe("probeHealthz — injected fetch", () => {
   it("2xx → answered", async () => {
     const r = await probeHealthz("http://x/healthz", { fetch: async () => ({ ok: true, status: 200 }) as Response, timeoutMs: 500 });
-    expect(r).toBe("answered");
+    expect(r.result).toBe("answered");
   });
   it("non-2xx (foreign occupant) → not-openrig", async () => {
     const r = await probeHealthz("http://x/healthz", { fetch: async () => ({ ok: false, status: 404 }) as Response, timeoutMs: 500 });
-    expect(r).toBe("not-openrig");
+    expect(r.result).toBe("not-openrig");
   });
   it("connection refused → refused", async () => {
     const r = await probeHealthz("http://x/healthz", {
@@ -154,7 +154,7 @@ describe("probeHealthz — injected fetch", () => {
       },
       timeoutMs: 500,
     });
-    expect(r).toBe("refused");
+    expect(r.result).toBe("refused");
   });
   it("abort/timeout → timeout", async () => {
     const r = await probeHealthz("http://x/healthz", {
@@ -163,6 +163,6 @@ describe("probeHealthz — injected fetch", () => {
       },
       timeoutMs: 500,
     });
-    expect(r).toBe("timeout");
+    expect(r.result).toBe("timeout");
   });
 });

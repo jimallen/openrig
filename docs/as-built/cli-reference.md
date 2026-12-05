@@ -185,6 +185,8 @@ Root: `rig`; declared option: `-V, --version`.
 |---|---|---|
 | `rig crash-cart` | — | `--json` |
 
+For a guided health response, JSON evidence includes `probeResult: "guided"` and `guidance` with `status`, `error`, and `whatToDo`.
+
 ### gateway
 
 | Invocation | Aliases | Declared options |

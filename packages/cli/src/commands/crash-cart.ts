@@ -23,7 +23,7 @@ export type DaemonState = "up" | "down" | "unverified";
 
 export interface CrashCartEmit {
   state: DaemonState;
-  evidence?: { pidState: string; probeResult: string; failedSignal: string };
+  evidence?: { pidState: string; probeResult: string; failedSignal: string; guidance?: { status: number; error: string; whatToDo: string } };
   discovery?: unknown;
   refusal?: string;
 }
@@ -111,7 +111,7 @@ async function realEmit(): Promise<CrashCartEmit> {
   return cc.emitCrashCartState({
     resolveState: () =>
       cc.resolveDaemonState({ ...detectDeps, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), maxProbes: 3, retryDelayMs: 400 }),
-    assembleEvidence: async () => {
+    assembleEvidence: (probe) => {
       const state = cc.readDaemonJson(home);
       const pidState = state
         ? cc.isProcessAlive(state.pid)
@@ -120,15 +120,19 @@ async function realEmit(): Promise<CrashCartEmit> {
         : "no daemon.json";
       // workspaces-o9o.181: always the resolved address (above); no fallback of its own.
       const url = `${openrigUrl.replace(/\/$/, "")}/healthz`;
-      const probeResult = await probeClassified(url);
-      return { pidState, probeResult, failedSignal: `healthz ${probeResult} at ${url}` };
+      const status = probe.status === undefined ? "" : ` (HTTP ${probe.status})`;
+      return Promise.resolve({ pidState, probeResult: probe.result, failedSignal: `healthz ${probe.result}${status} at ${url}`, ...(probe.guidance ? { guidance: probe.guidance } : {}) });
     },
     loadDiscovery: async () => {
       const { discovery } = await cc.loadCrashCartDiscovery({
         openrigHome: home,
         readDaemonJson: readDaemonJsonWithDb,
         isProcessAlive: cc.isProcessAlive,
-        probeHealthz: (url) => probeClassified(url).then((r) => r === "answered"),
+        probeHealthz: async (url) => {
+          const probe = await probeClassified(url);
+          if (probe.result === "guided") throw new cc.DaemonLiveError(`a daemon answered ${url}: ${probe.guidance?.error ?? "guided refusal"} — refusing the direct read${probe.guidance ? `; what to do: ${probe.guidance.whatToDo}` : ""}`);
+          return probe.result === "answered";
+        },
         copyFile: copyFileSync,
         exists: existsOrThrow,
         configuredDbPath: new ConfigStore().resolve().db.path,

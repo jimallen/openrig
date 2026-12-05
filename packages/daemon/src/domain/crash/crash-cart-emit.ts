@@ -5,7 +5,7 @@
 // so the TUI never renders the recovery cockpit from a refusal. Read-only (rail 1). The sub-steps are
 // injected so this decision layer is deterministic; the CLI verb wires the real detector + read.
 
-import type { DaemonState, DaemonUnverifiedEvidence } from "./crash-cart-detect.js";
+import type { DaemonState, DaemonUnverifiedEvidence, DaemonVerdict, HealthzProbe } from "./crash-cart-detect.js";
 import type { CrashCartDiscovery } from "./crash-cart-discovery.js";
 
 /** The verb's JSON payload. Exactly one of {evidence | discovery | refusal} accompanies the state
@@ -19,9 +19,9 @@ export interface CrashCartEmit {
 
 export interface EmitCrashCartDeps {
   /** Resolve the 3-state verdict (bounded-retry detector). */
-  resolveState: () => Promise<DaemonState>;
+  resolveState: () => Promise<DaemonVerdict>;
   /** Assemble the UNVERIFIED evidence (pid state + last probe). */
-  assembleEvidence: () => Promise<DaemonUnverifiedEvidence>;
+  assembleEvidence: (probe: HealthzProbe) => Promise<DaemonUnverifiedEvidence>;
   /** Run the C2 daemon-down read (loadCrashCartDiscovery) VERBATIM; may fail-closed (throws). */
   loadDiscovery: () => Promise<CrashCartDiscovery>;
 }
@@ -29,9 +29,9 @@ export interface EmitCrashCartDeps {
 /** Assemble the verb's verdict. UP → state only; UNVERIFIED → state + evidence (no read); DOWN → the
  *  read's discovery, or a structured refusal note if the read fail-closed. */
 export async function emitCrashCartState(deps: EmitCrashCartDeps): Promise<CrashCartEmit> {
-  const state = await deps.resolveState();
+  const { state, lastProbe } = await deps.resolveState();
   if (state === "up") return { state };
-  if (state === "unverified") return { state, evidence: await deps.assembleEvidence() };
+  if (state === "unverified") return { state, evidence: await deps.assembleEvidence(lastProbe) };
   // down — attempt the C2 read; a refusal is structured, never a rendered cockpit.
   try {
     return { state, discovery: await deps.loadDiscovery() };

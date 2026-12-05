@@ -1,7 +1,7 @@
 // Crash-cart C3 — the probe rules: how a /healthz fetch rejection is classified (unit-tested with an injected fetch) and how
 // daemon.json is parsed. Their I/O, the daemon.json read and the process-liveness signal, lives in
 // src/adapters/node-crash-cart-probes.ts (workspaces-o9o.161), wired through the crash-cart surface.
-import type { DaemonStateFile, HealthzProbeResult } from "./crash-cart-detect.js";
+import type { DaemonStateFile, HealthzProbe, HealthzProbeResult } from "./crash-cart-detect.js";
 
 /** Collect the TERMINAL ATTEMPTS from a rejection tree — the leaf error nodes that represent an actual
  *  connect attempt. Node/Undici's global fetch wraps a refused socket as an OUTER `TypeError
@@ -67,19 +67,61 @@ export interface ProbeDeps {
   timeoutMs?: number;
 }
 
-/** Probe `<url>` (a daemon /healthz): 2xx → answered; non-2xx (foreign occupant) → not-openrig; a
- *  rejection is classified (refused/timeout). Bounded by an abort timeout. */
-export async function probeHealthz(url: string, deps: ProbeDeps): Promise<HealthzProbeResult> {
+const MAX_HEALTH_BODY_BYTES = 16 * 1024;
+
+/** Translate a bounded health response before interpreting its HTTP status. */
+export function healthzAnswerOf(status: number, bodyText: string | null): HealthzProbe {
+  try {
+    const parsed: unknown = bodyText === null || new TextEncoder().encode(bodyText).byteLength > MAX_HEALTH_BODY_BYTES ? null : JSON.parse(bodyText);
+    const body = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    const whatToDo = typeof body?.["what_to_do"] === "string" ? body["what_to_do"].trim() : "";
+    if (whatToDo) return { result: "guided", guidance: { status, error: typeof body?.["error"] === "string" ? body["error"] : `HTTP ${status}`, whatToDo }, status };
+  } catch { /* Invalid JSON is unguided. */ }
+  return { result: status >= 200 && status < 300 ? "answered" : "not-openrig", status };
+}
+
+/** Read at most the configured byte cap while the probe's original deadline is active. */
+async function boundedHealthBody(response: Response, signal: AbortSignal): Promise<string | null> {
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    if (!response.body) return null;
+    reader = response.body.getReader();
+  } catch { return null; }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new Error("health body deadline exceeded"));
+    if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    while (true) {
+      const part = await Promise.race([reader.read(), aborted]);
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > MAX_HEALTH_BODY_BYTES) return null;
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return new TextDecoder().decode(bytes);
+  } catch { return null; }
+  finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+    void reader.cancel().catch(() => {});
+  }
+}
+
+/** Probe one daemon health response within one deadline; refusal guidance is decisive. */
+export async function probeHealthz(url: string, deps: ProbeDeps): Promise<HealthzProbe> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 800);
   try {
     const res = await deps.fetch(url, { signal: controller.signal });
-    return res.ok ? "answered" : "not-openrig";
+    return healthzAnswerOf(res.status, await boundedHealthBody(res, controller.signal));
   } catch (e) {
-    return classifyProbeError(e ?? {});
-  } finally {
-    clearTimeout(timer);
-  }
+    return { result: classifyProbeError(e ?? {}) };
+  } finally { clearTimeout(timer); }
 }
 
 /** Parse daemon.json's text into the {pid,port,host} record, or undefined when it is malformed (treated as "no state file"). */

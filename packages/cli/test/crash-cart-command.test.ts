@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { crashCartCommand, type CrashCartEmit } from "../src/commands/crash-cart.js";
 import { must } from "./helpers/must.js";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -42,6 +42,82 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
       expect(output.discovery.foundOnHost).toMatchObject([{ rigId: "rig-private", rigName: "private-rig" }]);
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
+
+  it("a guided health response stops recovery with the daemon guidance after one request", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-guided-"));
+    const previousExit = process.exitCode; process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." }), { status: 403 })));
+    vi.stubEnv("OPENRIG_HOME", home); vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091"); vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      const output = JSON.parse(must(write.mock.calls[0], "the written line")[0]) as CrashCartEmit;
+      expect(output.state).toBe("unverified");
+      expect.soft(output.evidence?.probeResult).toBe("guided");
+      expect.soft(output.evidence?.guidance).toEqual({ status: 403, error: "outside_tailnet", whatToDo: "Connect to the trusted tailnet." });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(process.exitCode).toBe(1);
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); process.exitCode = previousExit; rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("an unguided HTTP error remains unverified and names the status", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-status-"));
+    const previousExit = process.exitCode; process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const fetch = vi.fn(() => Promise.resolve(new Response("{}", { status: 500 })));
+    vi.stubEnv("OPENRIG_HOME", home); vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091"); vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      const output = JSON.parse(must(write.mock.calls[0], "the written line")[0]) as CrashCartEmit;
+      expect(output.state).toBe("unverified");
+      expect(output.evidence?.probeResult).toBe("not-openrig");
+      expect(output.evidence?.failedSignal).toContain("HTTP 500");
+      expect(output.evidence?.guidance).toBeUndefined();
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(process.exitCode).toBe(1);
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); process.exitCode = previousExit; rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("a guided answer during the discovery guard refuses the database read", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-guarded-"));
+    const previousExit = process.exitCode; process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const fetch = vi.fn().mockRejectedValueOnce(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }))
+      .mockResolvedValue(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." }), { status: 403 }));
+    vi.stubEnv("OPENRIG_HOME", home); vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091"); vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      const output = JSON.parse(must(write.mock.calls[0], "the written line")[0]) as CrashCartEmit;
+      expect(output.state).toBe("down");
+      expect(output.refusal).toContain("outside_tailnet");
+      expect(output.refusal).toContain("Connect to the trusted tailnet.");
+      expect(output.discovery).toBeUndefined();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(process.exitCode).toBe(1);
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); process.exitCode = previousExit; rmSync(home, { recursive: true, force: true }); }
+  });
+
+  it("a guided response at the recorded daemon address blocks discovery", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-recorded-"));
+    writeFileSync(join(home, "daemon.json"), JSON.stringify({ pid: 2147483647, port: 19092, host: "127.0.0.1", db: join(home, "absent.sqlite") }), { mode: 0o600 });
+    const previousExit = process.exitCode; process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>(); const calls: string[] = [];
+    const fetch = vi.fn((url: string) => {
+      calls.push(url);
+      if (url.includes(":19091")) return Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }));
+      return Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." }), { status: 403 }));
+    });
+    vi.stubEnv("OPENRIG_HOME", home); vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091"); vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      const output = JSON.parse(must(write.mock.calls[0], "the written line")[0]) as CrashCartEmit;
+      expect(output.state).toBe("down"); expect(output.refusal).toContain("outside_tailnet");
+      expect(output.refusal).toContain("Connect to the trusted tailnet."); expect(output.discovery).toBeUndefined();
+      expect(calls).toEqual(["http://127.0.0.1:19091/healthz", "http://127.0.0.1:19091/healthz", "http://127.0.0.1:19092/healthz"]);
+      expect(process.exitCode).toBe(1);
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); process.exitCode = previousExit; rmSync(home, { recursive: true, force: true }); }
+  });
+
   it("UP → JSON {state:'up'}", async () => {
     const { write, done } = run(async () => ({ state: "up" }));
     await done;

@@ -11,41 +11,41 @@ const deps = (over: Partial<Parameters<typeof classifyDaemonState>[0]> = {}) => 
   openrigHome: "/scratch/.openrig",
   readDaemonJson: () => ({ pid: 9, port: 7433, host: "127.0.0.1" }),
   isProcessAlive: () => false,
-  probeHealthz: async () => "refused" as const,
+  probeHealthz: async () => ({ result: "refused" as const }),
   openrigUrl: undefined as string | undefined,
   ...over,
 });
 
 describe("classifyDaemonState — 3-state honest-degraded rail", () => {
   it("UP when healthz answers (even if the recorded pid looks dead)", async () => {
-    expect(await classifyDaemonState(deps({ probeHealthz: async () => "answered" }))).toBe("up");
+    expect((await classifyDaemonState(deps({ probeHealthz: async () => ({ result: "answered" as const }) }))).state).toBe("up");
   });
 
   it("DOWN only on POSITIVE evidence: pid dead AND healthz refused", async () => {
-    expect(await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => "refused" }))).toBe("down");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("down");
   });
 
   it("DOWN when there is no daemon.json AND healthz refused", async () => {
-    expect(await classifyDaemonState(deps({ readDaemonJson: () => undefined, probeHealthz: async () => "refused" }))).toBe("down");
+    expect((await classifyDaemonState(deps({ readDaemonJson: () => undefined, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("down");
   });
 
   it("UNVERIFIED when the pid is alive but healthz refused (process exists, not serving — wedged/starting)", async () => {
-    expect(await classifyDaemonState(deps({ isProcessAlive: () => true, probeHealthz: async () => "refused" }))).toBe("unverified");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => true, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("unverified");
   });
 
   it("UNVERIFIED on a healthz TIMEOUT (never DOWN — a blip must not fabricate a crash)", async () => {
-    expect(await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => "timeout" }))).toBe("unverified");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => ({ result: "timeout" as const }) }))).state).toBe("unverified");
   });
 
   it("UNVERIFIED when a non-openrig process answers the port", async () => {
-    expect(await classifyDaemonState(deps({ probeHealthz: async () => "not-openrig" }))).toBe("unverified");
+    expect((await classifyDaemonState(deps({ probeHealthz: async () => ({ result: "not-openrig" as const }) }))).state).toBe("unverified");
   });
 
   it("probes OPENRIG_URL when set, else daemon.json host:port, else the default", async () => {
     const seen: string[] = [];
     const probe = async (url: string) => {
       seen.push(url);
-      return "refused" as const;
+      return { result: "refused" as const };
     };
     await classifyDaemonState(deps({ openrigUrl: "http://foreign:8080", probeHealthz: probe }));
     await classifyDaemonState(deps({ readDaemonJson: () => ({ pid: 9, port: 9999, host: "10.0.0.5" }), probeHealthz: probe }));
@@ -63,7 +63,7 @@ describe("classifyDaemonState — 3-state honest-degraded rail", () => {
 describe("resolveDaemonState — bounded retry (injected clock; timeout never promotes to DOWN)", () => {
   function seq(results: HealthzProbeResult[]) {
     let i = 0;
-    return async () => results[Math.min(i++, results.length - 1)]!;
+    return async () => ({ result: results[Math.min(i++, results.length - 1)]! });
   }
   const rdeps = (over: Partial<Parameters<typeof resolveDaemonState>[0]> = {}) => ({
     openrigHome: "/scratch/.openrig",
@@ -79,25 +79,25 @@ describe("resolveDaemonState — bounded retry (injected clock; timeout never pr
 
   it("resolves UP on the first answered probe, no retry", async () => {
     const sleep = vi.fn(async () => {});
-    expect(await resolveDaemonState(rdeps({ probeHealthz: seq(["answered"]), sleep }))).toBe("up");
+    expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["answered"]), sleep }))).state).toBe("up");
     expect(sleep).not.toHaveBeenCalled();
   });
 
   it("resolves DOWN immediately on refused + pid-dead (decisive, no retry)", async () => {
     const sleep = vi.fn(async () => {});
-    expect(await resolveDaemonState(rdeps({ probeHealthz: seq(["refused"]), sleep }))).toBe("down");
+    expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["refused"]), sleep }))).state).toBe("down");
     expect(sleep).not.toHaveBeenCalled();
   });
 
   it("retries through a transient timeout then resolves UP", async () => {
     const sleep = vi.fn(async () => {});
-    expect(await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout", "answered"]), sleep }))).toBe("up");
+    expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout", "answered"]), sleep }))).state).toBe("up");
     expect(sleep).toHaveBeenCalledTimes(1);
   });
 
   it("persistent timeout → UNVERIFIED after the bound (never DOWN), with maxProbes-1 sleeps", async () => {
     const sleep = vi.fn(async () => {});
-    expect(await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout"]), sleep, maxProbes: 3 }))).toBe("unverified");
+    expect((await resolveDaemonState(rdeps({ probeHealthz: seq(["timeout"]), sleep, maxProbes: 3 }))).state).toBe("unverified");
     expect(sleep).toHaveBeenCalledTimes(2);
   });
 });
