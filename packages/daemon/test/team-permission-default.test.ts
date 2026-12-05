@@ -1,3 +1,4 @@
+import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -122,7 +123,7 @@ describe("team launch permission defaults", () => {
       const f = fixture(runtime), t = transport();
       const actual = runtime === "codex" ? new CodexResumeAdapter(t.tmux, t) : new ClaudeResumeAdapter(t.tmux);
       const resume = (...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args);
-      const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db),
+      const ctx = { seatMcpSelection: { selection: (id: Parameters<typeof readSeatMcpServers>[1]) => readSeatMcpServers(f.db, id) }, restoreSeatFacts: testSeatInventoryFacts(f.db), db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db),
         claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
       await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, f.session.sessionName,
         runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");

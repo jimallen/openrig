@@ -87,7 +87,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
 const codeOf = (rel: string): string => readFileSync(join(SRC, rel), "utf8").split("\n").map((l) => l.replace(/^\s*\/\/.*$/, "").replace(/\s\/\/.*$/, "")).filter((l) => l.trim() !== "").join("\n");
 
 describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
-  const restore = codeOf("domain/restore-orchestrator.ts");
+  const restore = codeOf("adapters/sqlite-restore-composition.ts");
 
   it("startup composes a fresh ledger on the same connection and custody", () => {
     const startup = codeOf("startup.ts");
@@ -97,15 +97,15 @@ describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
   });
 
   it("its constructor refuses a bundle on another connection", () => {
-    expect(restore).toMatch(/assertOutboxPortsShare\(deps\.db, deps\.outboxPorts, "RestoreOrchestrator"\)/);
+    expect(restore).toMatch(/assertOutboxPortsShare\(db, deps\.outboxPorts, "RestoreOrchestrator"\)/);
   });
 
-  it("the StartupOrchestrator it builds inline receives the bundle and the injectable sleep", () => {
+  it("the StartupOrchestrator its adapter builds receives the bundle and the injectable sleep", () => {
     const at = restore.indexOf("new StartupOrchestrator(");
     expect(at, "the inline construction is in the file").toBeGreaterThan(-1);
     const call = restore.slice(at, restore.indexOf("});", at));
-    expect(call).toContain("outboxPorts: this.outboxPorts");
-    expect(call).toMatch(/startupSleep \? \{ sleep: this\.startupSleep \} : \{\}/);
+    expect(call).toContain("outboxPorts: deps.outboxPorts");
+    expect(call).toMatch(/deps\.startupSleep \? \{ sleep: deps\.startupSleep \} : \{\}/);
   });
 
   it("the pin reader finds the construction and not a comment (negative control)", () => {

@@ -501,6 +501,7 @@ describe("Restore & Handover Continuity", () => {
 
     const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
     const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
       db,
       nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
       rigRepo,
@@ -572,6 +573,7 @@ description: Custom member policy
 
         const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
@@ -658,6 +660,7 @@ description: Custom member policy
 
         const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
@@ -747,6 +750,7 @@ description: Custom rig policy
 
         const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
@@ -833,6 +837,7 @@ description: Custom member policy
         const session = registry.registerSession(node.id, mintSessionName("worker@restore-custom-rig"));
 
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           rigRepo,
           sessionRegistry: registry,
@@ -931,6 +936,7 @@ description: Custom member policy
         const session = registry.registerSession(node.id, mintSessionName("worker@restore-custom-rig"));
 
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           rigRepo,
           sessionRegistry: registry,
@@ -1032,6 +1038,7 @@ description: Custom rig policy
         const session = registry.registerSession(node.id, mintSessionName("worker@restore-rig-policy"));
 
         const ctx = {
+          restoreSeatFacts: testSeatInventoryFacts(db),
           db,
           rigRepo,
           sessionRegistry: registry,

@@ -17,8 +17,9 @@ it("every production transport and orchestrator construction carries seat histor
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const rel = path.relative(ROOT, file).split(path.sep).join("/");
     const visit = (node: ts.Node): void => {
-      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
-        && ["SessionTransport", "StartupOrchestrator", "RestoreOrchestrator"].includes(node.expression.text)) {
+      if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression)
+        && ((ts.isNewExpression(node) && ["SessionTransport", "StartupOrchestrator"].includes(node.expression.text))
+          || (ts.isCallExpression(node) && node.expression.text === "composeRestoreOrchestrator"))) {
         const name = node.expression.text;
         sites.push(`${rel}:${name}`);
         const opts = node.arguments?.[0];
@@ -26,7 +27,7 @@ it("every production transport and orchestrator construction carries seat histor
         else {
           const properties = opts.properties.filter((p) => p.name?.getText(source) === "seatHistory");
           const property = properties[0];
-          const expected = rel === "startup.ts" ? "seatHistory" : rel === "domain/startup-orchestrator.ts" ? "deps.seatHistory" : rel === "domain/restore-orchestrator.ts" ? "this.seatHistory" : "<unreviewed>";
+          const expected = rel === "startup.ts" ? "seatHistory" : rel === "domain/startup-orchestrator.ts" ? "deps.seatHistory" : rel === "adapters/sqlite-restore-composition.ts" ? "deps.seatHistory" : "<unreviewed>";
           const value = property && ts.isShorthandPropertyAssignment(property) ? property.name.text
             : property && ts.isPropertyAssignment(property) ? property.initializer.getText(source) : "<missing>";
           if (properties.length !== 1 || value !== expected) failures.push(`${rel}:${name}: ${value}, expected one ${expected}`);
@@ -39,11 +40,11 @@ it("every production transport and orchestrator construction carries seat histor
     visit(source);
   }
   expect(sites.sort()).toEqual([
-    "domain/restore-orchestrator.ts:StartupOrchestrator",
+    "adapters/sqlite-restore-composition.ts:StartupOrchestrator",
     "domain/startup-orchestrator.ts:SessionTransport",
-    "startup.ts:RestoreOrchestrator",
     "startup.ts:SessionTransport",
     "startup.ts:StartupOrchestrator",
+    "startup.ts:composeRestoreOrchestrator",
   ]);
   expect(failures).toEqual([]);
   const startupPath = path.join(ROOT, "startup.ts");

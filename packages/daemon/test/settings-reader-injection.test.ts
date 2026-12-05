@@ -30,7 +30,10 @@ function sources(dir: string): string[] {
 /** How a caller supplies the settings: a positional argument, or a property of an options object at an argument index. */
 export type EntryPoint = { kind: "function" | "constructor" | "method"; name: string; index: number; property?: string };
 
-const isReaderType = (t: ts.TypeNode | undefined): boolean => !!t && ts.isTypeReferenceNode(t) && t.typeName.getText() === "SettingsReader";
+const isReaderType = (t: ts.TypeNode | undefined): boolean => !!t && (
+  (ts.isTypeReferenceNode(t) && t.typeName.getText() === "SettingsReader") ||
+  (ts.isImportTypeNode(t) && t.qualifier?.getText() === "SettingsReader")
+);
 const hasExport = (n: ts.Node): boolean =>
   !!(ts.canHaveModifiers(n) && ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
 const isPrivate = (n: ts.Node): boolean => !!(ts.canHaveModifiers(n) && ts.getModifiers(n)?.some((m) =>
@@ -166,6 +169,16 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
     ]);
   });
 
+  it("discovers qualified imported settings in a composition port", () => {
+    const files = {
+      "composition.ts": `interface Deps { settings?: import("./settings.js").SettingsReader }; export function composeRestoreOrchestrator(deps: Deps) {}`,
+      "caller.ts": "composeRestoreOrchestrator({});",
+    };
+    const entries = settingsEntryPoints(files);
+    expect(entries).toContainEqual({ kind: "function", name: "composeRestoreOrchestrator", index: 0, property: "settings" });
+    expect(missingSettings(files, entries).missing).toEqual(["caller.ts:1 composeRestoreOrchestrator"]);
+  });
+
   it("a new entry point written with an optional reader is checked the day it is written", () => {
     const files = {
       "fresh.ts": "export function resolveNewThing(key: string, settings: SettingsReader = DEFAULT_SETTINGS) { return key; }",
@@ -183,7 +196,7 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
     expect(entries.map((e) => e.name)).toEqual(expect.arrayContaining([
       "derivePickup", "readWaitingView", "readWakeLadderBackstop", "resolveReadinessTimeoutMs", "resolveWorkflowHumanDestination",
       "getTranscriptRotationOptionsFromEnv", "routeBundleContents", "runStuckSweep", "runWakeLadderTick", "buildExecutionView",
-      "QueueRepository", "ViewProjector", "TranscriptStore", "BootstrapOrchestrator", "RestoreOrchestrator", "SeatHandoverService",
+      "QueueRepository", "ViewProjector", "TranscriptStore", "BootstrapOrchestrator", "composeRestoreOrchestrator", "SeatHandoverService",
       "StartupOrchestrator", "SuccessorSessionLauncher", "setExecutionDeps",
     ]));
     const { missing, checked } = missingSettings(files, entries);

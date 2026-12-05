@@ -1,3 +1,4 @@
+import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -210,7 +211,7 @@ describe("S03 future native permission selections (offline; no native effect cla
   it.each(["codex", "claude-code"])("legacy restore resolves current stored selection for %s", async runtime => {
     const f = fixture(runtime); await f.service.setPermissions(input(runtime === "codex" ? "full_bypass" : "auto"));
     const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
-    const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new SqliteAppliedLaunchObservations(f.db),
+    const ctx = { seatMcpSelection: { selection: (id: Parameters<typeof readSeatMcpServers>[1]) => readSeatMcpServers(f.db, id) }, restoreSeatFacts: testSeatInventoryFacts(f.db), db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new SqliteAppliedLaunchObservations(f.db),
       claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
     await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
     expect(resume).toHaveBeenCalledWith(...(runtime === "codex"
@@ -243,19 +244,21 @@ describe("the native permission store is handed in on the handle the domain used
     return found;
   };
 
-  it("startup.ts builds both orchestrators' store on the daemon db", () => {
+  it("startup.ts composes both orchestrators with a store on the daemon db", () => {
     const startup = src("startup.ts");
-    for (const ctor of ["RestoreOrchestrator", "StartupOrchestrator"]) {
-      const built = constructions(startup, ctor);
-      expect(built, ctor).toHaveLength(1);
-      expect(built[0], ctor).toContain(STORE_ON_DB);
-    }
+    const built = constructions(startup, "StartupOrchestrator");
+    expect(built).toHaveLength(1);
+    expect(built[0]).toContain(STORE_ON_DB);
+    const restoreAt = startup.indexOf("composeRestoreOrchestrator({");
+    expect(restoreAt).toBeGreaterThan(-1);
+    const restore = startup.slice(restoreAt, startup.indexOf("});", restoreAt));
+    expect(restore).toContain(STORE_ON_DB);
   });
 
   it("a restore hands its own store to the StartupOrchestrator it builds", () => {
-    const built = constructions(src("domain/restore-orchestrator.ts"), "StartupOrchestrator");
+    const built = constructions(src("adapters/sqlite-restore-composition.ts"), "StartupOrchestrator");
     expect(built).toHaveLength(1);
-    expect(built[0]).toContain("nativePermissions: this.nativePermissions");
+    expect(built[0]).toContain("nativePermissions: deps.nativePermissions");
   });
 
   it("createApp builds the one store on the rig database, and every seat route reads it from the context", () => {
