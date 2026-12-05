@@ -34,7 +34,7 @@ function isRemoteDaemonOp(source: string, method: string | undefined): boolean {
 }
 
 /** Resolve calls by their declaration, including aliases and callback parameters. */
-function daemonCalls(root: string, extraFile?: string): { files: Set<string>; sites: Map<string, number> } {
+function daemonCalls(root: string, extraFile?: string, overlay?: { file: string; text: string }): { files: Set<string>; sites: Map<string, number> } {
   const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
   const parsed = configs.map((file) => {
     const config = ts.readConfigFile(path.join(root, file), (configFile) => ts.sys.readFile(configFile));
@@ -43,7 +43,10 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
     if (result.errors.length) throw new Error(result.errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
     return result;
   });
-  const program = ts.createProgram([...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])], parsed[0]!.options);
+  const host = ts.createCompilerHost(parsed[0]!.options);
+  const readFile = host.readFile.bind(host);
+  host.readFile = (file) => overlay && path.resolve(file) === path.resolve(root, overlay.file) ? overlay.text : readFile(file);
+  const program = ts.createProgram([...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])], parsed[0]!.options, host);
   const checker = program.getTypeChecker();
   const daemonFile = program.getSourceFile(path.join(root, "packages/cli/src/client.ts"));
   const daemonClass = daemonFile?.statements.find((node): node is ts.ClassDeclaration => ts.isClassDeclaration(node) && node.name?.text === "DaemonClient");
@@ -249,8 +252,9 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
       ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
     recordSite(node, source, method);
   }
-  // API literals identify a request directly; dynamically forwarded input is
-  // counted only in a daemon client or in a wrapper passed that client's fetch.
+  // Relative /api paths and URLs built from daemon bindings identify requests;
+  // an unowned absolute URL is outside scope (workspaces-cw6k). Forwarded
+  // input is counted in a daemon client or a wrapper passed that client's fetch.
   const daemonWrappers = new Set<ts.Node>();
   const isClient = (node: ts.Node): boolean => {
     for (let current: ts.Node | undefined = node; current; current = current.parent) {
@@ -303,9 +307,33 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
     if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
         node.expression.expression.name.text === "homeFetch") continue;
     const argument = node.arguments[0];
+    const daemonBase = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
+      if (visited.has(value)) return false;
+      visited.add(value);
+      if (ts.isIdentifier(value)) {
+        const declaration = symbolOf(value)?.valueDeclaration;
+        return !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer && daemonBase(declaration.initializer, visited);
+      }
+      if (ts.isPropertyAccessExpression(value) && value.name.text === "baseUrl") {
+        const receiver = checker.getTypeAtLocation(value.expression);
+        return !(receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && checker.isTypeAssignableTo(daemonType, receiver);
+      }
+      if (ts.isCallExpression(value)) {
+        const declaration = checker.getResolvedSignature(value)?.declaration;
+        if (declaration && ts.isFunctionDeclaration(declaration)) {
+          const source = path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/");
+          return (source === "packages/cli/src/daemon-lifecycle.ts" && declaration.name?.text === "getDaemonUrl") ||
+            (source === "packages/tui/src/daemon-client.ts" && declaration.name?.text === "defaultDaemonUrl");
+        }
+      }
+      return false;
+    };
     const apiRoute = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
       if (visited.has(value)) return false;
       visited.add(value);
+      if (ts.isTemplateExpression(value) && value.head.text === "" && value.templateSpans[0]?.literal.text.startsWith("/api/")) {
+        return daemonBase(value.templateSpans[0].expression);
+      }
       if (value.getText().includes("/api/") && !/https?:\/\//.test(value.getText())) return true;
       if (ts.isIdentifier(value)) {
         const declaration = symbolOf(value)?.valueDeclaration;
@@ -320,8 +348,9 @@ function daemonCalls(root: string, extraFile?: string): { files: Set<string>; si
       return false;
     };
     const literalApi = argument && apiRoute(argument);
-    const explicitOtherRoute = argument && /\/healthz|https?:\/\//.test(argument.getText());
-    if (literalApi || (!explicitOtherRoute && (isClient(node) || inDaemonWrapper(node)))) {
+    const healthRoute = argument && /\/healthz/.test(argument.getText());
+    const externalUrl = argument && /https?:\/\//.test(argument.getText());
+    if (literalApi || (!healthRoute && (isClient(node) || (!externalUrl && inDaemonWrapper(node))))) {
       recordSite(node, source, "fetch#stored");
       files.add(source);
     }
@@ -888,19 +917,30 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     console.log(`owfo stored TUI fetch census: ${actual.reduce((sum, [, count]) => sum + Number(count), 0)} / ${names.length} invocation sites`);
     expect(actual).toEqual(names.map((name) => [name, 1]));
   });
+  it("counts a stored daemon callback with an absolute daemon URL", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/tui/src/daemon-client.ts";
+    const source = fs.readFileSync(path.join(root, file), "utf8");
+    const original = "this.fetchImpl(`${this.baseUrl}/api/startup${route}`,";
+    expect(source.split(original)).toHaveLength(2);
+    const text = source.replace(original, 'this.fetchImpl("http://127.0.0.1:7433/api/startup",');
+    const found = daemonCalls(root, undefined, { file, text }).sites.get(`${file}:startupRequest:fetch#stored`) ?? 0;
+    console.log(`owfo absolute daemon URL census: ${found} / 1 invocation`);
+    expect(found).toBe(1);
+  });
   it("counts stored daemon callbacks in fields, variables and closures, but not unrelated fetches", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const sites = daemonCalls(root, fixture).sites;
     const expected = ["field", "variable", "saved"];
     const counts = expected.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
-    const boundary = ["variableRoute", "routeHelper", "bridge", "inferred"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    const boundary = ["variableRoute", "routeHelper", "bridge", "inferred", "boundDaemon", "moduleDaemon"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     boundary.push(sites.get("packages/cli/test/fixtures/refusal-hint-stored-fetch-helper.ts:wrap:fetch#stored") ?? 0);
-    const unrelated = ["unrelated", "factory", "unrelatedApi"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    const unrelated = ["unrelated", "factory", "unrelatedApi", "absoluteLiteral", "externalTemplate"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     console.log(`owfo synthetic callback census: ${counts.reduce((sum, [, count]) => sum + Number(count), 0)} / ${expected.length} direct; ${boundary.reduce((sum, count) => sum + count, 0)} / ${boundary.length} route and boundary; ${unrelated.reduce((sum, count) => sum + count, 0)} / ${unrelated.length} unrelated or factory`);
     expect(counts).toEqual(expected.map((name) => [name, 1]));
-    expect(boundary).toEqual([1, 1, 1, 1, 1]);
-    expect(unrelated).toEqual([0, 0, 0]);
+    expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(unrelated).toEqual([0, 0, 0, 0, 0]);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");

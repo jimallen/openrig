@@ -1,4 +1,6 @@
 import { wrap } from "./refusal-hint-stored-fetch-helper.js";
+import type { DaemonClient } from "../../src/client.js";
+import { getDaemonUrl, type DaemonStatus } from "../../src/daemon-lifecycle.js";
 // Static census fixture only: none of these callbacks is invoked by the test.
 export class FixtureClient {
   private readonly deferred: typeof fetch;
@@ -46,4 +48,27 @@ export function unrelatedApi(injected: typeof fetch) {
 export function inferred(injected = fetch) {
   const saved = injected;
   return saved("/api/inferred");
+}
+
+// A literal absolute URL alone does not establish a daemon origin (workspaces-cw6k).
+export function absoluteLiteral(injected: typeof fetch) {
+  const saved = injected;
+  return saved("http://127.0.0.1:7433/api/daemon-route");
+}
+
+export function boundDaemon(injected: typeof fetch, client: DaemonClient) {
+  const saved = injected;
+  const daemonBase = client.baseUrl;
+  return saved(`${daemonBase}/api/bound-route`);
+}
+
+export function externalTemplate(injected: typeof fetch, thirdPartyBase: string) {
+  const saved = injected;
+  return saved(`${thirdPartyBase}/api/external`);
+}
+
+export function moduleDaemon(injected: typeof fetch, status: DaemonStatus) {
+  const saved = injected;
+  const daemonBase = getDaemonUrl(status);
+  return saved(`${daemonBase}/api/module-route`);
 }
