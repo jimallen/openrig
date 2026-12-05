@@ -311,15 +311,19 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     this.fs.mkdirp(paths.agentDir);
     this.fs.mkdirp(paths.sessionsDir);
 
-    // HarnessTax 3C: render activated Pi MCP servers into the seat's isolated
+    // HarnessTax 3C + U8 F2: render activated Pi MCP servers into the seat's isolated
     // PI_CODING_AGENT_DIR/mcp.json with non-allowlisted tools hidden + project collision check.
+    // When no server is active (`set-mcp off`), remove any stale seat-owned regular `mcp.json`
+    // so disabled servers never keep running across relaunches.
     if (this.runtime === "pi" && this.readSeatMcpServers) {
       const rendered = renderPiSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo);
       if (!rendered.ok) return { ok: false, error: rendered.error };
+      const mcpJsonPath = nodePath.join(paths.agentDir, "mcp.json");
       if (rendered.active) {
-        const mcpJsonPath = nodePath.join(paths.agentDir, "mcp.json");
         this.fs.writeFile(mcpJsonPath, rendered.mcpJson);
         if (this.fs.chmod) try { this.fs.chmod(mcpJsonPath, 0o600); } catch { /* best-effort */ }
+      } else if (this.seatHomeOps().lstat(mcpJsonPath) === "file") {
+        this.seatHomeOps().removeFile(mcpJsonPath);
       }
     }
 

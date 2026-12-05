@@ -134,6 +134,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
   private mcpTrustIo?: PathJudgeIo;
   private mcpConfigRoot: string | null;
+  private mcpFilterProxyPath: string;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -173,6 +174,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     mcpTrustIo?: PathJudgeIo;
     /** HarnessTax 3C: directory where per-seat Claude `--mcp-config` files are written (defaults to `<stateDir>/state/claude-mcp`). */
     mcpConfigRoot?: string;
+    /** HarnessTax U8 F1: compiled stdio MCP tool-filter proxy entrypoint (defaults to `dist/adapters/mcp-tool-filter-proxy.js`). */
+    mcpFilterProxyPath?: string;
   }) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
@@ -184,6 +187,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.readSeatMcpServers = deps.readSeatMcpServers;
     this.mcpTrustIo = deps.mcpTrustIo;
     this.mcpConfigRoot = deps.mcpConfigRoot ?? (deps.stateDir ? nodePath.join(deps.stateDir, "state", "claude-mcp") : null);
+    this.mcpFilterProxyPath = deps.mcpFilterProxyPath ?? nodePath.resolve(import.meta.dirname, "mcp-tool-filter-proxy.js");
     this.collectorAssetPath = deps.collectorAssetPath ?? null;
     this.autoDriveProviderPrompts = deps.autoDriveProviderPrompts ?? false;
     this.nativeInboxEnabled = deps.nativeInboxEnabled ?? (() => false);
@@ -416,7 +420,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     let mcpArgv: string[] = [];
     let mcpArg = "";
     if (this.readSeatMcpServers) {
-      const rendered = renderClaudeSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo);
+      const rendered = renderClaudeSeatMcpConfig(this.readSeatMcpServers(binding.nodeId), binding.cwd, this.mcpTrustIo, {
+        proxyEntryPath: this.mcpFilterProxyPath,
+      });
       if (!rendered.ok) return { ok: false, error: rendered.error };
       if (rendered.active) {
         if (!this.mcpConfigRoot) {
@@ -427,9 +433,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         this.fs.mkdirp(this.mcpConfigRoot);
         this.fs.writeFile(configPath, rendered.configJson);
         if (this.fs.chmod) try { this.fs.chmod(configPath, 0o600); } catch { /* best-effort */ }
-        const allowed = rendered.allowedTools.join(",");
-        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];
-        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
+        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config"];
+        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config`;
       }
     }
 

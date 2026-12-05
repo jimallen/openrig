@@ -1,6 +1,7 @@
-// HarnessTax 3C: pure domain verification and per-runtime rendering for activated
-// seat MCP servers (Claude Code `--strict-mcp-config` + `--allowedTools`, Pi native
-// `PI_CODING_AGENT_DIR/mcp.json` with `exposure: "hidden"` + `toolExposure` allowlist).
+// HarnessTax 3C + U8: pure domain verification and per-runtime rendering for activated
+// seat MCP servers (Claude Code `--mcp-config <file> --strict-mcp-config` routed through
+// OpenRig's stdio tool-filter proxy, Pi native `PI_CODING_AGENT_DIR/mcp.json` with
+// `exposure: "hidden"` + `toolExposure` allowlist + Pi `-`/`_` name-collision normalization).
 //
 // Domain core: pure functions + node:path only; all filesystem/trust I/O goes through
 // the narrow core-owned `PathJudgeIo` port.
@@ -82,15 +83,24 @@ export function piProjectMcpLayerFiles(seatCwd: string): string[] {
 }
 
 /**
- * Server NAMES already defined in project `.pi/mcp.json` layers (name -> first file).
+ * Pi treats MCP server names that differ only in `-` vs `_` (or case) as the same
+ * server, and a project `.pi/mcp.json` entry replaces the user/seat-level entry.
+ * Normalizing both sides with this rule guarantees `my_srv` collides with `my-srv`.
+ */
+export function normalizePiMcpServerName(name: string): string {
+  return name.trim().toLowerCase().replace(/_/g, "-");
+}
+
+/**
+ * Server NAMES already defined in project `.pi/mcp.json` layers (normalized name -> `{ rawName, file }`).
  * An unreadable or invalid existing `.pi/mcp.json` fails closed so a merge hazard
  * cannot be silently ignored.
  */
 export function piMcpJsonServerNames(
   files: readonly string[],
   io: PathJudgeIo,
-): { ok: true; names: Map<string, string> } | { ok: false; error: string } {
-  const names = new Map<string, string>();
+): { ok: true; names: Map<string, { rawName: string; file: string }> } | { ok: false; error: string } {
+  const names = new Map<string, { rawName: string; file: string }>();
   for (const file of files) {
     if (!io.exists(file)) continue;
     let parsed: unknown;
@@ -103,8 +113,9 @@ export function piMcpJsonServerNames(
       ? (parsed as Record<string, unknown>)["mcpServers"]
       : undefined;
     if (table && typeof table === "object" && !Array.isArray(table)) {
-      for (const name of Object.keys(table)) {
-        if (!names.has(name)) names.set(name, file);
+      for (const rawName of Object.keys(table)) {
+        const key = normalizePiMcpServerName(rawName);
+        if (!names.has(key)) names.set(key, { rawName, file });
       }
     }
   }
@@ -113,39 +124,61 @@ export function piMcpJsonServerNames(
 
 export type RenderedClaudeSeatMcp =
   | { readonly ok: true; readonly active: false }
-  | { readonly ok: true; readonly active: true; readonly configJson: string; readonly allowedTools: readonly string[] }
+  | { readonly ok: true; readonly active: true; readonly configJson: string }
   | { readonly ok: false; readonly error: string };
+
+export interface ClaudeMcpProxyOptions {
+  /** Absolute path to OpenRig's compiled `mcp-tool-filter-proxy.js` entrypoint. */
+  proxyEntryPath: string;
+  /** Node executable used to run the proxy (defaults to `process.execPath`). */
+  nodeExecPath?: string;
+}
 
 /**
  * Verify and render activated MCP servers for Claude Code:
  * - Per-seat JSON for `--mcp-config <file> --strict-mcp-config` (blocks `<cwd>/.mcp.json` bleed)
- * - Exact allowlist entries `mcp__<server>__<tool>` for `--allowedTools` (no custom proxy)
+ * - Routes every stdio server through OpenRig's `mcp-tool-filter-proxy.js` so unlisted tools
+ *   are filtered out of `tools/list` AND rejected on `tools/call` (even under bypassPermissions),
+ *   and re-verifies the binary's SHA-256 pin before spawning.
  */
 export function renderClaudeSeatMcpConfig(
   selection: SeatMcpSelection | undefined,
   seatCwd: string,
   io: PathJudgeIo | undefined,
+  proxyOpts?: ClaudeMcpProxyOptions,
 ): RenderedClaudeSeatMcp {
   const verified = verifyActivatedSeatMcpServers(selection, seatCwd, io, "claude-code");
   if (!verified.ok) return verified;
   if (verified.servers.length === 0) return { ok: true, active: false };
-
-  const mcpServers: Record<string, { command: string; args: string[] }> = {};
-  const allowedTools: string[] = [];
-  for (const server of verified.servers) {
-    mcpServers[server.name] = {
-      command: server.declaration.command,
-      args: [...server.declaration.args],
+  if (!proxyOpts?.proxyEntryPath) {
+    return {
+      ok: false,
+      error: "Claude Code MCP servers for this seat cannot start: no stdio tool-filter proxy entrypoint is configured",
     };
-    for (const tool of [...server.declaration.enabledTools].sort()) {
-      allowedTools.push(`mcp__${server.name}__${tool}`);
+  }
+
+  const nodeExec = proxyOpts.nodeExecPath ?? process.execPath;
+  const mcpServers: Record<string, { command: string; args: string[] }> = {};
+  for (const server of verified.servers) {
+    const allowedTools = [...server.declaration.enabledTools].sort();
+    const proxyArgs: string[] = [
+      proxyOpts.proxyEntryPath,
+      "--command", server.declaration.command,
+      "--sha256", server.commandSha256,
+      "--allow", allowedTools.join(","),
+    ];
+    for (const arg of server.declaration.args) {
+      proxyArgs.push("--arg", arg);
     }
+    mcpServers[server.name] = {
+      command: nodeExec,
+      args: proxyArgs,
+    };
   }
   return {
     ok: true,
     active: true,
     configJson: JSON.stringify({ mcpServers }, null, 2) + "\n",
-    allowedTools,
   };
 }
 
@@ -176,11 +209,11 @@ export function renderPiSeatMcpConfig(
     return { ok: false, error: `Pi MCP servers for this seat cannot start: ${projectNames.error}` };
   }
   for (const server of verified.servers) {
-    const definedIn = projectNames.names.get(server.name);
-    if (definedIn) {
+    const collision = projectNames.names.get(normalizePiMcpServerName(server.name));
+    if (collision) {
       return {
         ok: false,
-        error: `Pi MCP server "${server.name}" for this seat cannot start: a server named "${server.name}" is already defined in ${definedIn}, and Pi's project/user mcp.json merge could inject ambient env or transport; remove or rename it there, or turn it off with: rig seat set-mcp <seat> ${server.name} off`,
+        error: `Pi MCP server "${server.name}" for this seat cannot start: a colliding server named "${collision.rawName}" is already defined in ${collision.file}, and Pi's project/user mcp.json merge (which equates '-' and '_') could inject ambient env or transport; remove or rename it there, or turn it off with: rig seat set-mcp <seat> ${server.name} off`,
       };
     }
   }

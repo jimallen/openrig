@@ -55,6 +55,8 @@ interface ClaudeResumeOptions {
   mcpTrustIo?: PathJudgeIo;
   /** HarnessTax 3C: directory where per-seat Claude `--mcp-config` files are written. */
   mcpConfigRoot?: string;
+  /** HarnessTax U8 F1: compiled stdio MCP tool-filter proxy entrypoint. */
+  mcpFilterProxyPath?: string;
 }
 
 export class ClaudeResumeAdapter implements ClaudeSeatResume {
@@ -135,7 +137,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     let mcpArgv: string[] = [];
     let mcpArg = "";
     if (nodeId && this.options.readSeatMcpServers) {
-      const rendered = renderClaudeSeatMcpConfig(this.options.readSeatMcpServers(nodeId), cwd, this.options.mcpTrustIo);
+      const proxyEntryPath = this.options.mcpFilterProxyPath ?? nodePath.resolve(import.meta.dirname, "mcp-tool-filter-proxy.js");
+      const rendered = renderClaudeSeatMcpConfig(this.options.readSeatMcpServers(nodeId), cwd, this.options.mcpTrustIo, { proxyEntryPath });
       if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
       if (rendered.active) {
         if (!this.options.mcpConfigRoot) {
@@ -145,9 +148,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         const configPath = nodePath.join(this.options.mcpConfigRoot, `${safeName}.mcp.json`);
         fs.mkdirSync(this.options.mcpConfigRoot, { recursive: true });
         fs.writeFileSync(configPath, rendered.configJson, { encoding: "utf-8", mode: 0o600 });
-        const allowed = rendered.allowedTools.join(",");
-        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];
-        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
+        mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config"];
+        mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config`;
       }
     }
     const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })

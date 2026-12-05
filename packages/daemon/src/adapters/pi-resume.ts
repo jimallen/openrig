@@ -24,6 +24,7 @@ import {
 } from "./pi-runner-protocol.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
+import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { shellQuote } from "./shell-quote.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
@@ -110,8 +111,11 @@ export class PiResumeAdapter implements PiSeatResume {
     if (this.runtime === "pi" && this.options.readSeatMcpServersFor) {
       const rendered = renderPiSeatMcpConfig(this.options.readSeatMcpServersFor(tmuxSessionName), cwd, this.options.mcpTrustIo);
       if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
+      const mcpJsonPath = nodePath.join(seat.agentDir, "mcp.json");
       if (rendered.active) {
-        this.fs.writeFile(nodePath.join(seat.agentDir, "mcp.json"), rendered.mcpJson);
+        this.fs.writeFile(mcpJsonPath, rendered.mcpJson);
+      } else if (nodeSeatHomeAgentsFsOps.lstat(mcpJsonPath) === "file") {
+        nodeSeatHomeAgentsFsOps.removeFile(mcpJsonPath);
       }
     }
 

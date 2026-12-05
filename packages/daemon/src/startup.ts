@@ -974,13 +974,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // runs only at restore time, after it exists.
   const claudeMcpConfigRoot = nodePath.join(OPENRIG_HOME, "state", "claude-mcp");
   const readSeatMcpBySession = (sessionName: SessionName) => {
-    const row = db.prepare(`
-      SELECT n.id FROM nodes n
-      JOIN sessions s ON s.node_id = n.id
-      WHERE s.session_name = ?
-      ORDER BY s.created_at DESC, s.id DESC LIMIT 1
-    `).get(sessionName) as { id: NodeId } | undefined;
-    return row ? readSeatMcpServers(db, row.id) : { ok: true as const, servers: [] };
+    const current = sessionNameLookup.latest(sessionName);
+    return current ? readSeatMcpServers(db, current.nodeId) : { ok: true as const, servers: [] };
   };
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
     prepareCodeMode: (binding) => claudeAdapter.ensureCodeModeAccepted(binding),
