@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -93,6 +93,15 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       // workspaces-omm9: every /api/transcripts route is behind the terminal guard; DaemonClient sends this home's token (workspaces-1tob).
       const res = await client.get<Record<string, unknown>>(apiPath);
+
+      // A guided redirect is the daemon's answer; do not present its body as a successful result.
+      if (res.status >= 300 && res.status < 400 && refusalHintLine(res.data) !== null) {
+        if (opts.json) { printJsonRefusal(res.data); return; }
+        console.error("The daemon refused the request.");
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
