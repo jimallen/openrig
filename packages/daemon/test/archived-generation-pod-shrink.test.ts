@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // #141: a YAML re-import archives the stopped earlier generation, whose pod members keep the session names the
 // live replacement now owns. Shrinking the archived pod must neither be blocked by, nor reroute, the replacement's
@@ -62,8 +62,8 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
-    lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+    lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       // hasSession answers only the --fallback destination check; the fallback seat is the one "live" session.
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession: killSession as TmuxAdapter["killSession"], probeSession: probeSessionFromHasSession, hasSession: vi.fn((name: string) => Promise.resolve(name === FALLBACK)) }),
     });
@@ -143,8 +143,8 @@ describe("#141 shrink target members sharing a session name", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
-    lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+    lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession: killSession as TmuxAdapter["killSession"], probeSession: probeSessionFromHasSession, hasSession: vi.fn((name: string) => Promise.resolve(name === FALLBACK)) }),
     });
     const rig = rigRepo.createRig("shared-rig");

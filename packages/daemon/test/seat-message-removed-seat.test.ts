@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -173,8 +173,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
     gate = new StubGate();
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
-      db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+    lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }),
     });
   });
@@ -824,7 +824,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const partial = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+      const partial = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });

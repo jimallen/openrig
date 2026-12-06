@@ -1,7 +1,7 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -567,7 +567,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("remove refuses before fallback queue mutation and any terminal effect",async()=>{
     const f=queueFixture();const work=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"owned",nudge:false});
-    const lifecycle=composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
+    const lifecycle=composeRigLifecycleService(f.composedRigRepo, { sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
     await expect(lifecycle.removeNode(mintRigId("rig"),"a",{fallbackDestination:"sibling@test"})).rejects.toMatchObject({code:"typing_guard_enabled"});
     expect(f.repo.getById(work.qitemId)!.destinationSession).toBe("worker@test");

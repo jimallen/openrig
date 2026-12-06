@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 // OF-128 N6 (review-u14): restoring a one-seat rig whose only seat was removed ended in `restore_error` ("Snapshot intended
 // roster must contain unique node ids belonging to the target rig") instead of reporting the seat failed.
 //
@@ -37,8 +37,8 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
-    const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
+    const lifecycle = composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+      db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
       queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db), { validateRig: () => true }),
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)) }),
     });

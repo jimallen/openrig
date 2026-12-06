@@ -28,6 +28,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import type { RigSpec } from "../src/domain/types.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";

@@ -1,5 +1,5 @@
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover W32: `rig release` is not a leftover of the removed adoption commands. Its input is a seat whose latest session row is
@@ -74,8 +74,8 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   const SESSION = "dev-impl@hc-rig";
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
-  const lifecycle = (host: TmuxAdapter) => composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
-    db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+  const lifecycle = (host: TmuxAdapter) => composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
+    db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
     queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 

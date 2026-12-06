@@ -1,7 +1,7 @@
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
 import { SqliteSessionReconcilerStorage } from "../../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSeatRotationStore } from "../../src/adapters/sqlite-seat-attention-reconciler.js";
-import { composeRigLifecycleService } from "../../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../../src/adapters/sqlite-lifecycle-b-composition.js";
 import { SqliteReconcilerRecords } from "../../src/adapters/sqlite-reconciler-records.js";
 import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
@@ -526,7 +526,7 @@ export function createTestApp(
   // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
-  const rigLifecycleService = composeRigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
+  const rigLifecycleService = composeRigLifecycleService(composedRigRepo, { db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = testContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),

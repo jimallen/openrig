@@ -17,9 +17,10 @@ import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
-import type { WorkspaceRepository } from "../domain/workspace-repository.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
@@ -80,7 +81,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private sleep: (ms: number) => Promise<void>;
   private newLaunchId: () => string;
   private now: () => Date;
-  private workspaceRepository?: WorkspaceRepository;
+  private readonly workspaceRepository: WorkspaceRepository;
   private readinessPollMs: number;
   private readinessAttempts: number;
 
@@ -96,7 +97,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.newLaunchId = deps.newLaunchId ?? (() => randomUUID());
     this.now = deps.now ?? (() => new Date());
-    this.workspaceRepository = deps.workspaceRepository;
+    this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.readinessPollMs = deps.readinessPollMs ?? 250;
     this.readinessAttempts = deps.readinessAttempts ?? 60;
   }
@@ -568,6 +569,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
     return true;
   }

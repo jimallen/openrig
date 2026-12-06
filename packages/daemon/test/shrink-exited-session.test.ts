@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -42,7 +42,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const seeder = new HcAdapter(scratch.client());
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
+      const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
         discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {

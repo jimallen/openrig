@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // OF-66 — node removal (and pod shrink, which removes member by member) killed only the node's NEWEST row's tmux session.
 // An older row that was still live (an older occupant that outlived a newer row) was orphaned in tmux when the node's rows
@@ -50,8 +50,8 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     eventBus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const }));
-    lifecycle = composeRigLifecycleService({ host: fixedHostEnvironment(),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
+    lifecycle = composeRigLifecycleService(composedRigRepo, { host: fixedHostEnvironment(),
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession, hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
   });

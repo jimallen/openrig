@@ -1,4 +1,4 @@
-import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-2kk9 U1: `rig remove` and `rig shrink` (removeNode, shrinkPod) carry the seat's worktree warnings: the trees it leaves behind, listed
 // by seatWorktreeWarnings (seat-worktree-processes.test.ts pins those lines). Warn, never refuse: the seat is removed whatever the trees are, and a
@@ -45,8 +45,8 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   type WorktreeWarnings = (rigId: RigId, nodeId: NodeId, sessionNames: readonly string[]) => Promise<string[]>;
   function lifecycle(worktreeWarnings: WorktreeWarnings): RigLifecycleService {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    return composeRigLifecycleService({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
+    return composeRigLifecycleService(composedRigRepo, { host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
+      db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }), worktreeWarnings });
   }
   function seat(rigId: RigId, logical: string, session: string, podId?: string) {

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
 import { RigLifecycleService, type RigLifecycleStorage } from "../domain/rig-lifecycle-service.js";
-import { RigTeardownOrchestrator, type RigTeardownFiles, type RigTeardownStorage } from "../domain/rig-teardown.js";
+import { RigTeardownOrchestrator } from "../domain/rig-teardown.js";
 import type { RigRecords } from "../domain/rig-records.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.js";
@@ -19,8 +19,6 @@ type LifecycleDeps = Omit<ConstructorParameters<typeof RigLifecycleService>[0], 
 type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0], "storage" | "files" | "rigRepo" | "rigRecords"> & {
   db: Database.Database;
   rigRecords: CheckedRigRecords;
-  storage?: RigTeardownStorage;
-  files?: RigTeardownFiles;
 };
 
 export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
@@ -65,6 +63,6 @@ export function composeRigTeardownOrchestrator(rig: ComposedRigRepository, deps:
   if (!deps.eventBus.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
   if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
-  const { db, storage, files, ...rest } = deps;
-  return new RigTeardownOrchestrator({ ...rest, rigRepo: rig.repository, sessionRecords: deps.sessionRecords, storage: storage ?? new SqliteRigTeardownStorage(db), files: files ?? nodeRigTeardownFiles });
+  const { db, ...rest } = deps;
+  return new RigTeardownOrchestrator({ ...rest, rigRepo: rig.repository, sessionRecords: deps.sessionRecords, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles });
 }
