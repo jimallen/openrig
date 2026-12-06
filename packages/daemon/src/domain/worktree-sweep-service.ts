@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  nextCommand, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
+  escapeSweepField, extractSweepNoticeKey, nextCommand, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { KeepReason } from "./worktree-removal.js";
@@ -74,6 +74,9 @@ export interface WorktreeSweepPorts {
   assessRemoval(repo: SweepRepo, tree: WorktreeFacts, listing: RepoListing, processes: ProcessCwds): Promise<readonly KeepReason[]>;
   recipient(rigId: RigId): SweepRecipient;
   ledger: SweepLedger;
+  /** workspaces-dl9r: closed `worktree-sweep` notice bodies previously closed by `destination` (e.g. `done` or `canceled`).
+   *  An unchanged row set the recipient already closed is not re-filed even if the ledger moved on or was cleared. */
+  closedNoticeBodies?(destination: string): readonly string[];
   file(notice: SweepNotice): Promise<void>;
   subscribe(listener: (event: SweepTriggerEvent) => void): () => void;
   defer(run: () => void, ms: number): { cancel(): void };
@@ -252,6 +255,21 @@ export class WorktreeSweepService {
     if (rendered.fingerprint === "") {
       this.ports.ledger.record(rigId, "");
       return { filed: false, reason: "nothing to tell", rendered };
+    }
+    if (this.ports.closedNoticeBodies) {
+      try {
+        const expectedRig = escapeSweepField(rig.rigName);
+        const alreadyClosed = this.ports.closedNoticeBodies(destination).some((body) => {
+          const key = extractSweepNoticeKey(body);
+          return key !== null && key.rigName === expectedRig && key.fingerprint === rendered.fingerprint;
+        });
+        if (alreadyClosed) {
+          this.ports.ledger.record(rigId, rendered.fingerprint);
+          return { filed: false, reason: "already closed unchanged", rendered };
+        }
+      } catch (err) {
+        this.ports.log(`worktree sweep of rig ${rigId}: closed notice lookup failed (filing anyway): ${message(err)}`);
+      }
     }
     await this.ports.file({
       sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: destination, summary: rendered.summary, body: rendered.body,

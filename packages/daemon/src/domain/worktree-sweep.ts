@@ -235,6 +235,12 @@ function ownerText(marker: string | null): string {
   return [owner.session, owner.node ? `node ${owner.node}` : null, owner.created ? `since ${owner.created}` : null].filter(Boolean).join(", ");
 }
 
+/** Dot-prefixed directories directly under `.rig-worktrees` (e.g. `.ui-run.lock.*` guard locks) are tooling metadata,
+ *  not stray git worktrees; any registered git worktree inside `.rig-worktrees` still arrives via `listing.trees`. */
+export function isDotPrefixedWorktreeEntry(entryPath: string): boolean {
+  return path.posix.basename(entryPath).startsWith(".");
+}
+
 /** Every row for one repo: one per registered tree (LIVE included, for the count) and one per stray. */
 export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeatsRead, processes: ProcessCwds): RepoSweep {
   const rows: SweepRow[] = listing.trees.map((tree) => {
@@ -245,8 +251,11 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path), ...(held?.length ? { processes: held } : {}) };
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
-  // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001).
-  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => surelyWithin(entry, tree.path)));
+  // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001). Dot-prefixed non-worktree
+  // directories (e.g. `.ui-run.lock.*`, workspaces-dl9r) are tooling metadata, not strays.
+  const strays = listing.rigWorktreeEntries.filter(
+    (entry) => !isDotPrefixedWorktreeEntry(entry) && !listing.trees.some((tree) => surelyWithin(entry, tree.path)),
+  );
   for (const stray of strays) {
     rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });
   }
@@ -310,4 +319,41 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
   lines.push("", recipientNote);
   return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live };
+}
+
+const SWEEP_HEADER_RE = /^Worktree sweep of rig (.+) after .+ \([^)]+\)\. Report only:/;
+const SWEEP_ROWS_HEADER = "path | owner | class | why | command";
+const SWEEP_ERRORS_HEADER = "Errors (each part named here was not swept):";
+const SWEEP_TRUNCATION_RE = /^… and \d+ more row\(s\) not shown \(cap \d+\)\.$/;
+
+/** Recover the escaped rig name and canonical fingerprint from a previously rendered sweep notice body (workspaces-dl9r).
+ *  Returns null if the body is truncated or unrecognized so we never suppress a notice on incomplete evidence. */
+export function extractSweepNoticeKey(body: string): { rigName: string; fingerprint: string } | null {
+  const lines = body.split("\n");
+  const header = SWEEP_HEADER_RE.exec(lines[0] ?? "");
+  if (!header) return null;
+  const rigName = header[1]!;
+  const fingerprintLines: string[] = [];
+
+  const rowsIdx = lines.indexOf(SWEEP_ROWS_HEADER);
+  if (rowsIdx >= 0) {
+    for (let i = rowsIdx + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (line === "") break;
+      if (SWEEP_TRUNCATION_RE.test(line)) return null;
+      fingerprintLines.push(line);
+    }
+  }
+
+  const errorsIdx = lines.indexOf(SWEEP_ERRORS_HEADER);
+  if (errorsIdx >= 0) {
+    for (let i = errorsIdx + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (line === "") break;
+      if (line.startsWith("- ")) fingerprintLines.push(`error: ${line.slice(2)}`);
+    }
+  }
+
+  if (fingerprintLines.length === 0) return null;
+  return { rigName, fingerprint: fingerprintLines.join("\n") };
 }

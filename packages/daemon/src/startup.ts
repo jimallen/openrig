@@ -1877,7 +1877,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look
   // (report only; started post-bind by index.ts). The core judges; these adapters read git, the process cwds (/proc on Linux, lsof on macOS) and the ledger file.
-  const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
+  const { WorktreeSweepService, WORKTREE_SWEEP_SOURCE, WORKTREE_SWEEP_TAG } = await import("./domain/worktree-sweep-service.js");
   const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
   const { assessSweepRemoval } = await import("./adapters/node-worktree-sweep-safety.js");
@@ -1932,6 +1932,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
     },
     ledger: fileWorktreeSweepLedger(OPENRIG_HOME),
+    closedNoticeBodies: (destination) =>
+      queueRepoInstance
+        .list({ destinationSession: destination, sourceSession: WORKTREE_SWEEP_SOURCE, tag: WORKTREE_SWEEP_TAG, state: ["done", "canceled"], limit: 50 })
+        .map((item) => item.body),
     file: async (notice) => { await queueRepoInstance.create(notice); },
     subscribe: (listener) => eventBus.subscribe((event) => listener({
       type: event.type, rigId: "rigId" in event ? event.rigId : undefined, ...(event.type === "node.removed" && event.cwd ? { cwd: event.cwd } : {}),
