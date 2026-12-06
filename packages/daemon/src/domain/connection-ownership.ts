@@ -10,6 +10,9 @@ export interface ConnectionOwnership {
   ownedByCurrentUser(connection: ConnectedSocket): boolean;
   /** The same check, with the reason when it fails. Optional: an injected ownership may answer the boolean only. */
   inspect?(connection: ConnectedSocket): InspectionResult;
+  /** Read-only lookup of the exact InspectionResult recorded by the preceding `ownedByCurrentUser(connection)` call,
+   *  so callers do not run the OS socket inspection twice for one verification attempt (workspaces-fz4r). */
+  lastInspection?(connection: ConnectedSocket): InspectionResult | undefined;
 }
 /** Whether the connected peer belongs to this host; failure must not be treated as remote. */
 export interface ConnectionLocality { isLocal(connection: ConnectedSocket): boolean }
@@ -35,4 +38,30 @@ export type WithheldReason = InspectionReason | "socket-coordinates-missing" | "
 export function requiresCredentialProtection(method: string | undefined, hasCredential: boolean): boolean {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
+}
+
+/**
+ * Bounded wall-clock retry budget for `no-matching-socket` after TCP `connect` (workspaces-fz4r).
+ * On macOS, `lsof` sees the server socket only after the daemon calls `accept()`, which can lag behind
+ * `connect()` under event-loop pressure (stu 3ctl measured p99 2.7 s). 3_000 ms rides out transient
+ * accept lag inside the 5 s client timeout while keeping unverified peers strictly bounded.
+ */
+export const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3_000;
+export const NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
+export const NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
+
+/**
+ * Pure exponential backoff delay (`25, 50, 100, 200, 400, ...` ms) for `no-matching-socket`, clamped to
+ * the remaining wall-clock budget. Returns `null` once `elapsedMs >= budgetMs` so an unverified daemon
+ * always fails closed within the bounded budget.
+ */
+export function nextNoMatchingSocketRetryDelayMs(
+  attempt: number,
+  elapsedMs: number,
+  budgetMs: number = NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+): number | null {
+  const remaining = budgetMs - elapsedMs;
+  if (remaining <= 0) return null;
+  const step = Math.min(NO_MATCHING_SOCKET_MAX_DELAY_MS, NO_MATCHING_SOCKET_INITIAL_DELAY_MS * (2 ** Math.max(0, attempt)));
+  return Math.min(step, remaining);
 }

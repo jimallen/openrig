@@ -11,6 +11,15 @@ function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
 }
+var NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3e3;
+var NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
+var NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
+function nextNoMatchingSocketRetryDelayMs(attempt, elapsedMs, budgetMs = NO_MATCHING_SOCKET_RETRY_BUDGET_MS) {
+  const remaining = budgetMs - elapsedMs;
+  if (remaining <= 0) return null;
+  const step = Math.min(NO_MATCHING_SOCKET_MAX_DELAY_MS, NO_MATCHING_SOCKET_INITIAL_DELAY_MS * 2 ** Math.max(0, attempt));
+  return Math.min(step, remaining);
+}
 
 // packages/daemon/src/adapters/connection-ownership.ts
 import { spawnSync } from "node:child_process";
@@ -109,6 +118,7 @@ function lsofEstablished(output) {
   return rows;
 }
 function connectionOwnership(inspection) {
+  const recorded = /* @__PURE__ */ new WeakMap();
   const inspect = (connection) => {
     try {
       const uid = inspection.uid();
@@ -133,7 +143,15 @@ function connectionOwnership(inspection) {
       return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
-  return { inspect, ownedByCurrentUser: (connection) => inspect(connection).ok };
+  return {
+    inspect,
+    lastInspection: (connection) => recorded.get(connection),
+    ownedByCurrentUser: (connection) => {
+      const result = inspect(connection);
+      recorded.set(connection, result);
+      return result.ok;
+    }
+  };
 }
 var InspectionError = class extends Error {
   constructor(reason) {
@@ -356,7 +374,13 @@ function checkSocketOwnership(socket, host, ownership, locality, trustLoopback) 
     if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) return { verified: true, reason: "socket-coordinates-missing" };
     if (locality && !locality.isLocal(connection)) return { verified: true, reason: "socket-coordinates-missing" };
     if (ownership.ownedByCurrentUser(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    if (typeof ownership.lastInspection === "function") {
+      const recorded = ownership.lastInspection(connection);
+      if (recorded) return recorded.ok ? { verified: true, reason: "socket-coordinates-missing" } : { verified: false, reason: recorded.reason };
+      return { verified: false, reason: "inspection-unavailable" };
+    }
     const result = ownership.inspect?.(connection);
+    if (result?.ok) return { verified: true, reason: "socket-coordinates-missing" };
     return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
   } catch {
     return { verified: false, reason: "inspection-unavailable" };
@@ -442,24 +466,31 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           secure.once("secureConnect", () => send(secure));
         } else send(socket);
       };
-      const verify = (attemptsLeft) => {
+      const startedAt = Date.now();
+      const verify = (attempt) => {
         retryTimer = void 0;
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
         const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback);
-        if (!verified && reason === "no-matching-socket" && attemptsLeft > 0) {
-          retryTimer = setTimeout(() => verify(attemptsLeft - 1), 15);
-          retryTimer.unref?.();
-          return;
+        if (!verified && reason === "no-matching-socket") {
+          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt);
+          if (delayMs !== null) {
+            retryTimer = setTimeout(() => verify(attempt + 1), delayMs);
+            retryTimer.unref?.();
+            return;
+          }
         }
         finish(verified, reason);
       };
-      verify(2);
+      verify(0);
     });
   });
 }
 export {
   DARWIN_LSOF,
+  NO_MATCHING_SOCKET_INITIAL_DELAY_MS,
+  NO_MATCHING_SOCKET_MAX_DELAY_MS,
+  NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
   PeerUidUnverifiedError,
   canonicalAddress,
   carriesGuidance,
@@ -469,6 +500,7 @@ export {
   localConnectionLocality,
   localConnectionOwnership,
   lsofEstablished,
+  nextNoMatchingSocketRetryDelayMs,
   ownershipVerdict,
   procEstablished,
   redirectPolicyFetch,

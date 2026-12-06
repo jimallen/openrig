@@ -93,6 +93,7 @@ export interface ConnectionInspection {
 }
 
 export function connectionOwnership(inspection: ConnectionInspection): ConnectionOwnership {
+  const recorded = new WeakMap<ConnectedSocket, InspectionResult>();
   const inspect = (connection: ConnectedSocket): InspectionResult => {
     try {
       const uid = inspection.uid();
@@ -113,7 +114,15 @@ export function connectionOwnership(inspection: ConnectionInspection): Connectio
       return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
-  return { inspect, ownedByCurrentUser: (connection) => inspect(connection).ok };
+  return {
+    inspect,
+    lastInspection: (connection) => recorded.get(connection),
+    ownedByCurrentUser: (connection) => {
+      const result = inspect(connection);
+      recorded.set(connection, result);
+      return result.ok;
+    },
+  };
 }
 
 /** A failed inspection, with the reason the domain names it by (workspaces-clkz). */

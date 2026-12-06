@@ -5,7 +5,12 @@ import { connect as connectTls } from "node:tls";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
-import type { ConnectionLocality, ConnectionOwnership, WithheldReason } from "../domain/connection-ownership.js";
+import {
+  nextNoMatchingSocketRetryDelayMs,
+  type ConnectionLocality,
+  type ConnectionOwnership,
+  type WithheldReason,
+} from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
@@ -198,9 +203,18 @@ function checkSocketOwnership(
     const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
     if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) return { verified: true, reason: "socket-coordinates-missing" };
     if (locality && !locality.isLocal(connection)) return { verified: true, reason: "socket-coordinates-missing" };
-    // ownedByCurrentUser is the port's verdict and stays the authority; inspect only names why it was refused.
+    // ownedByCurrentUser is the port's verdict and stays the authority. When the adapter records that call's
+    // InspectionResult (lastInspection), read it without spawning a second OS inspection (e.g. a second macOS lsof).
+    // When an adapter has inspect() without lastInspection and a second inspection proves same-user ownership, accept it
+    // instead of turning `{ ok: true }` into a false `inspection-unavailable` refusal (workspaces-fz4r).
     if (ownership.ownedByCurrentUser(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    if (typeof ownership.lastInspection === "function") {
+      const recorded = ownership.lastInspection(connection);
+      if (recorded) return recorded.ok ? { verified: true, reason: "socket-coordinates-missing" } : { verified: false, reason: recorded.reason };
+      return { verified: false, reason: "inspection-unavailable" };
+    }
     const result = ownership.inspect?.(connection);
+    if (result?.ok) return { verified: true, reason: "socket-coordinates-missing" };
     return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
   } catch {
     return { verified: false, reason: "inspection-unavailable" };
@@ -273,20 +287,25 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
         } else send(socket);
       };
       // On macOS, `lsof` only sees the server socket once the peer process calls `accept()`, which can lag behind client `connect`
-      // under load (or wait on the same event loop in single-process callers). Yield briefly only on `no-matching-socket`.
-      const verify = (attemptsLeft: number): void => {
+      // under load (or wait on the same event loop in single-process callers). Retry only on `no-matching-socket` within a bounded
+      // wall-clock backoff budget (workspaces-fz4r); every other refusal fails closed on attempt 0.
+      const startedAt = Date.now();
+      const verify = (attempt: number): void => {
         retryTimer = undefined;
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
         const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback);
-        if (!verified && reason === "no-matching-socket" && attemptsLeft > 0) {
-          retryTimer = setTimeout(() => verify(attemptsLeft - 1), 15);
-          retryTimer.unref?.();
-          return;
+        if (!verified && reason === "no-matching-socket") {
+          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt);
+          if (delayMs !== null) {
+            retryTimer = setTimeout(() => verify(attempt + 1), delayMs);
+            retryTimer.unref?.();
+            return;
+          }
         }
         finish(verified, reason);
       };
-      verify(2);
+      verify(0);
     });
   });
 }
