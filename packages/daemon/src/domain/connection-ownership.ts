@@ -7,9 +7,13 @@ export type InspectionReason = "inspection-spawn-failed" | "inspection-timeout" 
   | "inspection-malformed" | "inspection-unavailable" | "no-matching-socket" | "ambiguous-socket" | "uid-mismatch" | "uid-unavailable";
 export type InspectionResult = { ok: true } | { ok: false; reason: InspectionReason };
 export interface ConnectionOwnership {
-  ownedByCurrentUser(connection: ConnectedSocket): boolean;
-  /** The same check, with the reason when it fails. Optional: an injected ownership may answer the boolean only. */
-  inspect?(connection: ConnectedSocket): InspectionResult;
+  ownedByCurrentUser(connection: ConnectedSocket, timeoutMs?: number): boolean;
+  /** The same check, with the reason when it fails. Optional: an injected ownership may answer the boolean only.
+   *  When an ownership omits `lastInspection`, `checkSocketOwnership` falls back to calling `inspect()` after a
+   *  `false` boolean; an `{ ok: true }` result from `inspect()` then outranks the `false` boolean and verifies the
+   *  connection (workspaces-fz4r). Implementations that want `ownedByCurrentUser` to remain the sole authority
+   *  should also provide `lastInspection` (as `connectionOwnership` does). */
+  inspect?(connection: ConnectedSocket, timeoutMs?: number): InspectionResult;
   /** Read-only lookup of the exact InspectionResult recorded by the preceding `ownedByCurrentUser(connection)` call,
    *  so callers do not run the OS socket inspection twice for one verification attempt (workspaces-fz4r). */
   lastInspection?(connection: ConnectedSocket): InspectionResult | undefined;
@@ -49,6 +53,15 @@ export function requiresCredentialProtection(method: string | undefined, hasCred
 export const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3_000;
 export const NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
 export const NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
+export const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 3_000;
+
+/** Cap one OS inspection's timeout at the remaining wall-clock budget (at least 1 ms while budget remains; 0 when exhausted). */
+export function remainingInspectionTimeoutMs(
+  elapsedMs: number,
+  budgetMs: number = NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+): number {
+  return Math.max(0, Math.min(budgetMs, Math.ceil(budgetMs - elapsedMs)));
+}
 
 /**
  * Pure exponential backoff delay (`25, 50, 100, 200, 400, ...` ms) for `no-matching-socket`, clamped to

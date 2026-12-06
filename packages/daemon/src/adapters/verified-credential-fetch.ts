@@ -7,6 +7,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
 import {
   nextNoMatchingSocketRetryDelayMs,
+  remainingInspectionTimeoutMs,
   type ConnectionLocality,
   type ConnectionOwnership,
   type WithheldReason,
@@ -192,7 +193,7 @@ async function followRedirects(input: string | URL | Request, init: RequestInit,
 }
 
 function checkSocketOwnership(
-  socket: Socket, host: string, ownership: ConnectionOwnership, locality: ConnectionLocality | undefined, trustLoopback: boolean,
+  socket: Socket, host: string, ownership: ConnectionOwnership, locality: ConnectionLocality | undefined, trustLoopback: boolean, timeoutMs?: number,
 ): { verified: boolean; reason: WithheldReason } {
   const localAddress = socket.localAddress, localPort = socket.localPort;
   const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
@@ -207,13 +208,13 @@ function checkSocketOwnership(
     // InspectionResult (lastInspection), read it without spawning a second OS inspection (e.g. a second macOS lsof).
     // When an adapter has inspect() without lastInspection and a second inspection proves same-user ownership, accept it
     // instead of turning `{ ok: true }` into a false `inspection-unavailable` refusal (workspaces-fz4r).
-    if (ownership.ownedByCurrentUser(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    if (ownership.ownedByCurrentUser(connection, timeoutMs)) return { verified: true, reason: "socket-coordinates-missing" };
     if (typeof ownership.lastInspection === "function") {
       const recorded = ownership.lastInspection(connection);
       if (recorded) return recorded.ok ? { verified: true, reason: "socket-coordinates-missing" } : { verified: false, reason: recorded.reason };
       return { verified: false, reason: "inspection-unavailable" };
     }
-    const result = ownership.inspect?.(connection);
+    const result = ownership.inspect?.(connection, timeoutMs);
     if (result?.ok) return { verified: true, reason: "socket-coordinates-missing" };
     return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
   } catch {
@@ -294,7 +295,12 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
         retryTimer = undefined;
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
-        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback);
+        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt);
+        if (attempt > 0 && remainingMs <= 0) {
+          finish(false, "no-matching-socket");
+          return;
+        }
+        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
         if (!verified && reason === "no-matching-socket") {
           const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt);
           if (delayMs !== null) {

@@ -9,6 +9,7 @@ import {
   NO_MATCHING_SOCKET_INITIAL_DELAY_MS,
   NO_MATCHING_SOCKET_MAX_DELAY_MS,
   NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+  remainingInspectionTimeoutMs,
 } from "../src/domain/connection-ownership.js";
 import { verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
@@ -151,6 +152,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
   it("inspects strictly once per attempt (never spawns lsof twice on a single attempt)", async () => {
     const listener = await startPrivateListener();
     try {
+      let ownedCalls = 0;
       let inspectCalls = 0;
       const ownership = connectionOwnership({
         platform: "darwin",
@@ -158,18 +160,20 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
         readTable: () => "",
         inspectDarwin: (peer) => {
           inspectCalls++;
-          // First attempt returns client-only / empty (no server row yet); second attempt returns matching server row.
-          if (inspectCalls === 1) return "";
+          // First two inspections return empty (no server row yet); third inspection returns the matching server row.
+          // If a mutant inspects twice on attempt 0, attempt 1 verifies on inspection 3 with ownedCalls=2 != 3, killing M6.
+          if (inspectCalls <= 2) return "";
           return `p100\nu501\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`;
         },
       });
       let lastClientPort = 0;
       const wrappedOwnership = {
-        ownedByCurrentUser: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0]) => {
+        ownedByCurrentUser: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0], timeoutMs?: number) => {
+          ownedCalls++;
           lastClientPort = conn.local.port;
-          return ownership.ownedByCurrentUser(conn);
+          return ownership.ownedByCurrentUser(conn, timeoutMs);
         },
-        inspect: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0]) => ownership.inspect!(conn),
+        inspect: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0], timeoutMs?: number) => ownership.inspect!(conn, timeoutMs),
         lastInspection: (conn: Parameters<typeof ownership.ownedByCurrentUser>[0]) => ownership.lastInspection?.(conn),
       };
       const guarded = verifiedLocalFetch(fetch, wrappedOwnership, { isLocal: () => true }, false);
@@ -181,13 +185,66 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       expect(res.status).toBe(200);
       await res.body?.cancel();
       expect(listener.received).toEqual([SEAT_CRED]);
-      // Exactly 2 lsof inspections total (1 on attempt 0 -> no-matching-socket, 1 on attempt 1 -> verified).
-      // Base spawned lsof twice on attempt 0, flipping attempt 0 into false inspection-unavailable!
-      expect(inspectCalls).toBe(2);
+      // Strictly 1 inspection per attempt: attempt 0 -> empty, attempt 1 -> empty, attempt 2 -> verified.
+      expect(ownedCalls).toBe(3);
+      expect(inspectCalls).toBe(3);
     } finally {
       await listener.close();
     }
   });
+
+  it("caps each slow darwin lsof inspection at the remaining budget so total wait stays inside the budget (nit 2)", async () => {
+    const listener = await startPrivateListener();
+    const waitWord = new Int32Array(new SharedArrayBuffer(4));
+    try {
+      const seenTimeouts: Array<number | undefined> = [];
+      const simulatedLsofLatencyMs = 900;
+      const ownership = connectionOwnership({
+        platform: "darwin",
+        uid: () => 501,
+        readTable: () => "",
+        inspectDarwin: (_peer, timeoutMs) => {
+          seenTimeouts.push(timeoutMs);
+          const effectiveTimeout = timeoutMs ?? 3_000;
+          if (effectiveTimeout < simulatedLsofLatencyMs) {
+            // Simulate spawnSync killing lsof at the capped remaining-budget timeout (zero CPU spin).
+            Atomics.wait(waitWord, 0, 0, Math.max(1, effectiveTimeout));
+            return checkedLsofOutput({
+              status: null,
+              stdout: "",
+              stderr: "",
+              error: Object.assign(new Error("lsof timed out"), { code: "ETIMEDOUT" }),
+            });
+          }
+          Atomics.wait(waitWord, 0, 0, simulatedLsofLatencyMs);
+          return "";
+        },
+      });
+      const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
+      const started = Date.now();
+      await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
+        method: "POST",
+        headers: { [SEAT_CREDENTIAL_HEADER]: SEAT_CRED },
+        body: "{}",
+      })).rejects.toMatchObject({
+        code: "ERR_CREDENTIAL_OWNER_UNVERIFIED",
+      });
+      const elapsed = Date.now() - started;
+      expect(listener.received).toEqual([]);
+      // Every inspection received an explicit remaining-budget cap <= 3000 ms, shrinking strictly across retries.
+      expect(seenTimeouts.length).toBeGreaterThanOrEqual(3);
+      for (const t of seenTimeouts) {
+        expect(typeof t).toBe("number");
+        expect(t!).toBeGreaterThan(0);
+        expect(t!).toBeLessThanOrEqual(NO_MATCHING_SOCKET_RETRY_BUDGET_MS);
+      }
+      expect(seenTimeouts[seenTimeouts.length - 1]!).toBeLessThan(simulatedLsofLatencyMs);
+      // Total elapsed stays capped near the 3 s budget rather than stretching past the 5 s client timeout.
+      expect(elapsed).toBeLessThan(3_800);
+    } finally {
+      await listener.close();
+    }
+  }, 15_000);
 
   it("rides out a 250ms delayed server accept() (past the old 30ms budget) with one lsof call per attempt", async () => {
     const listener = await startDelayedAcceptDarwinListener(250);
@@ -437,5 +494,10 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     expect(nextNoMatchingSocketRetryDelayMs(10, 2_850)).toBe(150);
     expect(nextNoMatchingSocketRetryDelayMs(11, 3_000)).toBeNull();
     expect(nextNoMatchingSocketRetryDelayMs(0, 3_001)).toBeNull();
+    expect(remainingInspectionTimeoutMs(0)).toBe(3_000);
+    expect(remainingInspectionTimeoutMs(2_400)).toBe(600);
+    expect(remainingInspectionTimeoutMs(2_999.5)).toBe(1);
+    expect(remainingInspectionTimeoutMs(3_000)).toBe(0);
+    expect(remainingInspectionTimeoutMs(3_500)).toBe(0);
   });
 });

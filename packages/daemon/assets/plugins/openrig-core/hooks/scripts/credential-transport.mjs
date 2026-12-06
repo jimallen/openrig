@@ -14,6 +14,10 @@ function requiresCredentialProtection(method, hasCredential) {
 var NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3e3;
 var NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
 var NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
+var DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 3e3;
+function remainingInspectionTimeoutMs(elapsedMs, budgetMs = NO_MATCHING_SOCKET_RETRY_BUDGET_MS) {
+  return Math.max(0, Math.min(budgetMs, Math.ceil(budgetMs - elapsedMs)));
+}
 function nextNoMatchingSocketRetryDelayMs(attempt, elapsedMs, budgetMs = NO_MATCHING_SOCKET_RETRY_BUDGET_MS) {
   const remaining = budgetMs - elapsedMs;
   if (remaining <= 0) return null;
@@ -119,7 +123,7 @@ function lsofEstablished(output) {
 }
 function connectionOwnership(inspection) {
   const recorded = /* @__PURE__ */ new WeakMap();
-  const inspect = (connection) => {
+  const inspect = (connection, timeoutMs) => {
     try {
       const uid = inspection.uid();
       if (uid === void 0) return { ok: false, reason: "uid-unavailable" };
@@ -131,7 +135,7 @@ function connectionOwnership(inspection) {
       if (inspection.platform === "linux") {
         rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
       } else if (inspection.platform === "darwin") {
-        const output = inspection.inspectDarwin(normalized.peer);
+        const output = inspection.inspectDarwin(normalized.peer, timeoutMs);
         try {
           rows = lsofEstablished(output);
         } catch {
@@ -146,8 +150,8 @@ function connectionOwnership(inspection) {
   return {
     inspect,
     lastInspection: (connection) => recorded.get(connection),
-    ownedByCurrentUser: (connection) => {
-      const result = inspect(connection);
+    ownedByCurrentUser: (connection, timeoutMs) => {
+      const result = inspect(connection, timeoutMs);
       recorded.set(connection, result);
       return result.ok;
     }
@@ -170,9 +174,10 @@ var localConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
   readTable: (path) => readFileSync(path, "utf8"),
-  inspectDarwin: (peer) => {
+  inspectDarwin: (peer, timeoutMs) => {
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3e3, maxBuffer: 1024 * 1024 });
+    const effectiveTimeout = timeoutMs === void 0 ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   }
 });
@@ -363,7 +368,7 @@ async function followRedirects(input, init, hop, fallback, headers, policy, cred
     }
   }
 }
-function checkSocketOwnership(socket, host, ownership, locality, trustLoopback) {
+function checkSocketOwnership(socket, host, ownership, locality, trustLoopback, timeoutMs) {
   const localAddress = socket.localAddress, localPort = socket.localPort;
   const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
   if (!localAddress || !localPort || !remoteAddress || !remotePort) {
@@ -373,13 +378,13 @@ function checkSocketOwnership(socket, host, ownership, locality, trustLoopback) 
     const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
     if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) return { verified: true, reason: "socket-coordinates-missing" };
     if (locality && !locality.isLocal(connection)) return { verified: true, reason: "socket-coordinates-missing" };
-    if (ownership.ownedByCurrentUser(connection)) return { verified: true, reason: "socket-coordinates-missing" };
+    if (ownership.ownedByCurrentUser(connection, timeoutMs)) return { verified: true, reason: "socket-coordinates-missing" };
     if (typeof ownership.lastInspection === "function") {
       const recorded = ownership.lastInspection(connection);
       if (recorded) return recorded.ok ? { verified: true, reason: "socket-coordinates-missing" } : { verified: false, reason: recorded.reason };
       return { verified: false, reason: "inspection-unavailable" };
     }
-    const result = ownership.inspect?.(connection);
+    const result = ownership.inspect?.(connection, timeoutMs);
     if (result?.ok) return { verified: true, reason: "socket-coordinates-missing" };
     return { verified: false, reason: result && !result.ok ? result.reason : "inspection-unavailable" };
   } catch {
@@ -471,7 +476,12 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
         retryTimer = void 0;
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
-        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback);
+        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt);
+        if (attempt > 0 && remainingMs <= 0) {
+          finish(false, "no-matching-socket");
+          return;
+        }
+        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
         if (!verified && reason === "no-matching-socket") {
           const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt);
           if (delayMs !== null) {
@@ -488,6 +498,7 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
 }
 export {
   DARWIN_LSOF,
+  DARWIN_LSOF_DEFAULT_TIMEOUT_MS,
   NO_MATCHING_SOCKET_INITIAL_DELAY_MS,
   NO_MATCHING_SOCKET_MAX_DELAY_MS,
   NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
@@ -504,6 +515,7 @@ export {
   ownershipVerdict,
   procEstablished,
   redirectPolicyFetch,
+  remainingInspectionTimeoutMs,
   requiresCredentialProtection,
   responseWithheldReason,
   safeCredentialFetch,

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
-import { ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
+import { DARWIN_LSOF_DEFAULT_TIMEOUT_MS, ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 
 /** Normalize IP spellings, including IPv4-mapped IPv6, before comparing connection tuples. */
@@ -89,12 +89,12 @@ export interface ConnectionInspection {
   platform: string;
   uid(): number | undefined;
   readTable(path: string): string;
-  inspectDarwin(peer: SocketEndpoint): string;
+  inspectDarwin(peer: SocketEndpoint, timeoutMs?: number): string;
 }
 
 export function connectionOwnership(inspection: ConnectionInspection): ConnectionOwnership {
   const recorded = new WeakMap<ConnectedSocket, InspectionResult>();
-  const inspect = (connection: ConnectedSocket): InspectionResult => {
+  const inspect = (connection: ConnectedSocket, timeoutMs?: number): InspectionResult => {
     try {
       const uid = inspection.uid();
       if (uid === undefined) return { ok: false, reason: "uid-unavailable" };
@@ -106,7 +106,7 @@ export function connectionOwnership(inspection: ConnectionInspection): Connectio
       if (inspection.platform === "linux") {
         rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
       } else if (inspection.platform === "darwin") {
-        const output = inspection.inspectDarwin(normalized.peer);
+        const output = inspection.inspectDarwin(normalized.peer, timeoutMs);
         try { rows = lsofEstablished(output); } catch { throw new InspectionError("inspection-malformed"); }
       } else return { ok: false, reason: "inspection-unavailable" };
       return ownershipVerdict(normalized, rows, uid);
@@ -117,8 +117,8 @@ export function connectionOwnership(inspection: ConnectionInspection): Connectio
   return {
     inspect,
     lastInspection: (connection) => recorded.get(connection),
-    ownedByCurrentUser: (connection) => {
-      const result = inspect(connection);
+    ownedByCurrentUser: (connection, timeoutMs) => {
+      const result = inspect(connection, timeoutMs);
       recorded.set(connection, result);
       return result.ok;
     },
@@ -145,9 +145,12 @@ export const localConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
   readTable: (path) => readFileSync(path, "utf8"),
-  inspectDarwin: (peer) => {
+  inspectDarwin: (peer, timeoutMs) => {
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
-    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3000, maxBuffer: 1024 * 1024 });
+    const effectiveTimeout = timeoutMs === undefined
+      ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS
+      : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
 });
