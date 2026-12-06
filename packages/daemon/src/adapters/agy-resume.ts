@@ -26,6 +26,7 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bas
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readdir?(dirPath: string): string[];
+  removeFile?(path: string): void;
 }
 
 export interface AgyResumeOptions {

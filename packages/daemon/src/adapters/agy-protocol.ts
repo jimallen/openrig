@@ -528,6 +528,7 @@ export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
 
 export interface AgyCwdCleanupFsOps extends Pick<AgyConfinementFsOps, "exists" | "writeFile" | "lstat"> {
   readFile(path: string): string;
+  removeFile?(path: string): void;
 }
 
 export type AgyCwdAgentsCleanupResult =
@@ -547,14 +548,16 @@ export type AgyCwdAgentsCleanupResult =
         | "no_managed_blocks";
       detail?: string;
     }
-  | { cleaned: true; action: "cleared" | "stripped" };
+  | { cleaned: true; action: "removed" | "cleared" | "stripped" };
 
 /** Strip leftover OpenRig managed blocks from `<cwd>/AGENTS.md` for an `agy` seat so `agy` reads only
  *  its own isolated `<stateRoot>/<session>/workspace/AGENTS.md` culture (never a stale block left behind
- *  by a prior Codex/Pi launch). Never unlinks the file (rewrites block-only untracked files to empty `""`),
- *  refuses git-tracked files (and fails closed when git status is unknown), preserves user-authored bytes
- *  outside matched managed-block spans verbatim, refuses unbalanced or mismatched markers, refuses
- *  symlinked directories or files, and skips shared cwds owned by another live Codex/Pi seat. */
+ *  by a prior Codex/Pi launch). Once proved untracked, non-symlink, and not shared with another live
+ *  non-agy seat, unlinks a block-only file (so Pi does not get shadowed by a 0-byte `AGENTS.md` over
+ *  `CLAUDE.md` or a main-repo `AGENTS.md`), falling back to writing `""` only when unlink fails or is
+ *  omitted. Refuses git-tracked files (and fails closed when git status is unknown), preserves
+ *  user-authored bytes outside matched managed-block spans verbatim, refuses unbalanced or mismatched
+ *  markers, and refuses symlinked directories or files. */
 export function stripShadowingCwdAgentsManagedBlocks(
   fsOps: AgyCwdCleanupFsOps,
   opts: {
@@ -609,6 +612,14 @@ export function stripShadowingCwdAgentsManagedBlocks(
   }
 
   if (parsed.content.trim().length === 0) {
+    if (fsOps.removeFile) {
+      try {
+        fsOps.removeFile(cwdAgentsPath);
+        return { cleaned: true, action: "removed" };
+      } catch {
+        // Unlink failed (e.g. directory permissions); fall back to clearing so stale culture is neutralized.
+      }
+    }
     fsOps.writeFile(cwdAgentsPath, "");
     return { cleaned: true, action: "cleared" };
   }

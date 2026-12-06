@@ -39,6 +39,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readPersonaRole?(path: string): { content: string; raw: Uint8Array; realPath: string };
   readdir?(dirPath: string): string[];
   listFiles?(dirPath: string): string[];
+  removeFile?(path: string): void;
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
 }

@@ -18,6 +18,7 @@ import {
   isCwdAgentsSharedByOtherRuntime,
   isRigCultureBlockId,
   staleCultureBlockIds,
+  stripManagedBlocksChecked,
   type ActiveCwdGuidanceReadPort,
   type AgentsManagedBlockDestination,
 } from "../src/domain/managed-blocks.js";
@@ -71,6 +72,7 @@ function makeRealAgyFs(): AgyAdapterFsOps {
       fs.chmodSync(p, 0o700);
     },
     writeFileAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
+    removeFile: (p) => { fs.unlinkSync(p); },
     lstat: makeLstat(),
     readdir: (dir) => fs.readdirSync(dir),
   };
@@ -123,7 +125,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     };
   }
 
-  it("empties leftover managed-only seat-folder AGENTS.md (without unlinking) on agy deliverStartup (cutover / rig seat continue)", async () => {
+  it("unlinks leftover untracked managed-only seat-folder AGENTS.md on agy deliverStartup (cutover / rig seat continue)", async () => {
     const seatCwd = path.join(tmpRoot, "repo", ".workspaces", "build-impl2");
     fs.mkdirSync(seatCwd, { recursive: true });
     const seatAgents = path.join(seatCwd, "AGENTS.md");
@@ -166,8 +168,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(agyAgents).toContain(MANAGED_BLOCK_START(CURRENT_CULTURE_ID));
     expect(agyAgents).toContain("# Current openrig culture");
 
-    expect(fs.existsSync(seatAgents)).toBe(true);
-    expect(fs.readFileSync(seatAgents, "utf-8")).toBe("");
+    expect(fs.existsSync(seatAgents)).toBe(false);
   });
 
   it("surfaces unbalanced-marker refusal in deliverStartup warnings without altering the file", async () => {
@@ -318,8 +319,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     };
     const projRes = await adapter.project(plan, makeBinding(projCwd, "build-impl@openrig"));
     expect(projRes.failed).toEqual([]);
-    expect(fs.existsSync(projSeatAgents)).toBe(true);
-    expect(fs.readFileSync(projSeatAgents, "utf-8")).toBe("");
+    expect(fs.existsSync(projSeatAgents)).toBe(false);
 
     // 2. launchHarness()
     const launchCwd = path.join(tmpRoot, "repo", ".workspaces", "build-arch");
@@ -329,8 +329,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const launchBinding = makeBinding(launchCwd, "build-arch@openrig");
     const launchRes = await adapter.launchHarness(launchBinding, { name: launchBinding.tmuxSession! });
     expect(launchRes.ok).toBe(true);
-    expect(fs.existsSync(launchSeatAgents)).toBe(true);
-    expect(fs.readFileSync(launchSeatAgents, "utf-8")).toBe("");
+    expect(fs.existsSync(launchSeatAgents)).toBe(false);
 
     // 3. AgyResumeAdapter.resume()
     const resumeCwd = path.join(tmpRoot, "repo", ".workspaces", "verify-qa");
@@ -350,8 +349,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       resumeCwd,
     );
     expect(resumeRes.ok).toBe(true);
-    expect(fs.existsSync(resumeSeatAgents)).toBe(true);
-    expect(fs.readFileSync(resumeSeatAgents, "utf-8")).toBe("");
+    expect(fs.existsSync(resumeSeatAgents)).toBe(false);
   });
 
   it("replaces stale rig culture blocks (OpenRig and legacy RIGGED) inside the agy workspace AGENTS.md when culture_file path changes", async () => {
@@ -516,6 +514,13 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     ].join("\n\n");
     expect(staleCultureBlockIds(doc, CURRENT_CULTURE_ID)).toEqual([STALE_CULTURE_ID, STALE_SPARKY_CULTURE_ID]);
 
+    // Prefix-scoped stripping narrows OpenRig vs RIGGED without casts (kills F4-M2).
+    const mixed = `${managedBlock("openrig-only.md", "openrig body")}\n\n${legacyManagedBlock("rigged-only.md", "rigged body")}\n`;
+    const onlyOpenRig = stripManagedBlocksChecked(mixed, { prefix: "OpenRig" });
+    expect(onlyOpenRig.ok).toBe(true);
+    expect(onlyOpenRig.content).not.toContain("openrig body");
+    expect(onlyOpenRig.content).toContain("rigged body");
+
     const makePort = (
       nodes: Array<{ runtime?: string | null; cwd?: string | null }>,
       dests: Partial<Record<"codex" | "pi", AgentsManagedBlockDestination | null>> = {},
@@ -581,15 +586,15 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(codexAgents).toContain("# Current openrig culture");
   });
 
-  it("composition root wires workspaceRepository and isSharedCwdAgents (and no removeFile) into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
+  it("composition root wires workspaceRepository, isSharedCwdAgents, and removeFile into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
     const startupSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
     expect(startupSrc).toContain("isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath)");
     expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?workspaceRepository,\s*isSharedCwdAgents\s*\}/);
     expect(startupSrc).toMatch(/new AgyRuntimeAdapter\(\{\s*workspaceRepository,[\s\S]*?isSharedCwdAgents\s*\}\)/);
     const resumeBlock = startupSrc.match(/new AgyResumeAdapter\([\s\S]*?\);/)?.[0] ?? "";
     const adapterBlock = startupSrc.match(/new AgyRuntimeAdapter\(\{[\s\S]*?\}\);/)?.[0] ?? "";
-    expect(resumeBlock).not.toContain("removeFile");
-    expect(adapterBlock).not.toContain("removeFile");
+    expect(resumeBlock).toContain("removeFile:");
+    expect(adapterBlock).toContain("removeFile:");
   });
 
   // ---- verify-qa F1, F2, N1 pins (RED at a7a8bde86) ----
@@ -706,7 +711,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(fs.readFileSync(trackedAgents, "utf-8")).toBe(blockTracked);
     expect(git("status", "--porcelain")).toBe("");
 
-    // Case 3: untracked seat-folder AGENTS.md inside the SAME git repo (excluded via .git/info/exclude) IS safely cleared
+    // Case 3: untracked seat-folder AGENTS.md inside the SAME git repo (excluded via .git/info/exclude) IS safely unlinked
     const excludedSeatDir = path.join(repoDir, ".workspaces", "build-impl3");
     fs.mkdirSync(excludedSeatDir, { recursive: true });
     fs.appendFileSync(path.join(repoDir, ".git", "info", "exclude"), "\n.workspaces/\n", "utf-8");
@@ -717,9 +722,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       workspaceAgentsMdPath: wsAgents,
       workspaceRepository: repo,
     });
-    expect(excludedRes).toEqual({ cleaned: true, action: "cleared" });
-    expect(fs.existsSync(excludedAgents)).toBe(true);
-    expect(fs.readFileSync(excludedAgents, "utf-8")).toBe("");
+    expect(excludedRes).toEqual({ cleaned: true, action: "removed" });
+    expect(fs.existsSync(excludedAgents)).toBe(false);
     expect(git("status", "--porcelain")).toBe("");
 
     // Case 4: fail closed when workspaceRepository cannot answer (UNAVAILABLE_WORKSPACE_REPOSITORY)
@@ -734,5 +738,56 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     });
     expect(unknownRes).toEqual({ cleaned: false, reason: "git_status_unknown" });
     expect(fs.readFileSync(unknownAgents, "utf-8")).toBe(blockTracked);
+  });
+
+  // ---- verify-qa F3 pin (RED at c167dcd61): Pi context precedence + unlink fallback ----
+
+  it("F3: unlinks untracked block-only AGENTS.md so Pi context lookup still finds CLAUDE.md, and falls back to clearing only when unlink fails", () => {
+    // Pi's loadContextFileFromDir order (resource-loader.js:129-149): stops on first existing regular file even if 0 bytes.
+    const piLoadContextFromDir = (dir: string): { base: string; content: string } | null => {
+      for (const candidate of ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) {
+        const p = path.join(dir, candidate);
+        if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+          return { base: candidate, content: fs.readFileSync(p, "utf-8") };
+        }
+      }
+      return null;
+    };
+
+    const seatDir = path.join(tmpRoot, "f3-pi-shadow");
+    fs.mkdirSync(seatDir, { recursive: true });
+    const claudeMd = path.join(seatDir, "CLAUDE.md");
+    const claudeBody = "# Pi / Claude seat instructions\nKeep visible.\n";
+    fs.writeFileSync(claudeMd, claudeBody, "utf-8");
+    const agentsMd = path.join(seatDir, "AGENTS.md");
+    fs.writeFileSync(agentsMd, `${managedBlock(STALE_CULTURE_ID, "# Stale culture")}\n`, "utf-8");
+
+    const wsAgents = path.join(stateRoot, "f3-seat@openrig", "workspace", "AGENTS.md");
+    const res = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: seatDir,
+      workspaceAgentsMdPath: wsAgents,
+      workspaceRepository: createNodeWorkspaceRepository(),
+    });
+    expect(res).toEqual({ cleaned: true, action: "removed" });
+    expect(fs.existsSync(agentsMd)).toBe(false);
+    // Pi must resolve CLAUDE.md (not an empty 0-byte AGENTS.md shadow).
+    expect(piLoadContextFromDir(seatDir)).toEqual({ base: "CLAUDE.md", content: claudeBody });
+
+    // Unlink failure fallback: when removeFile throws, fall back to emptying the file so stale culture is still neutralized.
+    const fallbackDir = path.join(tmpRoot, "f3-unlink-fallback");
+    fs.mkdirSync(fallbackDir, { recursive: true });
+    const fallbackAgents = path.join(fallbackDir, "AGENTS.md");
+    fs.writeFileSync(fallbackAgents, `${managedBlock(STALE_CULTURE_ID, "# Stale culture")}\n`, "utf-8");
+    const fallbackRes = stripShadowingCwdAgentsManagedBlocks(
+      { ...makeRealAgyFs(), removeFile: () => { throw new Error("EACCES: unlink denied"); } },
+      {
+        cwd: fallbackDir,
+        workspaceAgentsMdPath: wsAgents,
+        workspaceRepository: createNodeWorkspaceRepository(),
+      },
+    );
+    expect(fallbackRes).toEqual({ cleaned: true, action: "cleared" });
+    expect(fs.existsSync(fallbackAgents)).toBe(true);
+    expect(fs.readFileSync(fallbackAgents, "utf-8")).toBe("");
   });
 });

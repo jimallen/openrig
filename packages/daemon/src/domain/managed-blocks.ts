@@ -197,8 +197,8 @@ function parseManagedBlockSpans(content: string, onlyPrefix?: ManagedBlockPrefix
 
     const exact = STANDALONE_MARKER_LINE_PATTERN.exec(line);
     if (exact) {
-      const kind = exact[1] as "BEGIN" | "END";
-      const prefix = exact[2] as ManagedBlockPrefix;
+      const kind: "BEGIN" | "END" = exact[1] === "BEGIN" ? "BEGIN" : "END";
+      const prefix: ManagedBlockPrefix = exact[2] === "OpenRig" ? "OpenRig" : "RIGGED";
       const id = exact[3]!.trim();
       if (!onlyPrefix || prefix === onlyPrefix) {
         if (kind === "BEGIN") {
@@ -228,8 +228,8 @@ function parseManagedBlockSpans(content: string, onlyPrefix?: ManagedBlockPrefix
     } else {
       const partial = ANY_MARKER_PREFIX_PATTERN.exec(line);
       if (partial) {
-        const kind = partial[1] as "BEGIN" | "END";
-        const prefix = partial[2] as ManagedBlockPrefix;
+        const kind: "BEGIN" | "END" = partial[1] === "BEGIN" ? "BEGIN" : "END";
+        const prefix: ManagedBlockPrefix = partial[2] === "OpenRig" ? "OpenRig" : "RIGGED";
         if (!onlyPrefix || prefix === onlyPrefix) {
           defect ??= {
             reason: "unbalanced_markers",
