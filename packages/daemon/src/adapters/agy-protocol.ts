@@ -3,6 +3,7 @@
 // Pure helpers (filesystem ops injected) so unit tests exercise every security boundary deterministically.
 
 import nodePath from "node:path";
+import type { PaneComposerFrame } from "../domain/runtime-adapter.js";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
@@ -801,11 +802,29 @@ export function isAgyMissingConversationPane(paneContent: string): boolean {
  *  finishes; waiting for the loaded model footer avoids pasting before the input loop accepts Enter.
  *  agy 1.5.25 omits the leading mode token when in `default` mode (e.g. Linux hosts where AppArmor blocks
  *  the terminal sandbox and `auto` falls back to `default`), rendering `<Model> · <effort>` such as
- *  `Gemini 4 Neon · high` instead of `auto · Gemini 4 Neon · high`. */
+ *  `Gemini 4 Neon · high` instead of `auto · Gemini 4 Neon · high`.
+ *  Shared between readiness (`isAgyPaneReady`) and framed composer parsing (`parseAgyPaneComposer`) so
+ *  `agy 1.5.25` model/effort/orchestrator footers cannot drift between the two. */
 const AGY_FOOTER_TAIL_LINES = 3;
-const AGY_MODEL_FOOTER_RE = /(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+$/im;
-const AGY_ORCHESTRATOR_FOOTER_RE = /(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}Orchestrator\s+\([^)\n]+\)$/im;
+const AGY_ORCHESTRATOR_LABEL_SRC = String.raw`Orchestrator\s+\([^)\n]+\)`;
+const AGY_MODEL_FOOTER_RE =
+  /(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+$/im;
+/** Readiness scans the last 3 non-empty lines (`agyFooterWindow`), which on a short early-boot screen still
+ *  include the top banner (`▀▀▀▀▀▀▀▀  Orchestrator (Neon)`). Anchoring on `? for shortcuts` or `esc to cancel`
+ *  plus 2+ spaces on the same line prevents matching the banner before boot finishes. */
+const AGY_READY_ORCHESTRATOR_FOOTER_RE = new RegExp(
+  String.raw`(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}${AGY_ORCHESTRATOR_LABEL_SRC}$`,
+  "im",
+);
+/** Framed composer parsing inspects only the single footer line directly below the lower `─{3,}` rule
+ *  (never the top banner). While a draft is typed, agy 1.5.25 hides `? for shortcuts`, leaving only the
+ *  right-aligned `[<mode> · ]Orchestrator (<model>)` label on that footer line. */
+const AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE = new RegExp(
+  String.raw`^(?:(?:auto|accept-edits|plan|default)\s+·\s+)?${AGY_ORCHESTRATOR_LABEL_SRC}$`,
+  "i",
+);
 const AGY_PROMPT_OR_SHORTCUT_RE = /\?\s+for shortcuts|esc\s+to\s+cancel|^>\s*/im;
+const AGY_SHORTCUTS_FOOTER_RE = /^\?\s+for shortcuts(?:\s+.*)?$/;
 
 function agyFooterWindow(paneContent: string): string {
   const nonEmpty = paneContent
@@ -818,6 +837,72 @@ function agyFooterWindow(paneContent: string): string {
 export function isAgyPaneReady(paneContent: string): boolean {
   if (!paneContent || classifyAgyPaneAttention(paneContent)) return false;
   const footer = agyFooterWindow(paneContent);
-  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_ORCHESTRATOR_FOOTER_RE.test(footer);
+  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(footer);
   return hasModelFooter && AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent);
+}
+
+const AGY_HORIZONTAL_RULE_RE = /^([ \t]*)─{3,}$/;
+const AGY_PROMPT_LINE_RE = /^>(?:\s|$)/;
+const AGY_EMPTY_PROMPT_RE = /^>[\s\u00a0]*$/;
+const AGY_NUMBERED_SELECTOR_RE = /^>\s*\d+\.\s/;
+
+function isAgyComposerFooterLine(trimmedLine: string): boolean {
+  return AGY_SHORTCUTS_FOOTER_RE.test(trimmedLine)
+    || AGY_MODEL_FOOTER_RE.test(trimmedLine)
+    || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(trimmedLine)
+    || AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE.test(trimmedLine);
+}
+
+/** Locate a complete `agy` framed `>` composer at the bottom of a pane capture, or null.
+ *  `agy 1.5.25` renders its input box as two matching horizontal rules (`─{3,}`) framing a `>` prompt
+ *  line (plus any wrapped continuation lines) above an optional footer:
+ *  - empty prompt: `? for shortcuts` (narrow <= ~35 cols) or `? for shortcuts   <model/orchestrator>` (wide)
+ *  - typed draft: right-aligned `<model> · <effort>` / `Orchestrator (<model>)` / `Orchestrator · <token>`
+ *    (with `? for shortcuts` hidden), or no footer at all when the footer overflows a narrow pane. */
+export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | null {
+  const captured = paneContent.split("\n").slice(-50);
+  const lines = captured.map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
+  const lastIdx = lines.length - 1;
+  if (lastIdx < 2) return null;
+
+  let lowerAt: number;
+  let indent: string;
+  const lastRule = AGY_HORIZONTAL_RULE_RE.exec(lines[lastIdx]!);
+  if (lastRule) {
+    lowerAt = lastIdx;
+    indent = lastRule[1]!;
+  } else {
+    const prevRule = AGY_HORIZONTAL_RULE_RE.exec(lines[lastIdx - 1]!);
+    const lastTrimmed = lines[lastIdx]!.trim();
+    if (!prevRule || !isAgyComposerFooterLine(lastTrimmed)) {
+      return null;
+    }
+    lowerAt = lastIdx - 1;
+    indent = prevRule[1]!;
+  }
+
+  const lowerRuleLen = lines[lowerAt]!.slice(indent.length).length;
+  let upperAt = lowerAt - 2;
+  for (; upperAt >= 0; upperAt--) {
+    const upper = lines[upperAt]!;
+    const input = lines[upperAt + 1] ?? "";
+    if (
+      upper.startsWith(indent) &&
+      /^─{3,}$/.test(upper.slice(indent.length)) &&
+      upper.slice(indent.length).length === lowerRuleLen &&
+      input.startsWith(`${indent}>`) &&
+      AGY_PROMPT_LINE_RE.test(input.slice(indent.length))
+    ) {
+      break;
+    }
+  }
+  if (upperAt < 0) return null;
+
+  const promptLines = lines
+    .slice(upperAt + 1, lowerAt)
+    .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart()));
+  if (promptLines.length === 1 && AGY_NUMBERED_SELECTOR_RE.test(promptLines[0]!)) return null;
+
+  const hasDraft = promptLines.length > 1 || !AGY_EMPTY_PROMPT_RE.test(promptLines[0]!);
+  return { text: promptLines.join("\n"), hasDraft };
 }

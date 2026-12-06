@@ -158,6 +158,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
     // removing it restores a state where an unavailable observation reads as an affirmative liveness
     // claim.
     seatActivity: deps.seatActivityService,
+    paneComposerParsers: deps.seatStructuralActivityService?.paneComposerParsers,
     captureFallback: full,
   });
   const withTerminalAndWork = attachTerminalActivityAndWork(withActivity, {
@@ -197,7 +198,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   if (!detail) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}". Check node IDs with: rig ps --nodes` }, 404);
   // Node DETAIL is a single node — the per-node tmux capture is cheap here, so
   // detail always runs the full fallback (freshest needs_input for the one seat).
-  const [detailWithActivity] = await attachAgentActivity([detail], { ...checkedInventoryCaptureOptions(deps.sessionRecords, deps.shadowCapture, deps.rigRepo), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, captureFallback: true });
+  const [detailWithActivity] = await attachAgentActivity([detail], { ...checkedInventoryCaptureOptions(deps.sessionRecords, deps.shadowCapture, deps.rigRepo), tmuxAdapter: deps.tmuxAdapter, host: createNodeHostEnvironment(() => deps.tmuxAdapter.hostKind), activityStore: deps.agentActivityStore, seatActivity: deps.seatActivityService, backgroundJobActivity: deps.seatStructuralActivityService, seatTerminalStatus: deps.seatTerminalStatus, codexOpenCalls: deps.codexOpenCalls, paneComposerParsers: deps.seatStructuralActivityService?.paneComposerParsers, captureFallback: true });
   const [detailWithTerminalAndWork] = attachTerminalActivityAndWork(detailWithActivity ? [detailWithActivity] : [detail], {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
     seatActivity: deps.seatActivityService,

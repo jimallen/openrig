@@ -9,7 +9,7 @@ import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
-  HarnessLaunchResult, ForkSource,
+  HarnessLaunchResult, ForkSource, PaneComposerFrame,
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -25,7 +25,7 @@ import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
   buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
-  parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture, writeConfinedFile,
+  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 
@@ -99,6 +99,11 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.workspaceRepository = deps.workspaceRepository;
     this.readinessPollMs = deps.readinessPollMs ?? 250;
     this.readinessAttempts = deps.readinessAttempts ?? 60;
+  }
+
+  /** Parse the Antigravity CLI framed `>` composer from a pane capture (null when absent). */
+  parsePaneComposer(paneContent: string): PaneComposerFrame | null {
+    return parseAgyPaneComposer(paneContent);
   }
 
   /** Read the seat's latest observed Antigravity conversation ID from its daemon-bound hook status sidecar. */

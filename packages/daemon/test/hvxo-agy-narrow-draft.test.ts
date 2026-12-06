@@ -7,6 +7,8 @@
 // Only the operator email and temporary working-directory path were sanitized.
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isAgyPaneReady, parseAgyPaneComposer } from "../src/adapters/agy-protocol.js";
+import { AgyRuntimeAdapter } from "../src/adapters/agy-runtime-adapter.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -17,6 +19,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { paneComposerParsersFromAdapters } from "../src/domain/runtime-adapter.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -228,18 +231,96 @@ function fakeTerminal(
   };
 }
 
+const AGY_COMPOSER_PARSERS = paneComposerParsersFromAdapters({
+  agy: { parsePaneComposer: parseAgyPaneComposer },
+});
+
+// Live agy 1.5.25 model/effort/orchestrator footer variants (verify-qa F2: xhigh + Orchestrator).
+const AGY_WIDE_120_XHIGH_EMPTY = [
+  RULE_120,
+  ">",
+  RULE_120,
+  "? for shortcuts                                                                                    Gemini 4 Neon · xhigh",
+  "",
+].join("\n");
+
+const AGY_NARROW_33_XHIGH_DRAFT = [
+  RULE_33,
+  "> real draft at xhigh",
+  RULE_33,
+  "            Gemini 4 Neon · xhigh",
+  "",
+].join("\n");
+
+const AGY_WIDE_120_XHIGH_DRAFT = [
+  RULE_120,
+  "> real draft at xhigh",
+  RULE_120,
+  "                                                                                                   Gemini 4 Neon · xhigh",
+  "",
+].join("\n");
+
+const AGY_WIDE_120_ORCHESTRATOR_PAREN_EMPTY = [
+  RULE_120,
+  ">",
+  RULE_120,
+  "? for shortcuts                                                                                      Orchestrator (Neon)",
+  "",
+].join("\n");
+
+const AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT = [
+  RULE_33,
+  "> real orchestrator paren draft",
+  RULE_33,
+  "              Orchestrator (Neon)",
+  "",
+].join("\n");
+
+const AGY_WIDE_120_ORCHESTRATOR_PAREN_DRAFT = [
+  RULE_120,
+  "> real orchestrator paren draft",
+  RULE_120,
+  "                                                                                                     Orchestrator (Neon)",
+  "",
+].join("\n");
+
+const AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY = [
+  RULE_120,
+  ">",
+  RULE_120,
+  "? for shortcuts                                                                                      Orchestrator · neon",
+  "",
+].join("\n");
+
+const AGY_NARROW_33_ORCHESTRATOR_DOT_DRAFT = [
+  RULE_33,
+  "> real orchestrator dot draft",
+  RULE_33,
+  "              Orchestrator · neon",
+  "",
+].join("\n");
+
+const AGY_WIDE_120_ORCHESTRATOR_DOT_DRAFT = [
+  RULE_120,
+  "> real orchestrator dot draft",
+  RULE_120,
+  "                                                                                                     Orchestrator · neon",
+  "",
+].join("\n");
+
 describe("workspaces-hvxo: classifyPaneActivity on real agy 1.5.25 captures", () => {
   it.each([
     ["wide 120 empty", AGY_WIDE_120_EMPTY],
     ["narrow 40 empty", AGY_NARROW_40_EMPTY],
     ["narrow 33 empty", AGY_NARROW_33_EMPTY],
     ["narrow 24 empty", AGY_NARROW_24_EMPTY],
+    ["wide 120 xhigh empty", AGY_WIDE_120_XHIGH_EMPTY],
+    ["wide 120 Orchestrator (Neon) empty", AGY_WIDE_120_ORCHESTRATOR_PAREN_EMPTY],
+    ["wide 120 Orchestrator · neon empty", AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY],
   ])("does not classify %s agy prompt as prompt_draft", (_label, capture) => {
-    for (const opts of [{}, { runtime: "agy" }] as const) {
-      const result = classifyPaneActivity(capture, opts);
-      expect(result.reason).not.toBe("prompt_draft");
-      expect(result.state).not.toBe("attention");
-    }
+    const result = classifyPaneActivity(capture, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS });
+    expect(result.reason).not.toBe("prompt_draft");
+    expect(result.state).not.toBe("attention");
   });
 
   it.each([
@@ -249,23 +330,60 @@ describe("workspaces-hvxo: classifyPaneActivity on real agy 1.5.25 captures", ()
     ["wide 120 draft", AGY_WIDE_120_DRAFT, "> hello draft"],
     ["narrow 33 footerless draft", AGY_NARROW_33_FOOTERLESS_DRAFT, "> real draft here"],
     ["narrow 24 footerless draft", AGY_NARROW_24_FOOTERLESS_DRAFT, "> real draft here"],
+    ["narrow 33 xhigh draft", AGY_NARROW_33_XHIGH_DRAFT, "> real draft at xhigh"],
+    ["wide 120 xhigh draft", AGY_WIDE_120_XHIGH_DRAFT, "> real draft at xhigh"],
+    ["narrow 33 Orchestrator (Neon) draft", AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT, "> real orchestrator paren draft"],
+    ["wide 120 Orchestrator (Neon) draft", AGY_WIDE_120_ORCHESTRATOR_PAREN_DRAFT, "> real orchestrator paren draft"],
+    ["narrow 33 Orchestrator · neon draft", AGY_NARROW_33_ORCHESTRATOR_DOT_DRAFT, "> real orchestrator dot draft"],
+    ["wide 120 Orchestrator · neon draft", AGY_WIDE_120_ORCHESTRATOR_DOT_DRAFT, "> real orchestrator dot draft"],
   ])("classifies %s as attention / prompt_draft", (_label, capture, expectedFragment) => {
-    for (const opts of [{}, { runtime: "agy" }] as const) {
-      const result = classifyPaneActivity(capture, opts);
-      expect(result.state).toBe("attention");
-      expect(result.reason).toBe("prompt_draft");
-      expect(result.evidence).toContain(expectedFragment);
-    }
+    const result = classifyPaneActivity(capture, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS });
+    expect(result.state).toBe("attention");
+    expect(result.reason).toBe("prompt_draft");
+    expect(result.evidence).toContain(expectedFragment);
   });
 
   it("keeps live mid-work above an empty narrow agy prompt as agent_active", () => {
-    expect(classifyPaneActivity(AGY_NARROW_33_MID_WORK, { runtime: "agy" }))
+    expect(classifyPaneActivity(AGY_NARROW_33_MID_WORK, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
   });
 
   it("keeps a permission question above an empty narrow agy prompt as permission_prompt", () => {
-    expect(classifyPaneActivity(AGY_NARROW_33_PERMISSION, { runtime: "agy" }))
+    expect(classifyPaneActivity(AGY_NARROW_33_PERMISSION, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "permission_prompt" });
+  });
+
+  it("shares the agy 1.5.25 xhigh and Orchestrator footer grammar with isAgyPaneReady and AgyRuntimeAdapter.parsePaneComposer", () => {
+    expect(isAgyPaneReady(AGY_WIDE_120_XHIGH_EMPTY)).toBe(true);
+    expect(isAgyPaneReady(AGY_WIDE_120_ORCHESTRATOR_PAREN_EMPTY)).toBe(true);
+    expect(isAgyPaneReady(AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY)).toBe(true);
+
+    const adapter = new AgyRuntimeAdapter({
+      tmux: {
+        sendShellCommand: () => Promise.resolve({ ok: true as const }),
+        hasSession: () => Promise.resolve(true),
+        getPaneCommand: () => Promise.resolve("node"),
+        capturePaneContent: () => Promise.resolve(null),
+      },
+      fsOps: {
+        exists: () => false,
+        mkdirp: () => undefined,
+        readFile: () => "",
+        writeFile: () => undefined,
+        lstat: () => null,
+        mkdir0700: () => undefined,
+        writeFileAtomic: () => undefined,
+      },
+      stateRoot: "/tmp/unused-hvxo-state",
+      statusHookPath: "/tmp/unused-hvxo-hook.mjs",
+    });
+    const wired = paneComposerParsersFromAdapters({ agy: adapter });
+    expect(wired.runtimes.has("agy")).toBe(true);
+    expect(wired.parse("agy", AGY_NARROW_33_EMPTY)).toEqual({ text: ">", hasDraft: false });
+    expect(wired.parse("agy", AGY_NARROW_33_XHIGH_DRAFT)).toEqual({ text: "> real draft at xhigh", hasDraft: true });
+    expect(wired.parse("agy", AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT)).toEqual({ text: "> real orchestrator paren draft", hasDraft: true });
+    expect(wired.parse(undefined, AGY_NARROW_33_EMPTY)).toBeNull();
+    expect(wired.parse("claude-code", AGY_NARROW_33_EMPTY)).toBeNull();
   });
 });
 
@@ -278,22 +396,22 @@ describe("workspaces-hvxo: other runtimes draft detection remains unchanged", ()
       "? for shortcuts",
       "",
     ].join("\n");
-    expect(classifyPaneActivity(clippedClaudeDraft))
+    expect(classifyPaneActivity(clippedClaudeDraft, { paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
-    expect(classifyPaneActivity(clippedClaudeDraft, { runtime: "claude-code" }))
+    expect(classifyPaneActivity(clippedClaudeDraft, { runtime: "claude-code", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("still detects a Claude draft and empty framed composer above '? for shortcuts'", () => {
     const claudeDraft = ["● Ready.", RULE_40, "❯ unfinished claude draft", RULE_40, "? for shortcuts", ""].join("\n");
     const claudeEmpty = ["● Ready.", RULE_40, "❯ ", RULE_40, "? for shortcuts", ""].join("\n");
-    expect(classifyPaneActivity(claudeDraft, { runtime: "claude-code" }))
+    expect(classifyPaneActivity(claudeDraft, { runtime: "claude-code", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
-    expect(classifyPaneActivity(claudeEmpty, { runtime: "claude-code" }))
+    expect(classifyPaneActivity(claudeEmpty, { runtime: "claude-code", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
   });
 
-  it("does not clear a Claude pane when runtime is claude-code even if '>' appears between rules", () => {
+  it("does not clear a Claude pane when runtime is claude-code or unset even if '>' appears between rules", () => {
     const claudeBlockquoteClipped = [
       "  clipped claude draft quoting a rule",
       RULE_33,
@@ -302,7 +420,9 @@ describe("workspaces-hvxo: other runtimes draft detection remains unchanged", ()
       "? for shortcuts",
       "",
     ].join("\n");
-    expect(classifyPaneActivity(claudeBlockquoteClipped, { runtime: "claude-code" }))
+    expect(classifyPaneActivity(claudeBlockquoteClipped, { runtime: "claude-code", paneComposerParsers: AGY_COMPOSER_PARSERS }))
+      .toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(classifyPaneActivity(claudeBlockquoteClipped, { paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
@@ -314,7 +434,7 @@ describe("workspaces-hvxo: other runtimes draft detection remains unchanged", ()
       "? for shortcuts",
       "",
     ].join("\n");
-    expect(classifyPaneActivity(mismatchedRules))
+    expect(classifyPaneActivity(mismatchedRules, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
 
     const numberedSelector = [
@@ -324,16 +444,16 @@ describe("workspaces-hvxo: other runtimes draft detection remains unchanged", ()
       "             Gemini 4 Neon · high",
       "",
     ].join("\n");
-    expect(classifyPaneActivity(numberedSelector, { runtime: "agy" }).reason)
+    expect(classifyPaneActivity(numberedSelector, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }).reason)
       .not.toBe("prompt_draft");
   });
 
   it("still detects a Codex draft and empty placeholder unchanged", () => {
     const codexDraft = ["› unfinished codex draft", "gpt-5.4 high · Context [██░░] 25%", ""].join("\n");
     const codexEmpty = ["› Ask Codex to do anything", ""].join("\n");
-    expect(classifyPaneActivity(codexDraft, { runtime: "codex" }))
+    expect(classifyPaneActivity(codexDraft, { runtime: "codex", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "attention", reason: "prompt_draft" });
-    expect(classifyPaneActivity(codexEmpty, { runtime: "codex" }))
+    expect(classifyPaneActivity(codexEmpty, { runtime: "codex", paneComposerParsers: AGY_COMPOSER_PARSERS }))
       .toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
   });
 });
@@ -384,6 +504,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       sessionRecords: new SqliteSessionRecords(registry.db),
       tmuxAdapter: tmux,
       agentActivityStore: store,
+      paneComposerParsers: AGY_COMPOSER_PARSERS,
       now: () => now,
       sleep: () => Promise.resolve(),
       waitForIdlePollMs: 1,
@@ -394,6 +515,9 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
   it.each([
     ["narrow 33 empty", AGY_NARROW_33_EMPTY],
     ["wide 120 empty", AGY_WIDE_120_EMPTY],
+    ["wide 120 xhigh empty", AGY_WIDE_120_XHIGH_EMPTY],
+    ["wide 120 Orchestrator (Neon) empty", AGY_WIDE_120_ORCHESTRATOR_PAREN_EMPTY],
+    ["wide 120 Orchestrator · neon empty", AGY_WIDE_120_ORCHESTRATOR_DOT_EMPTY],
   ])("SessionTransport.send delivers to an agy seat at %s prompt", async (_label, capture) => {
     const f = setupAgySeat(capture);
     const probe = await probeSessionActivity({
@@ -402,6 +526,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       attachmentType: "tmux",
       tmuxAdapter: f.tmux,
       host: fixedHostEnvironment(),
+      paneComposerParsers: AGY_COMPOSER_PARSERS,
     });
     expect(probe.reason).not.toBe("prompt_draft");
     const result = await f.transport.send(f.name, "ping");
@@ -414,6 +539,10 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     ["narrow 33 wrapped draft", AGY_NARROW_33_WRAPPED_DRAFT],
     ["narrow 33 footerless draft", AGY_NARROW_33_FOOTERLESS_DRAFT],
     ["wide 120 draft", AGY_WIDE_120_DRAFT],
+    ["narrow 33 xhigh draft", AGY_NARROW_33_XHIGH_DRAFT],
+    ["wide 120 xhigh draft", AGY_WIDE_120_XHIGH_DRAFT],
+    ["narrow 33 Orchestrator (Neon) draft", AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT],
+    ["wide 120 Orchestrator · neon draft", AGY_WIDE_120_ORCHESTRATOR_DOT_DRAFT],
   ])("SessionTransport.send refuses an agy seat holding a real %s", async (_label, capture) => {
     const f = setupAgySeat(capture);
     const result = await f.transport.send(f.name, "ping");
@@ -428,12 +557,21 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
 
   it("SeatStructuralActivityService.pollSeat reads narrow empty agy as non-draft and narrow/wide drafts as prompt_draft", async () => {
     const emptySvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(AGY_NARROW_33_EMPTY) });
+    emptySvc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
     const emptyObs = await emptySvc.pollSeat(mintSessionName("build-impl@hvxo-rig"), undefined, "agy");
     expect(emptyObs?.reason).not.toBe("prompt_draft");
     expect(emptyObs?.state).not.toBe("attention");
 
-    for (const draftCapture of [AGY_NARROW_33_DRAFT, AGY_WIDE_120_DRAFT, AGY_NARROW_33_FOOTERLESS_DRAFT]) {
+    for (const draftCapture of [
+      AGY_NARROW_33_DRAFT,
+      AGY_WIDE_120_DRAFT,
+      AGY_NARROW_33_FOOTERLESS_DRAFT,
+      AGY_NARROW_33_XHIGH_DRAFT,
+      AGY_NARROW_33_ORCHESTRATOR_PAREN_DRAFT,
+      AGY_WIDE_120_ORCHESTRATOR_DOT_DRAFT,
+    ]) {
       const draftSvc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(draftCapture) });
+      draftSvc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
       const draftObs = await draftSvc.pollSeat(mintSessionName("build-impl@hvxo-rig"), undefined, "agy");
       expect(draftObs).toMatchObject({ state: "attention", reason: "prompt_draft" });
     }
@@ -459,10 +597,12 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       attachmentType: "tmux",
       tmuxAdapter: tmux,
       host: fixedHostEnvironment(),
+      paneComposerParsers: AGY_COMPOSER_PARSERS,
     });
     expect(probe).toMatchObject({ state: "needs_input", reason: "prompt_draft" });
 
     const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(claudeBlockquoteClipped) });
+    svc.attachPaneComposerParsers(AGY_COMPOSER_PARSERS);
     const obs = await svc.pollSeat(mintSessionName("exec-cos@hvxo-rig"), undefined, "claude-code");
     expect(obs).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });

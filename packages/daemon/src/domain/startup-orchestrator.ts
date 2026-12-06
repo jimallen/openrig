@@ -18,7 +18,7 @@ import { isClaudeResumeType } from "./provider/claude/claude-resume-type.js";
 import type { StartupAction, StartupProofSelection } from "./startup-block.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
-  ProjectionResult, StartupDeliveryResult, ForkSource,
+  ProjectionResult, StartupDeliveryResult, ForkSource, RuntimePaneComposerParsers,
 } from "./runtime-adapter.js";
 import { adapterStartupContent, isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { ProjectionPlan } from "./projection-planner.js";
@@ -269,6 +269,8 @@ interface StartupOrchestratorDeps {
   launchLines?: LaunchLineObservation;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
   startupTextWaitMs?: number;
+  /** Runtime-dispatched framed composer parser port wired by composition root. */
+  paneComposerParsers?: RuntimePaneComposerParsers;
 }
 
 /**
@@ -340,8 +342,14 @@ export class StartupOrchestrator {
       host: deps.host,
       eventBus: deps.eventBus,
       ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
+      ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
       seatHistory: deps.seatHistory,
     });
+  }
+
+  /** Attach runtime-dispatched pane composer parsers to the orchestrator's internal transport after adapter assembly. */
+  attachPaneComposerParsers(parsers: RuntimePaneComposerParsers): void {
+    this.sessionTransport.attachPaneComposerParsers(parsers);
   }
 
   private readFile: (path: string) => string;

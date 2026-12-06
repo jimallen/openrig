@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
+import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
 import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
@@ -63,7 +64,18 @@ export class SeatStructuralActivityService {
     private readonly now: () => Date = () => new Date(),
     private readonly captureLines: number = 20,
     private readonly staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
+    private composerParsers?: RuntimePaneComposerParsers,
   ) {}
+
+  /** Attach runtime-dispatched pane composer parsers once the composition root assembles runtimeAdapterMap. */
+  attachPaneComposerParsers(parsers: RuntimePaneComposerParsers): void {
+    this.composerParsers = parsers;
+  }
+
+  /** Runtime-dispatched pane composer parsers wired at composition (read by route activity enrichment). */
+  get paneComposerParsers(): RuntimePaneComposerParsers | undefined {
+    return this.composerParsers;
+  }
 
   /**
    * Attach the Codex limit-banner emitter (#763). Kept as late attachment
@@ -117,7 +129,7 @@ export class SeatStructuralActivityService {
       this.latestBySession.delete(sessionName);
       return null;
     }
-    const c = classifyPaneActivity(content, { runtime });
+    const c = classifyPaneActivity(content, { runtime, ...(this.composerParsers ? { paneComposerParsers: this.composerParsers } : {}) });
     const at = observedAt ?? this.now();
     this.capturedAtBySession.set(sessionName, { issuedAt: issuedAt.getTime(), target: issued?.target });
     const obs: StructuralObservation = {

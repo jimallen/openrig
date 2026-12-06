@@ -23,6 +23,7 @@ import { backgroundJobsLiftingIdle, operatorFacingActivity } from "./background-
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
 import { probeSessionActivity, mapPaneState } from "./session-transport.js";
+import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
 import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
@@ -1083,6 +1084,8 @@ export async function attachAgentActivity(
     now?: Date;
     /** OF-267 (B): a Pi seat's herdr-core terminal status, read only for a seat whose hooks left an open turn. */
     seatTerminalStatus?: SeatTerminalStatusReader;
+    /** Runtime-dispatched framed composer parser port wired by composition root. */
+    paneComposerParsers?: RuntimePaneComposerParsers;
     /** workspaces-o9o.31: a Codex seat's open tool calls, from its rollout (Codex relays no tool hook). Absent = no tool shown for Codex, as before. */
     codexOpenCalls?: SeatOpenCallsSource;
     // OPR.0.4.3 healthz-wedge amplification fix: cheap by default. The per-node
@@ -1321,6 +1324,7 @@ export async function attachAgentActivity(
       now: sampledAt,
       captureObserver: deps.captureObserver,
       binding: deps.captureObserver ? deps.observationBinding?.(entry) : undefined,
+      ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
     }))),
     };
   };

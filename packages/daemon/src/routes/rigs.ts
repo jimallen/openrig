@@ -474,7 +474,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // stale-cache protection rather than an inconsistency).
   const seatActivityService = c.get("seatActivityService" as never) as SeatActivityService | undefined;
   const inventoryWithActivityOnly = tmuxAdapter
-    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords" as never) as SessionRecords, c.get("shadowCapture" as never) as ShadowCapture | undefined, getRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull })
+    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords" as never) as SessionRecords, c.get("shadowCapture" as never) as ShadowCapture | undefined, getRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),

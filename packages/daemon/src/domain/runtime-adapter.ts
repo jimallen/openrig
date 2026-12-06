@@ -204,6 +204,41 @@ export function runnerSendReadinessFromAdapters(
   };
 }
 
+/** A parsed framed input composer from a runtime's pane capture (runtime-agnostic domain value). */
+export interface PaneComposerFrame {
+  /** Prompt text inside the composer frame (prompt line and any continuation lines). */
+  readonly text: string;
+  /** True when the composer holds non-whitespace user draft text. */
+  readonly hasDraft: boolean;
+}
+
+/** Runtime-dispatched composer parser port: asks ONLY runtimes whose adapter declares `parsePaneComposer`.
+ *  Build it with `paneComposerParsersFromAdapters`, never by hand. */
+export interface RuntimePaneComposerParsers {
+  readonly runtimes: ReadonlySet<string>;
+  parse(runtime: string | null | undefined, paneContent: string): PaneComposerFrame | null;
+}
+
+/** Build the runtime-dispatched composer parser source from the daemon's adapter map: one entry per
+ *  adapter-map key whose adapter declares `parsePaneComposer`, and nothing else. */
+export function paneComposerParsersFromAdapters(
+  adapters: Readonly<Record<string, Pick<RuntimeAdapter, "parsePaneComposer"> | undefined>>,
+): RuntimePaneComposerParsers {
+  const declared = new Map<string, NonNullable<RuntimeAdapter["parsePaneComposer"]>>();
+  for (const [runtime, adapter] of Object.entries(adapters)) {
+    const fn = adapter?.parsePaneComposer;
+    if (typeof fn === "function") declared.set(runtime, fn.bind(adapter));
+  }
+  return {
+    runtimes: new Set(declared.keys()),
+    parse(runtime, paneContent) {
+      if (!runtime) return null;
+      const fn = declared.get(runtime);
+      return fn ? fn(paneContent) : null;
+    },
+  };
+}
+
 /** The runtimes whose adapter declares `freshStart: "unsupported"`, for the decisions that run without an
  *  adapter map (restore-seat-gates' remedy text). The adapter's declaration is the authority; a startup pin checks
  *  this set equals the adapter map's "unsupported" keys, so the two cannot drift. */
@@ -292,6 +327,9 @@ export interface RuntimeAdapter {
    * The returned activity is re-labelled `evidenceSource: "runner_sidecar"` by the transport.
    */
   sendReadiness?(target: RunnerReadinessTarget): Promise<AgentActivity | null>;
+
+  /** Parse a runtime-specific framed input composer from captured pane text (null when no frame is present). */
+  parsePaneComposer?(paneContent: string): PaneComposerFrame | null;
 
   /** "unsupported": the runtime owns the conversation and has no fresh start, so a
    *  `--fresh` request is refused at the shared fresh decision (L2a). Absent = "supported" (adapterFreshStart). */

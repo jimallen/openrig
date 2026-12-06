@@ -166,7 +166,7 @@ import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-wo
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { AgyResumeAdapter } from "./adapters/agy-resume.js";
 import { programOfNative } from "./domain/runtime.js";
-import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
+import { paneComposerParsersFromAdapters, runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { piSeatPaths } from "./adapters/pi-runner-protocol.js";
 import { agySeatPaths } from "./adapters/agy-protocol.js";
 import { resolvePiLaunchMode } from "./domain/pi-launch-mode.js";
@@ -2057,6 +2057,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
   const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
+  const paneComposerParsers = paneComposerParsersFromAdapters(runtimeAdapterMap);
+  seatStructuralActivityService.attachPaneComposerParsers(paneComposerParsers);
+  startupOrchestrator.attachPaneComposerParsers(paneComposerParsers);
   // Native comms step 3 (review R3/F3): the queue write-back and the sender notice (domain/native-inbox-settlement.ts).
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
@@ -2235,6 +2238,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         codexOpenCalls,
         captureObserver: shadow.capture?.observer,
         runnerSendReadiness: runnerSendReadinessFromAdapters(runtimeAdapterMap),
+        paneComposerParsers,
         seatHistory,
       });
       // PL-004 Phase A revision (R1): wire QueueRepository's wake-path so

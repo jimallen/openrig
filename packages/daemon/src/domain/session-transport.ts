@@ -3,7 +3,6 @@ import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./s
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
-import { findAgyComposer } from "./agy-pane-composer.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";
@@ -46,7 +45,7 @@ import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { EventBus } from "./event-bus.js";
 import type { BindingAttachmentType } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
-import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource } from "./runtime-adapter.js";
+import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource, type RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "../lib/pane-envelope.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
@@ -232,8 +231,10 @@ const CLAUDE_TIMERLESS_STATUS_PATTERN = /^[✶✢✳✻✽·*]\s+\S.*(?:…|\.{3
 export interface ClassifyPaneOptions {
   /** Treat a timer-less live status row above the composer as work in progress. */
   timerlessStatusIsLive?: boolean;
-  /** Seat runtime when known by the caller (e.g. "agy", "claude-code", "codex"). */
+  /** Seat runtime when known by the caller. */
   runtime?: string | null;
+  /** Runtime-dispatched framed composer parser port wired by composition root. */
+  paneComposerParsers?: RuntimePaneComposerParsers;
 }
 
 function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = {}) {
@@ -433,10 +434,8 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
   const idleStatusBarLine = IDLE_STATUS_BAR_PATTERNS.some((pattern) => pattern.test(lastLine))
     ? lastLine
     : null;
-  const agyComposer = options.runtime && options.runtime !== "agy"
-    ? null
-    : findAgyComposer(paneContent);
-  const claudeComposer = agyComposer ? null : findClaudeComposer(paneContent, options);
+  const runtimeComposer = options.paneComposerParsers?.parse(options.runtime, paneContent) ?? null;
+  const claudeComposer = runtimeComposer ? null : findClaudeComposer(paneContent, options);
   const oldQuestionEnd = promptScanLines.lastIndexOf(CLAUDE_QUESTION_FOOTER);
   // A complete later empty composer with a recognized Claude bar makes the preceding question history.
   // Keep draft handling and selectors without this dialog boundary unchanged.
@@ -467,8 +466,8 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
     };
   }
 
-  if (agyComposer?.hasDraft) {
-    return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(agyComposer.text) };
+  if (runtimeComposer?.hasDraft) {
+    return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(runtimeComposer.text) };
   }
   if (claudeComposer && (claudeComposer.clippedDraft || PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text)))) {
     return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(claudeComposer.text) };
@@ -630,6 +629,8 @@ export async function probeSessionActivity(input: {
   timerlessStatusIsLive?: boolean;
   /** A nudge must observe the pane even for runtimes without a supported draft classifier. */
   forcePaneRead?: boolean;
+  /** Runtime-dispatched framed composer parser port wired by composition root. */
+  paneComposerParsers?: RuntimePaneComposerParsers;
 }): Promise<AgentActivity> {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
@@ -744,7 +745,11 @@ export async function probeSessionActivity(input: {
   try {
     const paneContent = await tmuxAdapter.capturePaneContent(sessionName, 20);
     const capturedAt = new Date().toISOString();
-    const classifyOptions = { timerlessStatusIsLive: input.timerlessStatusIsLive === true, runtime };
+    const classifyOptions: ClassifyPaneOptions = {
+      timerlessStatusIsLive: input.timerlessStatusIsLive === true,
+      runtime,
+      ...(input.paneComposerParsers ? { paneComposerParsers: input.paneComposerParsers } : {}),
+    };
     let classification = classifyPaneActivity(paneContent ?? "", classifyOptions);
     // Claude renders its prompt suggestion faint, which the plain capture loses. When a Claude pane reads
     // as a draft, one capture with styling is classified on its own. Newer attention or work there is
@@ -1300,6 +1305,8 @@ interface SessionTransportDeps {
    *  The transport asks only a runtime the source declares, and believes an answer only while the pane's
    *  foreground is observed and is not a shell. */
   runnerSendReadiness?: RunnerSendReadinessSource;
+  /** Runtime-dispatched framed composer parser port wired in startup.ts via `paneComposerParsersFromAdapters(runtimeAdapterMap)`. */
+  paneComposerParsers?: RuntimePaneComposerParsers;
   /** hc cutover: delivery to seats whose binding is `hc`. Absent = the tmux-shaped calls, as before the switch; tmux
    *  seats never use it. */
   hcDelivery?: HcSeatDelivery;
@@ -1419,6 +1426,7 @@ export class SessionTransport {
   private listProcesses?: NativeProcessLister;
   private readonly seatHistory: SeatHistory | undefined;
   private runnerSendReadiness?: SessionTransportDeps["runnerSendReadiness"];
+  private paneComposerParsers?: RuntimePaneComposerParsers;
   private hcDelivery?: HcSeatDelivery;
   private seatTerminalStatus?: SeatTerminalStatusReader;
   private codexOpenCalls?: SeatOpenCallsSource;
@@ -1459,9 +1467,15 @@ export class SessionTransport {
     this.captureObserver = deps.captureObserver;
     this.listProcesses = deps.listProcesses;
     this.runnerSendReadiness = deps.runnerSendReadiness;
+    this.paneComposerParsers = deps.paneComposerParsers;
     this.hcDelivery = deps.hcDelivery;
     this.seatTerminalStatus = deps.seatTerminalStatus;
     this.codexOpenCalls = deps.codexOpenCalls;
+  }
+
+  /** Attach runtime-dispatched pane composer parsers after adapter-map assembly. */
+  attachPaneComposerParsers(parsers: RuntimePaneComposerParsers): void {
+    this.paneComposerParsers = parsers;
   }
 
   /** Freeze the registration and binding before asking tmux about this name. */
@@ -2786,7 +2800,7 @@ export class SessionTransport {
     if (opts?.messageClass === "nudge") {
       const pane = await probeSessionActivity({ sessionName, runtime, attachmentType: sessionMeta.attachmentType as BindingAttachmentType | null,
         tmuxAdapter: this.tmuxAdapter, host: this.host, now: this.now(), forcePaneRead: true,
-        captureObserver: this.captureObserver, binding: observed?.binding });
+        captureObserver: this.captureObserver, binding: observed?.binding, paneComposerParsers: this.paneComposerParsers });
       const stagedWhenBlind = pane.state === "unknown" && sessionMeta.nodeId !== null &&
         this.outboxPorts.outbox.lastTypedOutcome(sessionMeta.nodeId)?.detail === "submit_failed";
       if (pane.state === "needs_input" || stagedWhenBlind) {
@@ -3224,6 +3238,7 @@ export class SessionTransport {
           now,
           captureObserver: this.captureObserver,
           binding: input.binding,
+          paneComposerParsers: this.paneComposerParsers,
         });
         if (paneVeto.state === "needs_input") {
           return paneVeto;
@@ -3241,6 +3256,7 @@ export class SessionTransport {
       now,
       captureObserver: this.captureObserver,
       binding: input.binding,
+      paneComposerParsers: this.paneComposerParsers,
       // Pane-only readiness must not send into a status row whose timer hasn't appeared yet.
       timerlessStatusIsLive: input.readinessFromPaneOnly === true,
     });
