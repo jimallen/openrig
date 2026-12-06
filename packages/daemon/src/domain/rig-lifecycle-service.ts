@@ -147,7 +147,7 @@ interface RigLifecycleDeps {
   sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
-  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
+  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at the SQLite composition edge). */
   rigRecords: RigRecords;
   queueRepo: QueueRepository;
   /** The rig's topology by reference (U12d-2): which seat or pod a reference names, who is in a pod, what releasing a rig lets go of. */
@@ -175,13 +175,6 @@ export class RigLifecycleService {
   private readonly worktreeWarnings: RigLifecycleDeps["worktreeWarnings"];
 
   constructor(deps: RigLifecycleDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRepo must share the same db handle");
-    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: sessionRecords must share the same db handle");
-    if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("RigLifecycleService: eventBus must share the same db handle");
-    if (deps.db !== deps.queueRepo.db) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
-    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
-    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRecords must share the same db handle");
     this.rigRecords = deps.rigRecords;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;

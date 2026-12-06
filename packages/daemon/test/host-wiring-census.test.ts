@@ -19,6 +19,7 @@ const SITES: Site[] = [
   { symbol: "NodeLauncher", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "RestoreOrchestrator", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "composeRestoreOrchestrator", kind: "call", minSites: 1, arg: 0, how: "key" },
+  { symbol: "composeRigLifecycleService", kind: "call", minSites: 1, arg: 1, how: "key" },
   { symbol: "RigLifecycleService", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "RigSpecPreflight", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "SeatHandoverService", kind: "new", minSites: 1, arg: 0, how: "key" },

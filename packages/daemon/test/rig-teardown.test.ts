@@ -1,3 +1,4 @@
+import { composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
@@ -106,10 +107,24 @@ describe("RigTeardownOrchestrator", () => {
       migrate(other, ALL_MIGRATIONS);
       const foreign = new SqliteRigRecords(other, composeRigRepository(other));
       const own = new SqliteRigRecords(db, composedRigRepo);
-      const build = (rigRecords: SqliteRigRecords) => () => new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
+      const build = (rigRecords: SqliteRigRecords) => () => composeRigTeardownOrchestrator(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), db, rigRecords, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
       expect(build(foreign)).toThrow("RigTeardownOrchestrator: rigRecords must share the same db handle");
       expect(build(own)).not.toThrow();
     } finally { other.close(); }
+  });
+
+  it("teardown reads the exact repository paired with the checked connection", async () => {
+    const { rigId } = seedRig();
+    const otherOnSameDb = composeRigRepository(db);
+    const pairedRead = vi.spyOn(rigRepo, "getRig");
+    const otherRead = vi.spyOn(otherOnSameDb.repository, "getRig");
+    const td = composeRigTeardownOrchestrator(composedRigRepo, {
+      sessionRecords: new SqliteSessionRecords(db), db, rigRecords: new SqliteRigRecords(db, composedRigRepo),
+      tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus,
+    });
+    await td.teardown(mintRigId(rigId));
+    expect(pairedRead).toHaveBeenCalledWith(mintRigId(rigId));
+    expect(otherRead).not.toHaveBeenCalled();
   });
 
   // T1: Kills tmux sessions

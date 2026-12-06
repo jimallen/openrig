@@ -1,3 +1,4 @@
+import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
@@ -27,7 +28,8 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
@@ -89,12 +91,9 @@ import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
-import { RigEdgeService } from "../src/domain/rig-edge-service.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
-import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -118,6 +117,9 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
@@ -480,8 +482,8 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
-  { site: "domain/rig-teardown.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
-    act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
+  { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
+    act: (db, other) => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
     act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
@@ -499,22 +501,25 @@ const ROWS: Row[] = [
     act: (db, other) => new MissionControlFleetCliCapability(partial<ConstructorParameters<typeof MissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
   { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue transitions must share the same db handle",
     act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
-  { site: "domain/rig-edge-service.ts", text: "RigEdgeService: rigRecords must share the same db handle",
-    act: (db, other) => new RigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
-  ...(["rigRepo", "sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
-    site: "domain/rig-lifecycle-service.ts", text: `RigLifecycleService: ${member} must share the same db handle`,
-    act: (db, other) => new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), [member]: on(other)[member] })),
+  { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigEdgeService: rigRecords must share the same db handle",
+    act: (db, other) => composeRigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
+  ...(["composedRigRepo", "sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
+    site: "adapters/sqlite-lifecycle-b-composition.ts", text: `RigLifecycleService: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
+    act: (db, other) => composeRigLifecycleService(member === "composedRigRepo" ? on(other).composedRigRepo : on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
+    })),
   })),
-  { site: "domain/rig-lifecycle-service.ts", text: "RigLifecycleService: Queue items must share the same db handle",
+  { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigLifecycleService: Queue items must share the same db handle",
     act: (db, other) => {
       const queueRepo = on(db).queueRepo;
       Object.defineProperty(queueRepo, "itemReads", { value: on(other).items });
-      return new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), queueRepo }));
+      return composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({ ...on(db), queueRepo }));
     } },
-  ...(["rigRepo", "sessionRecords", "rigRecords"] as const).map((member): Row => ({
-    site: "domain/rig-teardown.ts", text: `RigTeardownOrchestrator: ${member} must share the same db handle`,
-    act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
-      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] })),
+  ...(["composedRigRepo", "sessionRecords", "rigRecords"] as const).map((member): Row => ({
+    site: "adapters/sqlite-lifecycle-b-composition.ts", text: `RigTeardownOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
+    act: (db, other) => composeRigTeardownOrchestrator(member === "composedRigRepo" ? on(other).composedRigRepo : on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
+    })),
   })),
   { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
     act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(db).rigRecords, broadcast: broadcastOver(on(other).eventBus),
@@ -1103,19 +1108,152 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   });
 });
 
+describe("lifecycle B edge rejects foreign direct database handles", () => {
+  it("refuses the lifecycle event bus on another connection", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), eventBus: on(foreign).eventBus,
+    }))).toThrow("RigLifecycleService: eventBus must share the same db handle");
+  });
+
+  it("refuses the lifecycle queue repository on another connection", () => {
+    const db = database(), foreign = database();
+    const queueRepo = on(foreign).queueRepo;
+    Object.defineProperty(queueRepo, "itemReads", { value: on(db).items });
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), queueRepo,
+    }))).toThrow("RigLifecycleService: queueRepo must share the same db handle");
+  });
+
+  it("refuses the teardown event bus on another connection", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...on(db), eventBus: on(foreign).eventBus,
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    }))).toThrow("RigTeardownOrchestrator: eventBus must share the same db handle");
+  });
+});
+
 describe("lifecycle B reports the first foreign collaborator", () => {
+  const teardownOn = (db: DB) => ({
+    ...on(db),
+    snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+  });
+
+  it("accepts all three lifecycle B composers when every collaborator shares db (including optional sessionRecords omitted)", () => {
+    const db = database();
+    expect(() => composeRigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(db).rigRecords })).not.toThrow();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>(on(db)))).not.toThrow();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({ ...on(db), sessionRecords: undefined }))).not.toThrow();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>(teardownOn(db)))).not.toThrow();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({ ...teardownOn(db), sessionRecords: undefined }))).not.toThrow();
+  });
+
+  it("refuses a second SQLite connection opened to the same database file for all three lifecycle B composers", () => {
+    const dir = mkdtempSync(nodePath.join(os.tmpdir(), "openrig-985zf-"));
+    const file = nodePath.join(dir, "shared.db");
+    const db1 = createDb(file);
+    const db2 = createDb(file);
+    try {
+      migrate(db1, ALL_MIGRATIONS);
+      expect(() => composeRigEdgeService({ db: db1, rigRepo: on(db1).rigRepo, eventBus: on(db1).eventBus, rigRecords: on(db2).rigRecords }))
+        .toThrow("RigEdgeService: rigRecords must share the same db handle");
+      expect(() => composeRigLifecycleService(on(db2).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>(on(db1))))
+        .toThrow("RigLifecycleService: rigRepo must share the same db handle");
+      expect(() => composeRigTeardownOrchestrator(on(db2).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>(teardownOn(db1))))
+        .toThrow("RigTeardownOrchestrator: rigRepo must share the same db handle");
+    } finally {
+      db2.close();
+      db1.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the lifecycle rig repository before foreign session records", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(foreign).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), sessionRecords: on(foreign).sessionRecords,
+    }))).toThrow("RigLifecycleService: rigRepo must share the same db handle");
+  });
+
+  it("reports the lifecycle session records before a foreign discovery repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), sessionRecords: on(foreign).sessionRecords, discoveryRepo: on(foreign).discoveryRepo,
+    }))).toThrow("RigLifecycleService: sessionRecords must share the same db handle");
+  });
+
+  it("reports the lifecycle discovery repository before a foreign event bus", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), discoveryRepo: on(foreign).discoveryRepo, eventBus: on(foreign).eventBus,
+    }))).toThrow("RigLifecycleService: discoveryRepo must share the same db handle");
+  });
+
+  it("reports the lifecycle event bus before a foreign queue repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), eventBus: on(foreign).eventBus, queueRepo: on(foreign).queueRepo,
+    }))).toThrow("RigLifecycleService: eventBus must share the same db handle");
+  });
+
+  it("reports the lifecycle queue repository before foreign queue items", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), queueRepo: on(foreign).queueRepo,
+    }))).toThrow("RigLifecycleService: queueRepo must share the same db handle");
+  });
+
+  it("reports the lifecycle queue items before foreign rig records", () => {
+    const db = database(), foreign = database();
+    const queueRepo = on(db).queueRepo;
+    Object.defineProperty(queueRepo, "itemReads", { value: on(foreign).items });
+    expect(() => composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), queueRepo, rigRecords: on(foreign).rigRecords,
+    }))).toThrow("RigLifecycleService: Queue items must share the same db handle");
+  });
+
   it("reports the lifecycle rig repository before foreign rig records", () => {
     const db = database(), foreign = database();
-    expect(() => new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({
-      ...on(db), rigRepo: on(foreign).rigRepo, rigRecords: on(foreign).rigRecords,
+    expect(() => composeRigLifecycleService(on(foreign).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
+      ...on(db), rigRecords: on(foreign).rigRecords,
     }))).toThrow("RigLifecycleService: rigRepo must share the same db handle");
+  });
+
+  it("reports the teardown rig repository before foreign session records", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigTeardownOrchestrator(on(foreign).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...teardownOn(db), sessionRecords: on(foreign).sessionRecords,
+    }))).toThrow("RigTeardownOrchestrator: rigRepo must share the same db handle");
+  });
+
+  it("reports the teardown session records before a foreign event bus", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...teardownOn(db), sessionRecords: on(foreign).sessionRecords, eventBus: on(foreign).eventBus,
+    }))).toThrow("RigTeardownOrchestrator: sessionRecords must share the same db handle");
+  });
+
+  it("reports the teardown event bus before a foreign snapshot capture", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...teardownOn(db), eventBus: on(foreign).eventBus,
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
+    }))).toThrow("RigTeardownOrchestrator: eventBus must share the same db handle");
+  });
+
+  it("reports the teardown snapshot capture before foreign rig records", () => {
+    const db = database(), foreign = database();
+    expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...teardownOn(db), rigRecords: on(foreign).rigRecords,
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
+    }))).toThrow("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
   });
 
   it("reports the teardown rig repository before foreign rig records", () => {
     const db = database(), foreign = database();
-    expect(() => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
-      ...on(db), rigRepo: on(foreign).rigRepo, rigRecords: on(foreign).rigRecords,
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    expect(() => composeRigTeardownOrchestrator(on(foreign).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+      ...teardownOn(db), rigRecords: on(foreign).rigRecords,
     }))).toThrow("RigTeardownOrchestrator: rigRepo must share the same db handle");
   });
 });

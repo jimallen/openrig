@@ -35,9 +35,7 @@ export function listRigEdges(rigRepo: RigRepository, rigId: RigId): { ok: true; 
  *  only pod-local ones, so this is the one way to put one back. Endpoints are node logical ids (or node ids). Re-adding an existing
  *  edge is an honest no-op (created:false, no event). The check runs first; the insert and the audit event are one commit through RigRecords. */
 export class RigEdgeService {
-  constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords }) {
-    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigEdgeService: rigRecords must share the same db handle");
-  }
+  constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords }) {}
 
   list(rigId: RigId): ReturnType<typeof listRigEdges> { return listRigEdges(this.deps.rigRepo, rigId); }
 

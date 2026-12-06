@@ -1,3 +1,4 @@
+import { composeRigEdgeService, composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-pocg.9 U12a-1a, U12a-2: the RigRecords port and its SQLite adapter. One contract table of rows over the real adapter (the port has no fake
@@ -12,7 +13,6 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -280,7 +280,7 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
     const one = fresh();
     const other = fresh();
     const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
-    const build = (rigRecords: SqliteRigRecords) => () => new RigEdgeService({ db: one.db, rigRepo: one.rigRepo, eventBus: bus, rigRecords });
+    const build = (rigRecords: SqliteRigRecords) => () => composeRigEdgeService({ db: one.db, rigRepo: one.rigRepo, eventBus: bus, rigRecords });
     expect(build(other.records)).toThrow("RigEdgeService: rigRecords must share the same db handle");
     expect(build(one.records)).not.toThrow();
   });
@@ -366,12 +366,29 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const one = fresh();
     const other = fresh();
     const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
-    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(one.db),
-      host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
+    const build = (rigRecords: SqliteRigRecords) => () => composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
+      host: fixedHostEnvironment(), db: one.db, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
       discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
     });
     expect(build(other.records)).toThrow("RigLifecycleService: rigRecords must share the same db handle");
     expect(build(one.records)).not.toThrow();
+  });
+
+  it("lifecycle operations read the exact repository paired with the checked connection", async () => {
+    const one = fresh();
+    const otherOnSameDb = composeRigRepository(one.db);
+    const rig = one.rigRepo.createRig("paired-lifecycle");
+    const pairedRead = vi.spyOn(one.rigRepo, "getRig");
+    const otherRead = vi.spyOn(otherOnSameDb.repository, "getRig");
+    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const lifecycle = composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
+      host: fixedHostEnvironment(), db: one.db, rigRecords: one.records, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
+    });
+    const result = await lifecycle.releaseRig(rig.id);
+    expect(result.ok).toBe(true);
+    expect(pairedRead).toHaveBeenCalledWith(rig.id);
+    expect(otherRead).not.toHaveBeenCalled();
   });
 });
 

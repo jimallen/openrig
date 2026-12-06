@@ -302,25 +302,32 @@ describe("no module-level session-records state in src", () => {
   });
 });
 
-/** Every class that asks who owns a session name: how many constructions src holds, and the file they are in. Each has 17 to 47 constructions in tests, so it keeps a default of
+/** Every class that asks who owns a session name: how many constructions src holds, the edge composer that builds it, and the startup call that supplies sessionRecords. Each has 17 to 47 constructions in tests, so it keeps a default of
  *  UNAVAILABLE_SESSION_RECORDS and this census is what proves production passes a real one. */
-const TAKERS: Array<[name: string, constructions: number, file: string]> = [
-  ["RigLifecycleService", 1, "startup.ts"],
-  ["RigTeardownOrchestrator", 1, "startup.ts"],
+const TAKERS: Array<[name: string, composer: string, constructions: number, callerFile: string, serviceFile: string]> = [
+  ["RigLifecycleService", "composeRigLifecycleService", 1, "startup.ts", "domain/rig-lifecycle-service.ts"],
+  ["RigTeardownOrchestrator", "composeRigTeardownOrchestrator", 1, "startup.ts", "domain/rig-teardown.ts"],
 ];
 
 describe("every production construction of an ownership reader hands it the session port", () => {
-  it.each(TAKERS)("%s: %i construction(s) in src, each handing a real session port", (name, constructions, file) => {
-    const sites = constructionsOf(name);
-    expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
-    for (const site of sites) {
-      expect(site.rel).toBe(file);
+  it.each(TAKERS)("%s: %s (%i site) hands a real session port from %s through the edge composer", (name, composer, constructions, callerFile, serviceFile) => {
+    const calls = callsOf(composer);
+    expect(calls.map((s) => `${s.rel}:${s.line}`), `${composer} is called ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
+    for (const site of calls) {
+      expect(site.rel).toBe(callerFile);
       const options = optionsOf(site);
-      expect(options, `${site.rel}:${site.line} new ${name}(...) takes an options object`).not.toBeNull();
+      expect(options, `${site.rel}:${site.line} ${composer}(...) takes an options object`).not.toBeNull();
       const value = propertyValue(options!, "sessionRecords");
-      expect(value, `${site.rel}:${site.line} new ${name}({ sessionRecords }) is given the property`).not.toBeNull();
+      expect(value, `${site.rel}:${site.line} ${composer}(..., { sessionRecords }) is given the property`).not.toBeNull();
       expect(namesRecords(value!, site.source), `${site.rel}:${site.line} sessionRecords is the real port, not undefined or null`).toBe(true);
     }
+    const builds = constructionsOf(name);
+    expect(builds.map((s) => s.rel)).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
+    const buildOptions = optionsOf(builds[0]!);
+    expect(buildOptions, `${builds[0]!.rel}:${builds[0]!.line} new ${name}(...) takes an options object`).not.toBeNull();
+    expect(propertyValue(buildOptions!, "sessionRecords")?.getText(builds[0]!.source)).toBe("deps.sessionRecords");
+    const service = files.find((f) => f.rel === serviceFile)!.source.getFullText();
+    expect(service).toContain("this.sessionRecords = deps.sessionRecords");
   });
 
   it("the handover route passes session records through its edge composer to the service", () => {
@@ -447,16 +454,15 @@ describe("every production construction of an ownership reader hands it the sess
 });
 
 describe("the same-connection guards over the port (transitional, until U12d; createApp needs none: the adapter ties its registry to its db and createApp already ties the registry to the rig repository)", () => {
-  /** A constructor that refuses a session port on another connection, with the class's own error text. */
+  /** An edge composer that refuses a session port on another connection, with the class's own error text. */
   it.each([
-    ["domain/rig-lifecycle-service.ts", "RigLifecycleService"],
-    ["domain/rig-teardown.ts", "RigTeardownOrchestrator"],
-  ])("%s: %s refuses a sessionRecords on another connection", (rel, cls) => {
-    const { source } = files.find((f) => f.rel === rel)!;
-    const klass = source.statements.find((s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === cls)!;
-    expect(klass, `positive control: ${cls} found in ${rel}`).toBeDefined();
-    const ctor = klass.members.find(ts.isConstructorDeclaration)!;
-    const guards = ctor.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
+    ["composeRigLifecycleService", "RigLifecycleService"],
+    ["composeRigTeardownOrchestrator", "RigTeardownOrchestrator"],
+  ])("adapters/sqlite-lifecycle-b-composition.ts: %s refuses a sessionRecords on another connection for %s", (composerName, cls) => {
+    const { source } = files.find((f) => f.rel === "adapters/sqlite-lifecycle-b-composition.ts")!;
+    const fn = source.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === composerName)!;
+    expect(fn, `positive control: ${composerName} found in adapters/sqlite-lifecycle-b-composition.ts`).toBeDefined();
+    const guards = fn.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
     const g = guards[0]!;
     expect(g.expression.getText(source)).toBe("deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");

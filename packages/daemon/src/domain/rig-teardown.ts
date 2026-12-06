@@ -51,7 +51,7 @@ interface TeardownDeps {
   tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
-  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at construction). */
+  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at the SQLite composition edge). */
   rigRecords: RigRecords;
   resumeMetadataRefresher?: ResumeMetadataRefresher;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
@@ -105,11 +105,6 @@ export class RigTeardownOrchestrator {
   private deps: TeardownDeps;
 
   constructor(deps: TeardownDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRepo must share the same db handle");
-    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
-    if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
-    if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
     this.db = deps.db;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.deps = deps;

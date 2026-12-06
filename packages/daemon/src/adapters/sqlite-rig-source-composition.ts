@@ -1,7 +1,11 @@
 import { RigSpecSourceService } from "../domain/rig-spec-source-service.js";
+import type { RigRecords } from "../domain/rig-records.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 
-type SourceDeps = Omit<ConstructorParameters<typeof RigSpecSourceService>[0], "rigRepo">;
+type CheckedRigRecords = RigRecords & { sharesConnectionWith(handle: unknown): boolean };
+type SourceDeps = Omit<ConstructorParameters<typeof RigSpecSourceService>[0], "rigRepo" | "rigRecords"> & {
+  rigRecords?: CheckedRigRecords | undefined;
+};
 
 /** Bind a rig's spec-source service to the repository and collaborators on one connection. */
 export function composeRigSpecSourceService(rig: ComposedRigRepository, deps: SourceDeps): RigSpecSourceService {

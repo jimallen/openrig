@@ -177,7 +177,7 @@ import { nodeSeatHomeAgentsFsOps } from "./adapters/node-seat-home-files.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "./adapters/sqlite-rigspec-composition.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { Reconciler } from "./domain/reconciler.js";
-import { RigEdgeService } from "./domain/rig-edge-service.js";
+import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "./adapters/sqlite-lifecycle-b-composition.js";
 import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
 import { SqliteInstallRepository } from "./adapters/sqlite-install-repository.js";
 import { InstallEngine } from "./domain/install-engine.js";
@@ -192,7 +192,6 @@ import { PackageInstallService } from "./domain/package-install-service.js";
 import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { SessionReconciler } from "./domain/session-reconciler.js";
-import { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { buildSimulatorLifecycle } from "./domain/simulator-lifecycle.js";
 import { RigExpansionService } from "./domain/rig-expansion-service.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
@@ -216,7 +215,6 @@ import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/host
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
 import { hostRegistryPath } from "./domain/hosts/hosts-registry-reader.js";
 import { UpCommandRouter } from "./domain/up-command-router.js";
-import { RigTeardownOrchestrator } from "./domain/rig-teardown.js";
 import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
 import { nativeProcessListerOf, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
 import { defaultListProcesses } from "./domain/resume-metadata-refresher.js";
@@ -1751,8 +1749,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");
-  const rigLifecycleService = new RigLifecycleService({
-    db, rigRepo, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+  const rigLifecycleService = composeRigLifecycleService(composedRigRepo, {
+    db, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
     worktreeWarnings: (rigId, nodeId, sessionNames) => {
       const nodes = rigRepo.getRig(rigId)?.nodes ?? [];
       const cwd = nodes.find((n) => n.id === nodeId)?.cwd;
@@ -2125,7 +2123,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     tmuxAdapter,
     // pocg.9.20: archive's reconcile and the edge-add route take these, built here once, never from a route's db handle.
     archivedRigReconciler: { reconcile: (rigId) => reconciler.reconcileArchivedRigs(rigId) },
-    rigEdges: new RigEdgeService({ db, rigRepo, eventBus, rigRecords }),
+    rigEdges: composeRigEdgeService({ db, rigRepo, eventBus, rigRecords }),
     tmuxOptionDefaults,
     codexConfigWritePolicy,
     sessionEnv: launchSessionEnv,
@@ -2212,8 +2210,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         readHead: (p: string, bytes: number) => { const fd = fs.openSync(p, "r"); const buf = Buffer.alloc(bytes); fs.readSync(fd, buf, 0, bytes, 0); fs.closeSync(fd); return buf; },
       },
     }),
-    teardownOrchestrator: new RigTeardownOrchestrator({
-      db, rigRepo, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps,
+    teardownOrchestrator: composeRigTeardownOrchestrator(composedRigRepo, {
+      db, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps,
     }),
     podInstantiator,
     podBundleSourceResolver,

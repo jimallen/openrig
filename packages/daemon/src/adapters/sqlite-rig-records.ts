@@ -87,7 +87,7 @@ export class SqliteRigRecords implements RigRecords {
     })();
   }
 
-  /** TRANSITIONAL (see RigRecords.sharesConnectionWith). */
+  /** Connection identity is checked at the SQLite composition edge. */
   sharesConnectionWith(handle: object): boolean {
     return handle === this.db;
   }

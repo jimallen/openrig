@@ -37,13 +37,13 @@ describe("rig source connection migration", () => {
 
 
 describe("rig records domain connection identity", () => {
-  it("keeps only the separately scoped transitional connection question", () => {
+  it("exposes no connection identity question on the RigRecords port", () => {
     const path = fileURLToPath(new URL("../src/domain/rig-records.ts", import.meta.url));
     const source = ts.createSourceFile(path, ts.sys.readFile(path)!, ts.ScriptTarget.Latest, true);
     const record = source.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === "RigRecords");
     expect(record, "positive control: the port exists").toBeDefined();
     const methods = record!.members.filter(ts.isMethodSignature).map((m) => m.name.getText(source));
-    expect(methods.filter((m) => m === "sharesConnectionWith" || m === "servesRepository")).toEqual(["sharesConnectionWith"]);
+    expect(methods.filter((m) => m === "sharesConnectionWith" || m === "servesRepository")).toEqual([]);
   });
 });
 

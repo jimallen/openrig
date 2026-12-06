@@ -55,6 +55,4 @@ export interface RigRecords {
   removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[];
   /** Delete one pod's record: the `pod.deleted` event is stored first, then the pod goes, in one commit (its seats keep their rows, unpodded). */
   deletePod(rigId: RigId, podId: string): PersistedEvent;
-  /** TRANSITIONAL: removed when the rig-edge, rig-lifecycle and rig-teardown guards move in slice F. */
-  sharesConnectionWith(handle: object): boolean;
 }

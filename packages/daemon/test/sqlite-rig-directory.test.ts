@@ -134,7 +134,9 @@ describe("RigDirectory over SQLite: releaseRows", () => {
 describe("RigDirectory: wiring (U12d-2)", () => {
   it("the composition root builds ONE directory over the same db as the lifecycle service and hands it in (pinned as text: nothing boots the whole daemon here)", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toMatch(/new RigLifecycleService\(\{\s*db, rigRepo, [^}]*rigDirectory: new SqliteRigDirectory\(db\)/);
+    expect(startup).toMatch(/composeRigLifecycleService\(composedRigRepo, \{\s*db, [^}]*rigDirectory: new SqliteRigDirectory\(db\)/);
+    const composer = readFileSync(new URL("../src/adapters/sqlite-lifecycle-b-composition.ts", import.meta.url), "utf8");
+    expect(composer).toMatch(/new RigLifecycleService\(\{[^}]*rigDirectory: deps\.rigDirectory/);
   });
 
   it("the lifecycle service holds no SQL for the four questions it hands the directory", () => {
