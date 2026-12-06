@@ -35,6 +35,7 @@ export interface VerifiedProcessSignalerDeps {
   readonly readSinglePidPs?: (pid: number) => Promise<string>;
   readonly probeAlive?: (pid: number) => "alive" | "exited";
   readonly sendSignal?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
+  readonly adjustStartTimes?: typeof withTrueStartTimes;
 }
 
 function defaultProbeAlive(pid: number): "alive" | "exited" {
@@ -85,6 +86,7 @@ export function parseSinglePidPsRow(
 export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerDeps): VerifiedProcessSignaler {
   const probeAlive = deps.probeAlive ?? defaultProbeAlive;
   const sendSignal = deps.sendSignal ?? defaultSendSignal;
+  const adjustStartTimes = deps.adjustStartTimes ?? withTrueStartTimes;
   const readSinglePidPs = deps.readSinglePidPs ?? ((pid: number) =>
     readProcessTable(["-p", String(pid), "-o", "pid=,ppid=,uid=,ucomm=,lstart="], {
       env: { ...process.env, LC_ALL: "C" },
@@ -112,7 +114,7 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
     }
     let adjustedRow = parsed.row;
     try {
-      const adjusted = await withTrueStartTimes([{ ...parsed.row }]);
+      const adjusted = await adjustStartTimes([{ ...parsed.row }]);
       if (adjusted[0]) adjustedRow = adjusted[0];
     } catch (err) {
       return { status: "unreadable", detail: `start_clock_failed:${errorMessage(err)}` };
@@ -129,12 +131,16 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
 
   return {
     async isStillSameProcess(target: KillTargetPid, expectedUid: number): Promise<ProcessLivenessProbe> {
+      const expectedExe = target.executablePath?.trim() ?? "";
+      if (expectedExe.length === 0) return "unreadable";
       const live = await readLivePid(target.pid);
       if (live.status === "exited") return "exited";
       if (live.status === "unreadable") return "unreadable";
       if (live.row.uid !== expectedUid) return "identity_changed";
       if (!sameProcessIdentity(target, live.row)) return "identity_changed";
-      if (target.executablePath !== null && live.row.executablePath !== target.executablePath) {
+      const liveExe = live.row.executablePath?.trim() ?? "";
+      if (liveExe.length === 0) return "unreadable";
+      if (liveExe !== expectedExe) {
         return "identity_changed";
       }
       return "alive_same";
@@ -149,6 +155,11 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
       // Hard pre-check before touching OS: never signal <= 1 or any protected PID.
       if (!Number.isSafeInteger(target.pid) || target.pid <= 1 || protectedPids.has(target.pid)) {
         return { pid: target.pid, signal, result: "refused_never_kill", detail: "protected_or_invalid_pid" };
+      }
+      // Fail-closed executable witness requirement: never skip exe verification because target witness is null/empty.
+      const expectedExe = target.executablePath?.trim() ?? "";
+      if (expectedExe.length === 0) {
+        return { pid: target.pid, signal, result: "refused_unreadable", detail: "target_executable_unverified" };
       }
       const live = await readLivePid(target.pid);
       if (live.status === "exited") {
@@ -168,12 +179,21 @@ export function createNodeVerifiedProcessSignaler(deps: VerifiedProcessSignalerD
           detail: `startedAt changed (${target.startedAt} -> ${live.row.startedAt})`,
         };
       }
-      if (target.executablePath !== null && live.row.executablePath !== target.executablePath) {
+      const liveExe = live.row.executablePath?.trim() ?? "";
+      if (liveExe.length === 0) {
+        return {
+          pid: target.pid,
+          signal,
+          result: "refused_unreadable",
+          detail: "live_executable_unverified",
+        };
+      }
+      if (liveExe !== expectedExe) {
         return {
           pid: target.pid,
           signal,
           result: "refused_identity_changed",
-          detail: "executable_witness_changed_or_missing",
+          detail: "executable_witness_changed",
         };
       }
       const neverKill = classifyNeverKill(live.row, protectedPids, expectedUid);

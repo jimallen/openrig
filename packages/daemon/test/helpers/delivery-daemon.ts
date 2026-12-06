@@ -21,6 +21,7 @@ if (!openrigHome) throw new Error("OPENRIG_HOME (a private home) is required");
 // disable kernel auto-boot (CLI auth probes) and GitHub plugin auto-fetch (5 s timeout) during boot.
 process.env.OPENRIG_NO_KERNEL ??= "1";
 process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1";
+process.env.OPENRIG_HOST_MEMORY_WATCH_KILL ??= "0";
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({

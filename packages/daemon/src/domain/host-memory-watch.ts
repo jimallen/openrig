@@ -195,6 +195,8 @@ export interface HostMemoryAlertState {
   readonly swapHigh: HostMemoryAlertConditionState;
   readonly freeLow: HostMemoryAlertConditionState;
   readonly probeUnavailable: HostMemoryAlertConditionState;
+  /** Dedup ledger for standing kill refusals (keyed by refusalAlertDedupKey -> lastAlertAtMs). */
+  readonly refusalAlerts?: Readonly<Record<string, number>>;
 }
 
 export const EMPTY_HOST_MEMORY_ALERT_STATE: HostMemoryAlertState = {

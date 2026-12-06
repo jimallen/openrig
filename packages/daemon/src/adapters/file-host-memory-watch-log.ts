@@ -81,6 +81,17 @@ function parseConditionState(raw: unknown): HostMemoryAlertConditionState {
   };
 }
 
+function parseRefusalAlerts(raw: unknown): Record<string, number> | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      out[key] = value;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertLedger {
   const dir = path.join(openrigHome, HOST_MEMORY_WATCH_DIR);
   const target = path.join(dir, HOST_MEMORY_ALERT_STATE_FILE);
@@ -90,10 +101,12 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
       try {
         const parsed: unknown = JSON.parse(readFileSync(target, "utf8"));
         if (typeof parsed !== "object" || parsed === null) return EMPTY_HOST_MEMORY_ALERT_STATE;
+        const refusalAlerts = parseRefusalAlerts("refusalAlerts" in parsed ? parsed.refusalAlerts : undefined);
         return {
           swapHigh: parseConditionState("swapHigh" in parsed ? parsed.swapHigh : null),
           freeLow: parseConditionState("freeLow" in parsed ? parsed.freeLow : null),
           probeUnavailable: parseConditionState("probeUnavailable" in parsed ? parsed.probeUnavailable : null),
+          ...(refusalAlerts ? { refusalAlerts } : {}),
         };
       } catch {
         return EMPTY_HOST_MEMORY_ALERT_STATE;

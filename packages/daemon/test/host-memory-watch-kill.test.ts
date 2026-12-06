@@ -9,15 +9,19 @@ import {
   parseSinglePidPsRow,
 } from "../src/adapters/node-verified-process-signaler.js";
 import {
+  buildProtectedPidSet,
   classifyNeverKill,
   isHostMemoryKillEnabled,
   planHostMemoryKillAlerts,
   planHostMemoryKills,
+  type KillExecutionRecord,
+  type KillRefusalRecord,
   type KillTargetPid,
   type SignalOutcome,
   type VerifiedProcessSignaler,
 } from "../src/domain/host-memory-kill.js";
 import {
+  ALERT_REMINDER_INTERVAL_MS,
   EMPTY_HOST_MEMORY_ALERT_STATE,
   HOST_MEMORY_WATCH_HUMAN,
   RUNAWAY_HELPER_MIN_BYTES,
@@ -309,6 +313,135 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
       attributionContext: emptyCtx(rows),
     }).plans).toEqual([]);
   });
+
+  it("F1: refuses any descendant with an unverified executable witness (CoreSimulatorService, SimulatorTrampoline) and protects node-run pi agents by seat-pane descendant lineage", () => {
+    // 1. Orphan swift-build with CoreSimulatorService descendant whose witness failed (truncated ucomm) -> REFUSED executable_unverified
+    const coreSimRows: ProcessMemoryRow[] = [
+      makeRow({ pid: 6101, ppid: 1, ucomm: "swift-build", executablePath: "/usr/bin/swift-build" }),
+      makeRow({ pid: 6102, ppid: 6101, ucomm: "CoreSimulatorSe", executablePath: undefined }),
+    ];
+    const coreSimRes = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      liveSeatPanePids: [],
+      rows: coreSimRows,
+      memoryHeldByPid: new Map(),
+      attributionContext: emptyCtx(coreSimRows),
+    });
+    expect(coreSimRes.plans).toHaveLength(0);
+    expect(coreSimRes.refusals).toEqual([
+      expect.objectContaining({ rootPid: 6101, reason: "executable_unverified", blockedPid: 6102 }),
+    ]);
+
+    // 2. Orphan swift-build with SimulatorTrampoline descendant whose witness failed (truncated ucomm) -> REFUSED executable_unverified
+    const trampRows: ProcessMemoryRow[] = [
+      makeRow({ pid: 6111, ppid: 1, ucomm: "swift-build", executablePath: "/usr/bin/swift-build" }),
+      makeRow({ pid: 6112, ppid: 6111, ucomm: "SimulatorTrampo", executablePath: undefined }),
+    ];
+    const trampRes = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      liveSeatPanePids: [],
+      rows: trampRows,
+      memoryHeldByPid: new Map(),
+      attributionContext: emptyCtx(trampRows),
+    });
+    expect(trampRes.plans).toHaveLength(0);
+    expect(trampRes.refusals).toEqual([
+      expect.objectContaining({ rootPid: 6111, reason: "executable_unverified", blockedPid: 6112 }),
+    ]);
+
+    // 3. Node-run pi agent under a live seat pane: protected by seat-pane descendant lineage, NOT by name ("node").
+    //    - A live seat pane (6200 bash) -> node pi agent (6201 /usr/bin/node) -> swift test (6202) -> swiftpm-testing-helper (6203, 20 GiB)
+    //    - 6201 (node pi) MUST be in protectedPids and refused by classifyNeverKill; 6203 (rule b >16 GiB) stays killable without touching 6201.
+    //    - Meanwhile, an orphan swift-build (6301) with a plain non-seat /usr/bin/node worker (6302) IS planned (proves lineage, not name!).
+    //    - And if an orphan swift-build (6401) somehow contains a live seat pane (6402) + its node pi agent (6403), the whole subtree is vetoed!
+    const lineageRows: ProcessMemoryRow[] = [
+      makeRow({ pid: 6200, ppid: 500, ucomm: "bash", executablePath: "/bin/bash" }),
+      makeRow({ pid: 6201, ppid: 6200, ucomm: "node", executablePath: "/usr/bin/node" }),
+      makeRow({ pid: 6202, ppid: 6201, ucomm: "swift-test", executablePath: "/usr/bin/swift-test" }),
+      makeRow({ pid: 6203, ppid: 6202, ucomm: "swiftpm-testing", executablePath: "/usr/bin/swiftpm-testing-helper", rssBytes: 20 * GiB }),
+      makeRow({ pid: 6301, ppid: 1, ucomm: "swift-build", executablePath: "/usr/bin/swift-build" }),
+      makeRow({ pid: 6302, ppid: 6301, ucomm: "node", executablePath: "/usr/bin/node" }),
+      makeRow({ pid: 6401, ppid: 1, ucomm: "swift-build", executablePath: "/usr/bin/swift-build" }),
+      makeRow({ pid: 6402, ppid: 6401, ucomm: "bash", executablePath: "/bin/bash" }),
+      makeRow({ pid: 6403, ppid: 6402, ucomm: "node", executablePath: "/usr/bin/node" }),
+    ];
+    const standaloneProtected = buildProtectedPidSet(99999, [6200], new Map(lineageRows.map((r) => [r.pid, r])));
+    expect(standaloneProtected.has(6200)).toBe(true);
+    expect(standaloneProtected.has(6201)).toBe(true);
+    expect(standaloneProtected.has(6302)).toBe(false);
+
+    const lineageRes = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      liveSeatPanePids: [6200, 6402],
+      rows: lineageRows,
+      memoryHeldByPid: new Map([[6203, { memoryHeldBytes: 20 * GiB, metric: "phys_footprint" }]]),
+      attributionContext: emptyCtx(lineageRows),
+    });
+    expect(lineageRes.protectedPids.has(6201)).toBe(true);
+    expect(lineageRes.protectedPids.has(6403)).toBe(true);
+    expect(classifyNeverKill(lineageRows[1]!, lineageRes.protectedPids, SELF_UID)).toEqual({
+      protected: true,
+      reason: "daemon_or_ancestor_or_live_seat",
+    });
+    expect(classifyNeverKill(lineageRows[5]!, lineageRes.protectedPids, SELF_UID)).toEqual({
+      protected: false,
+    });
+    expect(lineageRes.plans.map((p) => p.rootPid)).toEqual([6203, 6301]);
+    expect(lineageRes.refusals).toEqual([
+      expect.objectContaining({ rootPid: 6401, reason: "never_kill_in_subtree", blockedReason: "daemon_or_ancestor_or_live_seat" }),
+    ]);
+  });
+
+  it("pins R5, R6 (rule a/b name sets), N6 (foreign uid in classifyNeverKill), and N7 (CoreSimulator.framework path rule)", () => {
+    // R5: non-swift orphan (ppid=1, >10m, verified witness) MUST be spared.
+    // R6: non-helper >16 GiB process (verified witness, including swift-build which is rule-a only) MUST be spared.
+    const rows: ProcessMemoryRow[] = [
+      makeRow({ pid: 6501, ppid: 1, ucomm: "python3", executablePath: "/usr/bin/python3", startedAt: formatPsLstart(NOW_MS - 30 * 60_000) }),
+      makeRow({ pid: 6502, ppid: 500, ucomm: "python3", executablePath: "/usr/bin/python3", rssBytes: 20 * GiB }),
+      makeRow({ pid: 6503, ppid: 500, ucomm: "swift-build", executablePath: "/usr/bin/swift-build", rssBytes: 20 * GiB }),
+    ];
+    const res = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      liveSeatPanePids: [],
+      rows,
+      memoryHeldByPid: new Map([
+        [6502, { memoryHeldBytes: 20 * GiB, metric: "phys_footprint" }],
+        [6503, { memoryHeldBytes: 20 * GiB, metric: "phys_footprint" }],
+      ]),
+      attributionContext: emptyCtx(rows),
+    });
+    expect(res.plans).toEqual([]);
+    expect(res.refusals).toEqual([]);
+
+    // N6: foreign uid directly in classifyNeverKill
+    expect(classifyNeverKill({ pid: 6510, uid: SELF_UID + 1, ucomm: "swift-test", executablePath: "/usr/bin/swift-test" }, new Set(), SELF_UID)).toEqual({
+      protected: true,
+      reason: "foreign_uid",
+    });
+
+    // N7: CoreSimulator.framework path check alone (basename not in NEVER_KILL_SIMULATORS)
+    expect(classifyNeverKill({
+      pid: 6511,
+      uid: SELF_UID,
+      ucomm: "custom-xpc",
+      executablePath: "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/custom-xpc",
+    }, new Set(), SELF_UID)).toEqual({
+      protected: true,
+      reason: "never_kill_simulator",
+    });
+  });
 });
 
 describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and phased kill alerts", () => {
@@ -366,6 +499,293 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const unreadOut = await unreadableSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set());
     expect(unreadOut.result).toBe("refused_unreadable");
     expect(sent).toHaveLength(0);
+
+    // 4. F1 signal-time fail-closed: target.executablePath === null NEVER skips exe check (0 signals!)
+    const nullTargetSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map()),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} worker ${origStart}\n`),
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    const nullTarget: KillTargetPid = { ...target, executablePath: null };
+    expect(await nullTargetSignaler.isStillSameProcess(nullTarget, SELF_UID)).toBe("unreadable");
+    expect(await nullTargetSignaler.reverifyAndSignal(nullTarget, "SIGTERM", SELF_UID, new Set())).toMatchObject({
+      result: "refused_unreadable",
+      detail: "target_executable_unverified",
+    });
+    expect(sent).toHaveLength(0);
+
+    // 5. F1 signal-time fail-closed: live executable witness missing -> refused_unreadable (0 signals!)
+    expect(await nullTargetSignaler.isStillSameProcess(target, SELF_UID)).toBe("unreadable");
+    expect(await nullTargetSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set())).toMatchObject({
+      result: "refused_unreadable",
+      detail: "live_executable_unverified",
+    });
+    expect(sent).toHaveLength(0);
+
+    // 6. I3: foreign uid at signal time -> refused_foreign_uid (0 signals!)
+    const foreignUidSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID + 1} swift-test ${origStart}\n`),
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    expect(await foreignUidSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set())).toMatchObject({
+      result: "refused_foreign_uid",
+    });
+    expect(sent).toHaveLength(0);
+
+    // 7. I4 alone (empty protectedPids): signal-time never-kill re-check refuses omlx-server
+    const omlxTarget: KillTargetPid = {
+      ...target,
+      ucomm: "omlx-server",
+      executablePath: "/usr/local/bin/omlx-server",
+    };
+    const omlxSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/local/bin/omlx-server"]])),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} omlx-server ${origStart}\n`),
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    expect(await omlxSignaler.reverifyAndSignal(omlxTarget, "SIGTERM", SELF_UID, new Set())).toMatchObject({
+      result: "refused_never_kill",
+      detail: "never_kill_omlx_server",
+    });
+    expect(sent).toHaveLength(0);
+
+    // 8. I5 alone: protectedPids pre-check refuses BEFORE reading OS ps (0 ps calls!)
+    let psCalls = 0;
+    const precheckSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => { psCalls += 1; return Promise.reject(new Error("must not be called")); },
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    expect(await precheckSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set([7777]))).toMatchObject({
+      result: "refused_never_kill",
+      detail: "protected_or_invalid_pid",
+    });
+    expect(psCalls).toBe(0);
+    expect(sent).toHaveLength(0);
+
+    // 9. F5: start-clock failure reads as unreadable (NOT alive_same) and sends 0 signals
+    const brokenClockSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => Promise.resolve(`7777 1 ${SELF_UID} swift-test ${origStart}\n`),
+      adjustStartTimes: () => Promise.reject(new Error("proc stat failed")),
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    expect(await brokenClockSignaler.isStillSameProcess(target, SELF_UID)).toBe("unreadable");
+    expect(await brokenClockSignaler.reverifyAndSignal(target, "SIGTERM", SELF_UID, new Set())).toMatchObject({
+      result: "refused_unreadable",
+      detail: "start_clock_failed:proc stat failed",
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("F2 + I6: alerts every refusal kind with standing-repeat dedup, words kill summaries truthfully, and drops identity-changed PIDs from grace without calling SIGKILL", async () => {
+    const owner = { rigId: null, rigName: null, seat: null, basis: "unowned" as const };
+    const baseKill: KillExecutionRecord = {
+      rule: "orphan_gt_10m",
+      rules: ["orphan_gt_10m"],
+      rootPid: 9101,
+      descendantPids: [9102],
+      targetExecutable: "swift-build",
+      rssBytes: 512 * 1024 * 1024,
+      memoryHeldBytes: 512 * 1024 * 1024,
+      firedMetric: "rss",
+      ageMs: 20 * 60_000,
+      owner,
+      outcomes: [],
+    };
+
+    // 1. Only refused_identity_changed -> kind=kill_refused, "nothing signaled", NEVER says "killed"
+    const onlyRefused = planHostMemoryKillAlerts({
+      host: "stu",
+      kills: [{
+        ...baseKill,
+        descendantPids: [],
+        outcomes: [{ pid: 9101, signal: "SIGTERM", result: "refused_identity_changed", detail: "startedAt changed" }],
+      }],
+      refusals: [],
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+    });
+    expect(onlyRefused).toHaveLength(1);
+    expect(onlyRefused[0]!.kind).toBe("kill_refused");
+    expect(onlyRefused[0]!.summary).toContain("nothing signaled");
+    expect(onlyRefused[0]!.summary).toContain("signaled=0, refused_identity_changed=1");
+    expect(onlyRefused[0]!.summary).not.toMatch(/\bkilled\b/i);
+    expect(onlyRefused[0]!.body).not.toMatch(/\bkilled\b/i);
+
+    // 2. Only already_exited -> "nothing signaled", NEVER says "killed"
+    const onlyExited = planHostMemoryKillAlerts({
+      host: "stu",
+      kills: [{
+        ...baseKill,
+        descendantPids: [],
+        outcomes: [{ pid: 9101, signal: "SIGTERM", result: "already_exited" }],
+      }],
+      refusals: [],
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+    });
+    expect(onlyExited[0]!.summary).toContain("nothing signaled");
+    expect(onlyExited[0]!.summary).toContain("signaled=0, already_exited=1");
+    expect(onlyExited[0]!.summary).not.toMatch(/\bkilled\b/i);
+
+    // 3. Partly killed (1 signaled, 1 refused_identity_changed)
+    const partlyKilled = planHostMemoryKillAlerts({
+      host: "stu",
+      kills: [{
+        ...baseKill,
+        outcomes: [
+          { pid: 9101, signal: "SIGTERM", result: "signaled" },
+          { pid: 9102, signal: "SIGTERM", result: "refused_identity_changed" },
+        ],
+      }],
+      refusals: [],
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+    });
+    expect(partlyKilled[0]!.kind).toBe("kill");
+    expect(partlyKilled[0]!.summary).toContain("partly killed");
+    expect(partlyKilled[0]!.summary).toContain("signaled=1, refused_identity_changed=1");
+
+    // 4. All targeted PIDs signaled -> "killed" with exact count
+    const allKilled = planHostMemoryKillAlerts({
+      host: "stu",
+      kills: [{
+        ...baseKill,
+        outcomes: [
+          { pid: 9101, signal: "SIGTERM", result: "signaled" },
+          { pid: 9102, signal: "SIGTERM", result: "signaled" },
+        ],
+      }],
+      refusals: [],
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+    });
+    expect(allKilled[0]!.kind).toBe("kill");
+    expect(allKilled[0]!.summary).toContain("killed swift-build pid=9101");
+    expect(allKilled[0]!.summary).toContain("signaled=2");
+
+    // 5. All three plan-time refusal kinds alert (executable_unverified, disabled_by_env, never_kill_in_subtree)
+    const allThreeRefusals: KillRefusalRecord[] = [
+      {
+        rule: "orphan_gt_10m",
+        rootPid: 9201,
+        ucomm: "swift-build",
+        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        reason: "executable_unverified",
+        blockedPid: 9202,
+        rssBytes: 100,
+        memoryHeldBytes: 100,
+        firedMetric: "rss",
+        ageMs: 20 * 60_000,
+        owner,
+      },
+      {
+        rule: "orphan_gt_10m",
+        rootPid: 9203,
+        ucomm: "swift-test",
+        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        reason: "disabled_by_env",
+        rssBytes: 100,
+        memoryHeldBytes: 100,
+        firedMetric: "rss",
+        ageMs: 20 * 60_000,
+        owner,
+      },
+      {
+        rule: "orphan_gt_10m",
+        rootPid: 9204,
+        ucomm: "swift-test",
+        startedAt: formatPsLstart(NOW_MS - 20 * 60_000),
+        reason: "never_kill_in_subtree",
+        blockedPid: 9205,
+        blockedReason: "never_kill_simulator",
+        rssBytes: 100,
+        memoryHeldBytes: 100,
+        firedMetric: "rss",
+        ageMs: 20 * 60_000,
+        owner,
+      },
+    ];
+    const refusalAlerts = planHostMemoryKillAlerts({
+      host: "stu",
+      kills: [],
+      refusals: allThreeRefusals,
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      nowMs: NOW_MS,
+    });
+    expect(refusalAlerts).toHaveLength(3);
+    expect(refusalAlerts.every((a) => a.kind === "kill_refused")).toBe(true);
+    expect(refusalAlerts[0]!.summary).toContain("executable_unverified");
+    expect(refusalAlerts[1]!.summary).toContain("disabled_by_env");
+    expect(refusalAlerts[2]!.summary).toContain("never_kill_simulator");
+
+    // 6. Standing refusal dedup + I6 (grace loop drops identity_changed PID without calling SIGKILL) in HostMemoryWatchService
+    let fakeNow = NOW_MS;
+    let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    const filed: HostMemoryNotice[] = [];
+    const signalCalls: Array<{ pid: number; signal: string }> = [];
+    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const psRaw = [
+      "PID PPID UID RSS UCOMM STARTED",
+      `9301 1 ${SELF_UID} 102400 swift-build ${startedOld}`,
+    ].join("\n");
+
+    const makeSvc = (killEnabled: boolean) => new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve(psRaw),
+        homeOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map([[9301, "/usr/bin/swift-build"]])),
+      },
+      memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => alertState, write: (s) => { alertState = s; } },
+      alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(fakeNow),
+      log: vi.fn(),
+      signaler: {
+        reverifyAndSignal: (t, signal) => {
+          signalCalls.push({ pid: t.pid, signal });
+          return Promise.resolve({ pid: t.pid, signal, result: "signaled" });
+        },
+        isStillSameProcess: () => Promise.resolve("identity_changed"),
+      },
+      killEnabled,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      killGraceMs: 500,
+      killPollIntervalMs: 250,
+      sleep: (ms) => { fakeNow += ms; return Promise.resolve(); },
+    });
+
+    // Standing disabled_by_env: alerts on sweep 1, suppressed 1h later, re-alerts after 6h reminder interval
+    await makeSvc(false).runOnce("load");
+    expect(filed).toHaveLength(1);
+    expect(filed[0]!.summary).toContain("disabled_by_env");
+
+    fakeNow += 60 * 60_000;
+    await makeSvc(false).runOnce("hourly");
+    expect(filed).toHaveLength(1);
+
+    fakeNow += ALERT_REMINDER_INTERVAL_MS;
+    await makeSvc(false).runOnce("hourly");
+    expect(filed).toHaveLength(2);
+
+    // I6: enabled sweep sends SIGTERM; grace sees identity_changed and MUST NOT call reverifyAndSignal(..., "SIGKILL", ...)
+    await makeSvc(true).runOnce("hourly");
+    expect(signalCalls).toEqual([{ pid: 9301, signal: "SIGTERM" }]);
   });
 
   it("HostMemoryWatchService executes SIGTERM -> grace -> SIGKILL, honours OPENRIG_HOST_MEMORY_WATCH_KILL=0, calls signaler 0 times on broken process table, and always alerts owning CoS + seat", async () => {

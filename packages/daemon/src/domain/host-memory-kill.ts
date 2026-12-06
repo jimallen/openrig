@@ -3,6 +3,7 @@
 // verified OS executable witness requirement, PID + descendant-tree-only targeting (never PGID), and always-on kill alerts.
 // Pure domain core: zero OS, filesystem, child_process, or database imports.
 import {
+  ALERT_REMINDER_INTERVAL_MS,
   HOST_MEMORY_WATCH_HUMAN,
   ORPHAN_MIN_AGE_MS,
   ORPHAN_WATCH_EXECUTABLES,
@@ -90,6 +91,7 @@ export interface KillRefusalRecord {
   readonly rule: KillRuleId;
   readonly rootPid: number;
   readonly ucomm: string;
+  readonly startedAt?: string;
   readonly reason: "executable_unverified" | "never_kill_in_subtree" | "disabled_by_env";
   readonly blockedPid?: number;
   readonly blockedReason?: NeverKillReason;
@@ -147,6 +149,7 @@ export interface VerifiedProcessSignaler {
 
 export interface PlannedKillAlert {
   readonly kind: "kill" | "kill_refused";
+  readonly dedupKey?: string;
   readonly recipients: readonly string[];
   readonly routingNote: string;
   readonly summary: string;
@@ -174,10 +177,12 @@ export function computeAncestorPids(
   return ancestors;
 }
 
-/** Cycle-guarded BFS collecting all descendant PIDs of `rootPid` (excluding `rootPid` itself). */
+/** Cycle-guarded BFS collecting descendant PIDs of `rootPid` (excluding `rootPid` itself),
+ *  optionally stopping at any PID in `stopAtPids` (without including the stopped PID or its descendants). */
 export function collectDescendantPids(
   rootPid: number,
   childrenByPpid: ReadonlyMap<number, readonly number[]>,
+  stopAtPids?: ReadonlySet<number>,
 ): number[] {
   const descendants: number[] = [];
   const visited = new Set<number>([rootPid]);
@@ -187,7 +192,7 @@ export function collectDescendantPids(
     const kids = childrenByPpid.get(cur);
     if (!kids) continue;
     for (const kid of kids) {
-      if (kid <= 1 || visited.has(kid)) continue;
+      if (kid <= 1 || visited.has(kid) || stopAtPids?.has(kid)) continue;
       visited.add(kid);
       descendants.push(kid);
       queue.push(kid);
@@ -196,17 +201,27 @@ export function collectDescendantPids(
   return descendants;
 }
 
-/** Build the protected PID set: daemonPid + all its ancestors + all live seat pane PIDs + their ancestors. */
+/** Build the protected PID set:
+ *  - daemonPid + all its ancestors
+ *  - every live seat pane PID + all its ancestors
+ *  - every descendant of every live seat pane PID (seat-pane descendant lineage protects agents such as
+ *    node-run pi regardless of process name), stopping only at optional `excludedSubtreeRoots`
+ *    (explicit verified rule-(b) runaway helpers > 16 GiB that are not themselves a daemon/pane ancestor). */
 export function buildProtectedPidSet(
   daemonPid: number,
   liveSeatPanePids: readonly number[],
   rowsByPid: ReadonlyMap<number, Pick<ProcessMemoryRow, "pid" | "ppid">>,
+  excludedSubtreeRoots?: ReadonlySet<number>,
 ): Set<number> {
   const protectedPids = computeAncestorPids(daemonPid, rowsByPid);
+  const childrenByPpid = buildChildrenMapFromValues(rowsByPid.values());
   for (const panePid of liveSeatPanePids) {
     if (panePid <= 1) continue;
     for (const anc of computeAncestorPids(panePid, rowsByPid)) {
       protectedPids.add(anc);
+    }
+    for (const desc of collectDescendantPids(panePid, childrenByPpid, excludedSubtreeRoots)) {
+      protectedPids.add(desc);
     }
   }
   return protectedPids;
@@ -301,13 +316,37 @@ export interface PlanHostMemoryKillsResult {
 export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMemoryKillsResult {
   const rowsByPid = new Map<number, ProcessMemoryRow>();
   for (const row of input.rows) rowsByPid.set(row.pid, row);
-  const protectedPids = buildProtectedPidSet(input.daemonPid, input.liveSeatPanePids, rowsByPid);
 
   if (!input.processTableOk || input.currentUid === null || !Number.isSafeInteger(input.daemonPid) || input.daemonPid <= 1) {
+    const protectedPids = buildProtectedPidSet(input.daemonPid, input.liveSeatPanePids, rowsByPid);
     return { plans: [], refusals: [], protectedPids };
   }
 
   const currentUid = input.currentUid;
+  // First compute daemon + live seat pane anchors and their ancestors (never excluded from protection).
+  const anchorProtectedPids = computeAncestorPids(input.daemonPid, rowsByPid);
+  for (const panePid of input.liveSeatPanePids) {
+    if (panePid <= 1) continue;
+    for (const anc of computeAncestorPids(panePid, rowsByPid)) {
+      anchorProtectedPids.add(anc);
+    }
+  }
+  // Verified rule (b) runaway helpers (>16 GiB swiftpm-testing-helper/xctest) that are NOT daemon/pane ancestors
+  // may still be killed even when spawned by a live seat, while the seat's pane + agent descendants stay protected.
+  const verifiedRuleBRoots = new Set<number>();
+  for (const row of input.rows) {
+    if (row.uid !== currentUid || row.pid <= 1 || anchorProtectedPids.has(row.pid)) continue;
+    const held = input.memoryHeldByPid.get(row.pid);
+    const memoryHeldBytes = held ? Math.max(row.rssBytes, held.memoryHeldBytes) : row.rssBytes;
+    const witnessName = row.executablePath && row.executablePath.trim().length > 0
+      ? executableBasename(row.executablePath)
+      : null;
+    if (memoryHeldBytes > RUNAWAY_HELPER_MIN_BYTES && witnessName !== null && RUNAWAY_HELPER_EXECUTABLES.has(witnessName)) {
+      verifiedRuleBRoots.add(row.pid);
+    }
+  }
+  const protectedPids = buildProtectedPidSet(input.daemonPid, input.liveSeatPanePids, rowsByPid, verifiedRuleBRoots);
+
   const childrenByPpid = buildChildrenMap(input.rows);
   const refusals: KillRefusalRecord[] = [];
 
@@ -377,7 +416,9 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
         rule: looksLikeRuleBWithoutWitness ? "helper_gt_16gb" : "orphan_gt_10m",
         rootPid: row.pid,
         ucomm: row.ucomm,
+        startedAt: row.startedAt,
         reason: "executable_unverified",
+        blockedPid: row.pid,
         rssBytes: row.rssBytes,
         memoryHeldBytes,
         firedMetric,
@@ -413,13 +454,17 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
       if (dRow) treeRows.push(dRow);
     }
 
-    // Whole-subtree never-kill barrier: if root OR ANY descendant is protected, veto the entire candidate.
+    // Whole-subtree never-kill barrier AND fail-closed executable witness check on EVERY target (root + every descendant).
     let blocked: { pid: number; reason: NeverKillReason } | null = null;
+    let unverifiedPid: number | null = null;
     for (const treeRow of treeRows) {
       const verdict = classifyNeverKill(treeRow, protectedPids, currentUid);
       if (verdict.protected) {
         blocked = { pid: treeRow.pid, reason: verdict.reason };
         break;
+      }
+      if (!treeRow.executablePath || treeRow.executablePath.trim().length === 0) {
+        if (unverifiedPid === null) unverifiedPid = treeRow.pid;
       }
     }
     if (blocked) {
@@ -427,9 +472,26 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
         rule: cand.rules[0]!,
         rootPid,
         ucomm: cand.row.ucomm,
+        startedAt: cand.row.startedAt,
         reason: "never_kill_in_subtree",
         blockedPid: blocked.pid,
         blockedReason: blocked.reason,
+        rssBytes: cand.row.rssBytes,
+        memoryHeldBytes: cand.memoryHeldBytes,
+        firedMetric: cand.firedMetric,
+        ageMs: cand.ageMs,
+        owner: cand.owner,
+      });
+      continue;
+    }
+    if (unverifiedPid !== null) {
+      refusals.push({
+        rule: cand.rules[0]!,
+        rootPid,
+        ucomm: cand.row.ucomm,
+        startedAt: cand.row.startedAt,
+        reason: "executable_unverified",
+        blockedPid: unverifiedPid,
         rssBytes: cand.row.rssBytes,
         memoryHeldBytes: cand.memoryHeldBytes,
         firedMetric: cand.firedMetric,
@@ -445,7 +507,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
       uid: r.uid,
       ucomm: r.ucomm,
       startedAt: r.startedAt,
-      executablePath: r.executablePath ?? null,
+      executablePath: r.executablePath!.trim(),
     }));
     plans.push({
       rule: cand.rules[0]!,
@@ -466,7 +528,91 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
   return { plans, refusals, protectedPids };
 }
 
-/** Build always-on queue alerts for executed kills and never-kill subtree vetoes.
+/** Stable dedup key for a standing kill refusal so hourly sweeps do not spam identical refusal alerts. */
+export function refusalAlertDedupKey(refusal: KillRefusalRecord): string {
+  return [
+    refusal.reason,
+    String(refusal.rootPid),
+    refusal.startedAt ?? "",
+    refusal.rule,
+    refusal.blockedPid !== undefined ? String(refusal.blockedPid) : "",
+    refusal.blockedReason ?? "",
+  ].join("|");
+}
+
+interface KillOutcomeSummary {
+  readonly verdict: "killed" | "partly_killed" | "nothing_signaled";
+  readonly alertKind: "kill" | "kill_refused";
+  readonly countsText: string;
+}
+
+const OUTCOME_DISPLAY_ORDER: readonly SignalStepResult[] = [
+  "signaled",
+  "already_exited",
+  "refused_identity_changed",
+  "refused_unreadable",
+  "refused_never_kill",
+  "refused_foreign_uid",
+  "eperm",
+  "error",
+];
+
+function summarizeKillOutcomes(kill: KillExecutionRecord): KillOutcomeSummary {
+  const targetedCount = 1 + kill.descendantPids.length;
+  const signaledPids = new Set<number>();
+  const counts = new Map<SignalStepResult, number>();
+  let hasRefusal = false;
+  let hasNonSignaledProblem = false;
+
+  for (const outcome of kill.outcomes) {
+    counts.set(outcome.result, (counts.get(outcome.result) ?? 0) + 1);
+    if (outcome.result === "signaled") {
+      signaledPids.add(outcome.pid);
+    } else if (
+      outcome.result === "refused_identity_changed"
+      || outcome.result === "refused_unreadable"
+      || outcome.result === "refused_never_kill"
+      || outcome.result === "refused_foreign_uid"
+    ) {
+      hasRefusal = true;
+      hasNonSignaledProblem = true;
+    } else if (outcome.result === "eperm" || outcome.result === "error") {
+      hasNonSignaledProblem = true;
+    }
+  }
+
+  const parts: string[] = [`signaled=${signaledPids.size}`];
+  for (const resultKind of OUTCOME_DISPLAY_ORDER) {
+    if (resultKind === "signaled") continue;
+    const count = counts.get(resultKind) ?? 0;
+    if (count > 0) parts.push(`${resultKind}=${count}`);
+  }
+  const countsText = parts.join(", ");
+
+  if (signaledPids.size === 0) {
+    return {
+      verdict: "nothing_signaled",
+      alertKind: hasRefusal || hasNonSignaledProblem ? "kill_refused" : "kill",
+      countsText,
+    };
+  }
+  if (signaledPids.size < targetedCount || hasNonSignaledProblem) {
+    return {
+      verdict: "partly_killed",
+      alertKind: "kill",
+      countsText,
+    };
+  }
+  return {
+    verdict: "killed",
+    alertKind: "kill",
+    countsText,
+  };
+}
+
+/** Build queue alerts for executed kill attempts (truthfully worded from outcomes) and EVERY refusal kind
+ *  (never_kill_in_subtree, executable_unverified, disabled_by_env, plus signal-time refused_identity_changed).
+ *  Standing plan-time refusals deduplicate via `previousRefusalAlerts` + `nowMs` (6h reminder interval).
  *  Routes to owning rig's CoS AND owning seat (when known & distinct), fallback human@kernel.
  *  Never echoes raw command-line arguments. */
 export function planHostMemoryKillAlerts(input: {
@@ -474,6 +620,8 @@ export function planHostMemoryKillAlerts(input: {
   readonly kills: readonly KillExecutionRecord[];
   readonly refusals: readonly KillRefusalRecord[];
   readonly chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult;
+  readonly nowMs?: number;
+  readonly previousRefusalAlerts?: Readonly<Record<string, number>>;
 }): readonly PlannedKillAlert[] {
   const alerts: PlannedKillAlert[] = [];
 
@@ -483,16 +631,29 @@ export function planHostMemoryKillAlerts(input: {
     const metricLabel = kill.rule === "helper_gt_16gb"
       ? `fired_by=${kill.firedMetric} held=${formatGiB(kill.memoryHeldBytes)} rss=${formatGiB(kill.rssBytes)}`
       : `age=${kill.ageMs !== null ? `${Math.floor(kill.ageMs / 60_000)}m` : "unknown"} rss=${formatGiB(kill.rssBytes)} held=${formatGiB(kill.memoryHeldBytes)}(${kill.firedMetric})`;
+    const outcomeSummary = summarizeKillOutcomes(kill);
     const outcomeLines = kill.outcomes.map((o) =>
       `  pid=${o.pid} ${o.signal} -> ${o.result}${o.detail ? ` (${escapeSweepField(o.detail)})` : ""}`,
     );
+    const safeExe = escapeSweepField(kill.targetExecutable);
+    const safeHost = escapeSweepField(input.host);
+    const summaryAction = outcomeSummary.verdict === "killed"
+      ? `killed ${kill.targetExecutable} pid=${kill.rootPid}`
+      : outcomeSummary.verdict === "partly_killed"
+        ? `partly killed ${kill.targetExecutable} pid=${kill.rootPid}`
+        : `nothing signaled for ${kill.targetExecutable} pid=${kill.rootPid}`;
+    const bodyHeadline = outcomeSummary.verdict === "killed"
+      ? `Host memory watch killed pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
+      : outcomeSummary.verdict === "partly_killed"
+        ? `Host memory watch partly killed pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`
+        : `Host memory watch signaled 0 processes for pid=${kill.rootPid} (${safeExe}) on ${safeHost} (${outcomeSummary.countsText}).`;
     alerts.push({
-      kind: "kill",
+      kind: outcomeSummary.alertKind,
       recipients: routing.recipients,
       routingNote: routing.routingNote,
-      summary: `host-memory-watch (${input.host}): killed ${kill.targetExecutable} pid=${kill.rootPid} (${ruleLabel})`,
+      summary: `host-memory-watch (${input.host}): ${summaryAction} (${outcomeSummary.countsText}; ${ruleLabel})`,
       body: [
-        `Host memory watch killed pid=${kill.rootPid} (${escapeSweepField(kill.targetExecutable)}) on ${escapeSweepField(input.host)}.`,
+        bodyHeadline,
         `Rule: ${ruleLabel} | ${metricLabel}`,
         `Descendants targeted: ${kill.descendantPids.length > 0 ? kill.descendantPids.join(", ") : "none"}`,
         `Owner: ${formatOwnerLabel(kill.owner)}`,
@@ -504,16 +665,44 @@ export function planHostMemoryKillAlerts(input: {
   }
 
   for (const refusal of input.refusals) {
-    if (refusal.reason !== "never_kill_in_subtree") continue;
+    const dedupKey = refusalAlertDedupKey(refusal);
+    const prevAt = input.previousRefusalAlerts?.[dedupKey];
+    if (
+      prevAt !== undefined
+      && input.nowMs !== undefined
+      && input.nowMs - prevAt < ALERT_REMINDER_INTERVAL_MS
+    ) {
+      continue;
+    }
     const routing = resolveOwnerAlertRecipients(refusal.owner, input.chiefOfStaff);
+    const safeUcomm = escapeSweepField(refusal.ucomm);
+    const safeHost = escapeSweepField(input.host);
+    let summary: string;
+    let headline: string;
+    let reasonLine: string;
+    if (refusal.reason === "never_kill_in_subtree") {
+      summary = `host-memory-watch (${input.host}): vetoed kill of pid=${refusal.rootPid} (${refusal.blockedReason ?? "never_kill"})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but VETOED the kill.`;
+      reasonLine = `Reason: ${refusal.reason} (protected pid=${refusal.blockedPid ?? "unknown"}, ${refusal.blockedReason ?? "never_kill"})`;
+    } else if (refusal.reason === "executable_unverified") {
+      const targetDetail = refusal.blockedPid !== undefined ? ` pid=${refusal.blockedPid}` : "";
+      summary = `host-memory-watch (${input.host}): refused kill of pid=${refusal.rootPid} (executable_unverified${targetDetail})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but REFUSED because executable witness could not be verified.`;
+      reasonLine = `Reason: ${refusal.reason} (unverified pid=${refusal.blockedPid ?? refusal.rootPid})`;
+    } else {
+      summary = `host-memory-watch (${input.host}): kill disabled_by_env for pid=${refusal.rootPid} (${refusal.rule})`;
+      headline = `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${safeUcomm}) on ${safeHost}, but kill authority is disabled (${HOST_MEMORY_WATCH_KILL_ENV}=0).`;
+      reasonLine = `Reason: ${refusal.reason}`;
+    }
     alerts.push({
       kind: "kill_refused",
+      dedupKey,
       recipients: routing.recipients,
       routingNote: routing.routingNote,
-      summary: `host-memory-watch (${input.host}): vetoed kill of pid=${refusal.rootPid} (${refusal.blockedReason ?? "never_kill"})`,
+      summary,
       body: [
-        `Host memory watch matched ${refusal.rule} on pid=${refusal.rootPid} (${escapeSweepField(refusal.ucomm)}) on ${escapeSweepField(input.host)}, but VETOED the kill.`,
-        `Reason: ${refusal.reason} (protected pid=${refusal.blockedPid ?? "unknown"}, ${refusal.blockedReason ?? "never_kill"})`,
+        headline,
+        reasonLine,
         `Memory: rss=${formatGiB(refusal.rssBytes)} held=${formatGiB(refusal.memoryHeldBytes)}(${refusal.firedMetric})`,
         `Owner: ${formatOwnerLabel(refusal.owner)}`,
         `Routing: ${escapeSweepField(routing.routingNote)}`,
@@ -558,6 +747,12 @@ function formatOwnerLabel(owner: ProcessOwnerAttribution): string {
 }
 
 function buildChildrenMap(rows: readonly ProcessMemoryRow[]): Map<number, number[]> {
+  return buildChildrenMapFromValues(rows);
+}
+
+function buildChildrenMapFromValues(
+  rows: Iterable<Pick<ProcessMemoryRow, "pid" | "ppid">>,
+): Map<number, number[]> {
   const map = new Map<number, number[]>();
   for (const row of rows) {
     let list = map.get(row.ppid);

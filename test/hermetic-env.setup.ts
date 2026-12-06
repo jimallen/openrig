@@ -66,6 +66,8 @@ process.env["OPENRIG_HC_NO_START_CORE"] = "1";
 // guard below would refuse it, but that is a refusal logged by every daemon a test starts, not an attempt that never happens.
 // A test that drives the fetch path injects its own client (createDaemon's pluginReleaseClient).
 process.env["OPENRIG_NO_PLUGIN_FETCH"] = "1";
+// workspaces-goc1 (F3): in-process daemons started by test suites must not exercise host-wide kill authority over the test host.
+process.env["OPENRIG_HOST_MEMORY_WATCH_KILL"] = "0";
 // workspaces-06u5: the daemon listens only on this host's tailnet address, and every client on this host dials it there. A suite's
 // home is a fixture (below), never the default ~/.openrig, so it takes the loopback test listener (decision D2): a client computes
 // 127.0.0.1, as a daemon a test starts listens there. A test about the tailnet plan sets or deletes it itself.

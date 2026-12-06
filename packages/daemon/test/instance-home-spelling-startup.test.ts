@@ -26,7 +26,7 @@ it("refuses an instance home whose lexical and OS paths differ before writing ei
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, XDG_RUNTIME_DIR: root,
       XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".state"),
       OPENRIG_HOME: spelled, OPENRIG_PORT: "0", OPENRIG_TEST_LISTENER: "loopback",
-      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1" },
+      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_HOST_MEMORY_WATCH_KILL: "0", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1" },
     encoding: "utf8", timeout: 15000, killSignal: "SIGTERM",
   });
   expect(result.status, result.stderr).not.toBe(0);
@@ -57,7 +57,7 @@ it("the public CLI refuses an ambiguous home without creating cache, lock, or in
     env: { PATH: "/usr/bin:/bin", HOME: userHome, XDG_RUNTIME_DIR: root,
       XDG_CONFIG_HOME: join(userHome, ".config"), XDG_STATE_HOME: join(userHome, ".state"),
       OPENRIG_HOME: `${lexical}/jump/..`, OPENRIG_URL: "http://127.0.0.1:1",
-      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1" },
+      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_HOST_MEMORY_WATCH_KILL: "0", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1" },
     encoding: "utf8", timeout: 15000, killSignal: "SIGTERM",
   });
   expect(result.status, result.stderr).not.toBe(0);
@@ -89,7 +89,7 @@ it.each(["database", "transcripts"] as const)("refuses an ambiguous %s before in
     env: { PATH: "/usr/bin:/bin", HOME: userHome, XDG_RUNTIME_DIR: root,
       XDG_CONFIG_HOME: join(userHome, ".config"), XDG_STATE_HOME: join(userHome, ".state"),
       OPENRIG_HOME: openrigHome, OPENRIG_PORT: "0", OPENRIG_TEST_LISTENER: "loopback",
-      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1",
+      OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_HOST_MEMORY_WATCH_KILL: "0", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1",
       ...(kind === "database" ? { OPENRIG_DB: `${spelling}/openrig.sqlite` } : { OPENRIG_TRANSCRIPTS_PATH: spelling }) },
     encoding: "utf8", timeout: 15000, killSignal: "SIGTERM",
   });

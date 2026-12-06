@@ -10,6 +10,7 @@ import {
   collectKillCandidateSubtreePids,
   planHostMemoryKillAlerts,
   planHostMemoryKills,
+  refusalAlertDedupKey,
   type HostMemoryKillMode,
   type KillExecutionRecord,
   type KillPlan,
@@ -209,6 +210,7 @@ export class HostMemoryWatchService {
                 rule: plan.rule,
                 rootPid: plan.rootPid,
                 ucomm: plan.targetExecutable,
+                startedAt: plan.targets[0]?.startedAt,
                 reason: "disabled_by_env",
                 rssBytes: plan.rssBytes,
                 memoryHeldBytes: plan.memoryHeldBytes,
@@ -249,6 +251,8 @@ export class HostMemoryWatchService {
         kills,
         refusals: killRefusals,
         chiefOfStaff: (rigId) => this.ports.ownerLookup.chiefOfStaff(rigId),
+        nowMs,
+        previousRefusalAlerts: prevState.refusalAlerts,
       });
 
       const alertsSent: SentHostMemoryAlert[] = [];
@@ -265,6 +269,32 @@ export class HostMemoryWatchService {
           });
         }
       }
+
+      // Executed kill attempts always alert; every refusal kind alerts with dedup for standing repeats.
+      const deliveredRefusalKeys = new Set<string>();
+      for (const killAlert of plannedKillAlerts) {
+        const filedRecipients = await this.fileAlertRecipients(killAlert, nowDate);
+        if (filedRecipients.length > 0) {
+          if (killAlert.dedupKey) deliveredRefusalKeys.add(killAlert.dedupKey);
+          alertsSent.push({
+            kind: killAlert.kind,
+            recipients: filedRecipients,
+            routingNote: killAlert.routingNote,
+          });
+        }
+      }
+
+      // Compute next standing-refusal dedup ledger: keep only currently active refusals; advance timestamp only on delivery.
+      const nextRefusalAlerts: Record<string, number> = {};
+      for (const refusal of killRefusals) {
+        const key = refusalAlertDedupKey(refusal);
+        if (deliveredRefusalKeys.has(key)) {
+          nextRefusalAlerts[key] = nowMs;
+        } else if (prevState.refusalAlerts?.[key] !== undefined) {
+          nextRefusalAlerts[key] = prevState.refusalAlerts[key];
+        }
+      }
+
       // Persist alert dedup state per condition: advance any condition that either planned no alert (steady/recovered)
       // or delivered to at least one recipient, so one refused recipient never causes endless re-alerts to accepted recipients.
       const nextSavedState = {
@@ -277,20 +307,9 @@ export class HostMemoryWatchService {
         probeUnavailable: !plannedKinds.has("probe_unavailable") || deliveredKinds.has("probe_unavailable")
           ? plannedPressure.nextState.probeUnavailable
           : prevState.probeUnavailable,
+        ...(Object.keys(nextRefusalAlerts).length > 0 ? { refusalAlerts: nextRefusalAlerts } : {}),
       };
       this.writeAlertStateSafe(nextSavedState);
-
-      // Kill and never-kill-veto alerts ALWAYS fire (independent of pressure alert cooldown ledger).
-      for (const killAlert of plannedKillAlerts) {
-        const filedRecipients = await this.fileAlertRecipients(killAlert, nowDate);
-        if (filedRecipients.length > 0) {
-          alertsSent.push({
-            kind: killAlert.kind,
-            recipients: filedRecipients,
-            routingNote: killAlert.routingNote,
-          });
-        }
-      }
 
       const report: HostMemoryWatchReport = {
         ts: nowDate.toISOString(),

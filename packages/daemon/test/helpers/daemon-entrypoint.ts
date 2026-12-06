@@ -154,6 +154,8 @@ export function testDaemonEnv(
     OPENRIG_HC_NO_START_CORE: "1",
     // A spawned daemon is outside the P37 fetch guard, so its plugin auto-fetch would be a real request to GitHub (workspaces-xuy).
     OPENRIG_NO_PLUGIN_FETCH: "1",
+    // workspaces-goc1 (F3): a spawned test daemon must not exercise host-wide kill authority over the test host.
+    OPENRIG_HOST_MEMORY_WATCH_KILL: "0",
     ...(opts.privateHcSocket !== undefined ? { HC_SOCKET: opts.privateHcSocket } : {}),
     OPENRIG_NO_KERNEL: "1",
     OPENRIG_HOME: opts.home,
