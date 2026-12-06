@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../domain/gateway/destination-resolver.js";
 import type { QitemId } from "../domain/qitem-id.js";
-import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import { registerStoredInstantMs } from "../db/connection.js";
 import type { InboxWaitingRows } from "../domain/health/human-inbox-waiting-health.js";
 
 /** Open rows that wait on the inbox: `pending` addressed to it, or `blocked` on it. SELECT only. */

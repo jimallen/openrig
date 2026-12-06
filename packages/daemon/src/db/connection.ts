@@ -1,7 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import Database from "better-sqlite3";
-import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import { storedInstantMs } from "../domain/time-values.js";
+
+/** Register `stored_instant_ms(text)`, storedInstantMs in SQL (epoch ms, NULL when unreadable), on a connection to the daemon's own
+ *  database. Every factory of such a connection calls it, the read-only ones included (workspaces-6tqw), so a query ordering by a stored
+ *  instant runs on whichever handle reads it. */
+export function registerStoredInstantMs(db: Database.Database): void {
+  db.function("stored_instant_ms", { deterministic: true }, (value: unknown) => storedInstantMs(typeof value === "string" ? value : null));
+}
 
 /**
  * What one request has seen of SQLite lock contention (workspaces-lchi). An HTTP middleware opens a scope around a request; a

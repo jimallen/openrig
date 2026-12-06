@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type Database from "better-sqlite3";
-import { createDb } from "../src/db/connection.js";
+import Database from "better-sqlite3";
+import { createDb, registerStoredInstantMs } from "../src/db/connection.js";
 import { openDaemonDbReadonly } from "../src/adapters/sqlite-crash-cart-facts.js";
+import * as domainSqliteTime from "../src/domain/sqlite-time.js";
 import { storedInstantMs } from "../src/domain/time-values.js";
 
 const dirs: string[] = [];
@@ -69,5 +70,21 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       "adapters/node-context-usage-sources.ts:1",
       "adapters/node-in-place-restart-io.ts:1",
     ].sort());
+  });
+
+  it("registerStoredInstantMs lives in db/connection (not domain/sqlite-time) and binds stored_instant_ms on a raw connection", () => {
+    const domainSource = fs.readFileSync(path.resolve(__dirname, "../src/domain/sqlite-time.ts"), "utf8");
+    expect(Object.keys(domainSqliteTime)).not.toContain("registerStoredInstantMs");
+    expect(domainSource).not.toContain("SqlFunctionHost");
+    expect(domainSource).not.toMatch(/\.function\s*\(/);
+
+    const db = new Database(":memory:");
+    open.push(db);
+    registerStoredInstantMs(db);
+    expect(db.prepare("SELECT stored_instant_ms(?) AS ms").get("2026-09-05T11:00:00Z")).toEqual({ ms: storedInstantMs("2026-09-05T11:00:00Z") });
+    expect(db.prepare("SELECT stored_instant_ms(?) AS ms").get("2026-09-05 12:00:00")).toEqual({ ms: storedInstantMs("2026-09-05 12:00:00") });
+    expect(db.prepare("SELECT stored_instant_ms(?) AS ms").get("not a time")).toEqual({ ms: null });
+    expect(db.prepare("SELECT stored_instant_ms(NULL) AS ms").get()).toEqual({ ms: null });
+    expect(db.prepare("SELECT stored_instant_ms(12345) AS ms").get()).toEqual({ ms: null });
   });
 });

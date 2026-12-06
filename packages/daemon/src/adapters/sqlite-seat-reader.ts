@@ -28,7 +28,7 @@ import { switchedOnNames } from "./sqlite-seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
-import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import { registerStoredInstantMs } from "../db/connection.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }

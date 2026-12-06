@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
-import { registerStoredInstantMs } from "../src/domain/sqlite-time.js";
+import { registerStoredInstantMs } from "../src/db/connection.js";
 import { compareStoredInstants } from "../src/domain/time-values.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 

@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import { registerStoredInstantMs } from "../db/connection.js";
 import { readCrashCartDiscovery, type CrashCartDiscovery, type CrashCartFacts, type CrashCartHeader, type CrashCartHeaderFacts, type CrashCartRigFacts, type CrashCartStoppedWorkFacts, type CrashCartStoredTime, type RigFound, type StoppedWork } from "../domain/crash/crash-cart-discovery.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
