@@ -465,7 +465,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
   function setupAgySeat(paneContent: string) {
     db = createFullTestDb();
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("hvxo-rig");
     const node = repo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "agy", role: "worker" });
     const name = "build-impl@hvxo-rig";
@@ -476,7 +476,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
     const now = new Date("2026-12-06T17:21:00Z");
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
-      eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      eventBus: new EventBus(new SqliteRigEventLog(db)),
       now: () => now,
       resolveOccupantGeneration: (id) => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
@@ -501,7 +501,7 @@ describe("workspaces-hvxo: both production callers (SessionTransport.send and Se
       outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
       rigRepo: repo,
-      sessionRecords: new SqliteSessionRecords(registry.db),
+      sessionRecords: new SqliteSessionRecords(db),
       tmuxAdapter: tmux,
       agentActivityStore: store,
       paneComposerParsers: AGY_COMPOSER_PARSERS,
