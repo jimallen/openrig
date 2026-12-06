@@ -44,6 +44,19 @@ describe("SQLite topology store contract", () => {
     expect(pods.getPodByNamespace(result.rigId, "dev")?.continuityPolicyJson).toBe(JSON.stringify({ enabled: true, syncTriggers: ["manual"] }));
   });
 
+  it("persists managed-block destinations for claude-code, codex and pi inside the transaction", () => {
+    const { rigs, store } = world();
+    const request: TopologyMaterialization = {
+      ...plan("managed-blocks"),
+      managedBlocks: { "claude-code": "CLAUDE.local.md", codex: "seat_home", pi: "seat_home" },
+    };
+    const result = store.materializeTopology(request);
+    expect(result.ok).toBe(true); if (!result.ok) throw new Error("expected success");
+    expect(rigs.getRigClaudeManagedBlockFile(result.rigId)).toBe("CLAUDE.local.md");
+    expect(rigs.getRigManagedBlockDestination(result.rigId, "codex")).toBe("seat_home");
+    expect(rigs.getRigManagedBlockDestination(result.rigId, "pi")).toBe("seat_home");
+  });
+
   it("checks a newly conflicting pod inside the transaction after the plan was made", () => {
     const { db, rigs, store } = world(); const rig = rigs.createRig("conflict");
     const request = { ...plan("conflict"), targetRigId: rig.id };

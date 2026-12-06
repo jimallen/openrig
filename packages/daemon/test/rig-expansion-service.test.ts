@@ -225,6 +225,61 @@ describe("RigExpansionService", () => {
     expect(db.prepare("SELECT restore_policy FROM sessions WHERE id = ?").get(session)).toEqual({ restore_policy: "checkpoint_only" });
   });
 
+  it("writes terminal node restore policy before session restore policy", async () => {
+    const rig = seedRig();
+    const order: string[] = [];
+    const origNode = setup.rigRepo.setNodeRestorePolicy.bind(setup.rigRepo);
+    const origSession = setup.sessionRegistry.sessionRecords.setRestorePolicy.bind(setup.sessionRegistry.sessionRecords);
+    const nodeSpy = vi.spyOn(setup.rigRepo, "setNodeRestorePolicy").mockImplementation((nodeId, policy) => {
+      order.push("node");
+      origNode(nodeId, policy);
+    });
+    const sessionSpy = vi.spyOn(setup.sessionRegistry.sessionRecords, "setRestorePolicy").mockImplementation((sessionId, policy) => {
+      order.push("session");
+      origSession(sessionId, policy);
+    });
+    try {
+      const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
+      expect(result.ok).toBe(true);
+      expect(order).toEqual(["node", "session"]);
+    } finally {
+      nodeSpy.mockRestore();
+      sessionSpy.mockRestore();
+    }
+  });
+
+  it("keeps terminal expansion best-effort when node restore policy write throws", async () => {
+    const rig = seedRig();
+    const nodeSpy = vi.spyOn(setup.rigRepo, "setNodeRestorePolicy").mockImplementation(() => {
+      throw new Error("injected node policy failure");
+    });
+    try {
+      const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.nodes[0]?.status).toBe("launched");
+      expect(db.prepare("SELECT restore_policy FROM sessions ORDER BY created_at DESC LIMIT 1").get()).toEqual({ restore_policy: "checkpoint_only" });
+    } finally {
+      nodeSpy.mockRestore();
+    }
+  });
+
+  it("keeps terminal expansion best-effort when session restore policy write throws", async () => {
+    const rig = seedRig();
+    const sessionSpy = vi.spyOn(setup.sessionRegistry.sessionRecords, "setRestorePolicy").mockImplementation(() => {
+      throw new Error("injected session policy failure");
+    });
+    try {
+      const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.nodes[0]?.status).toBe("launched");
+      expect(db.prepare("SELECT restore_policy FROM nodes WHERE logical_id = 'infra.server'").get()).toEqual({ restore_policy: "checkpoint_only" });
+    } finally {
+      sessionSpy.mockRestore();
+    }
+  });
+
   it("terminal node launches with correct session", async () => {
     const rig = seedRig();
     const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });

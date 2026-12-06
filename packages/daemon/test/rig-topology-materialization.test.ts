@@ -35,6 +35,17 @@ describe("atomic topology materialization", () => {
     expect(result.result.nodes.map((node) => node.logicalId)).toEqual(["dev.impl", "dev.qa", "ops.deploy"]);
   });
 
+  it("persists claude-code, codex and pi managed-block destinations through materializeValidatedSpec", async () => {
+    const { setup } = world();
+    const spec = { ...topology("managed-blocks"), managedBlocks: { "claude-code": "CLAUDE.local.md" as const, codex: "seat_home" as const, pi: "seat_home" as const } };
+    const result = await setup.podInstantiator.materializeValidatedSpec(spec, existingRigRoot("rig"), []);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(setup.rigRepo.getRigClaudeManagedBlockFile(result.result.rigId)).toBe("CLAUDE.local.md");
+    expect(setup.rigRepo.getRigManagedBlockDestination(result.result.rigId, "codex")).toBe("seat_home");
+    expect(setup.rigRepo.getRigManagedBlockDestination(result.result.rigId, "pi")).toBe("seat_home");
+  });
+
   it.each([
     ["rig row", "BEFORE INSERT ON rigs", "1"],
     ["rig event", "BEFORE INSERT ON events", "NEW.type = 'rig.created'"],
