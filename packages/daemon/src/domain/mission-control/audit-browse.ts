@@ -110,6 +110,8 @@ export interface OperatorActionRecord {
   afterStateJson: string | null;
   reason: string | null;
   annotation: string | null;
+  /** workspaces-ztzw (additive): provenance stamp from mission_control_actions.identity_provenance when stored (e.g. "relay:v1", "transport:v1"); omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 /** workspaces-pocg.15: an audit page as it is served: each row's acted-at is the text the store holds, in the field's own position. */

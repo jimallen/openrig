@@ -17,6 +17,7 @@ import { buildWriteReceipt, compactOutputEnabled, type ReceiptContext } from "..
 import { TRANSITIONS_SHOWN, compactShow, compactTransitions, showEmptyNotice, transitionsNotice } from "../queue-read-compact.js";
 import { damagedRowsIn, warnDamagedRows, warnSavedRowRefusal, type DamagedKind } from "../lib/damaged-rows.js";
 import { warnWithheldBodies } from "../lib/withheld-bodies.js";
+import { warnRelayedActors } from "../lib/relayed-provenance.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 /**
@@ -1452,10 +1453,12 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         if (!opts.full && isDaemonResponseOk(res) && Array.isArray(res.data) && compactOutputEnabled()) {
           const { transitions, earlier } = compactTransitions(res.data as Record<string, unknown>[]);
           printResult(opts.json ?? false, transitions, res.status);
+          warnRelayedActors("transition", transitions);
           if (earlier > 0) console.error(transitionsNotice(earlier, res.data.length, `rig queue transitions ${shellQuote(qitemId)} --full${opts.json ? " --json" : ""}`));
           return;
         }
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
+        if (res.status < 400) warnRelayedActors("transition", res.data);
       }, { json: opts.json });
     });
 

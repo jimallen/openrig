@@ -152,3 +152,19 @@ export function decidedByWord(rung: string): string {
 export function seatsOf(rig: { pods: readonly { agents: readonly { status: string }[] }[] }): { status: string }[] {
   return rig.pods.flatMap((pod) => pod.agents);
 }
+
+/** workspaces-ztzw: the daemon provenance stamp for an action or queue transition forwarded by a peer host. */
+export const RELAYED_PROVENANCE = "relay:v1";
+
+/** workspaces-ztzw: detail-card explanation when an actor's identity came through a peer relay without local verification. */
+export const RELAYED_PROVENANCE_DETAIL = "relayed — asserted one hop away, not verified here";
+
+/** True only when the daemon stamped the row as relayed by a peer host (`relay:v1`). Local rows stay unmarked. */
+export function isRelayedProvenance(provenance: string | null | undefined): boolean {
+  return provenance === RELAYED_PROVENANCE;
+}
+
+/** Format an actor label for TUI cards and lists: mark `relay:v1` as relayed and unverified; leave local actors unchanged. */
+export function formatActorWithProvenance(actor: string, provenance: string | null | undefined): string {
+  return isRelayedProvenance(provenance) ? `${actor} (relayed, unverified)` : actor;
+}

@@ -69,6 +69,8 @@ export interface StoryTransition {
   transitionNote: string | null;
   actorSession: string;
   closureReason: string | null;
+  /** workspaces-ztzw (additive): provenance stamp from queue_transitions.identity_provenance when stored; omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 /** One qitem and how many live-log transitions it has in a window (the passive-ceremony health source's discovery read). */
@@ -105,6 +107,8 @@ export interface RecentQueueTransition {
    *  because the slice/mission tag could not be read, not because the item has none: a listing marks it, never presents it
    *  as an ordinary untagged item. */
   unreadable?: string[];
+  /** workspaces-ztzw (additive): provenance stamp from queue_transitions.identity_provenance when stored (e.g. "relay:v1"); omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 /** One qualifying transition as the store reads it, before it is projected into a product event. */
@@ -122,6 +126,8 @@ export interface RecentQueueTransitionFact {
   previousState: string | null;
   destinationSession: string;
   sourceSession: string;
+  /** workspaces-ztzw (additive): provenance stamp from queue_transitions.identity_provenance when stored; omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 function sessionRig(session: string, knownRigs: ReadonlySet<string>): string | null {
@@ -192,6 +198,7 @@ export function projectRecentTransitions(
       summary: row.summary?.trim() || null,
       rig,
       ...recentTarget(row),
+      ...(row.identityProvenance != null ? { identityProvenance: row.identityProvenance } : {}),
     }];
   });
 }
@@ -231,6 +238,8 @@ export interface QueueActivityRow {
   transitionNote: string | null;
   destinationSession: string;
   sourceSession: string;
+  /** workspaces-ztzw (additive): provenance stamp from queue_transitions.identity_provenance when stored; omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 /** A wake-ladder episode marker, preserving the stored timestamp and note. */

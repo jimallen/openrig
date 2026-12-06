@@ -19,7 +19,7 @@ import type { Action, SliceDetailSnap } from "../types.js";
 import type { Token } from "../theme.js";
 import { wrapDetailLines, detailPage, listItem, sectionRule, type ContentLine, type Section } from "../detail.js";
 import { scopeContractLines, scopeIdentityLines, proofProvenanceLines, type ReadinessSnap, type MissionScopesSnap, type SliceScopeSnap } from "../scopes/scopes-model.js";
-import { count, noun } from "../words.js";
+import { count, formatActorWithProvenance, isRelayedProvenance, noun, RELAYED_PROVENANCE_DETAIL } from "../words.js";
 
 export interface ExecutionViewSnap {
   readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: Array<{ scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }> };
@@ -638,14 +638,21 @@ function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = h
   const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
   for (const event of detail.story.events) if (event.actorSession) {
     const previous = latest.get(event.actorSession);
-    if (!previous || compareStoredInstants(event.ts, previous.ts, "desc") <= 0) latest.set(event.actorSession, event);
+    if (!previous) {
+      latest.set(event.actorSession, event);
+    } else {
+      const cmp = compareStoredInstants(event.ts, previous.ts, "desc");
+      if (cmp < 0 || (cmp === 0 && (event.identityProvenance != null || previous.identityProvenance == null))) {
+        latest.set(event.actorSession, event);
+      }
+    }
   }
   if (latest.size === 0) return [cardField("actors", "none in the served slice event history"), ...gaps];
   const limit = width < 70 ? 1 : 3;
   const shown = [...latest.entries()].sort((a, b) => compareStoredInstants(a[1].ts, b[1].ts, "desc") || a[0].localeCompare(b[0])).slice(0, limit);
   return [
     ...shown.flatMap(([actor, event]) => [
-      ...wrappedCardField("actor", actor, width),
+      ...wrappedCardField("actor", formatActorWithProvenance(actor, event.identityProvenance), width),
       ...wrappedCardField("last change", `${displayTime(event.ts, timeZone) || event.ts} · ${event.kind}${event.qitemId ? ` · ${event.qitemId}` : ""}`, width),
     ]),
     cardField("history", `${latest.size} served actor${latest.size === 1 ? "" : "s"} · latest ${shown.length} shown`),
@@ -660,7 +667,8 @@ function rulingRows(detail: SliceDetailSnap | null, width: number, timeZone = ho
   const latest = [...detail.decisions.rows].sort((a, b) => b.ts.localeCompare(a.ts))[0];
   if (!latest) return [cardField("decision", "none in the served slice decision history")];
   return [
-    ...wrappedCardField("actor", `${latest.actor} · ${displayTime(latest.ts, timeZone) || latest.ts} · ${latest.verb}`, width),
+    ...wrappedCardField("actor", `${formatActorWithProvenance(latest.actor, latest.identityProvenance)} · ${displayTime(latest.ts, timeZone) || latest.ts} · ${latest.verb}`, width),
+    ...(isRelayedProvenance(latest.identityProvenance) ? wrappedCardField("provenance", RELAYED_PROVENANCE_DETAIL, width) : []),
     ...wrappedCardField("qitem", latest.qitemId, width),
     ...wrappedCardField("decision", latest.reason ?? "no decision reason served", width),
     cardField("history", `${detail.decisions.rows.length} served decision${detail.decisions.rows.length === 1 ? "" : "s"} · latest shown`),

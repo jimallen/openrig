@@ -126,17 +126,22 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
   private actionsOn(qitemIds: readonly string[], order: string): OperatorActionRecord[] {
     // A store that never had the action log has no actions: an ordinary empty. A log that exists but cannot be read throws, and the caller names it.
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mission_control_actions'").get() === undefined) return [];
+    const hasProvenance = (
+      this.db.prepare("PRAGMA table_info(mission_control_actions)").all() as Array<{ name: string }>
+    ).some((c) => c.name === "identity_provenance");
+    const provenanceColumn = hasProvenance ? "identity_provenance" : "NULL AS identity_provenance";
     const placeholders = qitemIds.map(() => "?").join(",");
     const rows = this.db
       .prepare(
         `SELECT action_id, acted_at, qitem_id, action_verb, actor_session,
-                before_state_json, after_state_json, reason, annotation
+                before_state_json, after_state_json, reason, annotation, ${provenanceColumn}
            FROM mission_control_actions WHERE qitem_id IN (${placeholders})
            ${order}`,
       )
       .all(...qitemIds) as Array<{
       action_id: string; acted_at: string; qitem_id: QitemId; action_verb: string; actor_session: string;
       before_state_json: string | null; after_state_json: string | null; reason: string | null; annotation: string | null;
+      identity_provenance: string | null;
     }>;
     return rows.map((r) => ({
       actionId: r.action_id,
@@ -148,6 +153,7 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
       afterStateJson: r.after_state_json,
       reason: r.reason,
       annotation: r.annotation,
+      ...(r.identity_provenance != null ? { identityProvenance: r.identity_provenance } : {}),
     }));
   }
 }

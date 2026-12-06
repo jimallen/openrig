@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { scopedAttentionWords, count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
+import { scopedAttentionWords, count, decidedByWord, evidenceSourceWord, formatActorWithProvenance, isRelayedProvenance, noun, plainWords, RELAYED_PROVENANCE_DETAIL, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -596,8 +596,9 @@ function recentLines(snap: FleetSnapshot, scope: RecentScope, width: number, exp
   ];
   if (rows.length === 0) return [...lines, { text: "  No recorded transitions in the current window." }];
   for (const row of rows) {
+    const actor = formatActorWithProvenance(row.actorSession || "actor unknown", row.identityProvenance);
     lines.push(listItem(`${displayTime(row.ts, timeZone)} · #${row.transitionId}`, { type: "recent-open", transitionId: row.transitionId }),
-      { text: `    ${row.actorSession || "actor unknown"} · ${row.change || "change unknown"}` },
+      { text: `    ${actor} · ${row.change || "change unknown"}` },
       { text: `    ${recentWorkText(snap, row)}` },
       { text: `    ${row.targetKind}: ${row.target}${scope.kind === "instance" ? ` · rig ${row.rig ?? "unknown"}` : ""}` },
       { text: "" });
@@ -611,7 +612,8 @@ function recentDetailLines(state: ViewState, snap: FleetSnapshot, width: number)
   return wrapDetailLines([
     { text: `Recent event #${row.transitionId} · Esc returns` },
     fieldLine({ label: "when", value: displayTime(row.ts, state.timeZone) }),
-    fieldLine({ label: "actor", value: row.actorSession || "unknown" }),
+    fieldLine({ label: "actor", value: formatActorWithProvenance(row.actorSession || "unknown", row.identityProvenance) }),
+    ...(isRelayedProvenance(row.identityProvenance) ? [fieldLine({ label: "provenance", value: RELAYED_PROVENANCE_DETAIL })] : []),
     fieldLine({ label: "change", value: row.change || "unknown" }),
     fieldLine({ label: "work", value: recentWorkText(snap, row) }),
     fieldLine({ label: "target", value: `${row.targetKind}: ${row.target}` }),

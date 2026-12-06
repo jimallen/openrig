@@ -56,6 +56,7 @@ interface RecentQueueTransitionRow {
   previous_state: string | null;
   destination_session: string;
   source_session: string;
+  identity_provenance: string | null;
 }
 
 /** SQLite adapter for the queue's append-only transition log (queue_transitions and its archive). SQL moved verbatim from QueueTransitionLog. */
@@ -437,6 +438,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
           t.actor_session,
           t.closure_reason,
           t.closure_target,
+          t.identity_provenance,
           LAG(t.state) OVER (
             PARTITION BY t.qitem_id
             ORDER BY t.transition_id
@@ -459,7 +461,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       )
       SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session,
              t.closure_reason, t.closure_target, q.tags, q.summary, t.previous_state,
-             q.destination_session, q.source_session
+             q.destination_session, q.source_session, t.identity_provenance
       FROM latest t
       JOIN queue_items q ON q.qitem_id = t.qitem_id
       ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC
@@ -522,12 +524,24 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[] {
     if (qitemIds.length === 0 || !this.logStored()) return [];
+    const hasProvenance = (
+      this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>
+    ).some((c) => c.name === "identity_provenance");
+    const provenanceColumn = hasProvenance ? "identity_provenance" : "NULL AS identity_provenance";
     const rows = this.db.prepare(
-      `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason
+      `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason, ${provenanceColumn}
          FROM queue_transitions WHERE qitem_id IN (${qitemIds.map(() => "?").join(",")})
          ORDER BY stored_instant_ms(ts) ASC NULLS LAST, transition_id`,
-    ).all(...qitemIds) as Array<{ qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null }>;
-    return rows.map((r) => ({ qitemId: r.qitem_id, ts: r.ts, state: r.state, transitionNote: r.transition_note, actorSession: r.actor_session, closureReason: r.closure_reason }));
+    ).all(...qitemIds) as Array<{ qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null; identity_provenance: string | null }>;
+    return rows.map((r) => ({
+      qitemId: r.qitem_id,
+      ts: r.ts,
+      state: r.state,
+      transitionNote: r.transition_note,
+      actorSession: r.actor_session,
+      closureReason: r.closure_reason,
+      ...(r.identity_provenance != null ? { identityProvenance: r.identity_provenance } : {}),
+    }));
   }
 
   touchedQitemsInWindow(startedAt: Instant, endedAt: Instant, limit: number): TouchedQitem[] {
@@ -589,6 +603,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       previousState: row.previous_state,
       destinationSession: row.destination_session,
       sourceSession: row.source_session,
+      ...(row.identity_provenance != null ? { identityProvenance: row.identity_provenance } : {}),
     };
   }
 

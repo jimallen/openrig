@@ -88,6 +88,8 @@ export interface StoryEvent {
   qitemId: QitemId | null;
   summary: string;
   detail: Record<string, unknown> | null;
+  /** workspaces-ztzw (additive): provenance stamp from queue_transitions or mission_control_actions when stored; omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 export interface AcceptanceItem {
@@ -136,6 +138,8 @@ export interface DecisionRow {
   reason: string | null;
   beforeState: string | null;
   afterState: string | null;
+  /** workspaces-ztzw (additive): provenance stamp from mission_control_actions.identity_provenance when stored; omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 export interface DocsTreeEntry {
@@ -446,6 +450,7 @@ export class SliceDetailProjector {
             qitemId: t.qitemId,
             summary: `→ ${t.state}${note ? ` (${truncate(note, 60)})` : ""}`,
             detail: null,
+            ...(t.identityProvenance != null ? { identityProvenance: t.identityProvenance } : {}),
           });
         }
       } catch {
@@ -464,6 +469,7 @@ export class SliceDetailProjector {
             qitemId: a.qitemId,
             summary: `${a.actorSession} ${a.actionVerb}${note ? `: ${truncate(note, 60)}` : ""}`,
             detail: { before: a.beforeStateJson, after: a.afterStateJson },
+            ...(a.identityProvenance != null ? { identityProvenance: a.identityProvenance } : {}),
           });
         }
       } catch {
@@ -708,6 +714,7 @@ export class SliceDetailProjector {
       reason: r.annotation ?? r.reason,
       beforeState: r.beforeStateJson,
       afterState: r.afterStateJson,
+      ...(r.identityProvenance != null ? { identityProvenance: r.identityProvenance } : {}),
     }));
   }
 

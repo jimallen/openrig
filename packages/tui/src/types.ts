@@ -295,6 +295,8 @@ export interface SliceDetailSnap {
       actorSession: string | null;
       qitemId: string | null;
       summary: string;
+      /** workspaces-ztzw (additive): provenance stamp when served by the daemon (e.g. "relay:v1"); omitted when null/absent. */
+      identityProvenance?: string | null;
     }>;
   };
   decisions: {
@@ -305,6 +307,8 @@ export interface SliceDetailSnap {
       verb: string;
       qitemId: string;
       reason: string | null;
+      /** workspaces-ztzw (additive): provenance stamp when served by the daemon (e.g. "relay:v1"); omitted when null/absent. */
+      identityProvenance?: string | null;
     }>;
   };
   /** workspaces-pocg.9.16: the reads behind this page that failed (`story_phase_tags`, `workflow_spec`, `decisions`, `story_transitions`, `story_action_log`); each part is served in its
@@ -327,6 +331,8 @@ export interface RecentTransitionSnap {
   /** OF-159: the daemon's marker (OF-146) that this item's saved tags are not readable, so `target` fell back to the qitem
    *  because the slice/mission tag could not be read, not because the item has none. */
   unreadable?: string[];
+  /** workspaces-ztzw (additive): provenance stamp when served by the daemon (e.g. "relay:v1"); omitted when null/absent. */
+  identityProvenance?: string | null;
 }
 
 export type HealthScope =
