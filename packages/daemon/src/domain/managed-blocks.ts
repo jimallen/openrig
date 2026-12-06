@@ -138,19 +138,18 @@ export function removeManagedBlocksFromFile(fs: ManagedBlockCleanupFsOps, target
   }
 
   const original = fs.readFile(targetPath);
-  const allParsed = stripManagedBlocksChecked(original);
-  const parsed = allParsed.ok ? allParsed : stripManagedBlocksChecked(original, { prefix: "OpenRig" });
-  if (!parsed.ok || parsed.strippedCount === 0) {
-    return false;
-  }
-
-  if (parsed.content.trim().length === 0) {
+  const cleaned = stripManagedBlocks(original);
+  if (cleaned.length === 0) {
     fs.deleteFile(targetPath);
     return true;
   }
 
-  fs.writeFile(targetPath, parsed.content);
-  return true;
+  if (cleaned !== original.trim()) {
+    fs.writeFile(targetPath, `${cleaned}\n`);
+    return true;
+  }
+
+  return false;
 }
 
 const STANDALONE_MARKER_LINE_PATTERN = /^[ \t]*<!-- (BEGIN|END) (OpenRig|RIGGED) MANAGED BLOCK: ([^\r\n>]+?) -->[ \t]*$/;
@@ -391,7 +390,11 @@ export function stripManagedBlocks(content: string): string {
   // Recognize both the OpenRig form (current writes) and the legacy
   // RIGGED form (existing user files written by prior installs) so
   // uninstall + cleanup paths handle both transitional states.
-  return stripManagedBlocksChecked(content).content;
+  return content
+    .replace(/(?:\n|^)\s*<!-- BEGIN OpenRig MANAGED BLOCK: [\s\S]*?<!-- END OpenRig MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g, "\n")
+    .replace(/(?:\n|^)\s*<!-- BEGIN RIGGED MANAGED BLOCK: [\s\S]*?<!-- END RIGGED MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function escapeRegex(value: string): string {

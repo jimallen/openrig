@@ -18,7 +18,7 @@ import {
   MANAGED_BLOCK_END,
   DEFAULT_CLAUDE_MANAGED_BLOCK_FILE,
   mergeManagedBlock,
-  stripManagedBlocksChecked,
+  stripManagedBlocks,
   type ManagedBlockMergeFsOps,
 } from "./managed-blocks.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
@@ -151,9 +151,7 @@ export function appendIsCleanupSafe(content: string, blocks: Array<{ blockId: st
     writeFile: (_path, next) => { candidate = next; },
   };
   for (const block of blocks) mergeManagedBlock(memory, "(in memory)", block.blockId, block.content);
-  const before = stripManagedBlocksChecked(content, { prefix: "OpenRig" });
-  const after = stripManagedBlocksChecked(candidate, { prefix: "OpenRig" });
-  return before.ok && after.ok && after.content.trim() === before.content.trim();
+  return stripManagedBlocks(candidate) === stripManagedBlocks(content);
 }
 
 /** Put back only the missing managed guidance blocks. Existing blocks and any other text in the
