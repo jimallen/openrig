@@ -414,7 +414,7 @@ describe("every production construction of an ownership reader hands it the sess
     expect(startup).toContain("const rigRepo = composedRigRepo.repository");
     expect(startup).toMatch(/const seatInventory = new SeatInventoryService\(/);
     expect(startup).toMatch(/\bseatInventory,\s*\n\s*seatWriter/);
-    expect(server).toMatch(/c\.set\("seatInventory" as\s+never, deps\.seatInventory\)/);
+    expect(server).toMatch(/c\.set\("seatInventory", deps\.seatInventory\)/);
     expect(read).toMatch(/c\.get\("seatInventory" as\s+never\)/);
   });
 

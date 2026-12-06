@@ -6,9 +6,9 @@ import type { Context, Next } from "hono";
 import type { CredentialFileReader } from "../domain/credential-file.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { RemoteDaemonClient } from "../domain/hosts/remote-daemon-client.js";
-import type { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { decideReadThrough, forwardReadThrough } from "../domain/hosts/read-through.js";
+import "../routes/app-context.js";
 
 /** The param-intercept middleware (arch E2 ruling): consumes the `?host=` envelope for remote reads and passes everything
  *  else through untouched. `credentialFiles` (workspaces-o9o.151) reads hosts.yaml under the credential rule. `remoteDaemonsFor`
@@ -19,9 +19,9 @@ export function hostReadThrough(credentialFiles: CredentialFileReader, remoteDae
     if (decision.kind === "local") return next();
     if (decision.kind === "refuse") return c.json(decision.body, decision.status);
     // Same injected-loader seam as the write twin: tests swap the registry loader; production reads the registry.
-    const registryLoader = c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined;
+    const registryLoader = c.get("hostRegistryLoader");
     const result = await forwardReadThrough(decision.hostId, { path: c.req.path, url: c.req.url }, { credentialFiles, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), registryLoader, remoteDaemon: remoteDaemonsFor(c) });
     if (result.kind === "failed") return c.json(result.body, result.status);
-    return c.body(result.bodyText, result.status as never, { "Content-Type": result.contentType });
+    return new Response(result.bodyText, { status: result.status, headers: { "Content-Type": result.contentType } });
   };
 }

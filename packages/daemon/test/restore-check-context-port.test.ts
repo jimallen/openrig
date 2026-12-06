@@ -38,7 +38,7 @@ describe("restore-check stored context", () => {
     const route = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
     expect(startup).toContain("createAppWithWebSocket({ ...deps, composedRigRepo })");
     expect(server).toContain("const app = createApp(deps)");
-    expect(server).toMatch(/c\.set\("rigRepo" as\s+never, deps\.composedRigRepo\.repository\)/);
+    expect(server).toMatch(/c\.set\("rigRepo", deps\.composedRigRepo\.repository\)/);
     expect(route).toContain('rigRepo: c.get("rigRepo") as RigRepository');
     expect(route).toContain("createRestoreCheckService(deps.rigRepo,");
   });

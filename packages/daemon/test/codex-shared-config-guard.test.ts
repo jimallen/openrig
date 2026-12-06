@@ -534,7 +534,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     const server = fs.readFileSync(path.join(srcRoot, "server.ts"), "utf-8");
     expect(route).toMatch(/codexConfigWritePolicy: \(c\.get\("codexConfigWritePolicy" as\s+never\)/);
     expect(service).toMatch(/new SuccessorSessionLauncher\([\s\S]*?codexConfigWritePolicy: deps\.codexConfigWritePolicy/);
-    expect(server).toMatch(/c\.set\("codexConfigWritePolicy" as\s+never, deps\.codexConfigWritePolicy\)/);
+    expect(server).toMatch(/c\.set\("codexConfigWritePolicy", deps\.codexConfigWritePolicy\)/);
   });
 
   it("startup hands the policy to the adapter, the node launcher and the route context", () => {

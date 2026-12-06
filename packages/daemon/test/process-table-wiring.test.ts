@@ -103,7 +103,7 @@ describe("the app context carries the process-table readers the routes use", () 
   });
 
   it.each(["listProcesses", "resolveHomeDirByPid", "generationCensus", "generationThreadIds"])("the app sets %s on every request context", (key) => {
-    expect(text("server.ts")).toMatch(new RegExp(`c\\.set\\("${key}" as \\w+, deps\\.${key}\\);`));
+    expect(text("server.ts")).toMatch(new RegExp(`c\\.set\\("${key}", deps\\.${key}\\);`));
   });
 
   it("restore's liveness gate and the restore check's probe both read an agent seat's program through a lister", () => {

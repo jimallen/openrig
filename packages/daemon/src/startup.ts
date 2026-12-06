@@ -973,7 +973,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });
   // workspaces-8en0: the per-seat launch credentials, one instance: NodeLauncher and the handover mint at launch, both terminal adapters mint
   // at a respawn, and the request middleware resolves (server.ts).
-  // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, as any setting);
+  // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, like any other setting);
   // an id that names no acting route enforces nothing and is said loudly, never guessed into a route.
   const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value ?? ""));
   const seatCredentialStore = new SqliteSeatCredentialStore(db);
@@ -3233,10 +3233,23 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               }),
               getParkWake: (qitemId: QitemId) => queueRepoInstance.getParkWakeStatus(qitemId),
             };
-            return diagnoseRigParked(
+            const diagnosis = diagnoseRigParked(
               parkedDeps,
               seats.map((s) => ({ seatNodeId: s.node_id, sessionName: s.session_name })),
-            ) as never;
+            );
+            return {
+              seats: diagnosis.seats.map((seat) => ({
+                ...seat,
+                obligations: {
+                  ...seat.obligations,
+                  items: seat.obligations.items.map((item) => ({
+                    qitemId: item.qitemId,
+                    state: item.state,
+                    summary: item.summary ?? null,
+                  })),
+                },
+              })),
+            };
           },
           history: {
             listForJob: (jobId, limit) => watchdogHistoryLogInstance.listForJob(jobId, limit),

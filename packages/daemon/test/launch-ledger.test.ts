@@ -139,7 +139,7 @@ describe("wiring: one LaunchGenerations instance", () => {
     expect(startup).toMatch(/sessionRecords,\n\s+launchGenerations,/);
   });
   it("server.ts puts it on the request context, the seat route builds its handover service from it, and the hook route reads the ledger from it", () => {
-    expect(src("../src/server.ts")).toMatch(/c\.set\("launchGenerations"\s+as\s+never, deps\.launchGenerations\)/);
+    expect(src("../src/server.ts")).toMatch(/c\.set\("launchGenerations", deps\.launchGenerations\)/);
     expect(src("../src/routes/seat.ts")).toMatch(/launchGenerations: c\.get\("launchGenerations"\s+as\s+never\) as LaunchGenerations/);
     expect(src("../src/routes/activity.ts").match(/c\.get\("launchGenerations"\s+as\s+never\) as LaunchGenerations\)\.ledger/g)).toHaveLength(2);
   });
