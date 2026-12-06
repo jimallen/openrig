@@ -92,7 +92,7 @@ function defaultDoctorDeps(): DoctorDeps {
         const status = await getDaemonStatus(realDeps());
         if (status.state !== "running") return null;
         const base = getDaemonUrl(status);
-        const res = await new DaemonClient(base).homeFetch()(`${base}/healthz`, { signal: AbortSignal.timeout(2_000) }); // workspaces-8m9u: the one chokepoint
+        const res = await new DaemonClient(base, { redirectPolicy: null }).homeFetch()(`${base}/healthz`, { signal: AbortSignal.timeout(2_000) }); // workspaces-8m9u: the one chokepoint; health probe keeps no redirect policy (workspaces-g2ss)
         return res.ok ? bindHealthOf(await res.json()) : null;
       } catch {
         return null;

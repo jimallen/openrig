@@ -7,7 +7,8 @@ import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-fil
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
-import { requiresCredentialProtection, safeCredentialFetch } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, redirectPolicyFetch, requiresCredentialProtection, safeCredentialFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
+import { fetchForBudget, httpFetch } from "./http-fetch.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
@@ -195,6 +196,8 @@ interface DaemonClientOptions {
   connectionOwnership?: ConnectionOwnership;
   /** A caller-supplied transport protector must enforce ownership before forwarding credentials. */
   protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
+  /** Redirect policy for daemon requests (defaults to guidedRedirectPolicy; null disables policy for health probes). */
+  redirectPolicy?: RedirectPolicy | null;
 }
 
 /** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
@@ -281,6 +284,7 @@ export class DaemonClient {
   private connectionOwnership: ConnectionOwnership = localConnectionOwnership;
   private protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
   private injectedOwnership = false;
+  private redirectPolicy?: RedirectPolicy;
 
   /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0: whether this client's address is one this home's daemon serves, so the
    *  seat's launch credential may go there (homeTokenMaySendTo, the destination rule the terminal token used until workspaces-06u5
@@ -299,9 +303,12 @@ export class DaemonClient {
   homeFetch(): HomeFetch {
     const origin = new URL(this.baseUrl).origin;
     const guarded = this.fetchImpl === globalThis.fetch || this.injectedOwnership;
-    const transport = !guarded ? this.fetchImpl
-      : this.protectFetch && this.injectedOwnership ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
-        : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+    const policy = this.redirectPolicy;
+    const transport = !guarded
+      ? (policy ? redirectPolicyFetch(this.fetchImpl, policy) : this.fetchImpl)
+      : this.protectFetch && this.injectedOwnership
+        ? (policy ? redirectPolicyFetch(this.protectFetch(this.fetchImpl, this.connectionOwnership), policy) : this.protectFetch(this.fetchImpl, this.connectionOwnership))
+        : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership, policy);
     return async (input, init = {}) => {
       const target = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
       if (target.origin !== origin) {
@@ -358,6 +365,7 @@ export class DaemonClient {
     this.connectionOwnership = options?.connectionOwnership ?? localConnectionOwnership;
     this.injectedOwnership = options?.connectionOwnership !== undefined;
     this.protectFetch = options?.protectFetch;
+    this.redirectPolicy = options?.redirectPolicy === null ? undefined : (options?.redirectPolicy ?? guidedRedirectPolicy);
   }
 
   async get<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
@@ -445,22 +453,25 @@ export class DaemonClient {
     init = { ...init, headers: { ...(init.headers ?? {}), ...await this.identity } };
     let responseStatus: number | undefined;
     try {
-      let transport = this.fetchImpl;
+      // Resolve the long-budget hop before wrapping: httpFetch already returns redirects without following them.
+      const hop = fetchForBudget(this.fetchImpl, timeoutMs);
+      const policy = this.redirectPolicy;
+      let transport = hop === httpFetch || !policy ? hop : redirectPolicyFetch(hop, policy);
       // A caller-supplied Authorization and the seat credential both require a verified local connection.
       if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
         if (loopbackTarget && this.fetchImpl === globalThis.fetch) {
-          transport = verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+          transport = verifiedHomeFetch(hop, this.connectionOwnership, policy);
         } else if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
-            ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
-            : seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
-              : verifiedLocalFetch(this.fetchImpl, this.connectionOwnership);
+            ? (policy ? redirectPolicyFetch(this.protectFetch(hop, this.connectionOwnership), policy) : this.protectFetch(hop, this.connectionOwnership))
+            : seatCredentialAdded ? verifiedHomeFetch(hop, this.connectionOwnership, policy)
+              : verifiedLocalFetch(hop, this.connectionOwnership, undefined, false, policy);
         } else {
           if (requiresCredentialProtection(init.method, seatCredentialAdded)) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
           const headers = new Headers(init.headers);
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
           init = { ...init, headers };
-          transport = safeCredentialFetch(this.fetchImpl);
+          transport = safeCredentialFetch(hop, undefined, { redirectPolicy: policy });
         }
       }
       const response = await fetchWithTimeout(

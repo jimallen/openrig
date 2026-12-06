@@ -109,7 +109,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
           try {
             let body: unknown;
             const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
-            const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, { // workspaces-8m9u: the one chokepoint
+            const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin, { redirectPolicy: null }).homeFetch(), url, {}, { // workspaces-8m9u: the one chokepoint; health probe keeps no redirect policy (workspaces-g2ss)
               timeoutMs: 1500, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
             if (res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid && alive(state.pid)) return state;
           } catch { /* startup is still in progress; do not accept an unverified daemon */ }

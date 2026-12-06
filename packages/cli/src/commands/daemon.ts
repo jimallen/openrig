@@ -109,9 +109,9 @@ export function realDeps(): LifecycleDeps {
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
-      // workspaces-8m9u: through DaemonClient, the one chokepoint (since workspaces-06u5 it adds no token).
+      // workspaces-8m9u: through DaemonClient, the one chokepoint (since workspaces-06u5 it adds no token); health probe keeps no redirect policy (workspaces-g2ss).
       const controller = new AbortController();
-      const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, { signal: controller.signal }, {
+      const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin, { redirectPolicy: null }).homeFetch(), url, { signal: controller.signal }, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
       });
@@ -124,7 +124,7 @@ export function realDeps(): LifecycleDeps {
       // This is called only under the start lock for the spawned child's selected/reported listeners.
       // Since workspaces-06u5 it carries no token; a seat credential, when one is set, is stripped unless the accepting socket belongs to this user.
       const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
-      const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses }).homeFetch(), url, {}, {
+      const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses, redirectPolicy: null }).homeFetch(), url, {}, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon startup health probe timed out for ${url}`,
       });
