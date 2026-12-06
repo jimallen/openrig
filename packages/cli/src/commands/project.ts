@@ -1,7 +1,7 @@
 import { prepareWorker, ProjectWorkerRefusal, runProjectWake, type WakeOptions } from "./project-worker.js";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -41,7 +41,8 @@ function printResult(json: boolean, body: unknown, status: number): void {
   } else {
     console.log(JSON.stringify(body, null, 2));
   }
-  if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
+  const exitCode = daemonResponseExitCode({ status, data: body });
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
 export function projectCommand(depsOverride?: ProjectDeps): Command {

@@ -8,7 +8,7 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 export function specSourceCommand(depsOverride?: StatusDeps): Command {
@@ -54,14 +54,16 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
         unavailable?: string | null;
       }
       const res = await client.get<SpecSourceShowResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
       const source = res.data.specSource ?? null;
@@ -128,17 +130,19 @@ Examples:
       const res = await client.post<SpecSourceSetResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
         path: nodePath.resolve(path), ...(opts.operator ? { operator: opts.operator } : {}),
       });
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
         const mismatches = res.data.mismatches;
         if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${String(m)}`);
         printRefusalHint(res.data);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
       if (res.data.changed === false) { console.log(`Spec source already ${res.data.to}; nothing changed.`); return; }

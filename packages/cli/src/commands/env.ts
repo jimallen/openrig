@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -23,9 +24,10 @@ Examples:
     return deps.clientFactory(getDaemonUrl(status));
   }
 
-  async function resolveRigId(client: DaemonClient, rigRef: string): Promise<string> {
+  async function resolveRigId(client: DaemonClient, rigRef: string, json = false): Promise<string | null> {
     const summaries = await client.get<Array<{ id: string; name: string }> | { error?: string }>("/api/rigs/summary");
-    if (summaries.status >= 400) {
+    if (reportGuidedRedirect(summaries, json)) return null;
+    if (isDaemonResponseError(summaries)) {
       const error = !Array.isArray(summaries.data) ? summaries.data?.error : undefined;
       throw new Error(error ?? `Failed to list rigs (HTTP ${summaries.status})`);
     }
@@ -45,17 +47,19 @@ Examples:
       const client = await getClient(deps);
       if (!client) { process.exitCode = 1; return; }
 
-      let rigId: string;
-      try { rigId = await resolveRigId(client, rig); } catch (err) {
+      let rigId: string | null;
+      try { rigId = await resolveRigId(client, rig, Boolean(opts.json)); } catch (err) {
         console.error((err as Error).message); process.exitCode = 1; return;
       }
+      if (!rigId) return;
 
       const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/env`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.error(res.data?.["error"] ?? `Failed to get service status (HTTP ${res.status})`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
 
@@ -102,10 +106,11 @@ Examples:
       const client = await getClient(deps);
       if (!client) { process.exitCode = 1; return; }
 
-      let rigId: string;
+      let rigId: string | null;
       try { rigId = await resolveRigId(client, rig); } catch (err) {
         console.error((err as Error).message); process.exitCode = 1; return;
       }
+      if (!rigId) return;
 
       const params = new URLSearchParams({ tail: opts.tail });
       if (service) params.set("service", service);
@@ -113,8 +118,9 @@ Examples:
       const res = await client.get<{ ok: boolean; output?: string; error?: string }>(
         `/api/rigs/${encodeURIComponent(rigId)}/env/logs?${params.toString()}`,
       );
+      if (reportGuidedRedirect(res, false)) return;
 
-      if (res.status >= 400 || !res.data.ok) {
+      if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Failed to get logs (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
@@ -133,18 +139,20 @@ Examples:
       const client = await getClient(deps);
       if (!client) { process.exitCode = 1; return; }
 
-      let rigId: string;
+      let rigId: string | null;
       try { rigId = await resolveRigId(client, rig); } catch (err) {
         console.error((err as Error).message); process.exitCode = 1; return;
       }
+      if (!rigId) return;
 
       const res = await client.post<{ ok: boolean; error?: string; kept?: string }>(
         `/api/rigs/${encodeURIComponent(rigId)}/env/down`,
         { volumes: opts.volumes ?? false },
         { timeoutMs: LONG_RUNNING_TIMEOUT_MS },
       );
+      if (reportGuidedRedirect(res, false)) return;
 
-      if (res.status >= 400 || !res.data.ok) {
+      if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Failed to stop services (HTTP ${res.status})`);
         process.exitCode = 1;
         return;

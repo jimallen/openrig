@@ -11,7 +11,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -1038,8 +1038,9 @@ Exit codes:
       // count line can be computed; visibility is split client-side below
       // (JSON keeps today's default of excluding archived — parity).
       const res = await client.get<PsEntry[]>("/api/ps?includeArchived=true");
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
         else {
           const reason = (res.data as unknown as { error?: unknown } | null)?.error;
@@ -1202,7 +1203,8 @@ async function handleNodes(
   scopedToSessionRig?: boolean,
 ): Promise<void> {
   const rigRes = await client.get<PsEntry[]>(psApiPath(opts), requestHeaders ? { headers: requestHeaders } : undefined);
-  if (rigRes.status >= 400) {
+  if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
+  if (isDaemonResponseError(rigRes)) {
     const reason = (rigRes.data as unknown as { error?: unknown } | null)?.error;
     if (typeof reason === "string" && reason) console.error(reason);
     console.error(`Failed to fetch rig list from daemon (HTTP ${rigRes.status}). Check daemon status with: rig status`);
@@ -1223,7 +1225,8 @@ async function handleNodes(
   const allNodes: NodeEntry[] = [];
   for (const rig of effectiveRigs) {
     const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
-    if (nodesRes.status >= 400) {
+    if (reportGuidedRedirect(nodesRes, Boolean(opts.json))) return;
+    if (isDaemonResponseError(nodesRes)) {
       console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${nodesRes.status}). List rigs with: rig ps`);
       printRefusalHint(nodesRes.data);
       continue;
@@ -1742,7 +1745,7 @@ async function runFanOutPs(
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
           const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
-          if (nodesRes.status >= 400) {
+          if (isDaemonResponseError(nodesRes)) {
             const hint = refusalHintLine(nodesRes.data);
             return { host: id, ok: false, failedStep: classifyHttpFailedStep(nodesRes.status), error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}${hint ? `; ${hint}` : ""}` };
           }
@@ -1836,7 +1839,8 @@ interface HostResources {
 
 async function handleResources(client: DaemonClient, json?: boolean, headers?: Record<string, string>, hostId?: string): Promise<void> {
   const response = await client.get<HostResources>("/api/ps/resources", headers ? { headers } : undefined);
-  if (response.status >= 400) {
+  if (reportGuidedRedirect(response, Boolean(json))) return;
+  if (isDaemonResponseError(response)) {
     if (hostId && response.status !== 404) {
       const failedStep = classifyHttpFailedStep(response.status);
       const hint = refusalHintLine(response.data);

@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -99,11 +99,11 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Transcript request failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

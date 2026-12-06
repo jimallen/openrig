@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -271,8 +271,9 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           body.plan = true;
         }
         const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
-        if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
-        const notAPlan = Boolean(opts.plan && !isPlanAnswer(res.data) && answerShowsAction(res.status >= 200 && res.status < 300, res.data));
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+        const notAPlan = Boolean(opts.plan && !isPlanAnswer(res.data) && answerShowsAction(!isNonSuccessStatus(res.status), res.data));
         if (notAPlan) {
           console.error(notAPlanMessage());
           process.exitCode = 1;
@@ -288,7 +289,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         }
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
-          if (res.status >= 400 || notAPlan || singleNodePlanModeMismatch) process.exitCode = 1;
+          if (isDaemonResponseError(res) || notAPlan || singleNodePlanModeMismatch) process.exitCode = 1;
           return;
         }
         if (singleNodePlanModeMismatch) {
@@ -364,14 +365,15 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       if (opts.snapshotId) body.snapshotId = opts.snapshotId;
 
       const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400 || !res.data.ok) {
+      if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;

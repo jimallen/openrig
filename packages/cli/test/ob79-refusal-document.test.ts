@@ -125,3 +125,92 @@ describe("guided daemon refusal JSON contract", () => {
     expect(process.exitCode).toBe(0);
   });
 });
+
+describe("workspaces-g2ss.1 shared daemon response classifier", () => {
+  const guided = {
+    error: "outside_tailnet",
+    what_failed: "peer trust failed",
+    what_to_do: "Connect to the trusted tailnet.",
+  };
+
+  it("classifies 2xx, unguided 3xx, guided 3xx, 4xx, and 5xx consistently", () => {
+    expect(refusal.classifyDaemonResponse({ status: 200, data: { ok: true } })).toEqual({ kind: "ok", status: 200 });
+    expect(refusal.classifyDaemonResponse({ status: 201, data: guided })).toEqual({ kind: "ok", status: 201 });
+    expect(refusal.classifyDaemonResponse({ status: 302, data: { location: "/next" } })).toEqual({ kind: "ok", status: 302 });
+    expect(refusal.classifyDaemonResponse({ status: 302, data: guided })).toEqual({
+      kind: "guided_redirect",
+      status: 302,
+      hint: "what to do: Connect to the trusted tailnet.",
+    });
+    expect(refusal.classifyDaemonResponse({ status: 307, data: JSON.stringify(guided) })).toEqual({
+      kind: "guided_redirect",
+      status: 307,
+      hint: "what to do: Connect to the trusted tailnet.",
+    });
+    expect(refusal.classifyDaemonResponse({ status: 403, data: guided })).toEqual({
+      kind: "client_error",
+      status: 403,
+      hint: "what to do: Connect to the trusted tailnet.",
+    });
+    expect(refusal.classifyDaemonResponse({ status: 404, data: { error: "not_found" } })).toEqual({
+      kind: "client_error",
+      status: 404,
+      hint: null,
+    });
+    expect(refusal.classifyDaemonResponse({ status: 500, data: { error: "boom" } })).toEqual({
+      kind: "server_error",
+      status: 500,
+      hint: null,
+    });
+    expect(refusal.classifyDaemonResponse({ status: 503, data: null })).toEqual({
+      kind: "server_error",
+      status: 503,
+      hint: null,
+    });
+  });
+
+  it("exposes consistent predicates and exit codes across all response classes", () => {
+    const okRes = { status: 200, data: { ok: true } };
+    const guidedRes = { status: 302, data: guided };
+    const guidedTextRes = { status: 302, data: JSON.stringify(guided) };
+    const clientErr = { status: 400, data: { error: "bad_request" } };
+    const serverErr = { status: 502, data: { error: "bad_gateway" } };
+
+    expect(refusal.isDaemonResponseOk(okRes)).toBe(true);
+    expect(refusal.isDaemonResponseError(okRes)).toBe(false);
+    expect(refusal.isGuidedRedirect(okRes)).toBe(false);
+    expect(refusal.isDaemonServerError(okRes)).toBe(false);
+    expect(refusal.daemonResponseExitCode(okRes)).toBe(0);
+
+    for (const r of [guidedRes, guidedTextRes]) {
+      expect(refusal.isGuidedRedirect(r)).toBe(true);
+      expect(refusal.isDaemonResponseError(r)).toBe(true);
+      expect(refusal.isDaemonResponseOk(r)).toBe(false);
+      expect(refusal.isDaemonServerError(r)).toBe(false);
+      expect(refusal.daemonResponseExitCode(r)).toBe(1);
+    }
+
+    expect(refusal.isDaemonResponseError(clientErr)).toBe(true);
+    expect(refusal.isDaemonServerError(clientErr)).toBe(false);
+    expect(refusal.daemonResponseExitCode(clientErr)).toBe(1);
+
+    expect(refusal.isDaemonResponseError(serverErr)).toBe(true);
+    expect(refusal.isDaemonServerError(serverErr)).toBe(true);
+    expect(refusal.daemonResponseExitCode(serverErr)).toBe(2);
+
+    expect(refusal.isNonSuccessStatus(200)).toBe(false);
+    expect(refusal.isNonSuccessStatus(302)).toBe(true);
+    expect(refusal.isNonSuccessStatus(403)).toBe(true);
+  });
+
+  it("reports guided redirect refusals from JSON-string bodies returned by getText", () => {
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.exitCode = 0;
+    expect(refusal.reportGuidedRedirect({ status: 302, data: JSON.stringify(guided) }, false)).toBe(true);
+    expect(process.exitCode).toBe(1);
+    const out = stderr.mock.calls.map((args) => args.join(" ")).join("\n");
+    expect(out).toContain("outside_tailnet");
+    expect(out).toContain("peer trust failed");
+    expect(out).toContain("what to do: Connect to the trusted tailnet.");
+  });
+});

@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import {
   getDaemonStatus,
@@ -118,6 +118,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
       // config resolution unavailable - omit rather than guess.
     }
 
+    if (reportGuidedRedirect(summaryRes, false)) return;
     if (summaryRes.status !== 200) {
       console.error(`Failed to fetch rig summary (HTTP ${summaryRes.status})`);
       printRefusalHint(summaryRes.data);

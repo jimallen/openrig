@@ -5,7 +5,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -72,15 +72,16 @@ reported as projection drift; conversation continuity is never claimed.`)
         body,
       );
       const data = res.data;
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
-        if (res.status >= 400 || !data.ok) process.exitCode = 1;
+        if (isDaemonResponseError(res) || !data.ok) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400 || !data.ok) {
+      if (isDaemonResponseError(res) || !data.ok) {
         console.error(data.message ?? data.error ?? `Reconcile failed (HTTP ${res.status})`);
         printRefusalHint(data);
         process.exitCode = 1;

@@ -3,7 +3,7 @@ import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "..
 import { Command } from "commander";
 import nodePath from "node:path";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import { REMOVE_NODE_TIMEOUT_MS } from "./remove.js";
@@ -394,19 +394,21 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     // retire-unsettled); DaemonClient sends this home's token on every request (workspaces-1tob, CoS ruling 2026-11-27), so no verb
     // here names which routes the daemon guards.
     const result = method === "GET" ? await client.get<Record<string, unknown>>(path) : await client.post<Record<string, unknown>>(path, body ?? {});
+    if (reportGuidedRedirect(result, Boolean(json))) return;
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
-    if (result.status < 400 && path.startsWith("/api/seat/held-messages/")) {
+    if (isDaemonResponseOk(result) && path.startsWith("/api/seat/held-messages/")) {
       warnDamagedRows("outbox entry", damagedRowsIn(result.data, "items"));
       warnDamagedRows("held outbox entry", unreadableHeldIn(result.data));
     }
     // workspaces-jxjk: a held body is shown only to the seat it is held for; say once when a listing or an entry came back without it.
-    if (result.status < 400 && (path.startsWith("/api/seat/held-messages/") || path.startsWith("/api/seat/retire-held-message/"))) {
+    if (isDaemonResponseOk(result) && (path.startsWith("/api/seat/held-messages/") || path.startsWith("/api/seat/retire-held-message/"))) {
       const data = result.data as { items?: unknown; entry?: unknown } | null;
       warnWithheldBodies("held outbox entry", Array.isArray(data?.items) ? data.items : data?.entry !== undefined ? [data.entry] : []);
     }
     warnSavedRowRefusal(result.status, result.data);
-    if (result.status >= 400) process.exitCode = result.status >= 500 ? 2 : 1;
+    const exitCode = daemonResponseExitCode(result);
+    if (exitCode !== 0) process.exitCode = exitCode;
   };
   cmd.command("revoke-credential").argument("<seat>").option("--json")
     .description("Revoke a seat's launch credential until its next launch")
@@ -458,13 +460,14 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
-      if (result.status >= 400) {
+      if (reportGuidedRedirect(result, Boolean(opts.json))) return;
+      if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
           console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${result.status})`);
           printRefusalHint(result.data);
         }
-        process.exitCode = result.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(result) ? 2 : 1;
         return;
       }
       if (opts.json) { console.log(JSON.stringify(result.data)); return; }
@@ -484,7 +487,8 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
-      if (result.status >= 400) {
+      if (reportGuidedRedirect(result, Boolean(opts.json))) return;
+      if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
           console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${result.status})`);
@@ -512,7 +516,8 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
-      if (result.status >= 400) {
+      if (reportGuidedRedirect(result, Boolean(opts.json))) return;
+      if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
         else {
           console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${result.status})`);
@@ -582,17 +587,19 @@ Examples:
 
       const client = deps.clientFactory(getDaemonUrl(daemon));
       const res = await client.get<SeatStatusResponse | SeatStatusError>(`/api/seat/status/${encodeURIComponent(seat)}`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const error = res.data as SeatStatusError;
         printSeatError(error, `Seat status failed (HTTP ${res.status})`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
 
@@ -678,15 +685,17 @@ rig seat handover, THEN retarget the view. Examples:
         { client: opts.client, toWindow },
       );
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         printSeatError(res.data as SeatStatusError, `Seat switch-client failed (HTTP ${res.status})`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
 
@@ -729,12 +738,13 @@ identity remains unverified; a version number alone cannot clear it.
         `/api/sessions/${encodeURIComponent(session)}/clear-attention`,
         opts.reason ? { reason: opts.reason } : {},
       );
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const code = res.data["code"] as string | undefined;
         const detail = res.data["detail"] as string | undefined;
         console.error(`${code ?? "error"}: ${detail ?? displayScalar(res.data["error"], "unknown")}`);
@@ -798,14 +808,16 @@ identity remains unverified; a version number alone cannot clear it.
       process.exitCode = 1;
       return;
     }
+    if (reportGuidedRedirect(res, Boolean(opts.json))) return;
     // A restart that ran answers 200 with its outcome; only a verified replacement exits 0. Likewise
     // --verify answers 200 with its outcome, and only `moved` exits 0.
-    const restartFailed = res.status < 400 && (
+    const restartFailed = isDaemonResponseOk(res) && (
       (path === "restart" && res.data["outcome"] !== "restarted_account_unverified")
       || (path === "restart-verify" && res.data["outcome"] !== "moved"));
     if (opts.json) {
       console.log(JSON.stringify(res.data, null, 2));
-      if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+      const exitCode = daemonResponseExitCode(res);
+      if (exitCode !== 0) process.exitCode = exitCode;
       else if (restartFailed) process.exitCode = 1;
       return;
     }
@@ -813,7 +825,7 @@ identity remains unverified; a version number alone cannot clear it.
     if (path === "launch" || path === "launch-plan" || path === "continue" || path === "restart" || path === "restart-plan") {
       for (const warning of (res.data["warnings"] as string[] | undefined) ?? []) console.warn(`Warning: ${warning}`);
     }
-    if (res.status >= 400) {
+    if (isDaemonResponseError(res)) {
       const error = path === "continue" && res.data["code"] === "continuation_unavailable"
         ? {
           ...res.data,
@@ -825,7 +837,7 @@ identity remains unverified; a version number alone cannot clear it.
       // workspaces-o9o.94 review (verify-sec): a fresh launch that fails after stopping the old occupant has already
       // handed its messages over, and its answer says so; the operator sees which since was used then too.
       for (const line of handOverLines(res.data["handOver"] as LaunchHandOverReport | undefined)) console.error(line);
-      process.exitCode = res.status >= 500 ? 2 : 1;
+      process.exitCode = isDaemonServerError(res) ? 2 : 1;
       return;
     }
     printOk(res.data);
@@ -1040,14 +1052,16 @@ Examples:
       if (!daemonStatusGuard(daemon)) return;
       const client = deps.clientFactory(getDaemonUrl(daemon));
       const res = await client.get<Record<string, unknown>>(`/api/seat/effort/${encodeURIComponent(seat)}`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         printSeatError(res.data as unknown as SeatStatusError, `Seat effort failed (HTTP ${res.status})`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
       printEffortReport(res.data);
@@ -1413,12 +1427,13 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       );
       // The token is NEVER echoed in either output mode (the daemon response is
       // already redacted).
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(`error: ${displayScalar(res.data["message"] ?? res.data["error"], "unknown")}`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -1433,8 +1448,9 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: Array<{ id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }> }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
-      else if (res.status >= 400) { console.error("Could not read deferred handovers."); printRefusalHint(res.data); process.exitCode = 1; }
+      else if (isDaemonResponseError(res)) { console.error("Could not read deferred handovers."); printRefusalHint(res.data); process.exitCode = 1; }
       else for (const row of res.data.renewals) console.log(`${row.id} ${row.state === "claimed" ? "unknown (claimed before restart or still running)" : row.state} requested by ${row.requestedBy} at ${row.requestedAt}, expires ${row.expiresAt}${row.detail ? `: ${row.detail}` : ""}`);
       if (opts.json && res.status === 403) process.exitCode = 1;
     });
@@ -1444,10 +1460,11 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).post<{ ok?: boolean; error?: string }>(`/api/seat/renewals/${encodeURIComponent(id)}/cancel`, {});
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
-      else if (res.status >= 400) { console.error(res.data.error ?? "Could not cancel deferred handover."); printRefusalHint(res.data); }
+      else if (isDaemonResponseError(res)) { console.error(res.data.error ?? "Could not cancel deferred handover."); printRefusalHint(res.data); }
       else console.log(`Cancelled ${id}.`);
-      if (res.status >= 400) process.exitCode = 1;
+      if (isDaemonResponseError(res)) process.exitCode = 1;
     });
   return cmd;
 }
@@ -1526,15 +1543,17 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     return;
   }
 
+  if (reportGuidedRedirect(res, Boolean(opts.json))) return;
   if (opts.json) {
     console.log(JSON.stringify(res.data, null, 2));
-    if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+    const exitCode = daemonResponseExitCode(res);
+    if (exitCode !== 0) process.exitCode = exitCode;
     return;
   }
 
-  if (res.status >= 400) {
+  if (isDaemonResponseError(res)) {
     printSeatError(res.data as SeatStatusError, `Seat handover failed (HTTP ${res.status})`);
-    process.exitCode = res.status >= 500 ? 2 : 1;
+    process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return;
   }
 

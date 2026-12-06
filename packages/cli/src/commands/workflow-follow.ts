@@ -1,4 +1,5 @@
 import { DaemonClient } from "../client.js";
+import { daemonResponseExitCode, isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 
 /**
@@ -147,7 +148,7 @@ async function fetchSnapshot(
   const res = await client.get<{ instance?: FollowInstanceView; trail?: FollowTrailRow[] }>(
     `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
   );
-  if (res.status >= 400 || !res.data?.instance) {
+  if (isDaemonResponseError(res) || !res.data?.instance) {
     return { ok: false, status: res.status, body: res.data };
   }
   return { ok: true, snapshot: { instance: res.data.instance, trail: res.data.trail ?? [] } };
@@ -212,8 +213,9 @@ export async function followInstance(
     // 2. Snapshot + render.
     const snap = await fetchSnapshot(client, instanceId);
     if (!snap.ok) {
+      if (reportGuidedRedirect({ status: snap.status, data: snap.body }, opts.json)) return 1;
       io.out(JSON.stringify(snap.body ?? { error: "trace_failed" }, null, opts.json ? 0 : 2));
-      return snap.status >= 500 ? 2 : 1;
+      return daemonResponseExitCode({ status: snap.status, data: snap.body }) || 1;
     }
     renderSnapshot(snap.snapshot, io, opts.json);
     if (TERMINAL_STATUSES.has(snap.snapshot.instance.status)) {
@@ -256,8 +258,9 @@ export async function followInstance(
       await io.sleep(pollIntervalMs);
       const poll = await fetchSnapshot(client, instanceId);
       if (!poll.ok) {
+        if (reportGuidedRedirect({ status: poll.status, data: poll.body }, opts.json)) return 1;
         io.out(JSON.stringify(poll.body ?? { error: "poll_failed" }, null, opts.json ? 0 : 2));
-        return poll.status >= 500 ? 2 : 1;
+        return daemonResponseExitCode({ status: poll.status, data: poll.body }) || 1;
       }
       // Render only trail rows not yet seen, preserving exactly-once.
       for (const row of poll.snapshot.trail) {

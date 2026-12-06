@@ -14,6 +14,7 @@ import {
 import { basename, join } from "node:path";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -338,11 +339,13 @@ Examples:
         // Validate via daemon
         let kind = "rig";
         let res = await client.post<Record<string, unknown>>("/api/specs/review/rig", { yaml });
-        if (res.status >= 400) {
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (isDaemonResponseError(res)) {
           res = await client.post<Record<string, unknown>>("/api/specs/review/agent", { yaml });
           kind = "agent";
+          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         }
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           throw new Error("File is not a valid RigSpec or AgentSpec. Fix validation errors before adding.");
         }
 
@@ -407,13 +410,14 @@ Examples:
         const entry = await resolveLibrarySpec(client, nameOrId);
         const res = await client.delete<Record<string, unknown>>(`/api/specs/library/${encodeURIComponent(entry.id)}`);
 
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
-          if (res.status >= 400) process.exitCode = 1;
+          if (isDaemonResponseError(res)) process.exitCode = 1;
           return;
         }
 
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error((res.data["error"] as string | undefined) ?? `Remove failed (HTTP ${res.status})`);
           process.exitCode = 1;
           return;
@@ -441,13 +445,14 @@ Examples:
           name: newName,
         });
 
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
-          if (res.status >= 400) process.exitCode = 1;
+          if (isDaemonResponseError(res)) process.exitCode = 1;
           return;
         }
 
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error((res.data["error"] as string | undefined) ?? `Rename failed (HTTP ${res.status})`);
           process.exitCode = 1;
           return;

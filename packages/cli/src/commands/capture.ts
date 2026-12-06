@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -204,16 +204,17 @@ Supported notes:
       if (session) body.session = session;
 
       const res = await client.post<Record<string, unknown>>("/api/transport/capture", body);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
-      if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
+      if (isDaemonResponseOk(res)) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
+      if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Capture failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

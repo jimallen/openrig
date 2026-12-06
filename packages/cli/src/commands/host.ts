@@ -19,7 +19,7 @@ import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTar
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -557,6 +557,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         process.exitCode = 1;
         return;
       }
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (res.status !== 200 || res.data?.error) {
         if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
         else {
@@ -608,6 +609,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         process.exitCode = 1;
         return;
       }
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (res.status !== 200 || res.data?.error) {
         if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
         else {

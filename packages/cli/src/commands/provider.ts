@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseOk, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -221,11 +222,12 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
 
   // Consistent HTTP error handling: print the daemon error payload, exit 1 for 4xx / 2 for 5xx.
   // A 4xx (e.g. 404 unknown provider / 400 invalid target) is an ERROR, never a success.
-  function handleHttpError(res: { status: number; data: unknown }, label: string): boolean {
-    if (res.status < 400) return false;
+  function handleHttpError(res: { status: number; data: unknown }, label: string, json = false): boolean {
+    if (reportGuidedRedirect(res, json)) return true;
+    if (isDaemonResponseOk(res)) return false;
     const p = (res.data ?? {}) as { error?: unknown; errors?: unknown };
     console.error(p.errors ?? p.error ?? `${label} failed (HTTP ${res.status})`);
-    process.exitCode = res.status >= 500 ? 2 : 1;
+    process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return true;
   }
 
@@ -484,7 +486,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
         return;
       }
-      if (handleHttpError(answer, "refresh usage across hosts")) return;
+      if (handleHttpError(answer, "refresh usage across hosts", Boolean(opts.json))) return;
       for (const leg of answer.data.refresh ?? []) {
         if (leg.outcome !== "failed") continue;
         const line = `refresh ${leg.provider} on ${leg.hostId} failed: ${failureText(leg)}`;
@@ -504,7 +506,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
         return;
       }
-      if (handleHttpError(res, "read usage across hosts")) return;
+      if (handleHttpError(res, "read usage across hosts", Boolean(opts.json))) return;
       view = res.data;
     }
     // A host not heard from in time is listed like any host that couldn't be read; only a failed refresh leg sets the exit.
@@ -522,7 +524,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       return;
     }
     const res = await client.get<Record<string, unknown>>(path);
-    if (handleHttpError(res, `read provider ${label}`)) return;
+    if (handleHttpError(res, `read provider ${label}`, Boolean(json))) return;
     console.log(json ? JSON.stringify(res.data) : JSON.stringify(res.data, null, 2));
   }
 
@@ -588,7 +590,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         // A counted provider's refusal or error is printed, and the status is still read and printed for the
         // other; the exit code then says the refresh didn't fully succeed.
         for (const { answer } of counted) {
-          if (handleHttpError(answer, "refresh usage windows")) {
+          if (handleHttpError(answer, "refresh usage windows", Boolean(opts.json))) {
             refreshExit = Math.max(refreshExit, process.exitCode === 2 ? 2 : 1);
             continue;
           }
@@ -597,7 +599,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = undefined;
       }
       const res = await client.get<ProviderStatusModel>("/api/provider/status");
-      if (handleHttpError(res, "read provider status")) return;
+      if (handleHttpError(res, "read provider status", Boolean(opts.json))) return;
       if (refreshExit > 0) process.exitCode = refreshExit;
       if (opts.json) console.log(JSON.stringify(res.data));
       else renderStatusHuman(res.data);
@@ -633,7 +635,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       }
       const qs = new URLSearchParams({ seat: opts.seat, toAccount: opts.toAccount });
       const res = await client.get<{ safe: boolean; reasons?: string[] }>(`/api/provider/precheck?${qs.toString()}`);
-      if (handleHttpError(res, "precheck")) return;
+      if (handleHttpError(res, "precheck", Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
       else console.log(res.data.safe ? "SAFE" : `UNSAFE: ${(res.data.reasons ?? []).join(", ")}`);
       if (!res.data.safe) process.exitCode = 1; // let scripts gate on an unsafe verdict
@@ -657,7 +659,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         toAccount: opts.toAccount,
         forceUnsafe: opts.forceUnsafe ?? false,
       });
-      if (handleHttpError(res, "switch")) return;
+      if (handleHttpError(res, "switch", Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
       else console.log(res.data.outcome ?? "unknown");
       if (res.data.outcome === "failed_safely") process.exitCode = 1;

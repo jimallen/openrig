@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { StreamClassificationWorker, ClassifierLeaseError, ClassificationAttemptError, ProjectClassifierError,
   LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision } from "@openrig/daemon/stream-classifier";
 import type { DaemonClient } from "../client.js";
-import { formatHumanRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect } from "../daemon-refusal.js";
 
 type Client = Pick<DaemonClient, "get" | "post">;
 export interface WakeOptions { project: string; taxonomy: string; classifierVersion: string; evidenceEpoch: string; decisions?: string; limit?: string }
@@ -35,10 +35,10 @@ export class ProjectWorkerRefusal extends Error {
 }
 function response<T>(r: {status: number; data: T}): T {
   const record = isRecord(r.data) ? r.data : null;
-  if (r.status >= 300 && r.status < 400 && refusalHintLine(r.data) !== null) {
+  if (isGuidedRedirect(r)) {
     throw new ProjectWorkerRefusal(formatHumanRefusal(r.data, r.status), trimmedField(record, "what_to_do") ?? "", r.status, r.data);
   }
-  if (r.status < 400) return r.data;
+  if (isDaemonResponseOk(r)) return r.data;
   const code = trimmedField(record, "error") ?? "http_error";
   const message = trimmedField(record, "what_failed") ?? trimmedField(record, "message") ?? code;
   const todo = trimmedField(record, "what_to_do");

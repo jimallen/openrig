@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -72,18 +72,20 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
       { timeoutMs: MANUAL_COMPACT_REQUEST_TIMEOUT_MS },
     );
 
-    if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+    if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+    if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
     if (opts.json) {
       console.log(JSON.stringify(res.data));
-      if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+      const exitCode = daemonResponseExitCode(res);
+      if (exitCode !== 0) process.exitCode = exitCode;
       return;
     }
 
-    if (res.status >= 400) {
+    if (isDaemonResponseError(res)) {
       const error = res.data["error"] as string | undefined;
       console.error(error ?? `Manual compaction failed (HTTP ${res.status})`);
       printRefusalHint(res.data);
-      process.exitCode = res.status >= 500 ? 2 : 1;
+      process.exitCode = isDaemonServerError(res) ? 2 : 1;
       return;
     }
 

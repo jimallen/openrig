@@ -6,7 +6,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseOk, isDaemonServerError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
@@ -127,7 +127,8 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
   }
 
   function handleHttpError(res: { status: number; data: unknown }, label: string, json?: boolean): boolean {
-    if (res.status < 400) return false;
+    if (reportGuidedRedirect(res, Boolean(json))) return true;
+    if (isDaemonResponseOk(res)) return false;
     if (json) {
       console.log(JSON.stringify(res.data, null, 2));
     } else {
@@ -135,7 +136,7 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
       console.error(p.error ?? `${label} failed (HTTP ${res.status})`);
       printRefusalHint(res.data);
     }
-    process.exitCode = res.status >= 500 ? 2 : 1;
+    process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return true;
   }
 

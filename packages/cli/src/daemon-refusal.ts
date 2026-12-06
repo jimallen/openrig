@@ -58,16 +58,90 @@ export function formatHumanRefusal(body: unknown, status: number): string {
   return `Daemon refused the request (HTTP ${status}).`;
 }
 
+/** Classification of a daemon HTTP response for CLI command adapters (workspaces-g2ss.1). */
+export type DaemonResponseClass =
+  | { kind: "ok"; status: number }
+  | { kind: "guided_redirect"; status: number; hint: string }
+  | { kind: "client_error"; status: number; hint: string | null }
+  | { kind: "server_error"; status: number; hint: string | null };
+
+function decodeRefusalPayload(data: unknown): unknown {
+  if (typeof data !== "string") return data;
+  const trimmed = data.trim();
+  if (!trimmed.startsWith("{")) return data;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return parsed;
+  } catch {
+    return data;
+  }
+}
+
+/**
+ * The ONE shared CLI response classifier (workspaces-g2ss.1):
+ * - HTTP 300..399 carrying a non-empty `what_to_do` -> `guided_redirect` (always a refusal, never success).
+ * - HTTP 500+ -> `server_error`.
+ * - HTTP 400..499 -> `client_error`.
+ * - Otherwise -> `ok`.
+ */
+export function classifyDaemonResponse(response: { status: number; data: unknown }): DaemonResponseClass {
+  const payload = decodeRefusalPayload(response.data);
+  const hint = refusalHintLine(payload);
+  if (response.status >= 300 && response.status < 400 && hint !== null) {
+    return { kind: "guided_redirect", status: response.status, hint };
+  }
+  if (response.status >= 500) {
+    return { kind: "server_error", status: response.status, hint };
+  }
+  if (response.status >= 400) {
+    return { kind: "client_error", status: response.status, hint };
+  }
+  return { kind: "ok", status: response.status };
+}
+
+/** True when the daemon response is a guided HTTP 3xx refusal. */
+export function isGuidedRedirect(response: { status: number; data: unknown }): boolean {
+  return classifyDaemonResponse(response).kind === "guided_redirect";
+}
+
+/** True when the daemon response is a refusal or error (guided 3xx, 4xx, or 5xx). */
+export function isDaemonResponseError(response: { status: number; data: unknown }): boolean {
+  return classifyDaemonResponse(response).kind !== "ok";
+}
+
+/** True when the daemon response is not a guided 3xx, 4xx, or 5xx error. */
+export function isDaemonResponseOk(response: { status: number; data: unknown }): boolean {
+  return classifyDaemonResponse(response).kind === "ok";
+}
+
+/** True when the daemon response is a 5xx server error. */
+export function isDaemonServerError(response: { status: number; data: unknown }): boolean {
+  return classifyDaemonResponse(response).kind === "server_error";
+}
+
+/** True when an HTTP status code is outside 2xx (used for non-2xx refusal checks). */
+export function isNonSuccessStatus(status: number): boolean {
+  return status < 200 || status >= 300;
+}
+
+/** Standard CLI exit code for a classified daemon response: 0 on ok, 2 on 5xx, 1 on guided 3xx or 4xx. */
+export function daemonResponseExitCode(response: { status: number; data: unknown }): 0 | 1 | 2 {
+  const kind = classifyDaemonResponse(response).kind;
+  if (kind === "ok") return 0;
+  return kind === "server_error" ? 2 : 1;
+}
+
 /** Report a guided HTTP 3xx refusal (JSON or human stderr) and set exitCode=1; returns true when handled. */
 export function reportGuidedRedirect(
   response: { status: number; data: unknown },
   json: boolean,
   partial?: Record<string, unknown>,
 ): boolean {
-  if (response.status < 300 || response.status >= 400 || refusalHintLine(response.data) === null) return false;
-  if (json) return printJsonRefusal(response.data, partial);
-  console.error(formatHumanRefusal(response.data, response.status));
-  printRefusalHint(response.data);
+  if (classifyDaemonResponse(response).kind !== "guided_redirect") return false;
+  const payload = decodeRefusalPayload(response.data);
+  if (json) return printJsonRefusal(payload, partial);
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
   process.exitCode = 1;
   return true;
 }

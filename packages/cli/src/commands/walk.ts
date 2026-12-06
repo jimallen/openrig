@@ -12,7 +12,7 @@ import { Command } from "commander";
 import { analyzeWalkSuffix, pieceSha256 } from "../lib/walk-consumption.js";
 import { existsSync, readFileSync } from "node:fs";
 import { DaemonClient } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -244,7 +244,8 @@ initial record is explicitly reported as unverified delivery.`)
               failPiece(i, piece.label, `retained, not delivered (${JSON.stringify(res.data["outboxIds"])}); no further pieces sent. Inspect with ${setOff(`rig seat held-messages ${shellWord(seat)}`)}.`);
               return;
             }
-            if (res.status >= 400) {
+            if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+            if (isDaemonResponseError(res)) {
               if (res.data?.["reason"] === "submit_failed") sendOutcome = "staged-suspect";
               else {
                 failPiece(i, piece.label, (res.data?.["error"] as string | undefined) ?? `HTTP ${res.status}`);
@@ -301,7 +302,8 @@ initial record is explicitly reported as unverified delivery.`)
                   expectedStagedText: piece.content, // FULL bytes — the transport checks the rendered literal residual for contiguous containment
                   expectedStagedLineCount: piece.content.split("\n").length,
                 }, { timeoutMs: transportSendBudgetMs() });
-                if (enter.status >= 400) {
+                if (reportGuidedRedirect(enter, Boolean(opts.json))) return;
+                if (isDaemonResponseError(enter)) {
                   failPiece(i, piece.label, `typed but not consumed; the single submit retry was refused (${(enter.data?.["error"] as string | undefined) ?? `HTTP ${enter.status}`}).`);
                   return;
                 }

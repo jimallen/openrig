@@ -10,6 +10,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import * as path from "node:path";
 import { realDeps } from "./daemon.js";
@@ -124,7 +125,8 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
             requireFrontmatter: opts.requireFrontmatter ?? false,
             maxFiles,
           });
-          if (res.status >= 400) {
+          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+          if (isDaemonResponseError(res)) {
             console.error(JSON.stringify(res.data, null, 2));
             process.exitCode = 1;
             return;
@@ -174,7 +176,8 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
           requestBody.filesAllowlistOverride = cliAllowlistEnv;
         }
         const res = await client.post<DoctorReport>("/api/workspace/doctor", requestBody);
-        if (res.status >= 400) {
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
           return;

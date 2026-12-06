@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -80,9 +80,10 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
         if (err instanceof DaemonConnectionError) err.recheck = SHRINK_POD_RECHECK;
         throw err;
       }
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400 || (res.data.ok && res.data.status !== "ok")) process.exitCode = 1;
+        if (isDaemonResponseError(res) || (res.data.ok && res.data.status !== "ok")) process.exitCode = 1;
         return;
       }
 
@@ -90,7 +91,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
         console.log(`Rerouted ${res.data.reroutedQitemIds!.join(", ")} to ${res.data.fallbackDestination}`);
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Shrink failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;

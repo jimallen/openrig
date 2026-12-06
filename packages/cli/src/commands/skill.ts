@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -124,7 +125,8 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const res = await client.get<AuditResponse>("/api/skills/audit");
-      if (res.status >= 400 || !res.data.ok) {
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Audit failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;

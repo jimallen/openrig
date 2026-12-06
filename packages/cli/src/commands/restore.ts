@@ -4,7 +4,7 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 
 const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
@@ -87,7 +87,9 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
           console.error(`Restore conflict: ${(res.data as { error?: string }).error ?? "rig may still be running"}. Stop the rig first with ${setOff(`rig down ${shellWord(rigId)}`)}.`);
         }
         process.exitCode = 1;
-      } else if (res.status >= 400) {
+      } else if (reportGuidedRedirect(res, false)) {
+        return;
+      } else if (isDaemonResponseError(res)) {
         console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${res.status}). Check daemon logs or try a different snapshot.`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -145,7 +147,8 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         excludedNodes?: unknown[];
         unresolvedIntendedSeats?: Array<{ logicalId: string; status: string }>;
       }>(`/api/rigs/${encodeURIComponent(opts.rig)}/restore/status/${encodeURIComponent(attemptId)}`);
-      if (res.status >= 400 || !res.data.ok) {
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (isDaemonResponseError(res) || !res.data.ok) {
         if (opts.json && res.status === 403) {
           console.log(JSON.stringify(res.data, null, 2));
         } else {

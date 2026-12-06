@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, statusGuardMessage } from "../daemon-lifecycle.js";
-import { refusalHintLine } from "../daemon-refusal.js";
+import { isNonSuccessStatus, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 
 export interface DbCommandDeps {
@@ -73,7 +73,8 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       }
 
       const res = await client.get<DryRunResponse>("/api/db/prune/dry-run");
-      if (res.status < 200 || res.status >= 300 || !res.data?.ok) {
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (isNonSuccessStatus(res.status) || !res.data?.ok) {
         const message = `Failed to read retention dry-run counts (HTTP ${res.status})`;
         const hint = refusalHintLine(res.data);
         if (opts.json) write(JSON.stringify({ ok: false, status: res.status, error: message, ...(hint ? { what_to_do: hint.slice("what to do: ".length) } : {}) }));

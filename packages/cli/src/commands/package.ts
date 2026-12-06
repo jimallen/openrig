@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { resolve } from "node:path";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -31,7 +32,8 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         manifest?: { name: string; version: string; summary: string; runtimes: string[]; exportCounts: Record<string, number> };
       }>("/api/packages/validate", { sourceRef: sourcePath, cwd: process.cwd() });
 
-      if (res.status >= 400 || !res.data.valid) {
+      if (reportGuidedRedirect(res, false)) return;
+      if (isDaemonResponseError(res) || !res.data.valid) {
         if (res.data.errors) {
           console.error("Validation errors:");
           for (const e of res.data.errors) {
@@ -90,7 +92,8 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         roleName: opts.role,
       });
 
-      if (res.status >= 400) {
+      if (reportGuidedRedirect(res, false)) return;
+      if (isDaemonResponseError(res)) {
         if (res.data.errors) {
           console.error("Validation errors:");
           for (const e of res.data.errors) {
@@ -150,15 +153,17 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         allowMerge: opts.allowMerge ?? false,
       });
 
+      if (reportGuidedRedirect(res, false)) return;
+
       // 500 → exitCode 2
-      if (res.status >= 500) {
+      if (isDaemonServerError(res)) {
         console.error(res.data.error ?? "Install failed");
         process.exitCode = 2;
         return;
       }
 
       // 400/409/422 → exitCode 1
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         if (res.data.errors) {
           console.error("Validation errors:");
           for (const e of res.data.errors) {
@@ -222,13 +227,15 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         error?: string;
       }>(`/api/packages/${encodeURIComponent(installId)}/rollback`);
 
-      if (res.status >= 500) {
+      if (reportGuidedRedirect(res, false)) return;
+
+      if (isDaemonServerError(res)) {
         console.error(res.data.error ?? "Rollback failed");
         process.exitCode = 2;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data.error ?? "Rollback failed");
         process.exitCode = 1;
         return;
@@ -262,7 +269,9 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         createdAt: string;
       }>>("/api/packages");
 
-      if (res.status >= 400) {
+      if (reportGuidedRedirect(res, false)) return;
+
+      if (isDaemonResponseError(res)) {
         console.error("Failed to list packages");
         process.exitCode = 1;
         return;

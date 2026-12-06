@@ -15,6 +15,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -88,6 +89,10 @@ function rootQuery(root: string | undefined): string {
 async function resolveImage(client: DaemonClient, nameOrId: string, root?: string): Promise<AgentImageEntryWire> {
   if (nameOrId.startsWith("agent-image:")) {
     const res = await client.get<AgentImageEntryWire>(`/api/agent-images/library/${encodeURIComponent(nameOrId)}${rootQuery(root)}`);
+    if (isGuidedRedirect(res)) {
+      const hint = refusalHintLine(res.data);
+      throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+    }
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
     const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
@@ -95,6 +100,10 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
     throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library/${nameOrId}`);
   }
   const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
+  if (isGuidedRedirect(res)) {
+    const hint = refusalHintLine(res.data);
+    throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+  }
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library`);
   const matches = (res.data ?? []).filter((e) => e.name === nameOrId && (root === undefined || e.libraryRoot === root));
   if (matches.length === 0) {
@@ -149,6 +158,7 @@ Examples:
       try {
         const client = await getClient();
         const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         let entries = res.data ?? [];
         if (opts.runtime) entries = entries.filter((e) => e.runtime === opts.runtime);

@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { attestationLineage, type AttestationLineage } from "../lib/scope/attestation-lineage.js";
 import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -2070,7 +2071,14 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
           reason: opts.reason ?? null,
           lockedArtifacts: lockedArtifactsList,
         });
-        if (res.status >= 400) {
+        if (isGuidedRedirect(res)) {
+          throw new ScopeCliError({
+            fact: formatHumanRefusal(res.data, res.status),
+            consequence: "No stamp and no audit row were left behind (no half-stamp).",
+            action: refusalHintLine(res.data)?.replace(/^what to do:\s*/, "") ?? "Fix the named issue and re-run.",
+          });
+        }
+        if (isDaemonResponseError(res)) {
           const err = res.data;
           throw new ScopeCliError({
             fact: `Approve failed (${err.error ?? res.status}): ${err.message ?? "unknown error"}.`,

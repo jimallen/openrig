@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -449,7 +450,8 @@ Examples:
           const firstRig = targetRigs[0]!;
           try {
             const refreshResult = await client.get(`/api/rigs/${firstRig.rigId}/nodes?refresh=true`);
-            if (refreshResult.status >= 400) {
+            if (reportGuidedRedirect(refreshResult, Boolean(opts.json))) return;
+            if (isDaemonResponseError(refreshResult)) {
               console.error("Compact-plan refresh failed. Data may be stale.");
               console.error(`Detail: ${JSON.stringify(refreshResult.data)}`);
               console.error("Fix: retry without --refresh to see stale data, or check daemon logs.");

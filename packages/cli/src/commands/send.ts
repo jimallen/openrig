@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -651,10 +651,12 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
 
       // S3 wave-1 fix (r2 F2): effect classification runs BEFORE any output
       // encoding or routing, so the human and JSON encoders render the same
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+
       // effect truth — no path may report sent/delivered from the transport
       // return alone when --verify asked for consumption.
       let effect: EffectCheck | undefined;
-      if (opts.verify && res.status < 400) {
+      if (opts.verify && isDaemonResponseOk(res)) {
         effect = await classifyDeliveryEffect(localPaneEffectTransport(client), session, stagedIdentityFor(payload, outboundText), waitForIdleMs, res.data["promptInteraction"], opts.dangerouslyInteract);
       }
 
@@ -667,19 +669,20 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
             ? { ...res.data, ok: false, verified: false, outcome: unresolvedOutcome(effect), effectCheck: effect }
             : { ...res.data, effectCheck: effect };
         console.log(JSON.stringify(envelope));
-        if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(res);
+        if (exitCode !== 0) process.exitCode = exitCode;
         if (effectUnresolved(effect)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Send failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: the target was 3-part-shaped but its
         // suffix matched no registered host — name the near-miss.
         if (crossHostHint) console.error(`hint: ${crossHostHint}`);
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
 
@@ -789,7 +792,7 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
     },
     async submitStaged(session, identity, waitForIdleMs) {
       const enter = await client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs));
-      return enter.status >= 400
+      return isDaemonResponseError(enter)
         ? { kind: "refused", detail: (bodyOf(enter.data)["error"] as string | undefined) ?? `HTTP ${enter.status}` }
         : { kind: "accepted" };
     },
@@ -1153,16 +1156,17 @@ async function sendThroughLocalDaemon(
     }
     return { kind: "direct" };
   }
+  if (reportGuidedRedirect(res, Boolean(opts.json))) return { kind: "done" };
   const data = res.data ?? {};
   const strField = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
   if (data["outcome"] === "far_legacy") return { kind: "direct", reason: strField(data["reason"], "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
   if (res.status === 404 && data["outcome"] === undefined) return { kind: "direct" };
   if (opts.json) {
-    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: res.status < 400, status: res.status, data }, ...(opts.urgent && res.status < 400 && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
-    if (res.status >= 400) process.exitCode = 1;
+    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: isDaemonResponseOk(res), status: res.status, data }, ...(opts.urgent && isDaemonResponseOk(res) && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
+    if (isDaemonResponseError(res)) process.exitCode = 1;
     return { kind: "done" };
   }
-  if (res.status >= 400) {
+  if (isDaemonResponseError(res)) {
     console.error(strField(data["error"] ?? data["reason"], `Send failed (HTTP ${res.status})`));
     printRefusalHint(data);
     process.exitCode = 1;
@@ -1405,8 +1409,10 @@ async function runFanOutSend(params: {
   // encoding — a fan-out with --verify verifies each delivered recipient by
   // pane effect (the daemon wraps per recipient, so the guarded submit's
   // expected text is the bare payload, which the wrapped render contains).
+  if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+
   let effects: Array<{ sessionName: string; effect: EffectCheck }> | undefined;
-  if (opts.verify && res.status < 400) {
+  if (opts.verify && isDaemonResponseOk(res)) {
     effects = [];
     const okRecipients = ((res.data["results"] as Array<{ sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }> | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
     let stoppedAfterRefusal = false;
@@ -1440,18 +1446,18 @@ async function runFanOutSend(params: {
     // staged-unresolved recipient is not sent/delivered in any field.
     const encodedSent = encodedResults.filter((r) => r.ok && r.outcome !== "retained").length;
     console.log(JSON.stringify(effects
-      ? { ...res.data, ok: res.status < 400 && encodedResults.every((r) => r.ok), results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
+      ? { ...res.data, ok: isDaemonResponseOk(res) && encodedResults.every((r) => r.ok), results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
       : res.data));
-    if (res.status >= 400 || rawResults.some((r) => !r.ok)) process.exitCode = 1;
+    if (isDaemonResponseError(res) || rawResults.some((r) => !r.ok)) process.exitCode = 1;
     if (unresolvedCount > 0) process.exitCode = 1;
     return;
   }
 
-  if (res.status >= 400) {
+  if (isDaemonResponseError(res)) {
     const error = res.data["error"] as string | undefined;
     console.error(error ?? `Send failed (HTTP ${res.status})`);
     printRefusalHint(res.data);
-    process.exitCode = res.status >= 500 ? 2 : 1;
+    process.exitCode = isDaemonServerError(res) ? 2 : 1;
     return;
   }
 

@@ -24,7 +24,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -248,7 +248,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
       await withClient(deps, async (client) => {
         const defaultsRes = await client.get<RecommendedDefaultsResponse>("/api/rig-mode/defaults");
         if (reportGuidedRedirect(defaultsRes, Boolean(opts.json))) return;
-        if (defaultsRes.status >= 400) {
+        if (isDaemonResponseError(defaultsRes)) {
           console.error(JSON.stringify(defaultsRes.data, null, 2));
           process.exitCode = 1;
           return;
@@ -316,7 +316,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
           { mode, record },
         );
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           if (opts.json) {
             console.log(JSON.stringify({ ok: false, ...(res.data as object) }, null, 2));
           } else {
@@ -350,7 +350,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<ListResponse>("/api/rig-mode/bindings");
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
           return;
@@ -391,7 +391,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         const path = qs.toString() ? `/api/rig-mode/effective?${qs.toString()}` : "/api/rig-mode/effective";
         const res = await client.get<EffectiveResponse>(path);
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
           return;
@@ -434,7 +434,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         const path = qs.toString() ? `/api/rig-mode/effective?${qs.toString()}` : "/api/rig-mode/effective";
         const res = await client.get<EffectiveResponse>(path);
         if (reportGuidedRedirect(res, false)) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
           return;
@@ -483,7 +483,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         const qualifierPath = qualifier ? `/${encodeURIComponent(qualifier)}` : "";
         const res = await client.delete<{ removed: boolean }>(`/api/rig-mode/bindings/${scope}${qualifierPath}`);
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           if (opts.json) {
             console.log(JSON.stringify({ ok: false, ...(res.data as object) }, null, 2));
           } else {
@@ -510,7 +510,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<RecommendedDefaultsResponse>("/api/rig-mode/defaults");
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
           return;

@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -46,14 +47,15 @@ export function agentCommand(depsOverride?: AgentDeps): Command {
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const res = await client.postText<{ valid?: boolean; errors?: string[] }>("/api/agents/validate", yaml);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400 || !res.data.valid) process.exitCode = 1;
+        if (isDaemonResponseError(res) || !res.data.valid) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const data = res.data;
         if (data.errors && data.errors.length > 0) {
           console.error(`Agent spec invalid:\n${data.errors.map((e) => `  ${e}`).join("\n")}\nFix: update ${filePath} and re-validate.`);

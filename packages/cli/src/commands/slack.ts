@@ -15,6 +15,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "@openrig/daemon/credential-file";
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
+import { reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import type {
@@ -496,6 +497,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .action(async (opts: { reason: string; actor?: string }) => {
       try {
         const res = await clientFactory().post<{ ok: boolean; seeded: number; onlineStatus: string }>("/api/gateway/slack/enable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
+        if (reportGuidedRedirect(res, false)) return;
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
         log(res.data.onlineStatus);
       } catch (e) {
@@ -512,6 +514,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .action(async (opts: { reason: string; actor?: string }) => {
       try {
         const res = await clientFactory().post<{ ok: boolean }>("/api/gateway/slack/disable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
+        if (reportGuidedRedirect(res, false)) return;
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
         log("slack connector disabled");
       } catch (e) {

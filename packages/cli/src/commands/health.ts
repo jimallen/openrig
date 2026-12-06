@@ -20,7 +20,7 @@ import {
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { identityRoutingHint, resolveIdentitySource } from "./whoami.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
@@ -218,6 +218,7 @@ async function readSelfSeatId(client: DaemonClient, deps: HealthDeps, json: bool
   else if (source.sessionName) params.set("sessionName", source.sessionName);
   params.set("compact", "1");
   const response = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
+  if (reportGuidedRedirect(response, json)) return null;
   if (response.status === 409) {
     emitError({
       schema: HEALTH_ERROR_SCHEMA,
@@ -228,7 +229,7 @@ async function readSelfSeatId(client: DaemonClient, deps: HealthDeps, json: bool
     }, json);
     return null;
   }
-  if (response.status >= 400) {
+  if (isDaemonResponseError(response)) {
     emitError({
       schema: HEALTH_ERROR_SCHEMA,
       error: "health_identity_unavailable",
@@ -397,7 +398,8 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
       json,
     );
     if (!response) return;
-    if (response.status >= 400) {
+    if (reportGuidedRedirect(response, json)) return;
+    if (isDaemonResponseError(response)) {
       emitError(responseError(response.status, response.data), json);
       return;
     }
@@ -418,7 +420,8 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
         json,
       );
       if (!response) return;
-      if (response.status >= 400) {
+      if (reportGuidedRedirect(response, json)) return;
+      if (isDaemonResponseError(response)) {
         emitError(responseError(response.status, response.data), json);
         return;
       }
@@ -433,7 +436,8 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     if (!client) return;
     const response = await guardedRequest(() => payload === undefined ? client.get(`/api/health-diagnosis${path}`) : client.post(`/api/health-diagnosis${path}`, { ...(payload as object), actor: parentOpts.actor }, { timeoutMs: transportWakingWriteBudgetMs() }), json, payload === undefined ? undefined : writeRecheck);
     if (!response) return;
-    if (response.status >= 400) { console.error(JSON.stringify(response.data)); process.exitCode = 1; return; }
+    if (reportGuidedRedirect(response, json)) return;
+    if (isDaemonResponseError(response)) { console.error(JSON.stringify(response.data)); process.exitCode = 1; return; }
     const occurrenceRead = payload === undefined && path !== "/policy" && path !== "/checkpoints";
     if (options.full || json || path === "/policy" || path === "/checkpoints" || path === "/evaluate" || path.endsWith("/notify")) {
       const data = occurrenceRead && !options.full

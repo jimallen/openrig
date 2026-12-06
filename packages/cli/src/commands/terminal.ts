@@ -18,7 +18,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -60,7 +60,8 @@ async function withClient<T>(
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
   console.log(json ? JSON.stringify(body) : JSON.stringify(body, null, 2));
-  if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
+  const exitCode = daemonResponseExitCode({ status, data: body });
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
 /** Human-format the honest-partial open result (opened/absent/degraded, each named). */
@@ -87,8 +88,8 @@ function printOpen(json: boolean, r: OpenViewResult, status: number): void {
   } else {
     console.log(humanOpen(r));
   }
-  if (status >= 400 || r.opened.length === 0) {
-    process.exitCode = status >= 500 ? 2 : 1;
+  if (isDaemonResponseError({ status, data: r }) || r.opened.length === 0) {
+    process.exitCode = isDaemonServerError({ status, data: r }) ? 2 : 1;
   }
 }
 

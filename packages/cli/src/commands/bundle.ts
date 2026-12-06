@@ -5,6 +5,7 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import { isGitHubBundleLink, importGitHubBundle, bundleIdentityLines, printBundleLinkError, rigSpecName } from "../lib/bundle-source.js";
@@ -102,14 +103,15 @@ release rather than from the repository.
       if (isGitHubBundleLink(spec)) {
         try {
           const { res } = await importGitHubBundle(spec, deps, { ...opts, provenance: buildClientProvenance(opts.notes) });
+          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
           if (opts.json) console.log(JSON.stringify(res.data));
-          else if (res.status >= 400) console.error(res.data.error ?? "Create failed");
+          else if (isDaemonResponseError(res)) console.error(res.data.error ?? "Create failed");
           else {
             console.log(`Bundle created: ${opts.output}`);
             for (const line of bundleIdentityLines(res.data)) console.log(line);
             if (res.data.warning) console.warn(res.data.warning);
           }
-          if (res.status >= 400) process.exitCode = 2;
+          if (isDaemonResponseError(res)) process.exitCode = 2;
         } catch (err) { printBundleLinkError(err, opts.json); }
         return;
       }
@@ -177,12 +179,13 @@ release rather than from the repository.
       }, { timeoutMs: 120_000 });
       if (stagingDir) removeOwnedTemp(stagingDir);  // stageConfiguration made it (workspaces-42t)
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 2;
+        if (isDaemonResponseError(res)) process.exitCode = 2;
         return;
       }
-      if (res.status >= 400) { console.error(res.data.error ?? "Create failed"); process.exitCode = 2; return; }
+      if (isDaemonResponseError(res)) { console.error(res.data.error ?? "Create failed"); process.exitCode = 2; return; }
       console.log(`Bundle created: ${opts.output}`);
       if (chosen) console.log(`  Configuration: ${chosen.configurationId}${chosen.preset ? ` (${chosen.preset})` : ""}`);
       console.log(`  Name: ${res.data.bundleName} v${res.data.bundleVersion}`);
@@ -237,7 +240,8 @@ release rather than from the repository.
       if (isGitHubBundleLink(bundlePath)) {
         try { imported = await importGitHubBundle(bundlePath, deps, opts); }
         catch (err) { printBundleLinkError(err, opts.json); return; }
-        if (imported.res.status >= 400) {
+        if (reportGuidedRedirect(imported.res, Boolean(opts.json))) return;
+        if (isDaemonResponseError(imported.res)) {
           if (opts.json) console.log(JSON.stringify(imported.res.data)); else console.error(imported.res.data.error ?? "Create failed");
           process.exitCode = 2; return;
         }
@@ -247,6 +251,7 @@ release rather than from the repository.
       if (!client) { process.exitCode = 1; return; }
 
       const res = await client.post<Record<string, unknown>>("/api/bundles/inspect", { bundlePath: nodePath.resolve(bundlePath) });
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
       // Check for structured failures (200 with error or failed integrity)
       const hasError = typeof res.data["error"] === "string";
@@ -256,10 +261,10 @@ release rather than from the repository.
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400 || isFailed) process.exitCode = 2;
+        if (isDaemonResponseError(res) || isFailed) process.exitCode = 2;
         return;
       }
-      if (res.status >= 400 || hasError) {
+      if (isDaemonResponseError(res) || hasError) {
         console.error(res.data["error"] ?? "Inspect failed");
         process.exitCode = 2;
         return;
@@ -301,7 +306,8 @@ release rather than from the repository.
       if (isGitHubBundleLink(bundlePath)) {
         try { imported = await importGitHubBundle(bundlePath, deps, opts); }
         catch (err) { printBundleLinkError(err, opts.json); return; }
-        if (imported.res.status >= 400) {
+        if (reportGuidedRedirect(imported.res, Boolean(opts.json))) return;
+        if (isDaemonResponseError(imported.res)) {
           if (opts.json) console.log(JSON.stringify(imported.res.data)); else console.error(imported.res.data.error ?? "Create failed");
           process.exitCode = 2; return;
         }
@@ -348,12 +354,13 @@ release rather than from the repository.
       if (behaviour) res.data = { ...res.data, behaviour };
 
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = res.status === 409 ? 1 : 2;
+        if (isDaemonResponseError(res)) process.exitCode = res.status === 409 ? 1 : 2;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(bundleInstallError(res.data));
         process.exitCode = res.status === 409 ? 1 : 2;
         return;
@@ -400,12 +407,13 @@ release rather than from the repository.
       const path = query.length > 0 ? `/api/bundles/history?${query}` : "/api/bundles/history";
 
       const res = await client.get<Record<string, unknown>>(path);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 2;
+        if (isDaemonResponseError(res)) process.exitCode = 2;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? "History fetch failed");
         process.exitCode = 2;
         return;

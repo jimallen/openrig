@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -30,10 +30,11 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
         `/api/rigs/${encodeURIComponent(rigId)}/snapshots`,
         intendedSeats ? { intendedSeats } : undefined,
       );
+      if (reportGuidedRedirect(res, false)) return;
       if (res.status === 404) {
         console.error(`Rig '${rigId}' not found`);
         process.exitCode = 1;
-      } else if (res.status >= 400) {
+      } else if (isDaemonResponseError(res)) {
         console.error(`Snapshot failed: ${(res.data as { error?: string }).error ?? "unknown error"}`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -54,7 +55,8 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
       if (!client) { process.exitCode = 1; return; }
 
       const res = await client.get<Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>>(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
-      if (res.status >= 400) {
+      if (reportGuidedRedirect(res, false)) return;
+      if (isDaemonResponseError(res)) {
         console.error(`Failed to list snapshots: ${(res.data as { error?: string }).error ?? "unknown error"}`);
         printRefusalHint(res.data);
         process.exitCode = 1;

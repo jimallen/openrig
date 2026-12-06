@@ -1,6 +1,6 @@
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
@@ -130,7 +130,8 @@ Examples:
       // mutation, rather than add the member to whichever rig matched first.
       const resolution = await resolveRigHandle(client, rigHandle);
       if (resolution.kind === "refused") {
-        if (opts.json && (resolution.status < 200 || resolution.status >= 300) && printJsonRefusal(resolution.body)) return;
+        if (reportGuidedRedirect({ status: resolution.status, data: resolution.body }, Boolean(opts.json))) return;
+        if (opts.json && isNonSuccessStatus(resolution.status) && printJsonRefusal(resolution.body)) return;
         reportRigHandleRefusal(resolution, opts.json);
         process.exitCode = 1;
         return;
@@ -175,17 +176,18 @@ Examples:
       }
       const data = res.data;
 
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
         // Non-zero if the HTTP failed OR the new node did not fully launch.
-        if (res.status >= 400 || (data.ok && data.result !== undefined && data.result.node.status !== "launched")) {
+        if (isDaemonResponseError(res) || (data.ok && data.result !== undefined && data.result.node.status !== "launched")) {
           process.exitCode = 1;
         }
         return;
       }
 
-      if (res.status >= 400 || !data.ok) {
+      if (isDaemonResponseError(res) || !data.ok) {
         // Honest 3-part error: the daemon's message already says what failed /
         // why / what to do (pod_not_found lists pods; member_conflict suggests a
         // new id); validation/preflight surface the specific field errors.

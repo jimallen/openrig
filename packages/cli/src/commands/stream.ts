@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { daemonResponseExitCode, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -33,12 +34,14 @@ async function withClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
+  if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
     console.log(JSON.stringify(body, null, 2));
   }
-  if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
+  const exitCode = daemonResponseExitCode({ status, data: body });
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
 function isWatchedStreamItem(value: unknown): value is WatchedStreamItem {
@@ -193,7 +196,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
           });
           if (!res.ok) {
             console.error(`Watch failed (HTTP ${res.status})`);
-            process.exitCode = res.status >= 500 ? 2 : 1;
+            process.exitCode = isDaemonServerError({ status: res.status, data: null }) ? 2 : 1;
             return;
           }
           if (!res.body) {

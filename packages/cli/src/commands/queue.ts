@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Command, InvalidArgumentError } from "commander";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, DaemonResponseError } from "../client.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { sessionRigOf, isHumanSeatSessionRef } from "../session-name.js";
@@ -358,7 +359,8 @@ async function withItemClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
-  if (status >= 400 && body && typeof body === "object"
+  if (reportGuidedRedirect({ status, data: body }, json)) return;
+  if (isDaemonResponseError({ status, data: body }) && body && typeof body === "object"
     && (body as { error?: unknown }).error === "remote_queue_write_failed"
     && (body as { outcome?: unknown }).outcome === "indeterminate") {
     console.error("The write outcome is INDETERMINATE if the request may have reached a daemon — reconcile by ID before any retry.");
@@ -370,14 +372,15 @@ function printResult(json: boolean, body: unknown, status: number): void {
   }
   // OF-136: a refusal of a damaged saved row says so in words, on stderr (stdout is unchanged).
   warnSavedRowRefusal(status, body);
-  if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
+  const exitCode = daemonResponseExitCode({ status, data: body });
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
 /** OF-136: print a list response, then (stderr) name every row the daemon served flagged `unreadable`. */
 function printListResult(json: boolean, body: unknown, status: number, kind: DamagedKind): void {
   printResult(json, body, status);
-  if (status < 400) warnDamagedRows(kind, damagedRowsIn(body));
-  if (status < 400) warnWithheldBodies(kind, body);
+  if (isDaemonResponseOk({ status, data: body })) warnDamagedRows(kind, damagedRowsIn(body));
+  if (isDaemonResponseOk({ status, data: body })) warnWithheldBodies(kind, body);
 }
 
 /** Slice 15: the receipt context when a write should print its receipt — the
@@ -408,7 +411,7 @@ async function settleReceiptHost(client: DaemonClient, receipt: ReceiptContext):
 }
 
 async function printWriteResult(client: DaemonClient, json: boolean, body: unknown, status: number, receipt: ReceiptContext | null): Promise<void> {
-  const settled = receipt && status < 400 ? await settleReceiptHost(client, receipt) : null;
+  const settled = receipt && isDaemonResponseOk({ status, data: body }) ? await settleReceiptHost(client, receipt) : null;
   const projected = settled ? buildWriteReceipt(body, settled) : null;
   if (!projected) {
     printResult(json, body, status);
@@ -426,7 +429,7 @@ async function printQueueItemResult(
   status: number,
   receipt: ReceiptContext | null = null,
 ): Promise<void> {
-  if (status >= 400 && body && typeof body === "object"
+  if (isDaemonResponseError({ status, data: body }) && body && typeof body === "object"
     && (body as { error?: unknown }).error === "qitem_not_found") {
     let selfHostId: string | undefined;
     try {
@@ -931,17 +934,17 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           }
           throw error;
         });
-        if (res.status >= 400 && res.data?.outcome === "indeterminate") {
+        if (isDaemonResponseError(res) && res.data?.outcome === "indeterminate") {
           // Forwarded writes may return a structured unknown outcome rather
           // than throw. Preserve that failure and expose the same recovery ID.
           printResult(opts.json ?? false, { ...res.data, qitemId, recovery }, res.status);
           return;
         }
         const createWarning = res.data?.createWarning as { code?: unknown; message?: unknown } | undefined;
-        if (res.status < 400 && createWarning?.code === "qitem_body_not_saved" && typeof createWarning.message === "string") {
+        if (isDaemonResponseOk(res) && createWarning?.code === "qitem_body_not_saved" && typeof createWarning.message === "string") {
           console.error(`Warning: ${createWarning.message}`);
         }
-        if (opts.verify && res.status < 400) {
+        if (opts.verify && isDaemonResponseOk(res)) {
           const created = res.data;
           const qitemId = typeof created.qitemId === "string" ? created.qitemId : null;
           const delivery = qitemId
@@ -1364,7 +1367,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         const res = await client.get<unknown>(`/api/queue/whoami?${params.toString()}`);
         printResult(opts.json ?? false, res.data, res.status);
         // OF-136: the recent active items are a listing; a damaged one is served flagged.
-        if (res.status < 400) {
+        if (isDaemonResponseOk(res)) {
           const recent = (res.data as { asDestination?: { recent?: unknown } } | null)?.asDestination?.recent;
           warnDamagedRows("queue item", damagedRowsIn(recent));
         }
@@ -1403,7 +1406,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         // compatibility contract — body byte-identical to pre-0.4.3.03). Also
         // passthrough on error responses / non-object payloads, where there is
         // no string body to preview.
-        if (opts.full || res.status >= 400 || !isRecordWithStringBody(item)) {
+        if (opts.full || isDaemonResponseError(res) || !isRecordWithStringBody(item)) {
           await printQueueItemResult(client, qitemId, json, item, res.status);
           return;
         }
@@ -1440,7 +1443,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/transitions`);
         // Slice 15 P3: with output.compact on, the recent story; the notice goes to stderr so it stays
         // visible when the array is piped through jq.
-        if (!opts.full && res.status < 400 && Array.isArray(res.data) && compactOutputEnabled()) {
+        if (!opts.full && isDaemonResponseOk(res) && Array.isArray(res.data) && compactOutputEnabled()) {
           const { transitions, earlier } = compactTransitions(res.data as Record<string, unknown>[]);
           printResult(opts.json ?? false, transitions, res.status);
           if (earlier > 0) console.error(transitionsNotice(earlier, res.data.length, `rig queue transitions ${shellQuote(qitemId)} --full${opts.json ? " --json" : ""}`));

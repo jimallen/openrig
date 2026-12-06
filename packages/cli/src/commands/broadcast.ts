@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -133,15 +133,16 @@ selection, not the agent@rig@host sugar.`)
         throw err;
       });
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
         const results = (res.data["results"] as Array<{ ok: boolean }> | undefined) ?? [];
-        if (res.status >= 400 || results.some((r) => !r.ok)) process.exitCode = 1;
+        if (isDaemonResponseError(res) || results.some((r) => !r.ok)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
+      if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Broadcast failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

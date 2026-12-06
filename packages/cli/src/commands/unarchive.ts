@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -41,7 +41,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
@@ -50,7 +50,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(`Unarchive failed (HTTP ${res.status}).`);
         printRefusalHint(res.data);
         process.exitCode = 2;

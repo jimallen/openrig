@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import YAML from "yaml";
 import { DaemonClient } from "../client.js";
+import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { findSlice, resolveMissionsRoot } from "../lib/scope/scope-fs.js";
 import { ScopeCliError } from "../lib/scope/types.js";
 import { selectProofContractBody, isScaffoldPlaceholderText } from "../lib/scope/scaffold-placeholder.js";
@@ -135,7 +136,11 @@ checkboxes do not accept an item under the selected proof policy.
   };
   const response = (r: { status: number; data: unknown }): Record<string, unknown> => {
     const data = (r.data ?? {}) as Record<string, unknown>;
-    if (r.status >= 400) {
+    if (isGuidedRedirect(r)) {
+      const hint = refusalHintLine(r.data);
+      throw new Error(hint ? `${formatHumanRefusal(r.data, r.status)}\n${hint}` : formatHumanRefusal(r.data, r.status));
+    }
+    if (isDaemonResponseError(r)) {
       const errVal = typeof data.error === "string" ? data.error : r.status;
       const msgVal = typeof data.message === "string" ? data.message : "Read the named source and retry";
       throw new Error(`${errVal}: ${msgVal}`);

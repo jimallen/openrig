@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
@@ -241,10 +241,11 @@ refuses and lists them; name the rig instead.`);
         snapshot: opts.snapshot ?? false,
       }, { timeoutMs: LONG_RUNNING_TIMEOUT_MS });
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           process.exitCode = 2;
         } else {
           const r = res.data as TeardownResult;
@@ -255,7 +256,7 @@ refuses and lists them; name the rig instead.`);
       }
 
       // HTTP error
-      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
+      if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
         const errMsg = (res.data as { error: string }).error ?? "unknown error";
         console.error(`Down failed: ${errMsg} (HTTP ${res.status}). Check rig ID with ${setOff("rig ps")}.`);
         printRefusalHint(res.data);

@@ -3,7 +3,7 @@ import { Command } from "commander";
 import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
@@ -348,10 +348,11 @@ left out. --all-peers lists every one (today's compact output).`)
       if (!full) params.set("compact", "1");
 
       const res = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       const hint = res.status === 404 ? await identityRoutingHint(client) : undefined;
 
       if (opts.json) {
-        if (full || res.status >= 400) {
+        if (full || isDaemonResponseError(res)) {
           // Preserve the complete payload and original error; the routing hint is additive.
           console.log(JSON.stringify(hint ? { ...res.data, hint } : res.data, null, 2));
         } else {
@@ -362,7 +363,7 @@ left out. --all-peers lists every one (today's compact output).`)
             : undefined;
           console.log(JSON.stringify(projectCompactWhoami(res.data, bounded)));
         }
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
@@ -381,7 +382,7 @@ left out. --all-peers lists every one (today's compact output).`)
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const error = res.data["error"] as string | undefined;
         console.error(error ?? `Whoami failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

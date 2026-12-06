@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -120,7 +120,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           printRefusalHint(res.data);
         }
         if (res.status === 409) process.exitCode = 1;
-        else if (res.status >= 400) process.exitCode = 2;
+        else if (isDaemonResponseError(res)) process.exitCode = 2;
         return;
       }
 
@@ -130,6 +130,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
         autoApprove: opts.yes ?? false,
       }, { timeoutMs: LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS });
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -152,7 +153,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           console.error(`  ERROR: ${res.data["error"]}`);
         }
         logStageDetailErrors(res.data);
-        if (res.status >= 400) printRefusalHint(res.data);
+        if (isDaemonResponseError(res)) printRefusalHint(res.data);
         if (bundleRequest) {
           for (const line of bundleRoutingSummary(res.data)) console.log(line);
         }
@@ -162,7 +163,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
       const resultStatus = (res.data["status"] as string) ?? "";
       if (res.status === 409) {
         process.exitCode = 1; // blocked
-      } else if (res.status >= 400) {
+      } else if (isDaemonResponseError(res)) {
         process.exitCode = 2; // failure (same convention as --plan)
       } else if (resultStatus === "partial") {
         process.exitCode = 1; // partial is not clean success

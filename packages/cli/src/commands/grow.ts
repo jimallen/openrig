@@ -1,6 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, isDaemonResponseOk, isNonSuccessStatus, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -107,8 +107,9 @@ Examples:
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
-      if (opts.json && (rigRes.status < 200 || rigRes.status >= 300) && printJsonRefusal(rigRes.data)) return;
-      if (rigRes.status >= 400) {
+      if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(rigRes.status) && printJsonRefusal(rigRes.data)) return;
+      if (isDaemonResponseError(rigRes)) {
         if (rigRes.status === 403 && opts.json) console.log(JSON.stringify(rigRes.data));
         else {
           console.error(rigRes.status === 403 ? `Could not read rig ${rigId} (HTTP 403).` : `Rig ${rigId} was not found.`);
@@ -186,11 +187,12 @@ Examples:
           },
           { timeoutMs: 120_000 },
         );
-        if ((res.status >= 400 || (opts.json && (res.status < 200 || res.status >= 300))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if ((isDaemonResponseError(res) || (opts.json && isNonSuccessStatus(res.status))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
         nodes = res.data.nodes ?? [];
         warnings = res.data.warnings ?? [];
         retryTargets = res.data.retryTargets ?? [];
-        ok = res.status < 400
+        ok = isDaemonResponseOk(res)
           && res.data.ok
           && res.data.status === "ok"
           && nodes.length === members.length
@@ -214,7 +216,7 @@ Examples:
             { member, rigRoot: cwd, ...(cultureFile !== undefined ? { cultureFile } : {}), ...(opts.task !== undefined ? { task: opts.task } : {}) },
             { timeoutMs: 120_000 },
           );
-          if ((res.status >= 400 || (opts.json && (res.status < 200 || res.status >= 300))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
+          if ((isDaemonResponseError(res) || (opts.json && isNonSuccessStatus(res.status))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
           const responseDetail = res.data.errors?.join("; ")
             ?? res.data.message
             ?? res.data.error
@@ -226,7 +228,7 @@ Examples:
             error: responseDetail,
           };
           nodes.push(node);
-          if (res.status >= 400 || !res.data.ok || node.status !== "launched") {
+          if (isDaemonResponseError(res) || !res.data.ok || node.status !== "launched") {
             failures.push(`${member.id}: ${responseDetail}`);
           }
         }

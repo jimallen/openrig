@@ -29,6 +29,7 @@ import { assertSafeInstallRef, assertTreeHasNoSymlinks, assertDestinationNamespa
 import { addGitContext, inspectGitContext, updateGitContext } from "../lib/context-git.js";
 import { ConfigStore } from "../config-store.js";
 import { DaemonClient } from "../client.js";
+import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
@@ -224,12 +225,20 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
     const res = await client.get<ContextPackEntryWire & { error?: string; message?: string }>(
       `/api/context-packs/library/by-ref?ref=${encodeURIComponent(nameOrRef)}`,
     );
+    if (isGuidedRedirect(res)) {
+      const hint = refusalHintLine(res.data);
+      throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+    }
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Context pack '${nameOrRef}' not found in library. Run 'rig context list' to see what's available.`);
     if (res.status === 400) throw new Error(res.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
     throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library/by-ref`);
   }
   const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
+  if (isGuidedRedirect(res)) {
+    const hint = refusalHintLine(res.data);
+    throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+  }
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library`);
   const entries = res.data ?? [];
   const exactRef = entries.find((entry) => entry.relativePath === nameOrRef);
@@ -540,6 +549,7 @@ Examples:
       try {
         const client = await getClient();
         const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const entries = res.data ?? [];
         if (opts.json) {

@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { daemonResponseExitCode, isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -47,9 +48,11 @@ export function telemetryCommand(depsOverride?: StatusDeps): Command {
         const response = await deps.clientFactory(getDaemonUrl(daemon)).get<Page & {
             error?: string;
         }>(`/api/telemetry/v1/${path}?${params.toString()}`);
+        if (reportGuidedRedirect(response, Boolean(opts.json)))
+            return;
         if (opts.json)
             console.log(JSON.stringify(response.data, null, 2));
-        else if (response.status >= 400)
+        else if (isDaemonResponseError(response))
             console.error(response.data.error ?? "Telemetry read unavailable");
         else {
             const { rows, page, coverage } = response.data;
@@ -67,8 +70,9 @@ export function telemetryCommand(depsOverride?: StatusDeps): Command {
             if (page.restartCursor)
                 console.log(`Fresh-start cursor (previous history unverified): ${page.restartCursor}`);
         }
-        if (response.status >= 400)
-            process.exitCode = response.status >= 500 ? 2 : 1;
+        const exitCode = daemonResponseExitCode(response);
+        if (exitCode !== 0)
+            process.exitCode = exitCode;
     };
     const paging = (cmd: Command) => cmd.option("--cursor <token>", "Opaque cursor from this stream and filter")
         .option("--limit <n>", "Source-row cap, at most 128")

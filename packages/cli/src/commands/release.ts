@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -33,15 +33,16 @@ Notes:
       const res = await client.post<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/release`, {
         delete: opts.delete === true,
       });
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400 || res.status === 207) process.exitCode = 1;
+        if (isDaemonResponseError(res) || res.status === 207) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const launched = Array.isArray(res.data["launchedLogicalIds"])
           ? (res.data["launchedLogicalIds"] as unknown[]).filter((value): value is string => typeof value === "string")
           : [];

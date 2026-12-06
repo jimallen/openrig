@@ -4,7 +4,7 @@
 // per-rig restore (slice-02 /api/up) + reconcile (slice-03). Re-codes nothing.
 
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import {
   getDaemonStatus,
@@ -475,10 +475,11 @@ Examples:
             { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS },
           );
 
+          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
           // Guard BLOCKING 25661f72: check HTTP status before treating the response
           // as a success. The daemon returns non-2xx JSON payloads (rig_not_stopped,
           // pre_restore_validation_failed, ambiguous_name) without throwing.
-          if (res.status >= 400) {
+          if (isDaemonResponseError(res)) {
             if (res.status === 403) forbiddenRestore = true;
             const code = res.data["code"] as string | undefined;
             const errorText = typeof res.data["error"] === "string" ? res.data["error"] : "restore failed";

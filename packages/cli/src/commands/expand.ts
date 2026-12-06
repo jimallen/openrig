@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -73,15 +73,16 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
       const res = await client.post<ExpandResult>(`/api/rigs/${encodeURIComponent(rigId)}/expand`, body, { timeoutMs: EXPAND_TIMEOUT_MS });
 
       const data = res.data;
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
-        if (res.status >= 400 || (data.ok && data.status !== "ok")) process.exitCode = 1;
+        if (isDaemonResponseError(res) || (data.ok && data.status !== "ok")) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400 || !data.ok) {
+      if (isDaemonResponseError(res) || !data.ok) {
         console.error(data.error ?? `Expansion failed (HTTP ${res.status})`);
         printRefusalHint(data);
         process.exitCode = 1;

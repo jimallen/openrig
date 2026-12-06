@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { writeTextAtomically } from "../atomic-text-write.js";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -29,10 +30,11 @@ export function exportCommand(depsOverride?: ExportDeps): Command {
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.getText(`/api/rigs/${encodeURIComponent(rigId)}/spec`);
 
+      if (reportGuidedRedirect(res, false)) return;
       if (res.status === 404) {
         console.error(`Rig '${rigId}' not found`);
         process.exitCode = 1;
-      } else if (res.status >= 400) {
+      } else if (isDaemonResponseError(res)) {
         console.error(`Export failed: ${res.data}`);
         process.exitCode = 1;
       } else {

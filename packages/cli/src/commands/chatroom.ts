@@ -1,5 +1,5 @@
 import { Command, Option } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -75,8 +75,12 @@ interface RigSummary {
   nodeCount: number;
 }
 
-async function resolveRigId(client: DaemonClient, rigName: string): Promise<string> {
+async function resolveRigId(client: DaemonClient, rigName: string, json = false): Promise<string | null> {
   const res = await client.get<RigSummary[]>("/api/rigs/summary");
+  if (reportGuidedRedirect(res, json)) return null;
+  if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
+    throw new Error(`Failed to list rigs (HTTP ${res.status})`);
+  }
   const matches = res.data.filter((r) => r.name === rigName);
 
   if (matches.length === 0) {
@@ -123,14 +127,15 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, false);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       // P21: no body sender — the daemon derives it from the transport header (X-OpenRig-Session,
       // stamped by DaemonClient from the seat env). A hardcoded 'cli' differing from the header would be
@@ -139,8 +144,9 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         `/api/rigs/${encodeURIComponent(rigId)}/chat/send`,
         { body: message },
       );
+      if (reportGuidedRedirect(res, false)) return;
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
@@ -165,14 +171,15 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, Boolean(opts.json));
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       const params = new URLSearchParams();
       if (opts.topic) params.set("topic", opts.topic);
@@ -185,14 +192,15 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const res = await client.get<Array<{ kind?: string; topic?: string; sender?: string; body?: string }>>(
         `/api/rigs/${encodeURIComponent(rigId)}/chat/history${qs ? `?${qs}` : ""}`,
       );
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
@@ -223,14 +231,15 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, false);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       if (opts.terminal || opts.tmux) {
         // `hc run` starts a core when none runs, in THIS caller's env, and a core born there hands that env (an operator
@@ -327,22 +336,24 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, false);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       // P21: no body sender — the daemon derives it from the transport header (see chat/send).
       const res = await client.post<Record<string, unknown>>(
         `/api/rigs/${encodeURIComponent(rigId)}/chat/topic`,
         { topic: topicName, body: opts.body },
       );
+      if (reportGuidedRedirect(res, false)) return;
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
@@ -374,14 +385,15 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, Boolean(opts.json));
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       const timeoutMs = timeoutSeconds * 1000;
       const pollIntervalMs = 3000;
@@ -433,7 +445,8 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         }
         if (controller.signal.aborted || Date.now() - start >= timeoutMs) break;
 
-        if (res && res.status >= 400) {
+        if (res && reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (res && isDaemonResponseError(res)) {
           console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
           process.exitCode = 1;
           return;
@@ -471,18 +484,20 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const client = await getClient();
       if (!client) return;
 
-      let rigId: string;
+      let rigId: string | null;
       try {
-        rigId = await resolveRigId(client, rig);
+        rigId = await resolveRigId(client, rig, false);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
         return;
       }
+      if (!rigId) return;
 
       const res = await client.post<{ ok: boolean; deleted: number }>(`/api/rigs/${encodeURIComponent(rigId)}/chat/clear`, {});
+      if (reportGuidedRedirect(res, false)) return;
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(`Clear failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;

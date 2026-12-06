@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { formatHumanRefusal, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
@@ -54,6 +55,10 @@ export async function daemonHumanReadiness(entityId: string): Promise<HumanReadi
     const response = await new DaemonClient().get<{ ok?: boolean; readiness?: HumanReadinessView; error?: unknown; message?: unknown }>(
       `/api/gateway/human/${encodeURIComponent(entityId)}/readiness`,
     );
+    if (isGuidedRedirect(response)) {
+      const hint = refusalHintLine(response.data);
+      throw new Error(hint ? `${formatHumanRefusal(response.data, response.status)}\n${hint}` : formatHumanRefusal(response.data, response.status));
+    }
     if (response.status !== 200) {
       const detail = [response.data?.error, response.data?.message].filter((value) => typeof value === "string").join(": ");
       throw new Error(`HTTP ${response.status}: ${detail || "readiness request refused"}`);
@@ -98,6 +103,10 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
       const res = await client.get<Array<{ qitemId?: string; state?: string; summary?: string | null }>>(
         `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${limit}&compact=1`,
       );
+      if (isGuidedRedirect(res)) {
+        const hint = refusalHintLine(res.data);
+        throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+      }
       if (res.status !== 200) {
         throw new Error(`HTTP ${res.status}: queue enumeration refused`);
       }

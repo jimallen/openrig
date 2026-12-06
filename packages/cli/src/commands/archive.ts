@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -44,11 +44,12 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
         { force: opts.force ?? false },
       );
 
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        if (res.status >= 400) process.exitCode = res.status === 409 ? 2 : 1;
+        if (isDaemonResponseError(res)) process.exitCode = res.status === 409 ? 2 : 1;
         return;
       }
 
@@ -68,7 +69,7 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 2;
         return;
       }
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(`Archive failed (HTTP ${res.status}).`);
         printRefusalHint(res.data);
         process.exitCode = 2;

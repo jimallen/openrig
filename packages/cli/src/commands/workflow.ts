@@ -3,6 +3,7 @@ import { resolve, isAbsolute } from "node:path";
 import { statSync } from "node:fs";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -44,9 +45,10 @@ async function withClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
+  if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json) {
     console.log(JSON.stringify(body));
-  } else if (status >= 400) {
+  } else if (isDaemonResponseError({ status, data: body })) {
     // WF3 FR-5: named daemon rejections render the house what/why/fix
     // 3-part in human mode; unrecognized bodies keep the raw-JSON
     // fallback. --json (above) stays the RAW body byte-identically;
@@ -61,7 +63,8 @@ function printResult(json: boolean, body: unknown, status: number): void {
   } else {
     console.log(JSON.stringify(body, null, 2));
   }
-  if (status >= 400) process.exitCode = status >= 500 ? 2 : 1;
+  const exitCode = daemonResponseExitCode({ status, data: body });
+  if (exitCode !== 0) process.exitCode = exitCode;
 }
 
 // release-0.3.2 slice 01 GA polish — every mutating workflow command
@@ -97,7 +100,7 @@ function emit3PartError(json: boolean, fact: string, consequence: string, action
 }
 
 export function printOutcomeSummary(json: boolean, status: number, summary: OutcomeSummary | null): void {
-  if (json || !summary || status >= 400) return;
+  if (json || !summary || isDaemonResponseError({ status, data: null })) return;
   console.log("");
   console.log(`  what:  ${summary.what}`);
   console.log(`  state: ${summary.state}`);
@@ -197,7 +200,7 @@ Examples:
           expectedVersion: Number(opts.expectedVersion), expectedDigest: opts.expectedDigest,
           operationKey: opts.operationKey, actorSession: opts.actorSession, reason: opts.reason,
         }, { timeoutMs: transportWakingWriteBudgetMs() }) : await client.get<unknown>(route);
-        if (opts.json || opts.apply || res.status >= 400) printResult(opts.json ?? false, res.data, res.status);
+        if (opts.json || opts.apply || isDaemonResponseError(res)) printResult(opts.json ?? false, res.data, res.status);
         else for (const line of renderGraphRevision(res.data as Parameters<typeof renderGraphRevision>[0])) console.log(line);
         if (opts.apply) printOutcomeSummary(opts.json ?? false, res.status, {
           what: "Revision effect recorded or recovered under " + opts.operationKey,
@@ -396,7 +399,7 @@ Examples:
         let attention: { scope: string; revision: string } | undefined;
         if (opts.waitForProof) {
           const proof = await client.get<{ attention?: { scope: string; revision: string } }>(`/api/proof?scope=${encodeURIComponent(opts.waitForProof)}`);
-          if (proof.status >= 400) { printResult(Boolean(opts.json), proof.data, proof.status); return; }
+          if (isDaemonResponseError(proof)) { printResult(Boolean(opts.json), proof.data, proof.status); return; }
           attention = proof.data?.attention;
           if (!attention) {
             emit3PartError(Boolean(opts.json), "The selected proof scope has no slice attention revision.", "No workflow state changed.", "Select a slice shown by rig proof show.");
@@ -467,10 +470,10 @@ Examples:
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/workflow/list${qs ? `?${qs}` : ""}`);
         // WF3 FR-2: human mode renders the table; --json byte-identical (BR-2).
-        if (opts.json || res.status >= 400) {
+        if (opts.json || isDaemonResponseError(res)) {
           printResult(opts.json ?? false, res.data, res.status);
           // OF-136: stdout stays the JSON; the damaged instances are named on stderr.
-          if (res.status < 400) warnDamagedRows("workflow instance", damagedRowsIn(res.data, "instances"));
+          if (isDaemonResponseOk(res)) warnDamagedRows("workflow instance", damagedRowsIn(res.data, "instances"));
           return;
         }
         const body = res.data as { instances?: unknown[] } | unknown[];
@@ -505,10 +508,10 @@ Examples:
         }> }>("/api/workflow/specs");
         if (opts.json) {
           printResult(true, res.data, res.status);
-          if (res.status < 400) warnDamagedRows("workflow spec", damagedRowsIn(res.data, "specs"));
+          if (isDaemonResponseOk(res)) warnDamagedRows("workflow spec", damagedRowsIn(res.data, "specs"));
           return;
         }
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           printResult(false, res.data, res.status);
           return;
         }
@@ -543,7 +546,7 @@ Examples:
         if (opts.component) query.set("component", opts.component);
         if (opts.full) query.set("full", "true");
         const res = await client.get<{lines: string[]}>("/api/workflow/" + encodeURIComponent(instanceId) + "/guidance?" + query.toString());
-        if (opts.json || res.status >= 400) printResult(opts.json ?? false, res.data, res.status);
+        if (opts.json || isDaemonResponseError(res)) printResult(opts.json ?? false, res.data, res.status);
         else for (const line of res.data.lines) console.log(line);
       });
     });
@@ -568,7 +571,7 @@ exception routes only. Existing obligations keep their owners and evidence.
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/workflow/${encodeURIComponent(instanceId)}`);
         // WF3 FR-2: human summary headed by the status line; --json byte-identical (BR-2).
-        if (opts.json || res.status >= 400) {
+        if (opts.json || isDaemonResponseError(res)) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }
@@ -593,7 +596,7 @@ Examples:
         );
         // WF3 FR-2: human mode renders the per-step tree (mini-req 2's
         // one-screen bar); --json byte-identical (BR-2).
-        if (opts.json || res.status >= 400 || !res.data?.instance) {
+        if (opts.json || isDaemonResponseError(res) || !res.data?.instance) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }
@@ -736,7 +739,7 @@ Examples:
         // summary polish note from WF-1 rev1-r2).
         const instanceId =
           asString(res.data?.instance?.instanceId) ?? asString(res.data?.instanceId);
-        if (res.status >= 400 || !instanceId) {
+        if (isDaemonResponseError(res) || !instanceId) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }
@@ -921,7 +924,7 @@ Examples:
       const deps = getDeps();
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>("/api/workflow/list");
-        if (res.status >= 400) {
+        if (isDaemonResponseError(res)) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }

@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -44,9 +44,10 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
         if (err instanceof DaemonConnectionError) err.recheck = REMOVE_NODE_RECHECK;
         throw err;
       }
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
-        if (res.status >= 400) process.exitCode = 1;
+        if (isDaemonResponseError(res)) process.exitCode = 1;
         return;
       }
 
@@ -57,7 +58,7 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
         console.log(`Rerouted ${reroutedQitemIds.join(", ")} to ${res.data["fallbackDestination"]}`);
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Remove failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;

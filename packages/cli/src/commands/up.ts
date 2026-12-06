@@ -9,7 +9,7 @@ import { resolveEffectiveHost } from "../host-selection.js";
 import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
@@ -167,7 +167,8 @@ release rather than from the repository.
       if (isGitHubBundleLink(source)) {
         try {
           const imported = await importGitHubBundle(source, deps, opts);
-          if (imported.res.status >= 400) {
+          if (reportGuidedRedirect(imported.res, Boolean(opts.json))) return;
+          if (isDaemonResponseError(imported.res)) {
             if (opts.json) console.log(JSON.stringify(imported.res.data)); else {
               console.error(imported.res.data.error ?? "Create failed");
               printRefusalHint(imported.res.data);
@@ -187,23 +188,24 @@ release rather than from the repository.
           } catch {
             throw new Error(`Bundle install outcome is unknown. Archive retained at ${imported.bundlePath}; check rig ps and rig bundle history before retrying.`);
           }
+          if (reportGuidedRedirect(installed, Boolean(opts.json))) return;
           const { source: builtSource, configurationId, packageDigest, archiveHash, assembler } = imported.res.data;
           const data = { ...installed.data, source: builtSource, configurationId, packageDigest, archiveHash, assembler, ...(behaviour ? { behaviour } : {}) };
           if (opts.json) console.log(JSON.stringify(data));
           else {
             for (const line of bundleIdentityLines(data)) console.log(line);
-            const installedStatus = typeof installed.data.status === "string" ? installed.data.status : (installed.status >= 400 ? "not attempted" : "unknown");
+            const installedStatus = typeof installed.data.status === "string" ? installed.data.status : (isDaemonResponseError(installed) ? "not attempted" : "unknown");
             console.log(`Status: ${installedStatus}`);
             for (const line of startupAttentionSummary(installed.data)) console.log(line);
             if (typeof installed.data.rigId === "string" && installed.data.rigId) console.log(`Rig: ${installed.data.rigId}`);
             for (const line of bundleRoutingSummary(installed.data)) console.log(line);
             for (const warning of (installed.data.warnings as string[] | undefined) ?? []) console.warn(warning);
-            if (installed.status >= 400) {
+            if (isDaemonResponseError(installed)) {
               console.error(bundleInstallError(installed.data, false));
               printRefusalHint(installed.data);
             }
           }
-          if (installed.status >= 400 || ["failed", "partial", "partially_restored", "not_attempted"].includes(String(installed.data.status ?? installed.data.rigResult))) process.exitCode = installed.status === 409 ? 1 : 2;
+          if (isDaemonResponseError(installed) || ["failed", "partial", "partially_restored", "not_attempted"].includes(String(installed.data.status ?? installed.data.rigResult))) process.exitCode = installed.status === 409 ? 1 : 2;
         } catch (err) { printBundleLinkError(err, opts.json); }
         return;
       }
@@ -495,7 +497,7 @@ release rather than from the repository.
           // it doesn't, fall through to the daemon's own preflight error
           // rather than adding a multi-second stall to every rig up.
           const infoRes = await client.get<{ installRoot?: string }>("/api/info", { timeoutMs: 2000 });
-          if (infoRes.status >= 400 && refusalHintLine(infoRes.data)) {
+          if (isDaemonResponseError(infoRes) && refusalHintLine(infoRes.data)) {
             infoRefusal = infoRes.data;
             printRefusalHint(infoRes.data);
           }
@@ -670,9 +672,10 @@ release rather than from the repository.
         };
       }
 
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(infoRefusal ? { ...res.data, infoRefusal } : res.data));
-        if (res.status >= 400) process.exitCode = res.status === 409 ? 1 : 2;
+        if (isDaemonResponseError(res)) process.exitCode = res.status === 409 ? 1 : 2;
         const rigResult = res.data["rigResult"] as string | undefined;
         if (rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted") process.exitCode = 1;
         return;
@@ -697,7 +700,7 @@ release rather than from the repository.
         return;
       }
 
-      if (res.status >= 400) {
+      if (isDaemonResponseError(res)) {
         const code = res.data["code"] as string | undefined;
         const error = res.data["error"] as Partial<ThreePartRejection> | null | undefined;
         if (error && typeof error === "object" && typeof error.fact === "string"

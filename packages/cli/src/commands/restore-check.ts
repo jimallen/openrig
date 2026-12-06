@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { getOpenRigHome, isFixtureScopedHome, readOpenRigEnv } from "../openrig-compat.js";
 import { ConfigStore } from "../config-store.js";
@@ -328,8 +329,9 @@ Examples:
         const path = `/api/restore-check${query ? `?${query}` : ""}`;
 
         const response = await client.get<RestoreCheckResult>(path);
+        if (reportGuidedRedirect(response, Boolean(opts.json))) return;
 
-        if (response.status >= 500) {
+        if (isDaemonServerError(response)) {
           const result = localRestoreResult({
             verdict: "unknown",
             checks: [{

@@ -1,6 +1,7 @@
 import nodePath from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
+import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -32,10 +33,12 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
         ...(/\.rigbundle$/i.test(sourceRef) ? { sourceKind: "rig_bundle" } : {}),
       }));
 
-      if (res.status >= 400) {
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+
+      if (isDaemonResponseError(res)) {
         if (opts.json) console.log(JSON.stringify(res.data));
         else console.error(res.data["errors"] ?? res.data["error"] ?? "Failed to check requirements");
-        process.exitCode = res.status >= 500 ? 2 : 1;
+        process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
 
