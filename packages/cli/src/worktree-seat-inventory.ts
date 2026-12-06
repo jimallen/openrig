@@ -28,8 +28,8 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
           return { ok: false, error: "recorded daemon address is not local" };
         }
         const response = await deps.request(url.origin);
-        if (response.status !== 200 || typeof response.data !== "object" || response.data === null || Array.isArray(response.data)) {
-          const hint = refusalHintLine(response.data);
+        const hint = refusalHintLine(response.data);
+        if (hint !== null || response.status !== 200 || typeof response.data !== "object" || response.data === null || Array.isArray(response.data)) {
           const error = `seat inventory unavailable (HTTP ${response.status})`;
           return { ok: false, error: hint === null ? error : `${error}\n${hint}` };
         }

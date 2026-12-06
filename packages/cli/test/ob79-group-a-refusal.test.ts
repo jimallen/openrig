@@ -62,23 +62,23 @@ it("keeps inherited rig variables out of the private child", async () => {
   } finally { await daemon.close(); vi.unstubAllEnvs(); }
 });
 
-const preservedRows: Array<{ name: string; target: string; responses: Record<string, Answer>; fact: string }> = [
-  { name: "summary", target: summary, responses: {}, fact: "the rig list could not be read (HTTP 200)" },
-  { name: "nodes", target: "GET /api/rigs/ob79/nodes", responses: { [summary]: rigList }, fact: "the seats of rig ob79 (ob79) could not be read (HTTP 200)" },
+const guided2xxFolderRows: Array<{ name: string; target: string; responses: Record<string, Answer> }> = [
+  { name: "summary", target: summary, responses: {} },
+  { name: "nodes", target: "GET /api/rigs/ob79/nodes", responses: { [summary]: rigList } },
 ];
-it("keeps a local guided 201 broadcast response unchanged for ob79.4", async () => {
+it("refuses a local guided 201 broadcast response per ob79.4", async () => {
   const target = "POST /api/transport/broadcast";
   const daemon = await guidedRefusalDaemon({ responses: { [target]: { status: 201, body: GUIDED_REFUSAL } } });
   try {
     const result = await daemon.run(["broadcast", "ob79 text", "--rig", "ob79"]);
     expect(daemon.requests.at(-1)).toBe(target);
-    expect(result.exit).toBe(0);
-    expect(result.stdout).toBe(JSON.stringify(GUIDED_REFUSAL) + "\n");
-    expect(result.stderr).toBe("Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n");
+    expect(result.exit).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
   } finally { await daemon.close(); }
 }, 20_000);
 
-it("keeps a guided 201 context lookup byte-identical to base", async () => {
+it("refuses a guided 201 context lookup per ob79.4", async () => {
   const target = "GET /api/context-packs/library/by-ref/pieces?ref=packs%2Fob79";
   const body = { ok: true, text: "context body", error: "qa_refusal", what_to_do: "QA connect first." };
   const daemon = await guidedRefusalDaemon({ responses: { [target]: { status: 201, body } } });
@@ -86,21 +86,18 @@ it("keeps a guided 201 context lookup byte-identical to base", async () => {
     const result = await daemon.run(["broadcast", "hello", "--context", "packs/ob79"]);
     expect(daemon.requests.at(-1)).toBe(target);
     expect(result.exit).toBe(1);
-    expect(result.stdout).toBe(JSON.stringify(body) + "\n");
-    expect(result.stderr).toBe("Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.\n");
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, error: "qa_refusal", what_to_do: "QA connect first." });
+    expect(result.stderr).toContain("what to do: QA connect first.");
   } finally { await daemon.close(); }
 }, 20_000);
 
-it.each(preservedRows)("down folder $name leaves the existing guided-200 output byte-identical", async ({ target, responses, fact }) => {
+it.each(guided2xxFolderRows)("down folder $name refuses a guided 200 per ob79.4", async ({ target, responses }) => {
   const daemon = await guidedRefusalDaemon({ responses: { ...responses, [target]: { status: 200, body: GUIDED_REFUSAL } } });
   try {
     const result = await daemon.run(["down"]);
     expect(daemon.requests.at(-1)).toBe(target);
-    expect(result.exit).toBe(2);
-    expect(result.stdout).toBe(JSON.stringify({
-      error: { fact: `Could not tell which rig this folder belongs to: ${fact}.`, consequence: "Nothing was torn down.", action: "Name the rig: 'rig down <rig>' (list rigs with 'rig ps')" },
-      daemon_refusal: GUIDED_REFUSAL,
-    }) + "\n");
-    expect(result.stderr).not.toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    expect(result.exit).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
   } finally { await daemon.close(); }
 }, 20_000);

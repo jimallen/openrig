@@ -25,19 +25,21 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
     const logs: string[] = [];
+    const stdout: string[] = [];
+    const stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
+    resolve({ logs, stdout, stderr, exitCode });
   });
 }
 
@@ -197,8 +199,9 @@ describe("Up CLI", () => {
     const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${port}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
-      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
-      expect(JSON.parse(logs.join("\n"))).toMatchObject(remote ? { data: { what_to_do: "Connect to the trusted tailnet first" } } : { what_to_do: "Connect to the trusted tailnet first" });
+      const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      expect(JSON.parse(stdout.join("\n"))).toMatchObject(remote ? { ok: false, what_to_do: "Connect to the trusted tailnet first", data: { what_to_do: "Connect to the trusted tailnet first" } } : { what_to_do: "Connect to the trusted tailnet first" });
+      if (remote) expect(stderr.join("\n")).toContain("what to do: Connect to the trusted tailnet first");
       expect(exitCode).toBe(remote ? 1 : 2);
     } finally { refuseUp = false; }
   });

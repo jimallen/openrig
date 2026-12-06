@@ -91,7 +91,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(Number(process.exitCode)).toBeGreaterThan(0);
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = (status < 200 || status >= 300) && (label === "add" || label === "down" || label === "edge add" || label === "edge list");
+          const updated = label === "down" || ((status < 200 || status >= 300) && (label === "add" || label === "edge add" || label === "edge list"));
           expect(JSON.parse(stdout.join("\n"))).toEqual(updated ? { ...body, ok: false } : body);
           expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
         }

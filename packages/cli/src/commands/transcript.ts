@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -149,6 +149,7 @@ async function runCrossHostTranscript(
 
   const result = await runRemoteHttpOp(hostId, "GET", apiPath, undefined, deps, {});
 
+  if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },

@@ -16,9 +16,9 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
     throw new Error("Shared attachment uses the local hc core. Run rig tui --shared on the selected daemon's machine; standalone rig tui can use this remote connection.");
   }
   const rigs = await client.get<Array<{ rigId: string; rigName?: string; name?: string }>>("/api/ps");
-  if (rigs.status >= 400) {
-    const hint = refusalHintLine(rigs.data);
-    throw new Error(`Cannot read rigs (HTTP ${rigs.status}); run rig status.${hint ? `\n${hint}` : ""}`);
+  const rigsHint = refusalHintLine(rigs.data);
+  if (rigs.status >= 400 || rigsHint !== null) {
+    throw new Error(`Cannot read rigs (HTTP ${rigs.status}); run rig status.${rigsHint ? `\n${rigsHint}` : ""}`);
   }
   const kernels = rigs.data.filter((r) => (r.rigName ?? r.name) === "kernel");
   if (kernels.length > 1) throw new Error("Multiple kernels are registered. Inspect rig ps and reconcile the intended binding before shared attachment.");
@@ -28,9 +28,9 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
     logicalId: string; runtime: string | null;
     canonicalSessionName: string | null; tmuxAttachCommand: string | null;
   }>>(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
-  if (nodes.status >= 400) {
-    const hint = refusalHintLine(nodes.data);
-    throw new Error(`Cannot read kernel terminals (HTTP ${nodes.status}); run rig status.${hint ? `\n${hint}` : ""}`);
+  const nodesHint = refusalHintLine(nodes.data);
+  if (nodes.status >= 400 || nodesHint !== null) {
+    throw new Error(`Cannot read kernel terminals (HTTP ${nodes.status}); run rig status.${nodesHint ? `\n${nodesHint}` : ""}`);
   }
   const terminal = nodes.data.find((n) => n.logicalId === "operator.human" && n.runtime === "terminal");
   if (!terminal?.canonicalSessionName || !terminal.tmuxAttachCommand) {

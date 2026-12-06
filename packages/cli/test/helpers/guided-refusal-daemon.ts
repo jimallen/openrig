@@ -26,7 +26,7 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   const url = `http://127.0.0.1:${address.port}`;
 
-  async function run(args: string[], entry?: string) {
+  async function run(args: string[], entry?: string, opts?: { json?: boolean }) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
       !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
     Object.assign(env, { HOME: home, OPENRIG_HOME: home, OPENRIG_URL: url,
@@ -34,7 +34,8 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
       XDG_CACHE_HOME: join(home, "cache"), XDG_STATE_HOME: join(home, "state"),
       AWS_CONFIG_FILE: "/dev/null", AWS_SHARED_CREDENTIALS_FILE: "/dev/null" });
     const cli = entry ?? fileURLToPath(new URL("../../dist/bin-wrapper.js", import.meta.url));
-    const child = spawn(process.execPath, [cli, ...args, "--json"], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
+    const argv = opts?.json === false ? [cli, ...args] : [cli, ...args, "--json"];
+    const child = spawn(process.execPath, argv, { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.setEncoding("utf8").on("data", (part: string) => { stdout += part; });
     child.stderr.setEncoding("utf8").on("data", (part: string) => { stderr += part; });

@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -156,7 +156,7 @@ refuses and lists them; name the rig instead.`);
       if (rigArg === undefined) {
         const inferred = await inferRigFromFolder(client, currentFolder());
         if (inferred.kind === "unavailable") {
-          if (opts.json && (inferred.status === undefined || inferred.status < 200 || inferred.status >= 300) && printJsonRefusal(inferred.refusalBody)) return;
+          if (opts.json && printJsonRefusal(inferred.refusalBody)) return;
           refuse(`Could not tell which rig this folder belongs to: ${inferred.error}.`, "Nothing was torn down.", `Name the rig: ${setOff("rig down <rig>")} (list rigs with ${setOff("rig ps")})`, undefined, inferred.refusalBody);
           return;
         }
@@ -182,7 +182,7 @@ refuses and lists them; name the rig instead.`);
       // destructive op, ambiguity must stop, never guess (AC-3 load-bearing).
       const resolution = await resolveRigHandle(client, rigHandle);
       if (resolution.kind === "refused") {
-        if (opts.json && (resolution.status < 200 || resolution.status >= 300) && printJsonRefusal(resolution.body)) return;
+        if (opts.json && printJsonRefusal(resolution.body)) return;
         reportRigHandleRefusal(resolution, opts.json);
         process.exitCode = 1;
         return;
@@ -237,7 +237,7 @@ refuses and lists them; name the rig instead.`);
         snapshot: opts.snapshot ?? false,
       }, { timeoutMs: LONG_RUNNING_TIMEOUT_MS });
 
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
         if (res.status >= 400) {
@@ -251,7 +251,7 @@ refuses and lists them; name the rig instead.`);
       }
 
       // HTTP error
-      if (res.status >= 400) {
+      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
         const errMsg = (res.data as { error: string }).error ?? "unknown error";
         console.error(`Down failed: ${errMsg} (HTTP ${res.status}). Check rig ID with ${setOff("rig ps")}.`);
         printRefusalHint(res.data);

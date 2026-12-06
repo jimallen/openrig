@@ -8,7 +8,7 @@
 
 import type { DaemonClient } from "./client.js";
 import { setOff, shellPath, shellWord } from "@openrig/daemon/command-text";
-import { printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
 
 interface RefPiecesWire {
   ref: string;
@@ -39,8 +39,10 @@ export class ContextRefusal extends Error {
 /** Report a context lookup failure before any delivery is attempted. */
 export function reportContextResolutionError(error: unknown, json: boolean): void {
   if (error instanceof ContextRefusal) {
-    if (json) console.log(JSON.stringify(error.body));
-    else {
+    if (json) {
+      if (printJsonRefusal(error.body)) return;
+      console.log(JSON.stringify(error.body));
+    } else {
       console.error(error.message);
       printRefusalHint(error.body);
     }
@@ -51,7 +53,7 @@ export async function resolveContextRef(client: DaemonClient, ref: string): Prom
   const res = await client.get<RefPiecesWire>(
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
-  if (res.status !== 200 && refusalHintLine(res.data) !== null) {
+  if (refusalHintLine(res.data) !== null) {
     throw new ContextRefusal(`Daemon returned HTTP ${res.status} resolving context ref '${ref}'.`, res.data, res.status);
   }
   if (res.status === 404) {

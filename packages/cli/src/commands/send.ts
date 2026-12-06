@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../client.js";
-import { printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -1260,6 +1260,7 @@ async function runHttpHostSend(
   const effectUnconfirmed = effect !== undefined && !effect.checked && !effect.whatToDo;
   const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
+  if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },

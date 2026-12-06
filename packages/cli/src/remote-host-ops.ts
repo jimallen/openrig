@@ -20,6 +20,7 @@ export interface RemoteHostDeps {
 export interface RemoteOpResult {
   ok: boolean;
   failedStep: FailedStep;
+  status?: number;
   data?: unknown;
   error?: string;
   /** The request may have reached the remote and been acted on, but no usable answer came back: a timeout, a
@@ -81,9 +82,12 @@ export async function runRemoteHttpOp(
       // Carry the origin response body on failures too (additive): the
       // remote route's own error text is the honest detail a caller
       // surfaces beside the step class.
-      return { ok: false, failedStep, error: `HTTP ${res.status}`, data: res.data };
+      return { ok: false, failedStep, status: res.status, error: `HTTP ${res.status}`, data: res.data };
     }
-    return { ok: true, failedStep: "none", data: res.data };
+    if (refusalHintLine(res.data) !== null) {
+      return { ok: false, failedStep: "remote-command-failed", status: res.status, error: `HTTP ${res.status}`, data: res.data };
+    }
+    return { ok: true, failedStep: "none", status: res.status, data: res.data };
   } catch (err) {
     return {
       ok: false,
@@ -101,6 +105,13 @@ export async function resolveRemoteRigId(
 ): Promise<{ ok: true; rigId: string } | { ok: false; error: string; refusalBody?: unknown }> {
   const psResult = await runRemoteHttpOp(hostId, "GET", "/api/ps?includeArchived=true", undefined, deps, {});
   if (!psResult.ok) return { ok: false, error: `cannot resolve rig on host ${hostId}: ${psResult.error}`, ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}) };
+  if (!Array.isArray(psResult.data)) {
+    return {
+      ok: false,
+      error: `cannot resolve rig on host ${hostId}: unexpected rig list response${psResult.status !== undefined ? ` (HTTP ${psResult.status})` : ""}`,
+      ...(refusalHintLine(psResult.data) !== null ? { refusalBody: psResult.data } : {}),
+    };
+  }
 
   const rigs = psResult.data as Array<{ rigId: string; name: string; archivedAt?: string | null }>;
 

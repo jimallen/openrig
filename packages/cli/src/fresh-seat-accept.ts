@@ -49,14 +49,15 @@ export async function launchAcceptedFreshSeats(
         { timeoutMs },
       );
       const data = (res.data ?? {}) as Record<string, unknown>;
-      const ok = res.status >= 200 && res.status < 300 && data["ok"] !== false;
+      const guided = refusalHintLine(data) !== null;
+      const ok = !guided && res.status >= 200 && res.status < 300 && data["ok"] !== false;
       const code = typeof data["code"] === "string" ? `${data["code"]}: ` : "";
       const text = typeof data["message"] === "string" ? data["message"] : typeof data["error"] === "string" ? data["error"] : "fresh launch refused";
       const warnings = Array.isArray(data["warnings"]) ? (data["warnings"] as unknown[]).filter((w): w is string => typeof w === "string") : [];
       const guidance = !ok && typeof data["guidance"] === "string" ? data["guidance"] : null;
       const paneTail = !ok && typeof data["paneTail"] === "string" && data["paneTail"] ? data["paneTail"] : null;
       outcomes.push({ logicalId, ok, httpStatus: res.status, message: ok ? null : `${code}${text}`, warnings, guidance, paneTail,
-        ...(!ok && refusalHintLine(data) !== null ? { refusalBody: data } : {}) });
+        ...(!ok && guided ? { refusalBody: data } : {}) });
     } catch (err) {
       // Each seat is independent: whatever happened to this one, the next is still tried and every result is returned.
       if (err instanceof DaemonResponseError) {

@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -204,7 +204,7 @@ Supported notes:
       if (session) body.session = session;
 
       const res = await client.post<Record<string, unknown>>("/api/transport/capture", body);
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (res.status < 400) res.data = withExactLines(res.data, opts.exactLines);
 
       if (opts.json) {
@@ -213,7 +213,7 @@ Supported notes:
         return;
       }
 
-      if (res.status >= 400) {
+      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
         const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
         console.error(error ?? `Capture failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

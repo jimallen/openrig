@@ -1,14 +1,14 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget } from "../host-registry.js";
 import { emitCrossHostError, emitRemoteHttpFailure } from "../cross-host-cli-helpers.js";
 import { runRemoteHttpOp } from "../remote-host-ops.js";
-import { ContextRefusal, reportContextResolutionError, resolveContextRef, walkSizedWarning } from "../context-resolve.js";
+import { reportContextResolutionError, resolveContextRef, walkSizedWarning } from "../context-resolve.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import { transportFanoutBudgetMs } from "@openrig/daemon/transport-budget";
 import { captureRechecks, refuseEmptyMessage, transportBroadcastOptions } from "./send.js";
@@ -105,7 +105,6 @@ selection, not the agent@rig@host sugar.`)
         try {
           resolved = await resolveContextRef(client, opts.context);
         } catch (err) {
-          if (opts.json && err instanceof ContextRefusal && (err.status < 200 || err.status >= 300) && printJsonRefusal(err.body)) return;
           reportContextResolutionError(err, Boolean(opts.json));
           process.exitCode = 1;
           return;
@@ -134,7 +133,7 @@ selection, not the agent@rig@host sugar.`)
         throw err;
       });
 
-      if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
         const results = ((res.data as Record<string, unknown>)["results"] as Array<{ ok: boolean }> | undefined) ?? [];
@@ -142,7 +141,7 @@ selection, not the agent@rig@host sugar.`)
         return;
       }
 
-      if (res.status >= 400) {
+      if (res.status >= 400 || refusalHintLine(res.data) !== null) {
         const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
         console.error(error ?? `Broadcast failed (HTTP ${res.status})`);
         printRefusalHint(res.data);

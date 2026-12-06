@@ -171,17 +171,17 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           let readError: string | undefined;
           let refusalBody: unknown;
           const refusal = await planSupportRefusal(async (path) => {
-            if (opts.json && refusalBody !== undefined) return undefined;
+            if (refusalBody !== undefined) return undefined;
             const read = await runRemoteHttpOp(host, "GET", path, undefined, deps, {});
             if (!read.ok) readError = read.error;
             if (!read.ok && refusalHintLine(read.data) !== null) refusalBody = read.data;
             return read.ok ? read.data : undefined;
           });
           if (opts.json && refusalBody !== undefined && printJsonRefusal(refusalBody)) return;
-          if (refusal) {
+          if (refusal || refusalBody !== undefined) {
             if (opts.json && refusalBody !== undefined) console.log(JSON.stringify(refusalBody));
             else {
-              console.error(`Host ${host}: ${refusal}${readError ? ` (version read: ${readError})` : ""}`);
+              console.error(`Host ${host}: ${refusal ?? `refused plan check (${readError ?? "guided refusal"})`}${refusal && readError ? ` (version read: ${readError})` : ""}`);
               printRefusalHint(refusalBody);
             }
             process.exitCode = 1;
