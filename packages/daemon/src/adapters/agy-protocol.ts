@@ -301,6 +301,10 @@ export type AgyMcpDisableResult =
   | { ok: true; content: string | null }
   | { ok: false; error: string };
 
+function stripUtf8Bom(raw: string): string {
+  return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+}
+
 /** Build a lean-seat `.agents/mcp_config.json` that disables ambient personal MCP servers from
  *  `~/.gemini/config/mcp_config.json` not explicitly allowed for this seat.
  *  FAILS CLOSED when an ambient `mcp_config.json` is non-empty and unparseable or malformed so
@@ -310,12 +314,13 @@ export function buildAgyDisabledMcpConfig(
   keepServerNames: ReadonlySet<string> = new Set(),
   filePath = "~/.gemini/config/mcp_config.json",
 ): AgyMcpDisableResult {
-  if (ambientMcpJson === null || ambientMcpJson.trim().length === 0) {
+  const cleaned = ambientMcpJson === null ? "" : stripUtf8Bom(ambientMcpJson);
+  if (cleaned.trim().length === 0) {
     return { ok: true, content: null };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(ambientMcpJson);
+    parsed = JSON.parse(cleaned);
   } catch (err) {
     return { ok: false, error: `${filePath} is invalid JSON (${err instanceof Error ? err.message : String(err)})` };
   }
@@ -347,12 +352,12 @@ export type AgyAmbientFenceCheck =
 
 export type AgyAmbientHooksCheck = AgyAmbientFenceCheck;
 
-function hasNonEmptyValue(value: unknown, depth = 0, ignoreSchemaKey = false): boolean {
+function hasNonEmptyValue(value: unknown, depth = 0, ignoreStringSchemaKey = false): boolean {
   if (depth > 8) return true;
   if (Array.isArray(value)) return value.length > 0;
   if (value && typeof value === "object") {
     return Object.entries(value as Record<string, unknown>).some(([key, entry]) => {
-      if (ignoreSchemaKey && depth === 0 && key === "$schema") return false;
+      if (ignoreStringSchemaKey && depth === 0 && key === "$schema" && typeof entry === "string") return false;
       return hasNonEmptyValue(entry, depth + 1, false);
     });
   }
@@ -360,17 +365,19 @@ function hasNonEmptyValue(value: unknown, depth = 0, ignoreSchemaKey = false): b
 }
 
 /** Fail closed when an operator's ambient `~/.gemini/config/hooks.json` is malformed or declares
- *  personal hooks, since agy 1.5.25 has no per-workspace exclude manifest for global hooks. */
+ *  personal hooks, since agy 1.5.25 has no per-workspace exclude manifest for global hooks.
+ *  Strips a leading UTF-8 BOM before parsing and ignores top-level `"$schema"` only when string-valued. */
 export function checkAmbientAgyHooksConfig(
   ambientHooksJson: string | null,
   filePath = "~/.gemini/config/hooks.json",
 ): AgyAmbientHooksCheck {
-  if (ambientHooksJson === null || ambientHooksJson.trim().length === 0) {
+  const cleaned = ambientHooksJson === null ? "" : stripUtf8Bom(ambientHooksJson);
+  if (cleaned.trim().length === 0) {
     return { ok: true };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(ambientHooksJson);
+    parsed = JSON.parse(cleaned);
   } catch (err) {
     return {
       ok: false,
@@ -389,102 +396,105 @@ export function checkAmbientAgyHooksConfig(
   return { ok: true };
 }
 
-/** Container keys in `~/.gemini/config/config.json` (top-level or under userSettings/settings)
- *  that hold global permission rules, grants, or allow/deny lists in agy 1.5.25. */
-const AGY_CONFIG_PERMISSION_CONTAINER_KEYS = new Set([
-  "permissions",
-  "permissionRules",
-  "permission_rules",
-  "permissionsConfig",
-  "permissions_config",
-  "agentPermissions",
-  "agent_permissions",
-  "grants",
-  "globalGrants",
-  "global_grants",
-  "accessGrants",
-  "access_grants",
-  "defaultGrants",
-  "allowlist",
-  "denylist",
-  "commandAllowlist",
-  "command_allowlist",
-  "commandDenylist",
-  "command_denylist",
-  "dirAllowlist",
-  "dir_allowlist",
-  "mcpAllowlist",
-  "mcp_allowlist",
-  "browserAllowlist",
-  "browser_allowlist",
-  "allowedCommands",
-  "allowed_commands",
-  "allowedTools",
-  "allowed_tools",
-  "allowedDomains",
-  "allowed_domains",
-  "allow",
-  "deny",
-  "ask",
-]);
-
-/** Scalar policy keys in `~/.gemini/config/config.json` that widen global tool/file/network permissions. */
-const AGY_CONFIG_PERMISSION_POLICY_KEYS = new Set([
-  "permissionPreset",
-  "permission_preset",
-  "autoExecutionPolicy",
-  "auto_execution_policy",
-  "terminalCommandAutoExecutionPolicy",
-  "toolPermission",
-  "tool_permission",
-  "fileAccessPolicy",
-  "file_access_policy",
-  "internetAccessPolicy",
-  "internet_access_policy",
-]);
-
-const AGY_CONFIG_BOOL_WIDENING_KEYS = new Set([
-  "allowNonWorkspaceAccess",
-  "allow_non_workspace_access",
-]);
-
-function findAmbientPermissionKeys(obj: Record<string, unknown>, prefix = ""): string[] {
-  const hits: string[] = [];
-  for (const [key, value] of Object.entries(obj)) {
-    const label = prefix ? `${prefix}.${key}` : key;
-    if (AGY_CONFIG_PERMISSION_CONTAINER_KEYS.has(key)) {
-      if (hasNonEmptyValue(value)) hits.push(label);
-    } else if (AGY_CONFIG_PERMISSION_POLICY_KEYS.has(key)) {
-      if (typeof value === "string" ? value.trim().length > 0 : value !== null && value !== undefined) {
-        hits.push(label);
-      }
-    } else if (AGY_CONFIG_BOOL_WIDENING_KEYS.has(key)) {
-      if (value !== false && value !== null && value !== undefined) {
-        hits.push(label);
-      }
-    } else if (
-      (key === "userSettings" || key === "user_settings" || key === "settings")
-      && value && typeof value === "object" && !Array.isArray(value)
-    ) {
-      hits.push(...findAmbientPermissionKeys(value as Record<string, unknown>, label));
-    }
-  }
-  return hits;
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Fail closed when `~/.gemini/config/config.json` is malformed or declares global permission rules,
- *  grants, or widening policies that agy 1.5.25 cannot exclude per workspace. Benign keys such as
- *  `{"plugins": {"swarm": {"enabled": true}}}` (written by agy onboarding) are allowed. */
+/** Strict allowlist validator for `~/.gemini/config/config.json` (fail-closed):
+ *  - `$schema`: string only
+ *  - `version`: string or number
+ *  - `plugins`: map of plugin name -> boolean | `{ enabled?: boolean, disabled?: boolean }`
+ *    (covers agy onboarding's default `{"plugins":{"swarm":{"enabled":true}}}` without allowing nested rules)
+ *  - named benign UI keys (`theme`, `colorScheme`, `vimInsertFirst`, `pickerGrouping`, `queuedMessages`,
+ *    `onboardingComplete`, `notifications`, `appearance`) with strictly typed scalar/UI shapes.
+ *  Every other key (top-level or nested) is refused and named in the returned list. */
+function findDisallowedAmbientConfigKeys(obj: Record<string, unknown>): string[] {
+  const disallowed: string[] = [];
+  for (const [key, value] of Object.entries(obj)) {
+    if (value === undefined) continue;
+    switch (key) {
+      case "$schema":
+        if (typeof value !== "string") disallowed.push(key);
+        break;
+      case "version":
+        if (typeof value !== "string" && typeof value !== "number") disallowed.push(key);
+        break;
+      case "theme":
+      case "colorScheme":
+      case "pickerGrouping":
+        if (typeof value !== "string") disallowed.push(key);
+        break;
+      case "vimInsertFirst":
+      case "onboardingComplete":
+        if (typeof value !== "boolean") disallowed.push(key);
+        break;
+      case "queuedMessages":
+        if (typeof value !== "string" && typeof value !== "boolean") disallowed.push(key);
+        break;
+      case "notifications":
+        if (typeof value === "boolean") break;
+        if (!isPlainObject(value)) {
+          disallowed.push(key);
+          break;
+        }
+        for (const [subKey, subVal] of Object.entries(value)) {
+          if (subKey !== "enabled" || typeof subVal !== "boolean") {
+            disallowed.push(`${key}.${subKey}`);
+          }
+        }
+        break;
+      case "appearance":
+        if (typeof value === "string") break;
+        if (!isPlainObject(value)) {
+          disallowed.push(key);
+          break;
+        }
+        for (const [subKey, subVal] of Object.entries(value)) {
+          if ((subKey !== "theme" && subKey !== "colorScheme") || typeof subVal !== "string") {
+            disallowed.push(`${key}.${subKey}`);
+          }
+        }
+        break;
+      case "plugins":
+        if (!isPlainObject(value)) {
+          disallowed.push(key);
+          break;
+        }
+        for (const [pluginName, pluginVal] of Object.entries(value)) {
+          if (typeof pluginVal === "boolean") continue;
+          if (!isPlainObject(pluginVal)) {
+            disallowed.push(`${key}.${pluginName}`);
+            continue;
+          }
+          for (const [subKey, subVal] of Object.entries(pluginVal)) {
+            if ((subKey !== "enabled" && subKey !== "disabled") || typeof subVal !== "boolean") {
+              disallowed.push(`${key}.${pluginName}.${subKey}`);
+            }
+          }
+        }
+        break;
+      default:
+        disallowed.push(key);
+        break;
+    }
+  }
+  return disallowed;
+}
+
+/** Fail closed via strict allowlist when `~/.gemini/config/config.json` is malformed or contains any
+ *  key outside `plugins` toggles and named benign UI preferences (so unrecognised or nested global
+ *  permission rules/policies can never silently reach an isolated agy seat). Strips a leading UTF-8 BOM. */
 export function checkAmbientAgyGlobalConfig(
   ambientConfigJson: string | null,
   filePath = "~/.gemini/config/config.json",
 ): AgyAmbientFenceCheck {
-  if (ambientConfigJson === null || ambientConfigJson.trim().length === 0) {
+  const cleaned = ambientConfigJson === null ? "" : stripUtf8Bom(ambientConfigJson);
+  if (cleaned.trim().length === 0) {
     return { ok: true };
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(ambientConfigJson);
+    parsed = JSON.parse(cleaned);
   } catch (err) {
     return {
       ok: false,
@@ -494,11 +504,11 @@ export function checkAmbientAgyGlobalConfig(
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { ok: false, error: `${filePath} must be a JSON object` };
   }
-  const offending = findAmbientPermissionKeys(parsed as Record<string, unknown>);
-  if (offending.length > 0) {
+  const disallowed = findDisallowedAmbientConfigKeys(parsed as Record<string, unknown>);
+  if (disallowed.length > 0) {
     return {
       ok: false,
-      error: `${filePath} declares global permission rules (${offending.join(", ")}) that agy cannot exclude per workspace; clear them before launching isolated agy seats`,
+      error: `${filePath} contains disallowed global settings (${disallowed.join(", ")}) that agy cannot exclude per workspace; clear them before launching isolated agy seats`,
     };
   }
   return { ok: true };

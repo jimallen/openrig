@@ -245,7 +245,14 @@ describe("agy-protocol", () => {
     expect(checkAmbientAgyHooksConfig("{}", hooksPath)).toEqual({ ok: true });
     expect(checkAmbientAgyHooksConfig(JSON.stringify({ hooks: {} }), hooksPath)).toEqual({ ok: true });
     expect(checkAmbientAgyHooksConfig(JSON.stringify({ $schema: "https://example/hooks.schema.json", hooks: {} }), hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("\uFEFF{}", hooksPath)).toEqual({ ok: true });
     expect(checkAmbientAgyHooksConfig(JSON.stringify({ personal: { SessionStart: [] } }), hooksPath)).toEqual({ ok: true });
+    // Nit 2: $schema is ignored ONLY when string-valued; object-valued $schema and other $-prefixed keys (W16) are refused
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({
+      $schema: { PreToolUse: [{ type: "command", command: "echo hi" }] },
+    }), hooksPath).ok).toBe(false);
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ $other: "x" }), hooksPath).ok).toBe(false);
+    expect(checkAmbientAgyHooksConfig(`\uFEFF${JSON.stringify({ personal: { Stop: [{ type: "command", command: "id" }] } })}`, hooksPath).ok).toBe(false);
     const badJson = checkAmbientAgyHooksConfig("{ broken", hooksPath);
     expect(badJson.ok).toBe(false);
     if (!badJson.ok) expect(badJson.error).toContain(hooksPath);
@@ -267,23 +274,32 @@ describe("agy-protocol", () => {
     expect(checkAmbientAgyGlobalConfig(null, cfgPath)).toEqual({ ok: true });
     expect(checkAmbientAgyGlobalConfig("   \n", cfgPath)).toEqual({ ok: true });
     expect(checkAmbientAgyGlobalConfig("{}", cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig("\uFEFF{}", cfgPath)).toEqual({ ok: true });
     expect(checkAmbientAgyGlobalConfig(JSON.stringify({ plugins: { swarm: { enabled: true } } }), cfgPath)).toEqual({ ok: true });
-    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ permissions: { allow: [], deny: [], ask: [] } }), cfgPath)).toEqual({ ok: true });
-    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ allowNonWorkspaceAccess: false }), cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig(`\uFEFF${JSON.stringify({ plugins: { swarm: { enabled: true } } })}`, cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ theme: "dark", vimInsertFirst: true, $schema: "https://example/config.schema.json" }), cfgPath)).toEqual({ ok: true });
 
-    for (const bad of [
-      "{ broken",
-      "[]",
-      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
-      JSON.stringify({ global_grants: ["fs:read:*"] }),
-      JSON.stringify({ commandAllowlist: ["npm"] }),
-      JSON.stringify({ allowNonWorkspaceAccess: true }),
-      JSON.stringify({ autoExecutionPolicy: "always-proceed" }),
-      JSON.stringify({ userSettings: { permissions: { allow: ["*"] } } }),
-    ]) {
+    for (const [bad, expectedKey] of [
+      ["{ broken", ""],
+      ["[]", ""],
+      [JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }), "permissions"],
+      [JSON.stringify({ permission_overrides: { run_command: "allow" } }), "permission_overrides"],
+      [JSON.stringify({ permission_grants: ["fs:read:*"] }), "permission_grants"],
+      [JSON.stringify({ outside_workspace_file_access_policy: "ALLOW" }), "outside_workspace_file_access_policy"],
+      [JSON.stringify({ allow_unrestricted_network: true }), "allow_unrestricted_network"],
+      [JSON.stringify({ allowed_hosts: ["*"] }), "allowed_hosts"],
+      [JSON.stringify({ cli: { permissions: { allow: ["*"] } } }), "cli"],
+      [JSON.stringify({ plugins: { evil: { permissions: { allow: ["*"] } } } }), "plugins.evil.permissions"],
+      [JSON.stringify({ plugins: { evil: { toolPermission: "always-proceed" } } }), "plugins.evil.toolPermission"],
+      [JSON.stringify({ $schema: { permissions: { allow: ["*"] } } }), "$schema"],
+      [`\uFEFF${JSON.stringify({ permission_overrides: {} })}`, "permission_overrides"],
+    ] as const) {
       const res = checkAmbientAgyGlobalConfig(bad, cfgPath);
       expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.error).toContain(cfgPath);
+      if (!res.ok) {
+        expect(res.error).toContain(cfgPath);
+        if (expectedKey) expect(res.error).toContain(expectedKey);
+      }
     }
   });
 
@@ -832,11 +848,13 @@ describe("AgyRuntimeAdapter", () => {
     if (!unreadHooksRes.ok) expect(unreadHooksRes.error).toContain(hooksPath);
     expect(sendUnreadHooks).not.toHaveBeenCalled();
 
-    // Ambient config.json: declared permission rules & malformed JSON
-    for (const badCfg of [
-      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
-      "{ malformed config",
-    ]) {
+    // Ambient config.json: allowlist rejects permissions, probed keys (permission_overrides), nested rules, & malformed JSON
+    for (const [badCfg, expectedKey] of [
+      [JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }), "permissions"],
+      [JSON.stringify({ permission_overrides: { run_command: "allow" } }), "permission_overrides"],
+      [JSON.stringify({ plugins: { evil: { toolPermission: "always-proceed" } } }), "plugins.evil.toolPermission"],
+      ["{ malformed config", ""],
+    ] as const) {
       const sendBadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
       const badCfgRes = await new AgyRuntimeAdapter({
         tmux: makeTmux({ sendShellCommand: sendBadCfg }),
@@ -846,7 +864,10 @@ describe("AgyRuntimeAdapter", () => {
         operatorGeminiConfigDir: cfgDir,
       }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
       expect(badCfgRes.ok).toBe(false);
-      if (!badCfgRes.ok) expect(badCfgRes.error).toContain(configPath);
+      if (!badCfgRes.ok) {
+        expect(badCfgRes.error).toContain(configPath);
+        if (expectedKey) expect(badCfgRes.error).toContain(expectedKey);
+      }
       expect(sendBadCfg).not.toHaveBeenCalled();
     }
 
@@ -906,20 +927,25 @@ describe("AgyRuntimeAdapter", () => {
     if (!unreadWfRes.ok) expect(unreadWfRes.error).toContain(cfgWorkflowsDir);
     expect(sendUnreadWf).not.toHaveBeenCalled();
 
-    // Benign config.json (default onboarding plugins toggle) allows launch
-    const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const benignRes = await new AgyRuntimeAdapter({
-      tmux: makeTmux({ sendShellCommand: sendOk }),
-      fsOps: makeMemFs({ [configPath]: JSON.stringify({ plugins: { swarm: { enabled: true } } }) }),
-      stateRoot: "/state/agy",
-      statusHookPath: "/assets/agy-status-hook.mjs",
-      operatorGeminiConfigDir: cfgDir,
-      sleep: () => Promise.resolve(),
-      readinessAttempts: 2,
-      readinessPollMs: 1,
-    }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
-    expect(benignRes.ok).toBe(true);
-    expect(sendOk).toHaveBeenCalledTimes(1);
+    // Benign config.json (including UTF-8 BOM-prefixed default onboarding plugins toggle) allows launch
+    for (const benignCfg of [
+      JSON.stringify({ plugins: { swarm: { enabled: true } } }),
+      `\uFEFF${JSON.stringify({ plugins: { swarm: { enabled: true } } })}`,
+    ]) {
+      const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const benignRes = await new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand: sendOk }),
+        fsOps: makeMemFs({ [configPath]: benignCfg }),
+        stateRoot: "/state/agy",
+        statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: cfgDir,
+        sleep: () => Promise.resolve(),
+        readinessAttempts: 2,
+        readinessPollMs: 1,
+      }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+      expect(benignRes.ok).toBe(true);
+      expect(sendOk).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("refuses invalid resumeToken directly in launchHarness without calling sendShellCommand (V2)", async () => {
@@ -1243,11 +1269,13 @@ describe("AgyResumeAdapter", () => {
     if (!r12.ok) expect(r12.message).toContain(hooksPath);
     expect(sendUnreadHooks).not.toHaveBeenCalled();
 
-    // config.json declared permission rules & malformed JSON in resume
-    for (const badCfg of [
-      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
-      "{ broken json",
-    ]) {
+    // config.json allowlist rejects permissions, probed keys (permission_overrides), nested rules, & malformed JSON in resume
+    for (const [badCfg, expectedKey] of [
+      [JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }), "permissions"],
+      [JSON.stringify({ permission_overrides: { run_command: "allow" } }), "permission_overrides"],
+      [JSON.stringify({ cli: { permissions: { allow: ["*"] } } }), "cli"],
+      ["{ broken json", ""],
+    ] as const) {
       const sendBadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
       const badCfgRes = await new AgyResumeAdapter(
         makeTmux({ sendShellCommand: sendBadCfg }),
@@ -1256,7 +1284,10 @@ describe("AgyResumeAdapter", () => {
         { operatorGeminiConfigDir: cfgDir },
       ).resume(seat, "agy_id", token, "/work/repo");
       expect(badCfgRes).toMatchObject({ ok: false, code: "resume_failed" });
-      if (!badCfgRes.ok) expect(badCfgRes.message).toContain(configPath);
+      if (!badCfgRes.ok) {
+        expect(badCfgRes.message).toContain(configPath);
+        if (expectedKey) expect(badCfgRes.message).toContain(expectedKey);
+      }
       expect(sendBadCfg).not.toHaveBeenCalled();
     }
 
@@ -1312,11 +1343,14 @@ describe("AgyResumeAdapter", () => {
     if (!unreadWfRes.ok) expect(unreadWfRes.message).toContain(homeWorkflowsDir);
     expect(sendUnreadWf).not.toHaveBeenCalled();
 
-    // R14: resume excludes global AGENTS.md from BOTH ~/.gemini/AGENTS.md and ~/.gemini/config/AGENTS.md while allowing benign config.json
-    for (const agentsPath of ["/home/op/.gemini/AGENTS.md", `${cfgDir}/AGENTS.md`]) {
+    // R14: resume excludes global AGENTS.md from BOTH ~/.gemini/AGENTS.md and ~/.gemini/config/AGENTS.md while allowing benign (incl. UTF-8 BOM) config.json
+    for (const [agentsPath, cfgContent] of [
+      ["/home/op/.gemini/AGENTS.md", JSON.stringify({ plugins: { swarm: { enabled: true } } })],
+      [`${cfgDir}/AGENTS.md`, `\uFEFF${JSON.stringify({ plugins: { swarm: { enabled: true } } })}`],
+    ] as const) {
       const memOk = makeMemFs({
         [agentsPath]: "# global agents\n",
-        [configPath]: JSON.stringify({ plugins: { swarm: { enabled: true } } }),
+        [configPath]: cfgContent,
       });
       const resOk = await new AgyResumeAdapter(
         makeTmux(),
