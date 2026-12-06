@@ -807,24 +807,29 @@ export function isAgyMissingConversationPane(paneContent: string): boolean {
  *  `agy 1.5.25` model/effort/orchestrator footers cannot drift between the two. */
 const AGY_FOOTER_TAIL_LINES = 3;
 const AGY_ORCHESTRATOR_LABEL_SRC = String.raw`Orchestrator\s+\([^)\n]+\)`;
-const AGY_MODEL_FOOTER_RE =
-  /(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+$/im;
+const AGY_TASK_FOOTER_SUFFIX_SRC = String.raw`(?:\s+·\s+\d+\s+task\(s\)(?:\s+·\s+\/tasks)?)?`;
+const AGY_MODEL_FOOTER_RE = new RegExp(
+  String.raw`(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
+  "im",
+);
 /** Readiness scans the last 3 non-empty lines (`agyFooterWindow`), which on a short early-boot screen still
  *  include the top banner (`▀▀▀▀▀▀▀▀  Orchestrator (Neon)`). Anchoring on `? for shortcuts` or `esc to cancel`
  *  plus 2+ spaces on the same line prevents matching the banner before boot finishes. */
 const AGY_READY_ORCHESTRATOR_FOOTER_RE = new RegExp(
-  String.raw`(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}${AGY_ORCHESTRATOR_LABEL_SRC}$`,
+  String.raw`(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
   "im",
 );
 /** Framed composer parsing inspects only the single footer line directly below the lower `─{3,}` rule
  *  (never the top banner). While a draft is typed, agy 1.5.25 hides `? for shortcuts`, leaving only the
- *  right-aligned `[<mode> · ]Orchestrator (<model>)` label on that footer line. */
+ *  right-aligned `[<mode> · ]Orchestrator (<model>)[ · N task(s) · /tasks]` label on that footer line. */
 const AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE = new RegExp(
-  String.raw`^(?:(?:auto|accept-edits|plan|default)\s+·\s+)?${AGY_ORCHESTRATOR_LABEL_SRC}$`,
+  String.raw`^(?:(?:auto|accept-edits|plan|default)\s+·\s+)?${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
   "i",
 );
 const AGY_PROMPT_OR_SHORTCUT_RE = /\?\s+for shortcuts|esc\s+to\s+cancel|^>\s*/im;
 const AGY_SHORTCUTS_FOOTER_RE = /^\?\s+for shortcuts(?:\s+.*)?$/;
+const AGY_CANCEL_FOOTER_RE = /^esc\s+to\s+cancel(?:\s+.*)?$/i;
+const AGY_TASKS_FOOTER_RE = /^\d+\s+task\(s\)(?:\s+·\s+\/tasks)?$/i;
 
 function agyFooterWindow(paneContent: string): string {
   const nonEmpty = paneContent
@@ -845,9 +850,34 @@ const AGY_HORIZONTAL_RULE_RE = /^([ \t]*)─{3,}$/;
 const AGY_PROMPT_LINE_RE = /^>(?:\s|$)/;
 const AGY_EMPTY_PROMPT_RE = /^>[\s\u00a0]*$/;
 const AGY_NUMBERED_SELECTOR_RE = /^>\s*\d+\.\s/;
+const AGY_TASK_TRAY_ROW_RE = /^\s*[●○✓✗⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\[\d{2}:\d{2}:\d{2}\]\s+\S/;
+const AGY_TASK_TRAY_OVERFLOW_RE = /^\s*…\s+\d+\s+more\b/i;
+
+function isMatchingAgyRule(line: string, indent: string, ruleLen: number): boolean {
+  return line.startsWith(indent)
+    && /^─{3,}$/.test(line.slice(indent.length))
+    && line.slice(indent.length).length === ruleLen;
+}
+
+/** True when the lines framed between the composer's bottom rule and the footer's top rule form an
+ *  `agy 1.5.25` background-task tray (`  ● [HH:MM:SS] <cmd> running`, plus optional wrapped rows or
+ *  `… N more`). Never matches a block whose lines start with a `>` prompt. */
+function isAgyBackgroundTaskTray(trayLines: readonly string[]): boolean {
+  if (trayLines.length === 0) return false;
+  if (!AGY_TASK_TRAY_ROW_RE.test(trayLines[0]!)) return false;
+  return trayLines.every((line) => {
+    const trimmed = line.trim();
+    if (AGY_PROMPT_LINE_RE.test(trimmed)) return false;
+    return AGY_TASK_TRAY_ROW_RE.test(line)
+      || AGY_TASK_TRAY_OVERFLOW_RE.test(line)
+      || /^\s{2,}\S/.test(line);
+  });
+}
 
 function isAgyComposerFooterLine(trimmedLine: string): boolean {
   return AGY_SHORTCUTS_FOOTER_RE.test(trimmedLine)
+    || AGY_CANCEL_FOOTER_RE.test(trimmedLine)
+    || AGY_TASKS_FOOTER_RE.test(trimmedLine)
     || AGY_MODEL_FOOTER_RE.test(trimmedLine)
     || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(trimmedLine)
     || AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE.test(trimmedLine);
@@ -855,10 +885,11 @@ function isAgyComposerFooterLine(trimmedLine: string): boolean {
 
 /** Locate a complete `agy` framed `>` composer at the bottom of a pane capture, or null.
  *  `agy 1.5.25` renders its input box as two matching horizontal rules (`─{3,}`) framing a `>` prompt
- *  line (plus any wrapped continuation lines) above an optional footer:
- *  - empty prompt: `? for shortcuts` (narrow <= ~35 cols) or `? for shortcuts   <model/orchestrator>` (wide)
+ *  line (plus any wrapped continuation lines) above an optional framed background-task tray
+ *  (`  ● [HH:MM:SS] ... running` sharing the composer's lower rule) and an optional footer:
+ *  - empty prompt: `? for shortcuts` (narrow <= ~35 cols) or `? for shortcuts   <model/orchestrator>[ · N task(s) · /tasks]` (wide)
  *  - typed draft: right-aligned `<model> · <effort>` / `Orchestrator (<model>)` / `Orchestrator · <token>`
- *    (with `? for shortcuts` hidden), or no footer at all when the footer overflows a narrow pane. */
+ *    (with optional `· N task(s) · /tasks` and `? for shortcuts` hidden), or no footer at all when narrow. */
 export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | null {
   const captured = paneContent.split("\n").slice(-50);
   const lines = captured.map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
@@ -882,19 +913,27 @@ export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | n
   }
 
   const lowerRuleLen = lines[lowerAt]!.slice(indent.length).length;
-  let upperAt = lowerAt - 2;
-  for (; upperAt >= 0; upperAt--) {
-    const upper = lines[upperAt]!;
-    const input = lines[upperAt + 1] ?? "";
-    if (
-      upper.startsWith(indent) &&
-      /^─{3,}$/.test(upper.slice(indent.length)) &&
-      upper.slice(indent.length).length === lowerRuleLen &&
-      input.startsWith(`${indent}>`) &&
-      AGY_PROMPT_LINE_RE.test(input.slice(indent.length))
-    ) {
-      break;
+
+  // workspaces-x3cp: when agy renders a framed background-task tray directly beneath the composer's
+  // lower rule (3 rules total: composer top, shared middle, tray bottom), step `lowerAt` up to the
+  // composer's own bottom rule so the tray rows are never read as composer draft lines.
+  for (let mid = lowerAt - 2; mid >= 2; mid--) {
+    if (!isMatchingAgyRule(lines[mid]!, indent, lowerRuleLen)) continue;
+    if (isAgyBackgroundTaskTray(lines.slice(mid + 1, lowerAt))) {
+      lowerAt = mid;
     }
+    break;
+  }
+
+  let upperAt = -1;
+  for (let idx = lowerAt - 2; idx >= 0; idx--) {
+    if (!isMatchingAgyRule(lines[idx]!, indent, lowerRuleLen)) continue;
+    const input = lines[idx + 1] ?? "";
+    // Never span a composer box across an intermediate matching rule.
+    if (input.startsWith(`${indent}>`) && AGY_PROMPT_LINE_RE.test(input.slice(indent.length))) {
+      upperAt = idx;
+    }
+    break;
   }
   if (upperAt < 0) return null;
 
