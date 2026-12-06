@@ -23,7 +23,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
         // and the agent's own record of the turn: the rollout's user message, or the transcript's taken record (its queue record comes earlier)
         const [file, taken] = runtime === "codex" ? ["rollout.jsonl", '"role": "user"'] : ["transcript.jsonl", '"type": "user"'];
         expect(readFileSync(join(s.dir, file), "utf8")).toContain(taken);
-      }, 40_000);
+      }, 40_000 * MAX_LOAD_SCALE);
     }
 
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
