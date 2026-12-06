@@ -99,6 +99,20 @@ describe("rig repository construction census", () => {
     expect(result.paths).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
   });
 
+  it.each([
+    ["SessionReconciler", "/domain/session-reconciler.ts", ["adapters/sqlite-session-reconciler-composition.ts"]],
+    ["RestoreOrchestrator", "/domain/restore-orchestrator.ts", ["adapters/sqlite-restore-composition.ts"]],
+    ["PodRigInstantiator", "/domain/rigspec-instantiator.ts", ["adapters/sqlite-running-name-composition.ts"]],
+    ["SqliteRigMaterializationStore", "/adapters/sqlite-rig-materialization-store.ts", [
+      "adapters/sqlite-running-name-composition.ts",
+      "adapters/sqlite-running-name-composition.ts",
+    ]],
+  ])("constructs %s only in its slice G1 edge composition", (name, declaration, expectedPaths) => {
+    const result = constructionSites(name, declaration);
+    expect(result.population).toBeGreaterThanOrEqual(1354);
+    expect(result.paths).toEqual(expectedPaths);
+  });
+
   it("finds the composition and the existing SQLite records constructors", () => {
     const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
     expect(result.paths).toEqual([

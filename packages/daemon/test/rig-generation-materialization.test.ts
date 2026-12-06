@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { migrate } from "../src/db/migrate.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
@@ -11,9 +10,10 @@ const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const db of open.splice(0)) db.close(); });
 function world() {
   const db = createFullTestDb(); open.push(db);
-  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db);
+  const rigs = composedRigRepo.repository;
   const existing = rigs.createRig("generation");
-  const store = new SqliteRigMaterializationStore(db, rigs);
+  const store = new SqliteRigMaterializationStore(db, composedRigRepo);
   migrate(db, [workspacePrimitiveSchema]);
   return { db, rigs, existing, store };
 }

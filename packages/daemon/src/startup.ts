@@ -217,7 +217,7 @@ import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
 import { PackageInstallService } from "./domain/package-install-service.js";
 import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
-import { SessionReconciler } from "./domain/session-reconciler.js";
+import { composeSessionReconciler } from "./adapters/sqlite-session-reconciler-composition.js";
 import { SqliteSessionReconcilerStorage } from "./adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSeatRotationStore } from "./adapters/sqlite-seat-attention-reconciler.js";
 import { buildSimulatorLifecycle } from "./adapters/sqlite-simulator-lifecycle-composition.js";
@@ -1237,7 +1237,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     tmuxAdapter, host: hostEnvironment, cwdFs: nodeCwdFs, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = composeRigInstantiator({
-    db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
+    db, inventory: seatInventory, composedRigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
   });
 
   logStartupPhase("transcript resume complete");
@@ -1513,7 +1513,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   );
 
   const podInstantiator = composePodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
-    db, projectionManifest: projectionManifestStore, inventory: seatInventory, rigRepo, podRepo,
+    db, projectionManifest: projectionManifestStore, inventory: seatInventory, composedRigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
@@ -1785,8 +1785,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
-  const sessionReconciler = new SessionReconciler({ seatWriter, sessionNames: sessionNameLookup,
-    storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
+  const sessionReconciler = composeSessionReconciler(composedRigRepo, { seatWriter, sessionNames: sessionNameLookup,
+    storage: new SqliteSessionReconcilerStorage(db), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
     contextUsageStore,

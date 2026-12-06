@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
@@ -102,7 +103,7 @@ function makeRigSpec(): RigSpec {
 
 function setup(activityAssets: { relayPath?: string; manifestPath?: string }, extraFiles?: Record<string, string>) {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const eventBus = new EventBus(new SqliteRigEventLog(db));
@@ -111,7 +112,7 @@ function setup(activityAssets: { relayPath?: string; manifestPath?: string }, ex
   const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   const files: Record<string, string> = { [`${RIG_ROOT}/agents/impl/agent.yaml`]: AGENT_YAML, ...(extraFiles?.[RELAY_FIX] ? { "/fixtures/credential-transport.mjs": "// transport" } : {}), ...extraFiles };
   const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+    db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
     fsOps: mockFs(files), claudeActivityAssets: activityAssets,
     adapters: { "claude-code": mockAdapter(), "codex": mockAdapter("codex"), "terminal": mockAdapter("terminal") },
     tmuxAdapter: tmux,

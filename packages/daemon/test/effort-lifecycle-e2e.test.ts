@@ -472,7 +472,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: tmux });
     const instantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: ctx.db, inventory: inventoryOver(ctx.db),
-      rigRepo: ctx.rigRepo,
+      composedRigRepo: ctx.composedRigRepo,
       podRepo: ctx.podRepo,
       sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords,
       eventBus: ctx.eventBus,
@@ -740,7 +740,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", effort: "medium", cwd: "/w" });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
     const deps = withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db: ctx.db, inventory: inventoryOver(ctx.db), rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
+      db: ctx.db, inventory: inventoryOver(ctx.db), composedRigRepo: ctx.composedRigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
       nodeLauncher: stubOf<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === ctx.db }), startupOrchestrator: stubOf<StartupOrchestrator>({}), fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: stubOf<TmuxAdapter>({}),
     });
     const savedEffort = vi.spyOn(deps.seatEffortReads, "savedEffortOf");

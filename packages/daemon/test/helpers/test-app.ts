@@ -156,7 +156,7 @@ import { PsProjectionService } from "../../src/domain/ps-projection.js";
 import { UpCommandRouter } from "../../src/domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapters/sqlite-rig-teardown.js";
-import { SessionReconciler } from "../../src/domain/session-reconciler.js";
+import { composeSessionReconciler } from "../../src/adapters/sqlite-session-reconciler-composition.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
@@ -459,7 +459,7 @@ export function createTestApp(
   const exec: ExecFn = () => Promise.resolve("");
   const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), cwdFs: nodeCwdFs, exec: exec });
   const rigSpecPreflight = composedRigSpecPreflight.service;
-  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
+  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), composedRigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
@@ -496,7 +496,7 @@ export function createTestApp(
   const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
+    db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
     tmuxAdapter: tmux,
     startupOrchestrator,
     fsOps: lexicalAgentFs(opts?.podInstantiatorFsOps ?? { readFile: () => "", exists: () => false }),
@@ -522,7 +522,7 @@ export function createTestApp(
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
-  const sessionReconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
+  const sessionReconciler = composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), storage: new SqliteSessionReconcilerStorage(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });

@@ -13,7 +13,8 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeSessionReconciler } from "../src/adapters/sqlite-session-reconciler-composition.js";
 import { registeredPaneOf } from "../src/domain/binding-pane.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -24,7 +25,6 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** A seat host that answers as hc does: one pane per terminal, whose id is the terminal's address. */
 class HcHostStandIn extends TmuxAdapter {
@@ -45,17 +45,19 @@ class HcHostStandIn extends TmuxAdapter {
 describe("SessionReconciler on an hc host writes the terminal address (B1)", () => {
   let db: Database.Database;
   let registry: SessionRegistry;
+  let composedRigRepo: ComposedRigRepository;
   let rigRepo: RigRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigRepo = composedRigRepo.repository;
     registry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => { db.close(); });
 
-  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconciler = (host: TmuxAdapter) => composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const row = (nodeId: string) => db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?")
     .get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
 
@@ -111,7 +113,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   it("workspaces-pocg.10.5.2: a SeatWriter on another connection is refused at construction", () => {
     const other = createDb();
     try {
-      expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(other, new SessionRegistry(new SqliteSessionRecords(other))), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
+      expect(() => composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(other, new SessionRegistry(new SqliteSessionRecords(other))), storage: new SqliteSessionReconcilerStorage(db), sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
     } finally { other.close(); }
   });
 
@@ -125,7 +127,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
       return super.recordIdentityVerdict(id, identity);
     }
   }
-  const reconcilerWith = (writer: SqliteSeatWriter, host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: writer, storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconcilerWith = (writer: SqliteSeatWriter, host: TmuxAdapter) => composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: writer, storage: new SqliteSessionReconcilerStorage(db), sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const SEAT_KEY = () => ({ sessionName: SESSION, logicalId: mintLogicalId("dev.impl") });
 
   it("workspaces-pocg.10.5.2 (N1): the unresolved-pane observation reaches the SeatWriter port, once, under the seat's SeatId and with no node id", async () => {

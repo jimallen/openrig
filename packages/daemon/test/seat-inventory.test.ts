@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
@@ -198,7 +199,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const db = createDb();
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
     const a = rigRepo.createRig("ws-a");
     const b = rigRepo.createRig("ws-b");
@@ -306,7 +307,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
 
   it("PodRigInstantiator refuses an inventory on another connection than its db (the running-session count runs inside its create transaction)", () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(a));
+    const composedRigRepo = composeRigRepository(a), rigRepo = composedRigRepo.repository;
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(a));
     const eventBus = new EventBus(new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
@@ -314,7 +315,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(a), seatHistory: testSeatHistory(a), seatInventoryFacts: testSeatInventoryFacts(a), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(a)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(a), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => podRigInstantiatorOverSqlite(withSeatEffortReads({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db: a, inventory, rigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
+      db: a, inventory, composedRigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
       fsOps: lexicalAgentFs({ readFile: () => "", exists: () => false }), adapters: {}, tmuxAdapter: tmux,
     }));
     expect(() => build(inventoryOver(b))).toThrow(/PodRigInstantiator: inventory must read the same database connection as db/);

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
@@ -10,9 +9,10 @@ const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const db of open.splice(0)) db.close(); });
 function world() {
   const db = createFullTestDb(); open.push(db);
-  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db);
+  const rigs = composedRigRepo.repository;
   const rig = rigs.createRig("seat-materialization");
-  return { rigs, rig, store: new SqliteRigMaterializationStore(db, rigs) };
+  return { rigs, rig, store: new SqliteRigMaterializationStore(db, composedRigRepo) };
 }
 const attachment = { ref: "builtin:locked", origin: "builtin" as const, launchPosture: "floor" as const, contentResolved: true };
 

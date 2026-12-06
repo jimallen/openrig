@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
@@ -117,7 +118,7 @@ async function runningRig() {
 
   const db = createDb(nodePath.join(root, "openrig.sqlite"));
   migrate(db, migrationsForFullTestDb);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const eventBus = new EventBus(new SqliteRigEventLog(db));
@@ -128,7 +129,7 @@ async function runningRig() {
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
   const inst = podRigInstantiatorOverSqlite(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator, fsOps: stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]["fsOps"]>(resolverFs), tmuxAdapter: tmux,
+    db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator, fsOps: stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]["fsOps"]>(resolverFs), tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
   })));
   // The "running rig": launched from a spec that HAS a culture_file.

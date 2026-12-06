@@ -19,7 +19,7 @@ function world() {
   const db = createFullTestDb(); open.push(db);
   const setup = createTestApp(db);
   const pods = new SqlitePodRepository(db);
-  return { db, rigs: setup.rigRepo, pods, store: new SqliteRigMaterializationStore(db, setup.rigRepo, pods, setup.eventBus) };
+  return { db, rigs: setup.rigRepo, pods, store: new SqliteRigMaterializationStore(db, setup.composedRigRepo, pods, setup.eventBus) };
 }
 function plan(name: string): TopologyMaterialization {
   return { name, version: "0.2", pods: [{ id: "dev", label: "Dev",
@@ -72,7 +72,7 @@ describe("SQLite topology store contract", () => {
     const other = createDb(file);
     try {
       const setup = createTestApp(db); const rig = setup.rigRepo.createRig("external-change");
-      const store = new SqliteRigMaterializationStore(db, setup.rigRepo, new SqlitePodRepository(db), setup.eventBus);
+      const store = new SqliteRigMaterializationStore(db, setup.composedRigRepo, new SqlitePodRepository(db), setup.eventBus);
       const request = { ...plan("external-change"), targetRigId: rig.id };
       const writer = new RigRepository(new SqliteRigRepositoryRecords(other));
       writer.addNode(rig.id, logicalId("dev.other"), { runtime: "terminal" });

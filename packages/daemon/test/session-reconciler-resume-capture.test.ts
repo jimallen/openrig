@@ -15,7 +15,9 @@ import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import type { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeSessionReconciler } from "../src/adapters/sqlite-session-reconciler-composition.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -27,7 +29,6 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -44,6 +45,7 @@ function lstart(d: Date): string {
 
 describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", () => {
   let db: Database.Database;
+  let composedRigRepo: ComposedRigRepository;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let sessionRecords: SqliteSessionRecords;
@@ -57,7 +59,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     claudeProcessStartedAt = undefined;
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(db);
     eventBus = new EventBus(new SqliteRigEventLog(db));
@@ -78,8 +81,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   afterEach(() => { db.close(); });
 
   function buildService(): SessionReconciler {
-    return new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
+    return composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+      storage: new SqliteSessionReconcilerStorage(db), sessionRecords, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
       ...(claudeProcessStartedAt ? { claudeProcessStartedAt } : {}),
@@ -363,8 +366,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("refuses a sessionRecords handle on another db connection", () => {
     const otherDb = createDb();
     migrate(otherDb, ALL_MIGRATIONS);
-    expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
+    expect(() => composeSessionReconciler(composedRigRepo, { sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+      storage: new SqliteSessionReconcilerStorage(db), sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
     })).toThrow(/sessionRecords must share the same db handle/);
     otherDb.close();
   });

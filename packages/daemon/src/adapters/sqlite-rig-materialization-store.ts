@@ -4,6 +4,7 @@ import type { PodRepository } from "../domain/pod-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
 
 class GenerationSetChanged extends Error {}
@@ -16,8 +17,10 @@ function decided<T>(decision: DeferredMaterialization<T>): T {
 }
 
 export class SqliteRigMaterializationStore implements RigMaterializationStore {
-  constructor(private readonly db: Database.Database, private readonly rigs: RigRepository, private readonly pods?: PodRepository, private readonly events?: EventBus) {
-    if (!rigs.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
+  private readonly rigs: RigRepository;
+  constructor(private readonly db: Database.Database, composedRigRepo: ComposedRigRepository, private readonly pods?: PodRepository, private readonly events?: EventBus) {
+    if (!composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
+    this.rigs = composedRigRepo.repository;
   }
 
   sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }

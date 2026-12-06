@@ -17,7 +17,7 @@ function common(db: Database.Database) {
   type Rig = Parameters<typeof composeRigInstantiator>[0];
   type Pod = Parameters<typeof composePodRigInstantiator>[0];
   type Bootstrap = Parameters<typeof composeBootstrapOrchestrator>[0];
-  return { db, composedRigRepo: composeRigRepository(db), rigRepo: stubOf<Rig["rigRepo"]>({ sharesConnectionWith: same }), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sharesConnectionWith: same }),
+  return { db, composedRigRepo: composeRigRepository(db), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sharesConnectionWith: same }),
     eventBus: stubOf<Rig["eventBus"]>({ sharesConnectionWith: same }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ sharesConnectionWith: same }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),

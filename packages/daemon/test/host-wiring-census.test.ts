@@ -25,6 +25,7 @@ const SITES: Site[] = [
   { symbol: "SeatHandoverService", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "SuccessorSessionLauncher", kind: "new", minSites: 1, arg: 2, how: "key" },
   { symbol: "SeatSwitchClientService", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "composeSessionReconciler", kind: "call", minSites: 1, arg: 1, how: "key" },
   { symbol: "SessionReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "SeatIdentityReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1, arg: 0, how: "key" },

@@ -40,9 +40,9 @@ export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
 export function composeRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight"> & { db: Database.Database; preflight: ComposedRigSpecPreflight },
+  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; preflight: ComposedRigSpecPreflight },
 ): ComposedRigInstantiator {
-  if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: rigRepo must share the same db handle");
   }
   if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) {
@@ -57,13 +57,14 @@ export function composeRigInstantiator(
   if (!deps.preflight.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: preflight must share the same db handle");
   }
-  const { db, preflight, ...domainDeps } = deps;
+  const { db, composedRigRepo, preflight, ...domainDeps } = deps;
   return new ComposedRigInstantiator(
     {
       ...domainDeps,
+      rigRepo: composedRigRepo.repository,
       preflight: preflight.service,
       runningNameFacts: new SqliteRunningNameFacts(db, db),
-      materialization: new SqliteRigMaterializationStore(db, deps.rigRepo),
+      materialization: new SqliteRigMaterializationStore(db, composedRigRepo),
       restorePolicyWriter: new SqliteSessionRecords(db),
     },
     db,
@@ -78,27 +79,28 @@ export type ComposedPodRigInstantiator = PodRigInstantiator & {
 };
 
 export function composePodRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs"> & { db: Database.Database },
+  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository },
 ): ComposedPodRigInstantiator {
   if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
   if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
-  if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
+  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
   if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
   if (!deps.eventBus.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
   if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
   if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
-  const { db, ...domainDeps } = deps;
+  const { db, composedRigRepo, ...domainDeps } = deps;
   return Object.assign(
     new PodRigInstantiator({
       ...domainDeps,
+      rigRepo: composedRigRepo.repository,
       files: nodeRigSpecInstantiatorFiles,
       cwdFs: nodeCwdFs,
       host: deps.host,
       fsOps: deps.fsOps,
       catalogGitReads: deps.catalogGitReads,
       importReservations: reservationsFor(db),
-      materialization: new SqliteRigMaterializationStore(db, deps.rigRepo, deps.podRepo, deps.eventBus),
+      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, deps.podRepo, deps.eventBus),
       runningNameFacts: new SqliteRunningNameFacts(db, db),
     }),
     {
