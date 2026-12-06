@@ -71,3 +71,17 @@ export interface PiSeatResume {
     resolvedPosture?: ResumePosture,
   ): Promise<ResumeResult>;
 }
+
+/** Antigravity CLI (`agy`) resume by conversation ID (`agy_id`). */
+export interface AgySeatResume {
+  canResume(resumeType: string | null, resumeToken: string | null): boolean;
+  resume(
+    tmuxSessionName: SessionName,
+    resumeType: string | null,
+    resumeToken: string | null,
+    cwd: string,
+    model?: string | null,
+    resolvedPosture?: ResumePosture,
+    effort?: string | null,
+  ): Promise<ResumeResult>;
+}

@@ -119,7 +119,7 @@ export interface RunnerLiveness {
  *  never inherits its predecessor's rung authority. */
 export interface AdapterRungInventory {
   adapterId: string;
-  runtime: NativeRuntime | "openrig-runner" | "tmux-generic";
+  runtime: NativeRuntime | "agy" | "openrig-runner" | "tmux-generic";
   rungs: RungDeclaration[];
 }
 
@@ -254,6 +254,15 @@ export const STUB_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   ],
 };
 
+export const AGY_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
+  adapterId: "agy-runtime-adapter",
+  runtime: "agy",
+  rungs: [
+    { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+  ],
+};
+
 /** The generic tmux floor: sampling only — exactly what an undeclared seat gets. */
 export const TMUX_GENERIC_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "tmux-generic",
@@ -267,6 +276,7 @@ export function runtimeRungInventory(runtime: string | null): AdapterRungInvento
   if (runtime === "claude-code") return CLAUDE_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "codex") return CODEX_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "pi") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "agy") return AGY_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "stub") return STUB_RUNNER_ACTIVITY_RUNG_INVENTORY;
   return TMUX_GENERIC_RUNG_INVENTORY;
 }

@@ -35,6 +35,10 @@ export interface ResumeTokenCaptureDeps {
   piRunnerStateStore?: {
     readSessionFile(sessionName: string): { ok: true; sessionFile: string } | { ok: false; reason: string };
   } | null;
+  /** Reads the agy seat's hook-authored status sidecar (`conversationId`). */
+  agyStateStore?: {
+    readConversationId(sessionName: string): { ok: true; conversationId: string } | { ok: false; reason: string };
+  } | null;
 }
 
 export type ResumeTokenDeriveResult =
@@ -124,6 +128,15 @@ export async function deriveResumeToken(
       return { outcome: "skipped", reason: state.reason === "parse_error" ? "parse_error" : "missing_sidecar" };
     }
     if (state.sessionFile.trim().length > 0) token = state.sessionFile.trim();
+    else return { outcome: "skipped", reason: "missing_sidecar" };
+  } else if (runtime === "agy") {
+    const stateStore = deps.agyStateStore;
+    if (!stateStore) return { outcome: "noop" };
+    const state = stateStore.readConversationId(input.sessionName);
+    if (!state.ok) {
+      return { outcome: "skipped", reason: state.reason === "parse_error" ? "parse_error" : "missing_sidecar" };
+    }
+    if (state.conversationId.trim().length > 0) token = state.conversationId.trim();
     else return { outcome: "skipped", reason: "missing_sidecar" };
   } else {
     return { outcome: "noop" }; // resumeType set but runtime is not one we derive — defensive

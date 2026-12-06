@@ -5,6 +5,7 @@ import {
   CLAUDE_ACTIVITY_RUNG_INVENTORY,
   CODEX_ACTIVITY_RUNG_INVENTORY,
   PI_RUNNER_ACTIVITY_RUNG_INVENTORY,
+  AGY_ACTIVITY_RUNG_INVENTORY,
   RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY,
   STUB_RUNNER_ACTIVITY_RUNG_INVENTORY,
   TMUX_GENERIC_RUNG_INVENTORY,
@@ -41,6 +42,7 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     expect(runtimeRungInventory("claude-code")).toBe(CLAUDE_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("codex")).toBe(CODEX_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("pi"), "pi").toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("agy"), "agy").toBe(AGY_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("omp"), "omp (retired)").toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory("stub")).toBe(STUB_RUNNER_ACTIVITY_RUNG_INVENTORY); // workspaces-knd: hooks bounded by runner liveness
     expect(runtimeRungInventory("terminal")).toBe(TMUX_GENERIC_RUNG_INVENTORY);

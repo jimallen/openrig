@@ -13,7 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
  */
 
 /** Runtimes whose composer takes a message with one more line at the end. Everything not named here gets no token. */
-export const TOKEN_RUNTIMES: ReadonlySet<string> = new Set(["claude-code", "codex", "pi"]);
+export const TOKEN_RUNTIMES: ReadonlySet<string> = new Set(["claude-code", "codex", "pi", "agy"]);
 
 export function carriesDeliveryToken(runtime: string | null | undefined): boolean {
   return runtime != null && TOKEN_RUNTIMES.has(runtime);

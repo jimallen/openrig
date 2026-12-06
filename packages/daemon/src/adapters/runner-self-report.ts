@@ -18,6 +18,7 @@ import nodePath from "node:path";
 import {
   parsePiRunnerState, PI_SIDECAR_ALIVE_WINDOW_MS, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState,
 } from "./pi-runner-protocol.js";
+import { agySeatPaths, parseAgyStatusState, type AgyStatusState } from "./agy-protocol.js";
 import type { NodeId } from "../domain/node-id.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
@@ -55,6 +56,44 @@ export function readPiRunnerSelfReportEvidence(input: {
   };
 }
 
+export function readAgySelfReportEvidence(input: {
+  state: AgyStatusState | null;
+  sessionName: string;
+  seatNodeId: NodeId;
+  nowMs: number;
+}): ActivityEvidence | null {
+  const { state } = input;
+  if (!state || state.pending || !state.ready) return null;
+  const base = {
+    seatNodeId: input.seatNodeId,
+    sessionName: input.sessionName,
+    rung: "self-report" as const,
+    sourceId: "agy:status-hook",
+  };
+  if (state.state === "busy") {
+    return {
+      ...base,
+      seq: input.nowMs,
+      observedAt: new Date(state.statusUpdatedAt).toISOString(),
+      activity: "working",
+    };
+  }
+  if (state.state === "idle") {
+    return {
+      ...base,
+      seq: input.nowMs,
+      observedAt: new Date(state.statusUpdatedAt).toISOString(),
+      activity: "idle-at-prompt",
+    };
+  }
+  return {
+    ...base,
+    seq: input.nowMs,
+    observedAt: new Date(state.statusUpdatedAt).toISOString(),
+    activity: "unknown",
+  };
+}
+
 /** The daemon's one self-report reader (SeatActivityService's selfReportReader): a pi or omp seat reads its runner's sidecar
  *  under `<openrigHome>/state/<runtime>`; a codex seat reads its hc terminal's status (`codex`, workspaces-oqvx; absent when
  *  the daemon has no hc core, and then the rung has not answered); any other seat goes to `claude` (the pid.json rung). The
@@ -74,6 +113,11 @@ export function createSeatSelfReportReader(deps: {
     let evd: ActivityEvidence | null;
     if (runtime === "codex") {
       evd = deps.codex ? deps.codex(sessionName, seatNodeId, now()) : null;
+    } else if (runtime === "agy") {
+      const { statusPath } = agySeatPaths(nodePath.join(deps.openrigHome, "state", "agy"), sessionName);
+      let state: AgyStatusState | null;
+      try { state = parseAgyStatusState(deps.readFile(statusPath)); } catch { state = null; }
+      evd = readAgySelfReportEvidence({ state, sessionName, seatNodeId, nowMs: now() });
     } else if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) {
       return deps.claude(sessionName, seatNodeId);
     } else {

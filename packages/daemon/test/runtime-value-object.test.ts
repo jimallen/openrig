@@ -100,18 +100,18 @@ describe("the Runtime value object", () => {
 
   it("names the program each runtime launches, and none for a runtime with no program of its own", () => {
     expect(RUNTIMES.map((runtime) => [runtime, programOf(runtime)])).toEqual([
-      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["stub", null], ["terminal", null],
+      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["agy", "agy"], ["stub", null], ["terminal", null],
     ]);
-    expect(Object.keys(RUNTIME_PROGRAMS).sort()).toEqual(["claude-code", "codex", "pi"]);
+    expect(Object.keys(RUNTIME_PROGRAMS).sort()).toEqual(["agy", "claude-code", "codex", "pi"]);
   });
 
   it("the named subsets are subsets of the one set, with the members each use needs", () => {
     for (const subset of [NATIVE_RUNTIMES, RUNNER_RUNTIMES, SKILL_RUNTIMES]) for (const runtime of subset) expect(RUNTIMES).toContain(runtime);
     expect([...NATIVE_RUNTIMES]).toEqual(["claude-code", "codex"]);
     expect([...RUNNER_RUNTIMES]).toEqual(["pi"]);
-    expect([...SKILL_RUNTIMES]).toEqual(["claude-code", "codex", "pi"]);
+    expect([...SKILL_RUNTIMES]).toEqual(["claude-code", "codex", "pi", "agy"]);
     expectTypeOf<NativeRuntime>().toEqualTypeOf<"claude-code" | "codex">();
-    expectTypeOf<SkillRuntime>().toEqualTypeOf<"claude-code" | "codex" | "pi">();
+    expectTypeOf<SkillRuntime>().toEqualTypeOf<"claude-code" | "codex" | "pi" | "agy">();
     expectTypeOf<RuntimeHint>().toEqualTypeOf<Runtime | "unknown">();
     expectTypeOf<NativeRuntime>().toExtend<Runtime>();
   });

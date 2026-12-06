@@ -299,6 +299,14 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
         ? { readSessionFile: pi.readSessionFile.bind(pi) as (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } }
         : undefined;
     })(),
+    agyStateStore: (() => {
+      const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
+      const agy = adapters?.["agy"] as { readConversationId?: (sessionName: string) => { ok: true; conversationId: string } | { ok: false; reason: string } } | undefined;
+      const readConversationId = agy?.readConversationId;
+      return typeof readConversationId === "function"
+        ? { readConversationId: (sessionName: string) => readConversationId.call(agy, sessionName) }
+        : undefined;
+    })(),
     // GHOST-STAGE (e/Class-B) — the canonical OccupantInvalidator so commit()'s re-key call fires
     // (invalidate the retiring occupant's seat-name-keyed stores before the successor accumulates any).
     occupantInvalidator: (c.get("occupantInvalidator" as never) as import("../domain/occupant-invalidator.js").OccupantInvalidator | undefined) ?? undefined,

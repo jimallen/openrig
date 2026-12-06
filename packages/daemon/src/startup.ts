@@ -164,6 +164,7 @@ import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
+import { AgyResumeAdapter } from "./adapters/agy-resume.js";
 import { programOfNative } from "./domain/runtime.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { piSeatPaths } from "./adapters/pi-runner-protocol.js";
@@ -563,6 +564,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // Adoption copies this same name-keyed sidecar, so it cannot independently prove the current conversation.
       if (!evidence || evidence.sessionId !== current.id || !["scrape", "hook", "operator"].includes(evidence.currentProvenance ?? "")) return null;
       return result.ok && sessionRecords.resumeTokenOf(current.id) === result.sessionFile ? result.sessionFile : null;
+    },
+    agy: (name, node) => {
+      const current = sessionNameLookup.latest(name);
+      if (!current || current.nodeId !== node) return null;
+      return agyAdapter.readTranscriptPath(name);
     },
   });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
@@ -1058,6 +1064,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     { stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath },
     { seatLaunchEnvironment, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, launchMode: piLaunchMode, readSeatMcpServersFor: readSeatMcpBySession, mcpTrustIo: pathJudgeIo },
   );
+  const agyStateRoot = nodePath.join(OPENRIG_HOME, "state", "agy");
+  const agyStatusHookPath = nodePath.resolve(import.meta.dirname, "../assets/agy-status-hook.mjs");
+  const operatorGeminiConfigDir = nodePath.join(daemonHome, ".gemini", "config");
+  const agyResume = new AgyResumeAdapter(
+    tmuxAdapter,
+    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), readdir: (dir: string) => fs.readdirSync(dir) },
+    { stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath },
+    { seatLaunchEnvironment, operatorGeminiConfigDir },
+  );
   // Services infrastructure (RigEnv) — created early so restore/bootstrap can use it
   const { ComposeServicesAdapter } = await import("./adapters/compose-services-adapter.js");
   const { ServiceOrchestrator } = await import("./domain/service-orchestrator.js");
@@ -1081,7 +1096,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume,
+    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, agyResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
     seatHomeAgentsPath,
     seatHomeFs: nodeSeatHomeAgentsFsOps,
@@ -1243,6 +1258,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
   const { CodexRuntimeAdapter } = await import("./adapters/codex-runtime-adapter.js");
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
+  const { AgyRuntimeAdapter } = await import("./adapters/agy-runtime-adapter.js");
 
   const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
   const runtimeSettings = openSettingsStore().resolveConfig();
@@ -1258,6 +1274,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
   const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m) }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo });
+  const agyAdapter = new AgyRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), readdir: (dir: string) => fs.readdirSync(dir), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m) }, stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath, operatorGeminiConfigDir });
   // OPR.0.5.1.1 — the stub runtime adapter (Pi-shaped node-script runner in a pane).
   // Same fsOps shape as Pi; the compiled runner entry lives in the daemon dist.
   const { StubRuntimeAdapter } = await import("./adapters/stub-runtime-adapter.js");
@@ -1452,7 +1469,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
     storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
-    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
+    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
     agentImageLibrary,
     continuityPolicyMaterializer,
@@ -1717,6 +1734,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resumeTokenCapturer: resumeMetadataRefresher,
     // OPR.0.4.6.PI1 FR-6 — pi-runner sidecar reader (the adapter exposes it).
     piRunnerStateStore: piAdapter,
+    agyStateStore: agyAdapter,
   });
   // OF-208: iOS simulator lifecycle. The cap is read fresh from the settings store on every sweep.
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
@@ -2032,7 +2050,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The runtime adapter map the routes see, and the one map used for runner send readiness.
   // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
-  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
+  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
   // Native comms step 3 (review R3/F3): the queue write-back and the sender notice (domain/native-inbox-settlement.ts).
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
@@ -3457,6 +3475,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,
+    agy: agyAdapter,
   }, usageSamples, () => providerWindowSamplesFromSignals(
     collectClaudeSignalsFromProviderUsageDirectory(
       nodeClaudeUsageFiles,

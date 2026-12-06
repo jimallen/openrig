@@ -13,7 +13,7 @@
 // Domain core: no I/O, no framework import.
 
 /** Every runtime a seat can run under, as registered by the daemon (startup.ts). The one spelling of each. */
-export const RUNTIMES = ["claude-code", "codex", "pi", "stub", "terminal"] as const;
+export const RUNTIMES = ["claude-code", "codex", "pi", "agy", "stub", "terminal"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
 export function isRuntime(value: unknown): value is Runtime {
@@ -38,7 +38,7 @@ export const RUNNER_RUNTIMES = ["pi"] as const satisfies readonly Runtime[];
 export type RunnerRuntime = (typeof RUNNER_RUNTIMES)[number];
 
 /** The runtimes that run as a CLI program in a pane and keep a skills home: the native pair and Pi. */
-export const SKILL_RUNTIMES = [...NATIVE_RUNTIMES, "pi"] as const satisfies readonly Runtime[];
+export const SKILL_RUNTIMES = [...NATIVE_RUNTIMES, "pi", "agy"] as const satisfies readonly Runtime[];
 export type SkillRuntime = (typeof SKILL_RUNTIMES)[number];
 
 export function isSkillRuntime(value: unknown): value is SkillRuntime {
@@ -91,7 +91,7 @@ export function parseRuntime(raw: unknown): Runtime | null {
   return raw === "claude" ? "claude-code" : null;
 }
 
-const PROGRAMS: Readonly<Partial<Record<Runtime, string>>> = { "claude-code": "claude", codex: "codex", pi: "pi" };
+const PROGRAMS: Readonly<Partial<Record<Runtime, string>>> = { "claude-code": "claude", codex: "codex", pi: "pi", agy: "agy" };
 
 /** The program a runtime launches on PATH (`claude` for "claude-code"), or null for a runtime with no program of its own (stub and terminal). */
 export function programOf(runtime: Runtime): string | null {

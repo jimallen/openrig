@@ -94,17 +94,19 @@ export function classifyPaneRuntimeMatch(
   if (!command) return "match"; // no signal — never false-mismatch a present pane
   const cmd = command.trim().toLowerCase();
   const base = commandBasename(cmd);
-  const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex" || expectedRuntime === "pi";
+  const expectsAgent = expectedRuntime === "claude-code" || expectedRuntime === "codex" || expectedRuntime === "pi" || expectedRuntime === "agy";
 
   // Positive same-runtime signal.
   if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("claude-code"))) return "match";
   if (expectedRuntime === "codex" && cmd.includes(programOfNative("codex"))) return "match";
   if (expectedRuntime === "pi" && base === "pi") return "match";
+  if (expectedRuntime === "agy" && base === "agy") return "match";
 
   // Cross-runtime contradiction (a DIFFERENT agent occupies the pane).
-  if (expectedRuntime === "claude-code" && cmd.includes(programOfNative("codex"))) return "mismatch";
-  if (expectedRuntime === "codex" && cmd.includes(programOfNative("claude-code"))) return "mismatch";
-  if (expectedRuntime === "pi" && (cmd.includes(programOfNative("claude-code")) || cmd.includes(programOfNative("codex")))) return "mismatch";
+  if (expectedRuntime === "claude-code" && (cmd.includes(programOfNative("codex")) || base === "agy")) return "mismatch";
+  if (expectedRuntime === "codex" && (cmd.includes(programOfNative("claude-code")) || base === "agy")) return "mismatch";
+  if (expectedRuntime === "pi" && (cmd.includes(programOfNative("claude-code")) || cmd.includes(programOfNative("codex")) || base === "agy")) return "mismatch";
+  if (expectedRuntime === "agy" && (cmd.includes(programOfNative("claude-code")) || cmd.includes(programOfNative("codex")) || base === "pi")) return "mismatch";
 
   // A bare shell where an agent runtime was expected — the agent process is
   // gone or an orphan/squat shell occupies the pane.

@@ -44,7 +44,7 @@ export const SESSION_LIVENESS_DEADLINE_MS = 2000;
  * terminal alone: `terminal` (operator-human) IS a shell, so a bare shell is that seat running, and a runtime the daemon does not
  * know is never judged empty.
  */
-export const AGENT_SEAT_RUNTIMES: ReadonlySet<string> = new Set(["claude-code", "codex", "pi"]);
+export const AGENT_SEAT_RUNTIMES: ReadonlySet<string> = new Set(["claude-code", "codex", "pi", "agy"]);
 
 /**
  * What runs under a seat's terminal. `program`: a non-shell foreground, or any process descending from the terminal's own pid

@@ -198,7 +198,7 @@ function listScanRoots(paths: SkillDiscoveryPaths): string[] {
   const { runtime, homedir, cwd, specInstallDir } = paths;
   // Managed Pi uses a seat-specific agent dir. Only discover the portable
   // bundle pool here; never borrow a sibling runtime's project/user skills.
-  if (runtime === "pi") return specInstallDir ? [join(specInstallDir, "skills")] : [];
+  if (runtime === "pi" || runtime === "agy") return specInstallDir ? [join(specInstallDir, "skills")] : [];
   const runtimeDir = runtime === "claude-code" ? ".claude" : ".agents";
   const roots: string[] = [];
 
@@ -221,7 +221,7 @@ function listScanRoots(paths: SkillDiscoveryPaths): string[] {
 }
 
 function rootToSourceKind(root: string, paths: SkillDiscoveryPaths): SourceKind {
-  if (paths.runtime === "pi") return "spec_install";
+  if (paths.runtime === "pi" || paths.runtime === "agy") return "spec_install";
   const runtimeDir = paths.runtime === "claude-code" ? ".claude" : ".agents";
   const rigBundled = join(paths.cwd, runtimeDir, "skills");
   if (root === rigBundled) return "rig_bundled";

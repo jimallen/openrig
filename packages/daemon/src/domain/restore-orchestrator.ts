@@ -27,7 +27,7 @@ import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { ClaudeSeatResume, CodexSeatResume, PiSeatResume } from "./seat-resume-ports.js";
+import type { AgySeatResume, ClaudeSeatResume, CodexSeatResume, PiSeatResume } from "./seat-resume-ports.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "./native-process-lineage.js";
@@ -207,6 +207,8 @@ export interface RestoreOrchestratorDeps {
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
    *  resume without the adapter falls through to the honest no-adapter error. */
   piResume?: PiSeatResume;
+  /** Antigravity CLI (`agy`) resume adapter; optional for older wiring/tests. */
+  agyResume?: AgySeatResume;
   /** Roadmap #41: live Pi runner sidecar reader port for full-restore reconciliation. */
   piIdentityReader?: PiSeatIdentityReader;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for restore guidance repair/check. */
@@ -262,6 +264,7 @@ export class RestoreOrchestrator {
   private claudeResume: ClaudeSeatResume;
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
+  private agyResume: AgySeatResume | null;
   private readonly piIdentityReader: PiSeatIdentityReader | undefined;
   private readonly seatHomeAgentsPath: ((runtime: string, sessionName: SessionName) => string | null) | undefined;
   private readonly seatHomeFs: SeatHomeAgentsFsOps | undefined;
@@ -303,6 +306,7 @@ export class RestoreOrchestrator {
     this.claudeResume = deps.claudeResume;
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
+    this.agyResume = deps.agyResume ?? null;
     this.piIdentityReader = deps.piIdentityReader;
     this.seatHomeAgentsPath = deps.seatHomeAgentsPath;
     this.seatHomeFs = deps.seatHomeFs;
@@ -697,7 +701,7 @@ export class RestoreOrchestrator {
             const runtime = liveTarget?.runtime ?? node.runtime;
             // Launch needs consistent positive evidence: both samples idle with the same fingerprint, and the
             // bound pane still in this session (a recycled pane id could name another session's shell).
-            if (pane && ["claude-code", "codex", "pi"].includes(runtime ?? "")
+            if (pane && ["claude-code", "codex", "pi", "agy"].includes(runtime ?? "")
               && isShellForeground(await this.tmuxAdapter.getPaneCommand(pane) ?? "")
               && (await this.tmuxAdapter.listPanes(session.sessionName)).some(candidate => candidate.id === pane)
               && (await observeClaudeDelivery({ target: pane, tmux: this.tmuxAdapter, listProcesses: this.listProcesses }, { unknownKeepsIdle: false })).state === "idle_shell"
@@ -2246,6 +2250,23 @@ export class RestoreOrchestrator {
     // awaiting-decision stop-and-ask — never a silent fresh start (BR-6).
     if (this.piResume?.canResume(resumeType, resumeToken)) {
       const result = await this.piResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture);
+      if (result.ok) {
+        if (result.appliedLaunch && launchGeneration) this.appliedLaunchStore.recordGeneration(launchGeneration, result.appliedLaunch);
+        return { kind: "resumed" };
+      }
+      if (result.code === "retry_fresh") return { kind: "retry_fresh" };
+      if (result.code === "attention_required") {
+        return {
+          kind: "attention_required",
+          message: result.message,
+          evidence: (result as { evidence?: string }).evidence,
+        };
+      }
+      return { kind: "failed", message: result.message };
+    }
+
+    if (this.agyResume?.canResume(resumeType, resumeToken)) {
+      const result = await this.agyResume.resume(sessionName, resumeType, resumeToken, cwd, model, resolvedPosture, effort);
       if (result.ok) {
         if (result.appliedLaunch && launchGeneration) this.appliedLaunchStore.recordGeneration(launchGeneration, result.appliedLaunch);
         return { kind: "resumed" };

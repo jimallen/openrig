@@ -26,6 +26,10 @@ type Flags = readonly string[];
  *  expects: see isSeatAgent); a classic Claude may be an rc alias or function, so its launch is sourced in the pane shell, which then ends. */
 const RUNNER: Flags = ["asTerminalProgram", "execInScript", "stageIfLong"];
 const SITES: Array<{ file: string; flags: Flags; why: string }> = [
+  { file: "adapters/agy-runtime-adapter.ts", flags: RUNNER, why: "Antigravity CLI (agy) launch" },
+  { file: "adapters/agy-runtime-adapter.ts", flags: RUNNER, why: "Antigravity CLI (agy) launch, bare command when routing cannot fit" },
+  { file: "adapters/agy-resume.ts", flags: RUNNER, why: "Antigravity CLI (agy) resume" },
+  { file: "adapters/agy-resume.ts", flags: RUNNER, why: "Antigravity CLI (agy) resume, bare command when routing cannot fit" },
   { file: "adapters/pi-runtime-adapter.ts", flags: RUNNER, why: "Pi / OMP launch" },
   { file: "adapters/pi-runtime-adapter.ts", flags: RUNNER, why: "Pi / OMP launch, bare command when routing cannot fit" },
   { file: "adapters/pi-resume.ts", flags: RUNNER, why: "Pi / OMP resume" },
@@ -88,13 +92,13 @@ describe("every launch of an agent into a seat's terminal says it is the termina
   const calls = launchCalls();
 
   it("the census finds exactly the classified launch sites, file by file, and the population is not empty (a new or removed call fails here)", () => {
-    expect(calls.length, "the population filtered: a zero here is a wrong filter, not a clean tree").toBe(15);
+    expect(calls.length, "the population filtered: a zero here is a wrong filter, not a clean tree").toBe(19);
     const counted = new Map<string, number>();
     for (const call of calls) counted.set(call.file, (counted.get(call.file) ?? 0) + 1);
     const known = new Map<string, number>();
     for (const site of SITES) known.set(site.file, (known.get(site.file) ?? 0) + 1);
     expect([...counted.entries()].sort()).toEqual([...known.entries()].sort());
-    expect(counted.size, "files").toBe(7);
+    expect(counted.size, "files").toBe(9);
   });
 
   // One row per call, in file order: the n-th call of a file is the n-th row of that file's table. A launch that drops the option, or passes a

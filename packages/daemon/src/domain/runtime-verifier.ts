@@ -167,9 +167,16 @@ export class RuntimeVerifier {
     return result;
   }
 
+  /** Verify Antigravity CLI: `agy --version`, fallback to `agy --help`. */
+  async verifyAgy(): Promise<RuntimeVerification> {
+    const result = await this.verifyVersionOrHelp("agy", "agy");
+    this.persist(result);
+    return result;
+  }
+
   /**
    * Verify multiple runtimes. Returns results in input order.
-   * @param runtimes - canonical runtime names: 'hc', 'claude-code', 'codex', 'pi'
+   * @param runtimes - canonical runtime names: 'hc', 'claude-code', 'codex', 'pi', 'agy'
    */
   async verifyAll(runtimes: string[]): Promise<RuntimeVerification[]> {
     const results: RuntimeVerification[] = [];
@@ -181,6 +188,7 @@ export class RuntimeVerifier {
         case "claude-code": results.push(await this.verifyClaude()); break;
         case "codex": results.push(await this.verifyCodex()); break;
         case "pi": results.push(await this.verifyPi()); break;
+        case "agy": results.push(await this.verifyAgy()); break;
         default: {
           const v = this.buildVerification(runtime, "not_found", null, null, `unknown runtime: ${runtime}`);
           this.persist(v);

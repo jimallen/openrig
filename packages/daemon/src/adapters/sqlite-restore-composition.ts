@@ -55,7 +55,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     startupStore: deps.startupStore, rigRepo: rigRepo, sessionRecords: deps.sessionRecords, seatWriter: deps.seatWriter,
     eventBus: deps.eventBus, snapshotRepo: deps.snapshotRepo, snapshotCapture: deps.snapshotCapture, checkpointStore: deps.checkpointStore,
     nodeLauncher: deps.nodeLauncher, tmuxAdapter: deps.tmuxAdapter, claudeResume: deps.claudeResume, codexResume: deps.codexResume,
-    piResume: deps.piResume, seatLeases: deps.seatLeases, transcriptStore: deps.transcriptStore,
+    piResume: deps.piResume, agyResume: deps.agyResume, seatLeases: deps.seatLeases, transcriptStore: deps.transcriptStore,
     serviceOrchestrator: deps.serviceOrchestrator, listProcesses: deps.listProcesses, seatStartupSource: deps.seatStartupSource,
     piIdentityReader: deps.piIdentityReader, seatHomeAgentsPath: deps.seatHomeAgentsPath, seatHomeFs: deps.seatHomeFs,
     host: deps.host,

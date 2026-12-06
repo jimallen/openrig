@@ -238,7 +238,7 @@ async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, 
     if (found.state !== "live") return { kind: "paused", reason: target ? "target_ambiguous" : "seat_stopped" };
     if (!isSeatAgent(found, runtime, seat)) {
       const leader = found.foreground?.pid;
-      const inGroup = runtime !== "pi" && groupOf !== undefined && leader !== undefined && foregroundHoldsAgent(await groupOf(leader), runtime);
+      const inGroup = runtime !== "pi" && runtime !== "agy" && groupOf !== undefined && leader !== undefined && foregroundHoldsAgent(await groupOf(leader), runtime);
       if (!inGroup) return { kind: "paused", reason: "agent_absent" };
     }
     const { text } = await client.call<{ text: string }>("terminal.read", { terminal, lines: 200 });
@@ -288,6 +288,10 @@ export function isSeatAgent(terminal: Pick<HcTerminal, "foreground">, runtime: S
   if (runtime === "pi") {
     const session = argv.indexOf("--session-name");
     return session > 0 && argv[session + 1] === seat && argv.some((arg) => PI_RUNNER_ENTRY.test(arg));
+  }
+  if (runtime === "agy") {
+    const names = [foreground.name, argv[0] ?? ""].map((name) => name.replace(/^-/, "").split("/").pop() ?? "");
+    return names.includes("agy") || /(^|\/)openrig-tmux-send-[^/]*$/.test(argv[1] ?? "");
   }
   if (/(^|\/)openrig-tmux-send-[^/]*$/.test(argv[1] ?? "")) return true;
   return isAgentProgram({ name: foreground.name, argv0: argv[0] ?? "" }, runtime);

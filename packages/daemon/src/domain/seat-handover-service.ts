@@ -203,6 +203,8 @@ interface SeatHandoverServiceDeps {
   resumeTokenCapturer?: ResumeTokenCaptureDeps["resumeTokenCapturer"];
   /** OPR.0.4.6.PI1 FR-6 — pi-runner sidecar reader for Pi resume-token capture. */
   piRunnerStateStore?: ResumeTokenCaptureDeps["piRunnerStateStore"];
+  /** Antigravity CLI status sidecar reader for agy resume-token capture. */
+  agyStateStore?: ResumeTokenCaptureDeps["agyStateStore"];
   /** Readiness timeout for the successor launch (tests shorten it). */
   readinessTimeoutMs?: number;
   /** Injectable sleep for the successor readiness backoff (tests). */
@@ -343,6 +345,7 @@ export class SeatHandoverService {
       claudeProcessStartedAt: deps.claudeProcessStartedAt ?? null,
       resumeTokenCapturer: deps.resumeTokenCapturer ?? null,
       piRunnerStateStore: deps.piRunnerStateStore ?? null,
+      agyStateStore: deps.agyStateStore ?? null,
     };
   }
 

@@ -93,6 +93,10 @@ interface SessionReconcilerDeps {
   piRunnerStateStore?: {
     readSessionFile(sessionName: SessionName): { ok: true; sessionFile: string } | { ok: false; reason: string };
   };
+  /** Antigravity CLI status sidecar reader for agy resume-token capture. */
+  agyStateStore?: {
+    readConversationId(sessionName: string): { ok: true; conversationId: string } | { ok: false; reason: string };
+  };
 }
 
 /**
@@ -114,6 +118,7 @@ export class SessionReconciler {
   private claudeProcessStartedAt: SessionReconcilerDeps["claudeProcessStartedAt"] | null;
   private resumeTokenCapturer: SessionReconcilerDeps["resumeTokenCapturer"] | null;
   private piRunnerStateStore: SessionReconcilerDeps["piRunnerStateStore"] | null;
+  private agyStateStore: SessionReconcilerDeps["agyStateStore"] | null;
 
   constructor(deps: SessionReconcilerDeps) {
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: rigRepo must share the same db handle");
@@ -134,6 +139,7 @@ export class SessionReconciler {
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
     this.resumeTokenCapturer = deps.resumeTokenCapturer ?? null;
     this.piRunnerStateStore = deps.piRunnerStateStore ?? null;
+    this.agyStateStore = deps.agyStateStore ?? null;
   }
 
   private async observeBindingPane(
@@ -215,7 +221,7 @@ export class SessionReconciler {
       // FR-3's adoption provenance/audit semantics are unchanged.
       const derived = await deriveResumeToken(
         { runtime: input.runtime, sessionName: input.sessionName },
-        { contextUsageStore: this.contextUsageStore, claudeProcessStartedAt: this.claudeProcessStartedAt, resumeTokenCapturer: this.resumeTokenCapturer, piRunnerStateStore: this.piRunnerStateStore },
+        { contextUsageStore: this.contextUsageStore, claudeProcessStartedAt: this.claudeProcessStartedAt, resumeTokenCapturer: this.resumeTokenCapturer, piRunnerStateStore: this.piRunnerStateStore, agyStateStore: this.agyStateStore },
       );
       if (derived.outcome === "exempt" || derived.outcome === "noop") return;
       const runtime = input.runtime as string; // non-null past exempt
