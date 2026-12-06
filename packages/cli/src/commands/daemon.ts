@@ -13,7 +13,7 @@ import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
-import { printRefusalHint } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -115,9 +115,16 @@ export function realDeps(): LifecycleDeps {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
       });
-      // OPR.0.4.3.21 — expose json() so getDaemonStatus can read the enriched
-      // /healthz event-loop evidence. Bound to this Response instance.
-      return { ok: res.ok, json: () => res.json(), cancel: () => controller.abort() };
+      // OPR.0.4.3.21 + workspaces-omdx — expose status/body/text/json so getDaemonStatus
+      // can read bounded /healthz evidence and guided refusals via healthzAnswerOf.
+      return {
+        ok: res.ok,
+        status: res.status,
+        body: res.body,
+        text: () => res.text(),
+        json: () => res.json(),
+        cancel: () => controller.abort(),
+      };
     },
     fetchOwnedStartup: async (url) => {
       const target = new URL(url);
@@ -432,13 +439,22 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             port = parsed.port ? Number(parsed.port) : parsed.protocol === "http:" ? 80 : parsed.protocol === "https:" ? 443 : null;
           } catch { /* An invalid explicit URL remains visible, with no known port. */ }
         }
-        console.log(JSON.stringify({ state: status.state, running: status.state === "unverified" ? null : status.state === "running", port, url }));
+        const summary = { state: status.state, running: status.state === "unverified" ? null : status.state === "running", port, url };
+        if (status.healthRefusal && printJsonRefusal(status.healthRefusal, summary)) return;
+        console.log(JSON.stringify(summary));
         return;
       }
       const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
       switch (status.state) {
         case "running":
-          if (status.healthy === false) {
+          if (status.healthRefusal && refusalHintLine(status.healthRefusal) !== null) {
+            const errorText = typeof status.healthRefusal["error"] === "string" && status.healthRefusal["error"].trim() !== ""
+              ? status.healthRefusal["error"].trim()
+              : "daemon_refusal";
+            console.error(`Daemon running on port ${status.port}${pidSuffix} — healthz refused: ${errorText}`);
+            printRefusalHint(status.healthRefusal);
+            process.exitCode = 1;
+          } else if (status.healthy === false) {
             // OPR.0.4.3.21 — process-present but unhealthy: name the real
             // cause (wedged control plane), not a bare "healthz failed", and
             // attach the event-loop evidence + seat-preserving recovery hint.

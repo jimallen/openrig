@@ -143,11 +143,18 @@ describe("getDaemonStatus — event-loop evidence", () => {
     { name: "blank guidance", response: { ok: false, json: () => Promise.resolve({ what_to_do: "  " }) } },
     { name: "unreadable response", response: { ok: false, json: () => Promise.reject(new Error("invalid JSON")) } },
     { name: "no response body", response: { ok: false } },
-    { name: "guided success", response: { ok: true, json: () => Promise.resolve({ what_to_do: "Later slice decides this." }) } },
   ])("does not surface $name as a health refusal", async ({ response }) => {
     const status = await getDaemonStatus(runningDeps(() => Promise.resolve(response)));
     expect(status.healthRefusal).toBeUndefined();
     expect(status.healthy).toBe(response.ok);
+  });
+
+  it("classifies a guided 200 response as a health refusal via healthzAnswerOf", async () => {
+    const status = await getDaemonStatus(
+      runningDeps(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ what_to_do: "  Connect to the tailnet.  " }) })),
+    );
+    expect(status.healthy).toBe(false);
+    expect(status.healthRefusal).toEqual({ error: "HTTP 200", what_to_do: "Connect to the tailnet." });
   });
 
   it("keeps human health-guard output unchanged when guidance is carried", () => {

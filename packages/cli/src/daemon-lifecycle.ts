@@ -11,6 +11,7 @@ import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemo
 import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
+import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answer";
 import { ConfigStore } from "./config-store.js";
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
@@ -66,7 +67,7 @@ export interface DaemonStatus {
   host?: string;
   pid?: number;
   healthy?: boolean;
-  /** Guided refusal returned by an unsuccessful health probe, for the calling command. */
+  /** Guided refusal returned by a health probe, for the calling command. */
   healthRefusal?: Record<string, unknown>;
   /**
    * OPR.0.4.3.21 — why an alive+listening daemon is unhealthy. "unresponsive"
@@ -225,6 +226,16 @@ export interface StartOptions {
   skipKernelBoot?: boolean;
 }
 
+/** Minimal health-probe response shape shared by realDeps() and unit test fakes. */
+export interface HealthProbeResponse {
+  ok: boolean;
+  status?: number;
+  body?: Response["body"];
+  text?: () => Promise<string>;
+  json?: () => Promise<unknown>;
+  cancel?: () => void;
+}
+
 export interface LifecycleDeps {
   /** Read the loaded job for preflight; absent when no platform supervisor is installed. */
   readLoadedSupervisorJob?: () => { options: { port: number; host?: string } } | undefined;
@@ -239,10 +250,10 @@ export interface LifecycleDeps {
     /** OF-31: never inherit the caller's cwd; it may be deleted under the daemon. */
     cwd: string;
   }) => ChildProcess;
-  // OPR.0.4.3.21 — optional `json` lets getDaemonStatus read the enriched
-  // /healthz body (event-loop evidence). Optional so existing mocks that
-  // return `{ ok }` are unchanged; production (realDeps) supplies it.
-  fetch: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }>;
+  // OPR.0.4.3.21 — optional body/text/json lets getDaemonStatus read the enriched
+  // /healthz body (event-loop evidence and guided refusals). Optional so existing
+  // mocks that return `{ ok }` are unchanged; production (realDeps) supplies them.
+  fetch: (url: string) => Promise<HealthProbeResponse>;
   /** Only for the child just spawned under the start lock and its reported listeners. */
   fetchOwnedStartup?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
   /** Unauthenticated reachability for a non-loopback listener, after loopback proved the child's identity. */
@@ -1279,53 +1290,116 @@ export function tailLogs(deps: LifecycleDeps, opts: { follow: boolean }): void {
   child.unref();
 }
 
-/**
- * OPR.0.4.3.21 — read event-loop wedge evidence from a healthz probe result.
- * A plain `{ ok: true }` (mocks, or a monitor-less daemon) → healthy with no
- * evidence. When the enriched body carries an `eventLoop` block, its `healthy`
- * verdict is honored (a starved loop that still answers healthz reports
- * process-present/unhealthy with the loop-lag evidence attached).
- */
-async function readHealthEvidence(
-  res: { ok: boolean; json?: () => Promise<unknown>; cancel?: () => void },
-  deadline: number,
-): Promise<{ healthy: boolean; reason?: DaemonStatus["reason"]; eventLoop?: DaemonEventLoopEvidence; healthRefusal?: Record<string, unknown> }> {
-  if (!res.json) return { healthy: res.ok };
-  let timer: ReturnType<typeof setTimeout> | undefined;
+function parseHealthJsonObject(bodyText: string | null): Record<string, unknown> | null {
+  if (bodyText === null) return null;
   try {
-    const body = await Promise.race([
-      res.json(),
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => { res.cancel?.(); resolve(undefined); }, Math.max(0, deadline - Date.now()));
-      }),
-    ]);
-    if (!res.ok) {
-      if (refusalHintLine(body) !== null) return { healthy: false, healthRefusal: body as Record<string, unknown> };
-      return { healthy: false };
-    }
-    const health = body as { eventLoop?: Partial<DaemonEventLoopEvidence> } | null | undefined;
-    const el = health?.eventLoop;
-    if (el && typeof el.healthy === "boolean" && typeof el.lagMeanMs === "number") {
-      const eventLoop: DaemonEventLoopEvidence = {
-        lagMeanMs: el.lagMeanMs,
-        lagP99Ms: typeof el.lagP99Ms === "number" ? el.lagP99Ms : 0,
-        utilization: typeof el.utilization === "number" ? el.utilization : 0,
-        lastTickAgeMs: typeof el.lastTickAgeMs === "number" ? el.lastTickAgeMs : 0,
-        healthy: el.healthy,
-      };
-      return el.healthy
-        ? { healthy: true, eventLoop }
-        : { healthy: false, reason: "event-loop-starved", eventLoop };
-    }
+    const parsed: unknown = JSON.parse(bodyText);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    return Object.fromEntries(Object.entries(parsed));
   } catch {
-    // An unreadable body keeps the response's original health verdict.
-  } finally {
-    if (timer) clearTimeout(timer);
+    return null;
   }
-  return { healthy: res.ok };
 }
 
-async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: number): Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }> {
+function readEventLoopEvidence(body: Record<string, unknown> | null): DaemonEventLoopEvidence | undefined {
+  const raw = body?.["eventLoop"];
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const el = Object.fromEntries(Object.entries(raw));
+  if (typeof el["healthy"] !== "boolean" || typeof el["lagMeanMs"] !== "number") return undefined;
+  return {
+    lagMeanMs: el["lagMeanMs"],
+    lagP99Ms: typeof el["lagP99Ms"] === "number" ? el["lagP99Ms"] : 0,
+    utilization: typeof el["utilization"] === "number" ? el["utilization"] : 0,
+    lastTickAgeMs: typeof el["lastTickAgeMs"] === "number" ? el["lastTickAgeMs"] : 0,
+    healthy: el["healthy"],
+  };
+}
+
+async function readBoundedHealthBodyText(res: HealthProbeResponse, deadline: number): Promise<string | null> {
+  const remainingMs = Math.max(0, deadline - Date.now());
+  if (res.body !== undefined) {
+    if (res.body === null) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => { res.cancel?.(); controller.abort(); }, remainingMs);
+    try {
+      const text = await boundedHealthBody({ body: res.body }, controller.signal);
+      if (text === null) res.cancel?.();
+      return text;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (res.text) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const value = await Promise.race([
+        res.text(),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => { res.cancel?.(); resolve(null); }, remainingMs);
+        }),
+      ]);
+      return typeof value === "string" ? value : null;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  if (res.json) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const value = await Promise.race([
+        res.json(),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => { res.cancel?.(); resolve(undefined); }, remainingMs);
+        }),
+      ]);
+      if (value === undefined) return null;
+      return JSON.stringify(value);
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+/**
+ * OPR.0.4.3.21 + workspaces-omdx — read bounded healthz evidence using the canonical
+ * crash-cart `healthzAnswerOf` rule: a guided body at any status carries `healthRefusal`
+ * (and `healthy: false`), an unguided 2xx reads optional `eventLoop` evidence, and an
+ * unguided non-2xx reports `healthy: false`.
+ */
+async function readHealthEvidence(
+  res: HealthProbeResponse,
+  deadline: number,
+): Promise<{ healthy: boolean; reason?: DaemonStatus["reason"]; eventLoop?: DaemonEventLoopEvidence; healthRefusal?: Record<string, unknown> }> {
+  const status = typeof res.status === "number" ? res.status : res.ok ? 200 : 503;
+  const bodyText = await readBoundedHealthBodyText(res, deadline);
+  const answer = healthzAnswerOf(status, bodyText);
+  if (answer.result === "guided" && answer.guidance) {
+    const parsed = parseHealthJsonObject(bodyText);
+    return {
+      healthy: false,
+      healthRefusal: {
+        ...parsed,
+        error: answer.guidance.error,
+        what_to_do: answer.guidance.whatToDo,
+      },
+    };
+  }
+  if (answer.result !== "answered") return { healthy: false };
+  const eventLoop = readEventLoopEvidence(parseHealthJsonObject(bodyText));
+  if (eventLoop) {
+    return eventLoop.healthy
+      ? { healthy: true, eventLoop }
+      : { healthy: false, reason: "event-loop-starved", eventLoop };
+  }
+  return { healthy: true };
+}
+
+async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: number): Promise<HealthProbeResponse> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -1411,7 +1485,7 @@ async function readStatusHealthEvidence(deps: LifecycleDeps, url: string): Retur
   return readHealthEvidence(response, deadline);
 }
 
-async function probeHealthzWithSettle(deps: LifecycleDeps, url: string, deadline: number): Promise<{ ok: boolean; json?: () => Promise<unknown>; cancel?: () => void }> {
+async function probeHealthzWithSettle(deps: LifecycleDeps, url: string, deadline: number): Promise<HealthProbeResponse> {
   const sleep = deps.sleep ?? defaultSleep;
   // ONE ~5s deadline for the whole status probe. Each attempt gets the REMAINING
   // budget (never a fresh 5s), so a slow-but-answering /healthz is observed within

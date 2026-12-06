@@ -45,6 +45,10 @@
       "types": "./dist/crash-cart-surface.d.ts",
       "import": "./dist/crash-cart-surface.js"
     },
+    "./healthz-answer": {
+      "types": "./dist/healthz-answer-surface.d.ts",
+      "import": "./dist/healthz-answer-surface.js"
+    },
     "./gateway-human-registry": {
       "types": "./dist/gateway-human-registry-surface.d.ts",
       "import": "./dist/gateway-human-registry-surface.js"

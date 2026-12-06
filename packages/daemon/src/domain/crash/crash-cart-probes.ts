@@ -67,7 +67,7 @@ export interface ProbeDeps {
   timeoutMs?: number;
 }
 
-const MAX_HEALTH_BODY_BYTES = 16 * 1024;
+export const MAX_HEALTH_BODY_BYTES = 16 * 1024;
 
 /** Translate a bounded health response before interpreting its HTTP status. */
 export function healthzAnswerOf(status: number, bodyText: string | null): HealthzProbe {
@@ -81,7 +81,7 @@ export function healthzAnswerOf(status: number, bodyText: string | null): Health
 }
 
 /** Read at most the configured byte cap while the probe's original deadline is active. */
-async function boundedHealthBody(response: Response, signal: AbortSignal): Promise<string | null> {
+export async function boundedHealthBody(response: Pick<Response, "body">, signal: AbortSignal): Promise<string | null> {
   let reader: ReadableStreamDefaultReader<Uint8Array>;
   try {
     if (!response.body) return null;
