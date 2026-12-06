@@ -9,6 +9,7 @@
 // Covers what the daemon client uses: method, headers, a string or byte body, a signal; http and https; a Response with a streamed body.
 import http from "node:http";
 import https from "node:https";
+import { redirectPolicyFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
 
 /** The wait undici's default dispatcher allows for the first byte of a response. */
 export const FETCH_HEADERS_TIMEOUT_MS = 300_000;
@@ -48,6 +49,8 @@ function incomingBodyStream(res: http.IncomingMessage): ReadableStream<Uint8Arra
   });
 }
 
+const FOLLOW_ALL_REDIRECTS: RedirectPolicy = { stopAt: () => Promise.resolve(false) };
+
 function headerPairs(headers: RequestInit["headers"]): Array<[string, string]> {
   if (headers === undefined) return [];
   if (headers instanceof Headers) return [...headers.entries()];
@@ -55,7 +58,7 @@ function headerPairs(headers: RequestInit["headers"]): Array<[string, string]> {
   return Object.entries(headers as Record<string, string>);
 }
 
-export function httpFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+function singleHopHttpFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   const signal = init.signal ?? undefined;
   const abortError = (): Error => {
@@ -82,7 +85,9 @@ export function httpFetch(input: string | URL | Request, init: RequestInit = {})
       if (noBody) res.resume();
       const response = new Response(noBody ? null : incomingBodyStream(res), { status, statusText: res.statusMessage ?? "", headers: out });
       signal?.removeEventListener("abort", onAbort);
-      signal?.addEventListener("abort", () => res.destroy(abortError()), { once: true });
+      const onBodyAbort = (): void => { res.destroy(abortError()); };
+      signal?.addEventListener("abort", onBodyAbort, { once: true });
+      res.once("close", () => signal?.removeEventListener("abort", onBodyAbort));
       resolve(response);
     });
     const onAbort = (): void => { request.destroy(abortError()); reject(abortError()); };
@@ -95,6 +100,14 @@ export function httpFetch(input: string | URL | Request, init: RequestInit = {})
     });
     request.end(body);
   });
+}
+
+// Reuse the single canonical redirect loop so long-budget (>300 s) requests share global fetch's
+// redirect behaviour (follow, manual, error, 20-hop cap, cross-origin credential strip, method rewrites).
+const followingHttpFetch = redirectPolicyFetch(singleHopHttpFetch, FOLLOW_ALL_REDIRECTS);
+
+export function httpFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+  return followingHttpFetch(input, init);
 }
 
 /** The fetch to use for a request with this deadline: the global one cannot wait past its headers timeout, so a longer budget goes

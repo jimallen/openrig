@@ -10,7 +10,7 @@ import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "@openrig/daemon/seat-credential-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
 import { guidedRedirectPolicy, redirectPolicyFetch, requiresCredentialProtection, safeCredentialFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
-import { fetchForBudget, httpFetch } from "./http-fetch.js";
+import { fetchForBudget } from "./http-fetch.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
@@ -456,10 +456,10 @@ export class DaemonClient {
     init = { ...init, headers: { ...(init.headers ?? {}), ...await this.identity } };
     let responseStatus: number | undefined;
     try {
-      // Resolve the long-budget hop before wrapping: httpFetch already returns redirects without following them.
+      // Resolve the long-budget hop before wrapping so >300 s requests use httpFetch under the same redirect policy.
       const hop = fetchForBudget(this.fetchImpl, timeoutMs);
       const policy = this.redirectPolicy;
-      let transport = hop === httpFetch || !policy ? hop : redirectPolicyFetch(hop, policy);
+      let transport = policy ? redirectPolicyFetch(hop, policy) : hop;
       // A caller-supplied Authorization and the seat credential both require a verified local connection.
       if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
         if (loopbackTarget && this.fetchImpl === globalThis.fetch) {

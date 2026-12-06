@@ -107,7 +107,7 @@ it("wraps an unguarded custom homeFetch with guided redirect policy", async () =
   }
 });
 
-it("a long-budget raw request still returns an unguided redirect without following (trap 2)", async () => {
+it("a long-budget raw request follows an unguided redirect like a short-budget request (workspaces-08q9)", async () => {
   const seen: string[] = [];
   const srv = await withServer((request, response) => {
     seen.push(request.url ?? "");
@@ -121,8 +121,8 @@ it("a long-budget raw request still returns an unguided redirect without followi
   });
   try {
     const result = await new DaemonClient(srv.url).get("/first", { timeoutMs: 300_001 });
-    expect(result).toEqual({ status: 302, data: { error: "redirect" } });
-    expect(seen).toEqual(["/first"]);
+    expect(result).toEqual({ status: 200, data: {} });
+    expect(seen).toEqual(["/first", "/next"]);
   } finally {
     await srv.close();
   }
