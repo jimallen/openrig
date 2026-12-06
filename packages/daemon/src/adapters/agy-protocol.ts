@@ -4,6 +4,7 @@
 
 import nodePath from "node:path";
 import type { PaneComposerFrame } from "../domain/runtime-adapter.js";
+import { hasManagedBlocks, stripManagedBlocks } from "../domain/managed-blocks.js";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
@@ -518,6 +519,70 @@ export function checkAmbientAgyGlobalConfig(
 export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readdir?(dirPath: string): string[];
+}
+
+export interface AgyCwdCleanupFsOps extends Pick<AgyConfinementFsOps, "exists" | "writeFile" | "lstat"> {
+  readFile(path: string): string;
+  removeFile?(path: string): void;
+}
+
+export type AgyCwdAgentsCleanupResult =
+  | { cleaned: false; reason: "no_cwd" | "same_as_workspace" | "shared_cwd" | "unsafe_cwd" | "absent" | "unsafe_target" | "no_managed_blocks" }
+  | { cleaned: true; action: "removed" | "cleared" | "stripped" };
+
+/** Strip leftover OpenRig managed blocks from `<cwd>/AGENTS.md` for an `agy` seat so `agy` reads only
+ *  its own isolated `<stateRoot>/<session>/workspace/AGENTS.md` culture (never a stale block left behind
+ *  by a prior Codex/Pi launch). Preserves user-authored text byte-for-byte when no managed blocks exist,
+ *  refuses symlinked directories or files, and skips shared cwds owned by another live Codex/Pi seat. */
+export function stripShadowingCwdAgentsManagedBlocks(
+  fsOps: AgyCwdCleanupFsOps,
+  opts: {
+    cwd: string;
+    workspaceAgentsMdPath: string;
+    isSharedCwdAgents?: (cwdAgentsPath: string) => boolean;
+  },
+): AgyCwdAgentsCleanupResult {
+  if (!opts.cwd || !opts.cwd.trim()) {
+    return { cleaned: false, reason: "no_cwd" };
+  }
+  const cwdAgentsPath = nodePath.join(opts.cwd, "AGENTS.md");
+  if (nodePath.resolve(cwdAgentsPath) === nodePath.resolve(opts.workspaceAgentsMdPath)) {
+    return { cleaned: false, reason: "same_as_workspace" };
+  }
+  if (opts.isSharedCwdAgents?.(cwdAgentsPath) === true) {
+    return { cleaned: false, reason: "shared_cwd" };
+  }
+  if (fsOps.lstat) {
+    if (fsOps.lstat(opts.cwd) !== "directory") {
+      return { cleaned: false, reason: "unsafe_cwd" };
+    }
+    const kind = fsOps.lstat(cwdAgentsPath);
+    if (kind === null) {
+      return { cleaned: false, reason: "absent" };
+    }
+    if (kind !== "file") {
+      return { cleaned: false, reason: "unsafe_target" };
+    }
+  } else if (!fsOps.exists(cwdAgentsPath)) {
+    return { cleaned: false, reason: "absent" };
+  }
+
+  const original = fsOps.readFile(cwdAgentsPath);
+  if (!hasManagedBlocks(original)) {
+    return { cleaned: false, reason: "no_managed_blocks" };
+  }
+
+  const stripped = stripManagedBlocks(original);
+  if (stripped.length === 0) {
+    if (fsOps.removeFile) {
+      fsOps.removeFile(cwdAgentsPath);
+      return { cleaned: true, action: "removed" };
+    }
+    fsOps.writeFile(cwdAgentsPath, "");
+    return { cleaned: true, action: "cleared" };
+  }
+  fsOps.writeFile(cwdAgentsPath, `${stripped}\n`);
+  return { cleaned: true, action: "stripped" };
 }
 
 function readDirNamesSafe(fsOps: AgyAmbientReadFsOps, dirPath: string): string[] {

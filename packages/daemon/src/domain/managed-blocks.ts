@@ -152,13 +152,72 @@ export function removeManagedBlocksFromFile(fs: ManagedBlockCleanupFsOps, target
   return false;
 }
 
+const OPENRIG_MANAGED_BLOCK_PATTERN = /(?:\n|^)\s*<!-- BEGIN OpenRig MANAGED BLOCK: [\s\S]*?<!-- END OpenRig MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g;
+const LEGACY_MANAGED_BLOCK_PATTERN = /(?:\n|^)\s*<!-- BEGIN RIGGED MANAGED BLOCK: [\s\S]*?<!-- END RIGGED MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g;
+const MANAGED_BLOCK_HEADER_PATTERN = /<!-- BEGIN (?:OpenRig|RIGGED) MANAGED BLOCK: ([^>]+?) -->/g;
+
+/** True when `content` holds at least one complete OpenRig or legacy RIGGED managed block. */
+export function hasManagedBlocks(content: string): boolean {
+  OPENRIG_MANAGED_BLOCK_PATTERN.lastIndex = 0;
+  if (OPENRIG_MANAGED_BLOCK_PATTERN.test(content)) return true;
+  LEGACY_MANAGED_BLOCK_PATTERN.lastIndex = 0;
+  return LEGACY_MANAGED_BLOCK_PATTERN.test(content);
+}
+
+/** True when a managed block ID names a rig culture overlay (never `CULTURE-default.md` or unrelated `*-culture.md`). */
+export function isRigCultureBlockId(blockId: string): boolean {
+  return /(?:^|[/\\:])culture\.md$/i.test(blockId.trim());
+}
+
+/** Complete rig culture overlay block IDs in `content` other than `activeBlockId`. */
+export function staleCultureBlockIds(content: string, activeBlockId: string): string[] {
+  const stale = new Set<string>();
+  for (const match of content.matchAll(MANAGED_BLOCK_HEADER_PATTERN)) {
+    const id = match[1]?.trim();
+    if (!id || id === activeBlockId || !isRigCultureBlockId(id)) continue;
+    const hasOpenRigPair = content.includes(MANAGED_BLOCK_START(id)) && content.includes(MANAGED_BLOCK_END(id));
+    const hasLegacyPair = content.includes(LEGACY_BLOCK_START(id)) && content.includes(LEGACY_BLOCK_END(id));
+    if (hasOpenRigPair || hasLegacyPair) stale.add(id);
+  }
+  return [...stale];
+}
+
+export interface ActiveCwdGuidanceReadPort<TRigId = string> {
+  listRigs(): ReadonlyArray<{ id: TRigId }>;
+  getRig(rigId: TRigId): { nodes: ReadonlyArray<{ runtime?: string | null; cwd?: string | null }> } | null;
+  getRigManagedBlockDestination(rigId: TRigId, runtime: "codex" | "pi"): AgentsManagedBlockDestination | null;
+}
+
+/** True when any active non-agy seat (Codex/Pi on legacy `AGENTS.md` destination, or Stub)
+ *  actively owns `cwdAgentsPath`, so an `agy` seat sharing that cwd must not strip it. */
+export function isCwdAgentsSharedByOtherRuntime<TRigId>(
+  rigs: ActiveCwdGuidanceReadPort<TRigId>,
+  cwdAgentsPath: string,
+): boolean {
+  const target = nodePath.resolve(cwdAgentsPath);
+  for (const rig of rigs.listRigs()) {
+    const full = rigs.getRig(rig.id);
+    if (!full) continue;
+    for (const node of full.nodes) {
+      if (!node.cwd) continue;
+      if (node.runtime === "codex" || node.runtime === "pi") {
+        if (rigs.getRigManagedBlockDestination(rig.id, node.runtime) === "seat_home") continue;
+      } else if (node.runtime !== "stub") {
+        continue;
+      }
+      if (nodePath.resolve(node.cwd, "AGENTS.md") === target) return true;
+    }
+  }
+  return false;
+}
+
 export function stripManagedBlocks(content: string): string {
   // Recognize both the OpenRig form (current writes) and the legacy
   // RIGGED form (existing user files written by prior installs) so
   // uninstall + cleanup paths handle both transitional states.
   return content
-    .replace(/(?:\n|^)\s*<!-- BEGIN OpenRig MANAGED BLOCK: [\s\S]*?<!-- END OpenRig MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g, "\n")
-    .replace(/(?:\n|^)\s*<!-- BEGIN RIGGED MANAGED BLOCK: [\s\S]*?<!-- END RIGGED MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g, "\n")
+    .replace(OPENRIG_MANAGED_BLOCK_PATTERN, "\n")
+    .replace(LEGACY_MANAGED_BLOCK_PATTERN, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

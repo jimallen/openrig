@@ -17,7 +17,7 @@ import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
   buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, prepareAgyLeanSeatManifests,
-  resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
+  resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile, type AgyConfinementFsOps,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -25,11 +25,13 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bas
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readdir?(dirPath: string): string[];
+  removeFile?(path: string): void;
 }
 
 export interface AgyResumeOptions {
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   operatorGeminiConfigDir?: string;
+  isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
   pollMs?: number;
   maxWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -76,6 +78,13 @@ export class AgyResumeAdapter implements AgySeatResume {
     });
 
     try {
+      stripShadowingCwdAgentsManagedBlocks(this.fs, {
+        cwd,
+        workspaceAgentsMdPath: seat.agentsMdPath,
+        isSharedCwdAgents: this.options.isSharedCwdAgents
+          ? (cwdAgentsPath) => this.options.isSharedCwdAgents!(cwdAgentsPath, tmuxSessionName)
+          : undefined,
+      });
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.skillsDir);
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.daemonDir);
       writeConfinedFile(this.fs, this.paths.stateRoot, seat.settingsPath, buildAgySettingsJson(cwd, seat.workspaceDir, posture));

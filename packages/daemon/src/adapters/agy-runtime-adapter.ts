@@ -14,7 +14,7 @@ import type {
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import { mergeManagedBlock } from "../domain/managed-blocks.js";
+import { isRigCultureBlockId, mergeManagedBlock, staleCultureBlockIds } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -26,7 +26,8 @@ import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
   buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
-  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture, writeConfinedFile,
+  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture,
+  stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 
@@ -40,6 +41,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   listFiles?(dirPath: string): string[];
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
+  removeFile?(path: string): void;
 }
 
 export type AgyTmuxSurface = Pick<TmuxAdapter, "sendShellCommand" | "hasSession" | "getPaneCommand" | "capturePaneContent">;
@@ -66,6 +68,8 @@ export interface AgyRuntimeAdapterDeps {
   /** Readiness poll configuration (tests inject short windows). */
   readinessPollMs?: number;
   readinessAttempts?: number;
+  /** True when another active non-agy seat (e.g. Codex/Pi in legacy mode) owns `<cwd>/AGENTS.md`. */
+  isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
 }
 
 export class AgyRuntimeAdapter implements RuntimeAdapter {
@@ -84,6 +88,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private readonly workspaceRepository: WorkspaceRepository;
   private readinessPollMs: number;
   private readinessAttempts: number;
+  private isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
 
   constructor(deps: AgyRuntimeAdapterDeps) {
     this.tmux = deps.tmux;
@@ -100,6 +105,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.readinessPollMs = deps.readinessPollMs ?? 250;
     this.readinessAttempts = deps.readinessAttempts ?? 60;
+    this.isSharedCwdAgents = deps.isSharedCwdAgents;
   }
 
   /** Parse the Antigravity CLI framed `>` composer from a pane capture (null when absent). */
@@ -149,6 +155,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const skipped: string[] = [];
     const failed: Array<{ effectiveId: string; error: string }> = [];
 
+    this.cleanShadowingCwdGuidance(binding);
+
     for (const entry of plan.entries) {
       const directorySkill = entry.category === "skill"
         && this.fs.exists(nodePath.join(entry.absolutePath, "SKILL.md"));
@@ -181,6 +189,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 
+    this.cleanShadowingCwdGuidance(binding);
+
     for (const file of files) {
       try {
         const { content, raw, realPath } = readPersonaStartupFile(file, this.fs);
@@ -189,7 +199,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         switch (hint) {
           case "guidance_merge": {
             const targetPath = this.resolveGuidancePath(binding);
-            const merged = this.mergeGuidance(targetPath, file.path, content, warnings);
+            const merged = this.mergeGuidance(targetPath, file.path, content, warnings, {
+              replaceStaleCulture: file.guardedRead === true || isRigCultureBlockId(file.path),
+            });
             if (!merged) continue;
             break;
           }
@@ -272,6 +284,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     });
 
     try {
+      this.cleanShadowingCwdGuidance(binding);
       ensureConfinedDir(this.fs, this.stateRoot, paths.skillsDir);
       ensureConfinedDir(this.fs, this.stateRoot, paths.daemonDir);
       writeConfinedFile(this.fs, this.stateRoot, paths.settingsPath, buildAgySettingsJson(binding.cwd, paths.workspaceDir, posture));
@@ -490,6 +503,19 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
+  private cleanShadowingCwdGuidance(binding: NodeBinding): void {
+    if (!binding.tmuxSession) return;
+    const sessionName = binding.tmuxSession;
+    const { agentsMdPath } = agySeatPaths(this.stateRoot, sessionName);
+    stripShadowingCwdAgentsManagedBlocks(this.fs, {
+      cwd: binding.cwd,
+      workspaceAgentsMdPath: agentsMdPath,
+      isSharedCwdAgents: this.isSharedCwdAgents
+        ? (cwdAgentsPath) => this.isSharedCwdAgents!(cwdAgentsPath, sessionName)
+        : undefined,
+    });
+  }
+
   private resolveGuidancePath(binding: NodeBinding): string {
     if (binding.tmuxSession) {
       const { workspaceDir, agentsMdPath } = agySeatPaths(this.stateRoot, binding.tmuxSession);
@@ -542,7 +568,13 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     }
   }
 
-  private mergeGuidance(targetPath: string, blockId: string, content: string, warnings: string[]): boolean {
+  private mergeGuidance(
+    targetPath: string,
+    blockId: string,
+    content: string,
+    warnings: string[],
+    opts?: { replaceStaleCulture?: boolean },
+  ): boolean {
     if (blockId === "rig-role") {
       console.log(
         `[openrig] skip: effectiveId is rig-role, per-seat delivery via send_text path required (target=${targetPath})`,
@@ -557,6 +589,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         throw new Error(`Refused: guidance target "${targetPath}" is a ${kind}, not a regular file`);
       }
     }
+    const replaceBlockIds = blockId === "openrig-start.md" ? ["using-openrig.md"] : [];
+    if (inStateRoot && opts?.replaceStaleCulture && this.fs.exists(targetPath)) {
+      replaceBlockIds.push(...staleCultureBlockIds(this.fs.readFile(targetPath), blockId));
+    }
     const mergeFs = inStateRoot
       ? {
           exists: (p: string) => this.fs.exists(p),
@@ -567,7 +603,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       : this.fs;
     mergeManagedBlock(mergeFs, targetPath, blockId, content, {
       warnings,
-      replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
+      replaceBlockIds,
       repository: this.workspaceRepository,
       hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
