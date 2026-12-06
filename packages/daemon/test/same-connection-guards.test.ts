@@ -990,6 +990,26 @@ describe("lifecycle A edge rejects foreign direct database handles", () => {
 });
 
 describe("lifecycle A reports the first foreign collaborator", () => {
+  const bootDeps = (db: DB, overrides: Partial<Record<"bootstrapRepo" | "runtimeVerifier" | "installExecutor" | "packageInstallService", DB>> = {}) => ({
+    bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db: overrides.bootstrapRepo ?? db }),
+    runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.runtimeVerifier ?? db) }),
+    installExecutor: partial<BootstrapDeps["installExecutor"]>({ db: overrides.installExecutor ?? db }),
+    packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.packageInstallService ?? db) }),
+  });
+
+  it("accepts all three composers when every collaborator shares db", () => {
+    const db = database();
+    expect(() => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
+      ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
+    }))).not.toThrow();
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
+    }))).not.toThrow();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, ...bootDeps(db), composedRigRepo: on(db).composedRigRepo,
+    }))).not.toThrow();
+  });
+
   it("reports node launcher persona before a foreign rig repository", () => {
     const db = database(), foreign = database();
     expect(() => composeNodeLauncher(on(foreign).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
@@ -998,11 +1018,75 @@ describe("lifecycle A reports the first foreign collaborator", () => {
     }))).toThrow("NodeLauncher: personaLaunchWriter must share the same db handle");
   });
 
+  it("reports node launcher rig repository before a foreign session registry", () => {
+    const db = database(), foreign = database();
+    expect(() => composeNodeLauncher(on(foreign).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
+      ...on(db), host: fixedHostEnvironment(),
+      sessionRegistry: on(foreign).sessionRegistry,
+    }))).toThrow("NodeLauncher: rigRepo must share the same db handle");
+  });
+
+  it("reports startup persona before foreign session records", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(foreign), sessionRecords: on(foreign).sessionRecords,
+    }))).toThrow("StartupOrchestrator: personaLaunchWriter must share the same db handle");
+  });
+
+  it("reports startup session records before a foreign event bus", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), sessionRecords: on(foreign).sessionRecords, eventBus: on(foreign).eventBus,
+    }))).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
+  });
+
+  it("reports startup event bus before foreign native permissions", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), eventBus: on(foreign).eventBus, nativePermissions: on(foreign).nativePermissions,
+    }))).toThrow("StartupOrchestrator: eventBus must share the same db handle");
+  });
+
   it("reports startup native permissions before a foreign rig repository", () => {
     const db = database(), foreign = database();
     expect(() => composeStartupOrchestrator(on(foreign).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
       ...on(db), nativePermissions: on(foreign).nativePermissions,
     }))).toThrow("StartupOrchestrator: nativePermissions must share the same db handle");
+  });
+
+  it("reports startup rig repository before foreign launch observations", () => {
+    const db = database(), foreign = database();
+    expect(() => composeStartupOrchestrator(on(foreign).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
+      ...on(db), launchObservations: on(foreign).launchObservations,
+    }))).toThrow("StartupOrchestrator: rigRepo must share the same db handle");
+  });
+
+  it("reports bootstrap repository before a foreign runtime verifier", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, ...bootDeps(db, { bootstrapRepo: foreign, runtimeVerifier: foreign }), composedRigRepo: on(db).composedRigRepo,
+    }))).toThrow("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
+  });
+
+  it("reports bootstrap runtime verifier before a foreign install executor", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, ...bootDeps(db, { runtimeVerifier: foreign, installExecutor: foreign }), composedRigRepo: on(db).composedRigRepo,
+    }))).toThrow("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
+  });
+
+  it("reports bootstrap install executor before a foreign package install service", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, ...bootDeps(db, { installExecutor: foreign, packageInstallService: foreign }), composedRigRepo: on(db).composedRigRepo,
+    }))).toThrow("BootstrapOrchestrator: installExecutor must share the same db handle");
+  });
+
+  it("reports bootstrap package install service before a foreign rig repository", () => {
+    const db = database(), foreign = database();
+    expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+      db, ...bootDeps(db, { packageInstallService: foreign }), composedRigRepo: on(foreign).composedRigRepo,
+    }))).toThrow("BootstrapOrchestrator: packageInstallService must share the same db handle");
   });
 
   it("reports bootstrap runtime verifier before a foreign rig repository", () => {
