@@ -1,6 +1,10 @@
 // workspaces-o9o.9 — the plain-text form of `GET /api/seat/queued/:seat` for `rig seat queued`. The daemon owns the reading (which rows
 // are open, their order, the redaction); this only lays it out.
 
+export type QueuedWaitReasonView =
+  | { readonly kind: "paused"; readonly reason: string }
+  | { readonly kind: "behind_head"; readonly headId: string; readonly headPauseReason: string | null };
+
 export interface QueuedItemView {
   id: string;
   sender: string;
@@ -10,6 +14,7 @@ export interface QueuedItemView {
   /** Present when a mixed-version receiver cannot verify the remote node. */
   farBindingMode?: "far_unbound";
   pauseReason?: string | null;
+  waitReason?: QueuedWaitReasonView | null;
   lastRefusal?: string | null;
   /** workspaces-7w59 (d): the daemon's reading of `lastRefusal`; absent from an older daemon. */
   endpointLost?: boolean;
@@ -32,6 +37,10 @@ function why(item: QueuedItemView): string {
   // workspaces-7w59: a long message with no socket also says why the socket would not take it.
   if (item.pauseReason === "long_no_socket" && item.lastRefusal) return `${binding}, paused: ${item.pauseReason} (socket: ${item.lastRefusal})${item.endpointLost ? ", endpoint lost" : ""}`;
   if (item.pauseReason) return `${binding}, paused: ${item.pauseReason}`;
+  if (item.waitReason?.kind === "behind_head") {
+    const headWhy = item.waitReason.headPauseReason ? ` (${item.waitReason.headPauseReason})` : "";
+    return `${binding}, waiting: behind ${item.waitReason.headId}${headWhy}`;
+  }
   if (item.lastRefusal) return `${binding}, last refused: ${item.lastRefusal}`;
   return binding;
 }

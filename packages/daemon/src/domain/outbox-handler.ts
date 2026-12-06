@@ -1,6 +1,8 @@
 import type { NativeClaim, NativeClaimRequest } from "./native-custody.js";
 
 import type { MessageId, SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
+import type { MessagePauseReason } from "./seat-messaging/message-store.js";
+import type { MessageWaitReason } from "./seat-messaging/message-wait-reason.js";
 import type { NodeId } from "./node-id.js";
 import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant } from "./time-values.js";
@@ -210,6 +212,10 @@ export interface OutboxEntry {
   previousOccupant: string | null;
   /** Null: a row the pump never touches (legacy, settled, a wake row, a Command). Never written into `delivery_state`. */
   messageState?: SeatMessageState | null;
+  /** Seat Messaging (migration 123 / workspaces-tvpn): direct pause reason recorded on this row when open. */
+  pauseReason?: MessagePauseReason;
+  /** Seat Messaging (workspaces-tvpn): domain value naming why an open pump-carried row is waiting. */
+  waitReason?: MessageWaitReason;
   /** Present when the message ended with a recorded reason. */
   messageClosedReason?: string;
 }

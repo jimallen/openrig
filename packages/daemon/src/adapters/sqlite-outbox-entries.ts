@@ -19,7 +19,8 @@ import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
 import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
-import { HopPause, MessagePauseReason, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, AcceptedMessage, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
+import { HopPause, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, AcceptedMessage, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
+import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot } from "../domain/seat-messaging/message-wait-reason.js";
 
 /** The labels of an hc send nobody has settled: the core may hold it, its reply was lost, or a crash left the claim. */
 const HC_UNSETTLED_EVIDENCE = ["waiting_on_person", "outcome_unknown", "crash_reconciled", "send_gone"] as const;
@@ -60,6 +61,8 @@ interface OutboxEntryRow {
   far_requested_seat?: string | null;
   message_previous_occupant?: string | null;
   message_state?: string | null;
+  message_pause_reason?: string | null;
+  message_hold_released_at?: string | null;
   message_closed_reason?: string | null;
 }
 
@@ -80,11 +83,12 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean } | undefined;
+  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } | undefined;
   private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
   private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
   private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
   private get hasTargetNodeColumns(): boolean { return this.columnFlags().targetNode; }
+  private get hasMessagePauseColumns(): boolean { return this.columnFlags().messagePause; }
 
   constructor(db: Database.Database) {
     this.db = db;
@@ -92,13 +96,14 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
    *  statement) never prepares them, and a writer reads them before its first write. */
-  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean } {
+  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } {
     return this.columns ??= {
       identityProvenance: this.hasColumn("identity_provenance"),
       outcomeLabels: this.hasColumn("ack_evidence"),
       seatMessages: this.hasColumn("message_id"),
       targetNode: this.hasColumn("target_node_recorded"),
       farBinding: this.hasColumn("far_binding_mode"),
+      messagePause: this.hasColumn("message_pause_reason") && this.hasColumn("message_hold_released_at"),
     };
   }
 
@@ -737,7 +742,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   getById(outboxId: string): OutboxEntry | null {
     const row = this.getByIdRaw(outboxId);
-    return row ? this.rowToEntry(row) : null;
+    if (!row) return null;
+    const head = this.hasMessagePauseColumns && isRowOpenForPump(row) && parseMessagePauseReason(row.message_pause_reason) === null
+      ? openHeadOf(this.db, row.destination_session)
+      : null;
+    return this.rowToEntry(row, "refuse", head);
   }
 
   lastTypedOutcome(nodeId: import("../domain/node-id.js").NodeId): { readonly detail: string | null } | null {
@@ -750,12 +759,22 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   listForSender(senderSession: string, limit = 100): OutboxEntry[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM outbox_entries WHERE sender_session = ? ORDER BY ts_dispatched DESC, rowid DESC LIMIT ?`
-      )
-      .all(senderSession, limit) as OutboxEntryRow[];
-    return rows.map((r) => this.rowToEntry(r, "mark"));
+    return this.db.transaction(() => {
+      const rows = this.db
+        .prepare(
+          `SELECT * FROM outbox_entries WHERE sender_session = ? ORDER BY ts_dispatched DESC, rowid DESC LIMIT ?`
+        )
+        .all(senderSession, limit) as OutboxEntryRow[];
+      const heads = new Map<string, OpenHeadSnapshot | null>();
+      if (this.hasMessagePauseColumns) {
+        for (const r of rows) {
+          if (isRowOpenForPump(r) && parseMessagePauseReason(r.message_pause_reason) === null && !heads.has(r.destination_session)) {
+            heads.set(r.destination_session, openHeadOf(this.db, r.destination_session));
+          }
+        }
+      }
+      return rows.map((r) => this.rowToEntry(r, "mark", heads.get(r.destination_session) ?? null));
+    })();
   }
 
   /**
@@ -884,7 +903,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** OF-117: "refuse" (default; every read a delivery or guard decision rests on) throws UnreadableRowError for a damaged
    *  tags / guard_binding column; "mark" (listings) serves the entry with the column null and `unreadable` naming it. */
-  private rowToEntry(row: OutboxEntryRow, damage: "refuse" | "mark" = "refuse"): OutboxEntry {
+  private rowToEntry(row: OutboxEntryRow, damage: "refuse" | "mark" = "refuse", openHead: OpenHeadSnapshot | null = null): OutboxEntry {
     const columns = new RowColumnReader("outbox_entries", row.outbox_id);
     const tags = columns.strings("tags", row.tags);
     const guardBinding = row.guard_binding !== undefined ? columns.json<NonNullable<OutboxEntry["guardBinding"]>>("guard_binding", row.guard_binding) : null;
@@ -896,6 +915,14 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const ackEvidence = labels.oneOf("ack_evidence", OUTBOX_ACK_EVIDENCE, row.ack_evidence);
     // A typed local: literal results keep their literal types here, and no assertion is needed (an inline literal ternary widens to number inside the object).
     const lane: SeatMessageLane | null = row.lane === 0 ? 0 : row.lane === 1 ? 1 : row.lane === 2 ? 2 : null;
+    const isOpen = isRowOpenForPump(row);
+    const pauseReason = isOpen ? parseMessagePauseReason(row.message_pause_reason) : null;
+    const waitReason = deriveMessageWaitReason({
+      id: messageId(row.outbox_id),
+      isOpen,
+      pauseReason,
+      head: openHead,
+    });
     const message = row.attempts !== undefined ? {
       messageId: row.message_id ?? row.outbox_id,
       messageClass: labels.oneOf("class", SEAT_MESSAGE_CLASSES, row.class),
@@ -903,6 +930,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       attempts: row.attempts,
       occupantGeneration: row.occupant_generation ?? null,
       messageState: labels.oneOf("message_state", SEAT_MESSAGE_STATES, row.message_state),
+      ...(pauseReason !== null ? { pauseReason } : {}),
+      ...(waitReason !== null ? { waitReason } : {}),
     } : {};
     const unreadable = [...columns.unreadable, ...labels.unreadable];
     return {
@@ -967,10 +996,16 @@ interface MessageRow {
   message_parts_done: number | null;
 }
 
-const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "far_unbound", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held", "target_ambiguous"];
+function isRowOpenForPump(row: Pick<OutboxEntryRow, "message_state" | "delivery_state" | "message_hold_released_at">): boolean {
+  if (row.message_state !== "accepted" && row.message_state !== "attempting") return false;
+  return row.delivery_state === "pending"
+    || (row.delivery_state === "retained" && row.message_hold_released_at !== null && row.message_hold_released_at !== undefined);
+}
 
-function pauseReasonOf(raw: string | null): MessagePauseReason | null {
-  return raw !== null && PAUSE_REASONS.includes(raw) ? raw as MessagePauseReason : null;
+function openHeadOf(db: Database.Database, seat: string): OpenHeadSnapshot | null {
+  const row = db.prepare(`SELECT outbox_id, message_pause_reason FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY ${DELIVERY_ORDER} LIMIT 1`)
+    .get(seat) as { outbox_id: string; message_pause_reason: string | null } | undefined;
+  return row ? { id: messageId(row.outbox_id), pauseReason: parseMessagePauseReason(row.message_pause_reason) } : null;
 }
 
 /** Columns with no CHECK: a value this build does not know reads as the default, the lane and class nothing special happens on. */
@@ -1003,7 +1038,7 @@ function toMessage(row: MessageRow): StoredMessage {
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class), urgency: urgencyOf(row.urgency),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
-    pauseReason: pauseReasonOf(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: storedInstantOrNull(row.ts_dispatched), acceptedAtText: row.ts_dispatched,
+    pauseReason: parseMessagePauseReason(row.message_pause_reason), lastRefusal: row.message_last_refusal, acceptedAt: storedInstantOrNull(row.ts_dispatched), acceptedAtText: row.ts_dispatched,
     parts: row.message_parts, partsDone: row.message_parts_done ?? 0,
   };
 }

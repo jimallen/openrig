@@ -1,6 +1,8 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
 import { endpointLost } from "./endpoint-lost.js";
 import { mayAccessSeatMessages } from "./redelivery-cancel.js";
+import { messageId } from "./ports.js";
+import { deriveMessageWaitReason, parseMessagePauseReason, type MessageWaitReason } from "./message-wait-reason.js";
 import type { StoredTime } from "../time-values.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
@@ -57,6 +59,8 @@ export interface QueuedMessage extends Omit<QueuedRow, "body" | "recordedAt" | "
   bodyBytes: number;
   /** workspaces-7w59 (d): whether `lastRefusal` means the seat's endpoint is lost, so a reader need not know the rule. */
   endpointLost: boolean;
+  /** workspaces-tvpn: domain value naming why this open row is waiting (direct pause or behind head). */
+  waitReason?: MessageWaitReason;
 }
 
 export interface QueuedListing {
@@ -76,11 +80,29 @@ export function previewOf(body: string): string {
 /** The use case: list what waits for `seat`. */
 export function listQueued(reader: QueuedMessageReader, seat: string, limit: number): QueuedListing {
   const { rows, total } = reader.openRowsFor(seat, limit);
+  const headRow = rows[0];
+  const head = headRow
+    ? { id: messageId(headRow.id), pauseReason: parseMessagePauseReason(headRow.pauseReason) }
+    : null;
   return {
     seat, knownSeat: reader.knownSeat(seat), total, redaction: "transcript",
     items: rows.map(({ body, ...row }) => {
       const shown = row.redeliveryOf === null ? body : reader.bodyOf(row.redeliveryOf) ?? body;
-      return { ...row, recordedAt: row.recordedAt.text, nextAttemptAt: row.nextAttemptAt?.text ?? null, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8"), endpointLost: endpointLost(row.lastRefusal) };
+      const waitReason = deriveMessageWaitReason({
+        id: messageId(row.id),
+        isOpen: true,
+        pauseReason: parseMessagePauseReason(row.pauseReason),
+        head,
+      });
+      return {
+        ...row,
+        recordedAt: row.recordedAt.text,
+        nextAttemptAt: row.nextAttemptAt?.text ?? null,
+        preview: previewOf(shown),
+        bodyBytes: Buffer.byteLength(body, "utf8"),
+        endpointLost: endpointLost(row.lastRefusal),
+        ...(waitReason !== null ? { waitReason } : {}),
+      };
     }),
   };
 }
