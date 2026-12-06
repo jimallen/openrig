@@ -297,6 +297,31 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     } finally { g.release(); await first.catch(() => undefined); f.db.close(); }
   });
 
+  it("refuses when a confirmed-stopped generation starts running before archiving (workspaces-qz9l)", async () => {
+    const g = gate(); let calls = 0;
+    const f = setup(async () => { calls++; if (calls === 2) await g.wait; return { state: "absent" }; });
+    const earlier = f.priorGeneration();
+    const restarted = f.priorGeneration();
+    const first = f.inst.instantiate(f.yaml, RIG_ROOT);
+    try {
+      await vi.waitFor(() => expect(calls).toBe(2));
+      f.db.prepare("UPDATE sessions SET status = 'running' WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(restarted);
+      g.release();
+      const result = await first;
+      expect(result).toEqual({
+        ok: false,
+        code: "generation_unconfirmed",
+        message: 'The rigs named "test-rig" changed while this import was checking them. Nothing was created; retry the import.',
+      });
+      const rows = f.rigsNamed();
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(expect.arrayContaining([
+        { id: earlier, archived_at: null },
+        { id: restarted, archived_at: null },
+      ]));
+    } finally { g.release(); await first.catch(() => undefined); f.db.close(); }
+  });
+
   it("while one import awaits its stopped-generation probe, a same-name import is refused; one replacement results", async () => {
     const g = gate(); let calls = 0;
     const f = setup(async () => { calls++; if (calls === 1) await g.wait; return { state: "absent" }; });
