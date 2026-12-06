@@ -511,7 +511,7 @@ describe("placement and the transitional seam", () => {
   // appendEventInTransaction when the bus path goes, so they stay on this list as callers, not as additions. Same for pocg.18: the mission-control write contract's three calls moved into SqliteMissionControlWriteStore (unit U13 unchanged), so the entry names the adapter; the list's length is unchanged.
   // pocg.9.34: CoS 03:26Z rules that stream intake keeps the bus's transaction writer to preserve envelope refusal; its entry moves to the adapter.
   // pocg.9.53.3: topology materialization moved the U10 transaction writer to its SQLite adapter; the unused domain primitive was removed.
-  // workspaces-uz3u (CoS 18:40Z): in-place restart moved from domain/seat-restart-in-place.ts (deleted in 2521be497) to adapters/node-in-place-restart-io.ts and keeps persistWithinTransaction to preserve the notify envelope (unit U12d unchanged).
+  // workspaces-uz3u (CoS 18:40Z): in-place restart moved out of domain/seat-restart-in-place.ts by 2521be497 to adapters/node-in-place-restart-io.ts and keeps persistWithinTransaction to preserve the notify envelope (unit U12d unchanged).
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5", "adapters/sqlite-snapshot-capture-store.ts": "U4",
     "adapters/sqlite-stream-items.ts": "U7", "domain/queue-repository.ts": "U11", "domain/view-projector.ts": "U11",
