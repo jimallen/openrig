@@ -9,7 +9,8 @@ import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domai
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
 import { PI_CREDENTIAL_TABLE_PI_VERSION } from "../src/adapters/pi-readiness.js";
 import { createPiTuiUsageSyncState, syncPiTuiUsageFacts } from "../src/adapters/pi-tui-runner.js";
-import { parsePiRunnerState, piSeatPaths, piSidecarAlive } from "../src/adapters/pi-runner-protocol.js";
+import { parsePiRunnerState, piSeatPaths, piSidecarAlive, PI_RUNNER_EXIT_MARKER } from "../src/adapters/pi-runner-protocol.js";
+import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { SEAT_GATE_VERSION } from "../src/domain/seat-gate-marker.js";
@@ -689,4 +690,84 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       else process.env.OPENROUTER_API_KEY = prevKey;
     }
   });
+
+  it("workspaces-l61g: exited pi-tui-runner emits [pi-runner] EXITED so checkReady and native-resume-probe detect exit when the sidecar is unreadable", async () => {
+    const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-l61g-exit-"));
+    dirs.push(root);
+    const bin = nodePath.join(root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      nodePath.join(bin, "pi"),
+      `#!${process.execPath}\nprocess.exit(1);\n`,
+      { mode: 0o700 },
+    );
+    const stateRoot = nodePath.join(root, "state");
+    const sName = sessionName("tui-exit@demo");
+    const paths = piSeatPaths(stateRoot, sName);
+    fs.mkdirSync(paths.sessionsDir, { recursive: true });
+    const env = {
+      PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`,
+      HOME: root,
+      TMPDIR: root,
+      OPENRIG_HOME: nodePath.join(root, "home"),
+      OPENROUTER_API_KEY: "sk-or-l61g-test",
+      TSX_DISABLE_CACHE: "1",
+    };
+    const out: string[] = [];
+    const child = spawn(
+      process.execPath,
+      [
+        TUI_RUNNER_DIST,
+        "--session-name", sName,
+        "--state-root", stateRoot,
+        "--cwd", root,
+        "--launch-id", "tui-exit-1",
+        "--model", "openrouter/anthropic/claude-opus-4-6",
+        "--approve",
+      ],
+      { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    child.stdout.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    child.stderr.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    const code = await new Promise<number | null>((resolve) => {
+      child.on("exit", (c) => resolve(c));
+      setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 30_000);
+    });
+    expect(code).toBe(1);
+    const paneContent = out.join("");
+    expect(paneContent).toContain(`${PI_RUNNER_EXIT_MARKER} pi exited (code 1)`);
+
+    // Corrupt the sidecar so both readiness and native-resume-probe must rely on the pane fallback.
+    fs.writeFileSync(paths.runnerStatePath, "{corrupt", "utf8");
+    const tmux = mockTmuxAdapter();
+    tmux.hasSession = vi.fn(() => Promise.resolve(true));
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("node"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(paneContent));
+    const adapter = new PiRuntimeAdapter({
+      tmux,
+      stateRoot,
+      runnerEntryPath: "/dist/adapters/pi-runner.js",
+      launchMode: "tui",
+      fsOps: {
+        readFile: (p) => fs.readFileSync(p, "utf8"),
+        writeFile: (p, c) => fs.writeFileSync(p, c, "utf8"),
+        exists: (p) => fs.existsSync(p),
+        mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
+      },
+    });
+    const binding: NodeBinding = {
+      id: "b-l61g",
+      nodeId: nodeId("n-l61g"),
+      tmuxSession: sName,
+      tmuxWindow: null,
+      tmuxPane: null,
+      updatedAt: timeTextOf("2026-12-06T00:00:00Z"),
+      cwd: root,
+    };
+    expect(await adapter.checkReady(binding)).toMatchObject({ ready: false, code: "runner_exited" });
+    expect(assessNativeResumeProbe({ runtime: "pi", paneCommand: "node", paneContent, piResumeIdentityVerified: false })).toMatchObject({
+      status: "failed",
+      code: "runner_exited",
+    });
+  }, 60_000);
 });

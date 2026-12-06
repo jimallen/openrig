@@ -31,6 +31,7 @@ import {
   parsePiRunnerState,
   PI_ENV_PASSTHROUGH_MAX,
   PI_RUNNER_ERROR_MARKER,
+  PI_RUNNER_EXIT_MARKER,
   piEnvPassthroughRefusal,
   piModelOverridesErrors,
   piSeatPaths,
@@ -510,6 +511,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   if (usageTimer) clearInterval(usageTimer);
   await pollUsage();
   writeExitedSidecar(paths.runnerStatePath, args.launchId, exitCode);
+  process.stdout.write(`${sanitizeForPane(`${PI_RUNNER_EXIT_MARKER} pi exited (code ${exitCode})`)}\n`);
   return exitCode;
 }
 

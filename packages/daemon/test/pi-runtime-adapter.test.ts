@@ -508,6 +508,24 @@ describe("PiRuntimeAdapter.checkReady / readSessionFile", () => {
     expect((await adapter.checkReady(binding)).ready).toBe(true);
   });
 
+  it("workspaces-l61g: TUI mode relies on runner-state.json for readiness and says so when unreadable (ignoring stale pane READY), while keeping ERROR/EXITED fallbacks", async () => {
+    const tuiAdapter = (fs: PiAdapterFsOps, tmux: TmuxAdapter) => new PiRuntimeAdapter({
+      tmux, fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, launchMode: "tui", sleep: () => Promise.resolve(),
+    });
+    const readyPane = vi.fn(() => Promise.resolve(`banner\n${PI_RUNNER_READY_MARKER} session=x\n`));
+    const unreadable = memFs({ [piSeatPaths(STATE_ROOT, SESSION).runnerStatePath]: "{corrupt" });
+    const res = await tuiAdapter(unreadable, mockTmux({ capturePaneContent: readyPane })).checkReady(binding);
+    expect(res.ready).toBe(false);
+    expect(res.code).toBe("awaiting_runtime");
+    expect(res.reason).toContain("runner-state.json");
+
+    const exitedPane = vi.fn(() => Promise.resolve("[pi-runner] EXITED pi exited (code 1)\n"));
+    expect(await tuiAdapter(unreadable, mockTmux({ capturePaneContent: exitedPane })).checkReady(binding)).toMatchObject({ ready: false, code: "runner_exited" });
+
+    const errorPane = vi.fn(() => Promise.resolve("[pi-runner] ERROR launch: refused\n"));
+    expect(await tuiAdapter(unreadable, mockTmux({ capturePaneContent: errorPane })).checkReady(binding)).toMatchObject({ ready: false, code: "runner_error" });
+  });
+
   it("not ready + runner_exited when the sidecar records an exit", async () => {
     const fs = memFs({
       [piSeatPaths(STATE_ROOT, SESSION).runnerStatePath]: JSON.stringify({ ready: false, updatedAt: "t", exited: { code: 2, at: "t" } }),

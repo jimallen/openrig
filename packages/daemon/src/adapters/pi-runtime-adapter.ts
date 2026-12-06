@@ -445,6 +445,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     if (paneContent.includes(`${marker} EXITED`)) {
       return { ready: false, reason: `${this.runtime}-runner exited`, code: "runner_exited" };
     }
+    if (this.launchMode === "tui") {
+      // Interactive Pi TUI owns the TTY and never prints a READY pane marker; readiness relies on runner-state.json.
+      return { ready: false, reason: `${this.runtime}-tui-runner readiness relies on runner-state.json, which is not ready or unreadable`, code: "awaiting_runtime" };
+    }
     if (paneContent.includes(`${marker} READY`)) {
       if (atShell) {
         return { ready: false, reason: "READY marker is stale scrollback; the pane is back at a shell", code: "runner_exited" };
