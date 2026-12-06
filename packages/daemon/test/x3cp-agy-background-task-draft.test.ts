@@ -265,6 +265,91 @@ describe("workspaces-x3cp: agy composer parser with background task tray", () =>
     ].join("\n");
     expect(parseAgyPaneComposer(nonTaskFramedBox)).toBeNull();
   });
+
+  it("detects a real draft with an Orchestrator footer + N task(s) suffix (F1 / AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE)", () => {
+    // ? for shortcuts hidden while typing; right-aligned Orchestrator (<model>) · N task(s) · /tasks
+    const orchestratorBareDraft = [
+      RULE_120,
+      "> unfinished orchestrator draft above task tray",
+      RULE_120,
+      "  ● [22:57:50] heavy-run npm run lint running",
+      RULE_120,
+      "                                                                        Orchestrator (Neon) · 1 task(s) · /tasks",
+      "",
+    ].join("\n");
+    expect(parseAgyPaneComposer(orchestratorBareDraft)).toEqual({
+      text: "> unfinished orchestrator draft above task tray",
+      hasDraft: true,
+    });
+    expect(classifyPaneActivity(orchestratorBareDraft, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
+      .toMatchObject({ state: "attention", reason: "prompt_draft" });
+
+    // With leading mode prefix: auto · Orchestrator (Neon) · 2 task(s) · /tasks
+    const orchestratorModeDraft = [
+      RULE_120,
+      "> unfinished auto orchestrator draft",
+      RULE_120,
+      "  ● [22:57:50] heavy-run npm run lint running",
+      "  ● [22:57:55] vitest run running",
+      RULE_120,
+      "                                                                 auto · Orchestrator (Neon) · 2 task(s) · /tasks",
+      "",
+    ].join("\n");
+    expect(parseAgyPaneComposer(orchestratorModeDraft)).toEqual({
+      text: "> unfinished auto orchestrator draft",
+      hasDraft: true,
+    });
+    expect(classifyPaneActivity(orchestratorModeDraft, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS }))
+      .toMatchObject({ state: "attention", reason: "prompt_draft" });
+  });
+
+  it("rejects a lower box as a background-task tray when any line starts with `>` (F2)", () => {
+    const trayWithIndentedPrompt = [
+      RULE_40,
+      ">",
+      RULE_40,
+      "  ● [22:57:50] npm run lint running",
+      "  > nested prompt",
+      RULE_40,
+      "? for shortcuts · 1 task(s) · /tasks",
+      "",
+    ].join("\n");
+    expect(parseAgyPaneComposer(trayWithIndentedPrompt)).toBeNull();
+
+    const trayWithEmptyIndentedPrompt = [
+      RULE_40,
+      ">",
+      RULE_40,
+      "  ● [22:57:50] npm run lint running",
+      "  >",
+      RULE_40,
+      "? for shortcuts · 1 task(s) · /tasks",
+      "",
+    ].join("\n");
+    expect(parseAgyPaneComposer(trayWithEmptyIndentedPrompt)).toBeNull();
+  });
+
+  it.each([
+    ["two-space indented overflow", "  … 2 more"],
+    ["one-space indented overflow", " … 2 more"],
+    ["unindented overflow", "… 2 more"],
+  ])("accepts background-task tray with %s line as empty composer (F3 / AGY_TASK_TRAY_OVERFLOW_RE)", (_label, overflowLine) => {
+    const pane = [
+      RULE_120,
+      ">",
+      RULE_120,
+      "  ● [22:57:50] heavy-run npm run lint running",
+      "  ● [22:57:55] vitest run running",
+      overflowLine,
+      RULE_120,
+      "? for shortcuts                                                               Gemini 4 Neon · high · 4 task(s) · /tasks",
+      "",
+    ].join("\n");
+    expect(parseAgyPaneComposer(pane)).toEqual({ text: ">", hasDraft: false });
+    const cls = classifyPaneActivity(pane, { runtime: "agy", paneComposerParsers: AGY_COMPOSER_PARSERS });
+    expect(cls.reason).not.toBe("prompt_draft");
+    expect(cls.state).not.toBe("attention");
+  });
 });
 
 describe("workspaces-x3cp: delivery impact measurement on empty agy composer with background task tray", () => {
@@ -274,7 +359,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
   function setupSeat(paneContent: string, hookMode: "none" | "stale_30s" | "fresh_2s") {
     db = createFullTestDb();
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("x3cp-rig");
     const node = repo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "agy", role: "worker" });
     const name = "build-impl@x3cp-rig";
@@ -285,7 +370,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
     const now = new Date("2026-12-06T22:58:00Z");
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
-      eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      eventBus: new EventBus(new SqliteRigEventLog(db)),
       now: () => now,
       resolveOccupantGeneration: (id) => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
@@ -307,7 +392,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
       outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
       rigRepo: repo,
-      sessionRecords: new SqliteSessionRecords(registry.db),
+      sessionRecords: new SqliteSessionRecords(db),
       tmuxAdapter: tmux,
       agentActivityStore: store,
       paneComposerParsers: AGY_COMPOSER_PARSERS,
