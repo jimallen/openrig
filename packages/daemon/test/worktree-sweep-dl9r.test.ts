@@ -1,14 +1,16 @@
 // workspaces-dl9r: (1) dot-prefixed non-worktree dirs under .rig-worktrees (e.g. .ui-run.lock.*) are not reported as STRAY;
 // (2) an unchanged row set the CoS already closed is not re-sent on the next seat launch, even if the ledger moved on or was reset.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ledgerFileName, WORKTREE_SWEEP_LEDGER_DIR } from "../src/adapters/file-worktree-sweep-ledger.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
-import { sweepRepo, type ProcessCwds, type RepoListing, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
+import { extractSweepNoticeKey, renderSweep, SWEEP_ROWS_MAX, sweepRepo, type ProcessCwds, type RepoListing, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
+import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -32,7 +34,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
   const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
   const procs: ProcessCwds = { ok: true, cwds: [] };
 
-  it("ignores dot-prefixed non-worktree directories under .rig-worktrees (e.g. .ui-run.lock.*) while keeping real strays and registered dot-prefixed worktrees", () => {
+  it("ignores .ui-run.lock.* and non-git dot dirs while keeping stray dot-dirs with .git, real strays, and registered dot-prefixed worktrees", () => {
     const registeredDotTree: WorktreeFacts = {
       path: "/r/.rig-worktrees/.registered-wt",
       prunable: false,
@@ -48,6 +50,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       rigWorktreeEntries: [
         "/r/.rig-worktrees/.ui-run.lock.1234",
         "/r/.rig-worktrees/.ui-run.lock.5678",
+        "/r/.rig-worktrees/.stray-dot-with-git",
         "/r/.rig-worktrees/.registered-wt",
         "/r/.rig-worktrees/real-stray-dir",
       ],
@@ -55,7 +58,22 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
 
     const swept = sweepRepo(repo, listing, live, procs);
     const strays = swept.rows.filter((r) => r.cls === "STRAY").map((r) => r.path);
-    expect(strays).toEqual(["/r/.rig-worktrees/real-stray-dir"]);
+    expect(strays).toEqual(["/r/.rig-worktrees/.stray-dot-with-git", "/r/.rig-worktrees/real-stray-dir"]);
+    // When inventory provides nonGitDotEntries, only dot-dirs proved to have no .git are skipped (even a .ui-run.lock.* with .git stays STRAY).
+    const withInventoryProbe = sweepRepo(repo, {
+      trees: [registeredDotTree],
+      rigWorktreeEntries: [
+        "/r/.rig-worktrees/.ui-run.lock.1234",
+        "/r/.rig-worktrees/.ui-run.lock.with-git",
+        "/r/.rig-worktrees/.cache-no-git",
+        "/r/.rig-worktrees/.stray-dot-with-git",
+      ],
+      nonGitDotEntries: ["/r/.rig-worktrees/.ui-run.lock.1234", "/r/.rig-worktrees/.cache-no-git"],
+    }, live, procs);
+    expect(withInventoryProbe.rows.filter((r) => r.cls === "STRAY").map((r) => r.path)).toEqual([
+      "/r/.rig-worktrees/.ui-run.lock.with-git",
+      "/r/.rig-worktrees/.stray-dot-with-git",
+    ]);
     // A git-registered worktree whose name happens to start with `.` is still classified as a worktree.
     expect(swept.rows.find((r) => r.path === "/r/.rig-worktrees/.registered-wt")?.cls).toBe("DIRTY");
   });
@@ -130,13 +148,45 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
     const changed = await service.sweepAndFile(rigA, "seat launch");
     expect(changed.filed).toBe(true);
     expect(filed).toHaveLength(3);
+
+    // 6. D5 pin: a truncated closed notice (`… and N more row(s) not shown (cap 40).`) returns null from extractSweepNoticeKey and never suppresses re-filing.
+    const truncatedListing: RepoListing = {
+      trees: Array.from({ length: SWEEP_ROWS_MAX + 2 }, (_, i) => ({
+        ...dirtyTree,
+        path: `/r/.rig-worktrees/tree-${String(i).padStart(3, "0")}`,
+      })),
+      rigWorktreeEntries: [],
+    };
+    const truncatedRendered = renderSweep(
+      { rigName: "eztrack", repos: [sweepRepo(repo, truncatedListing, live, procs)], errors: [] },
+      "daemon start",
+      "2026-12-06T00:00:00.000Z",
+      "note",
+    );
+    expect(truncatedRendered.body).toContain(`… and 2 more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
+    expect(extractSweepNoticeKey(truncatedRendered.body)).toBeNull();
+    listing = truncatedListing;
+    closedBodiesByRecipient.set("exec-cos@eztrack", [truncatedRendered.body]);
+    ledger.delete(rigA);
+    const afterTruncated = await service.sweepAndFile(rigA, "seat launch");
+    expect(afterTruncated.filed).toBe(true);
+    expect(filed).toHaveLength(4);
+
+    // 7. D6 pin: if closedNoticeBodies lookup throws, fail open to filing (never silently suppress).
+    listing = { trees: [{ ...dirtyTree, dirtyEntries: 2 }], rigWorktreeEntries: [] };
+    const throwingService = new WorktreeSweepService({
+      ...ports,
+      closedNoticeBodies: () => { throw new Error("queue lookup failed"); },
+    });
+    ledger.delete(rigA);
+    const afterLookupFailure = await throwingService.sweepAndFile(rigA, "seat launch");
+    expect(afterLookupFailure.filed).toBe(true);
+    expect(filed).toHaveLength(5);
   });
 
-  it("wiring (startup.ts): skips .ui-run.lock.* dirs and does not re-file an unchanged notice after the CoS closes it and ledger is cleared", async () => {
+  it("wiring (startup.ts): skips non-git .ui-run.lock.* dirs, reports stray dot-dir with .git, does not suppress on pending notice (D7), and suppresses after done or canceled", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "dl9r-wire-")));
-    const openrigHome = path.join(root, "openrig-home");
-    mkdirSync(openrigHome, { recursive: true });
-    vi.stubEnv("OPENRIG_HOME", openrigHome);
+    let ledgerPath: string | null = null;
     try {
       const repoDir = path.join(root, "repo");
       mkdirSync(path.join(repoDir, ".workspaces", "exec-cos"), { recursive: true });
@@ -145,12 +195,17 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       const keptTree = path.join(repoDir, ".rig-worktrees", "kept-tree");
       git(repoDir, "worktree", "add", "-q", "--detach", keptTree);
       writeFileSync(path.join(keptTree, "note.txt"), "kept");
-      // Dot-prefixed UI-test guard lock dirs (not git worktrees)
+      // Dot-prefixed UI-test guard lock dirs (no .git -> skipped)
       mkdirSync(path.join(repoDir, ".rig-worktrees", ".ui-run.lock.1001"), { recursive: true });
       mkdirSync(path.join(repoDir, ".rig-worktrees", ".ui-run.lock.1002"), { recursive: true });
+      // Stray dot-prefixed dir carrying a .git entry -> MUST still be reported as STRAY
+      const strayDotGit = path.join(repoDir, ".rig-worktrees", ".stray-dot-checkout");
+      mkdirSync(strayDotGit, { recursive: true });
+      writeFileSync(path.join(strayDotGit, ".git"), "gitdir: /nonexistent\n");
 
       const { deps } = await createDaemon({ dbPath: ":memory:" });
       const rig = deps.rigRepo.createRig("eztrack");
+      ledgerPath = path.join(OPENRIG_HOME, WORKTREE_SWEEP_LEDGER_DIR, ledgerFileName(rig.id));
       deps.rigRepo.addNode(rig.id, logicalId("exec.cos"), {
         cwd: path.join(repoDir, ".workspaces", "exec-cos"),
         role: "chief-of-staff",
@@ -160,23 +215,48 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       expect(first.filed).toBe(true);
       expect(first.rendered?.body).not.toContain(".ui-run.lock.1001");
       expect(first.rendered?.body).not.toContain(".ui-run.lock.1002");
-      expect(first.rendered?.body).not.toContain("| STRAY |");
+      expect(first.rendered?.body).toContain(".stray-dot-checkout");
+      expect(first.rendered?.body).toContain("| STRAY |");
+      expect(existsSync(ledgerPath)).toBe(true);
 
-      const itemsBefore = deps.queueRepo!.list({ tag: "worktree-sweep" });
-      expect(itemsBefore).toHaveLength(1);
-      const qitemId = itemsBefore[0]!.qitemId;
+      const itemsAfterFirst = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      expect(itemsAfterFirst).toHaveLength(1);
+      expect(itemsAfterFirst[0]!.state).toBe("pending");
 
-      // CoS closes the notice unchanged.
-      deps.queueRepo!.update({ qitemId, state: "done", closureReason: "no-follow-on", actorSession: itemsBefore[0]!.destinationSession });
+      // D7 pin: while the notice is still `pending` (not `done`/`canceled`), clearing the ledger does NOT suppress filing.
+      unlinkSync(ledgerPath);
+      const whilePending = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      expect(whilePending.filed).toBe(true);
+      const itemsAfterPending = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      expect(itemsAfterPending).toHaveLength(2);
+      expect(existsSync(ledgerPath)).toBe(true);
+
+      // CoS closes the notice unchanged (`done`).
+      const qitemId = itemsAfterPending[0]!.qitemId;
+      deps.queueRepo!.update({ qitemId, state: "done", closureReason: "no-follow-on", actorSession: itemsAfterPending[0]!.destinationSession });
 
       // Simulate ledger loss / intermediate overwrite (e.g. daemon restart or transient clear sweep).
-      rmSync(path.join(openrigHome, "worktree-sweep"), { recursive: true, force: true });
+      unlinkSync(ledgerPath);
 
       // Next seat launch with unchanged rows must NOT re-file.
-      const second = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
-      expect(second.filed).toBe(false);
-      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(1);
+      const afterDone = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      expect(afterDone.filed).toBe(false);
+      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(2);
+
+      // Change the row set so a new notice files, then close it as `canceled` -> also suppresses on next sweep.
+      writeFileSync(path.join(keptTree, "note2.txt"), "second change");
+      const changed = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      expect(changed.filed).toBe(true);
+      const itemsAfterChange = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      expect(itemsAfterChange).toHaveLength(3);
+      const newest = itemsAfterChange.find((i) => i.state === "pending" && i.qitemId !== itemsAfterPending[1]!.qitemId)!;
+      deps.queueRepo!.update({ qitemId: newest.qitemId, state: "canceled", actorSession: newest.destinationSession });
+      unlinkSync(ledgerPath);
+      const afterCanceled = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      expect(afterCanceled.filed).toBe(false);
+      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(3);
     } finally {
+      if (ledgerPath && existsSync(ledgerPath)) unlinkSync(ledgerPath);
       rmSync(root, { recursive: true, force: true });
     }
   });

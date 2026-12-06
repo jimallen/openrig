@@ -88,6 +88,8 @@ export interface WorktreeFacts {
 export interface RepoListing {
   trees: readonly WorktreeFacts[];
   rigWorktreeEntries: readonly string[];
+  /** Dot-prefixed directories directly under `.rig-worktrees` that the inventory proved carry no `.git` entry (canonical paths). */
+  nonGitDotEntries?: readonly string[];
 }
 
 /** The file, in a linked worktree's own git dir (<git-common-dir>/worktrees/<id>), where the shim records its owner (U1). */
@@ -235,10 +237,17 @@ function ownerText(marker: string | null): string {
   return [owner.session, owner.node ? `node ${owner.node}` : null, owner.created ? `since ${owner.created}` : null].filter(Boolean).join(", ");
 }
 
-/** Dot-prefixed directories directly under `.rig-worktrees` (e.g. `.ui-run.lock.*` guard locks) are tooling metadata,
- *  not stray git worktrees; any registered git worktree inside `.rig-worktrees` still arrives via `listing.trees`. */
-export function isDotPrefixedWorktreeEntry(entryPath: string): boolean {
-  return path.posix.basename(entryPath).startsWith(".");
+const LOCK_DIR_PATTERN = /^\.ui-run\.lock\..+/;
+
+/** Whether a dot-prefixed directory directly under `.rig-worktrees` is tooling metadata to skip from STRAY reporting:
+ *  when the inventory provides `nonGitDotEntries`, only entries proved to carry no `.git` entry are skipped (so a stray
+ *  dot-dir with a `.git` is still reported as STRAY); when omitted (pure domain callers), only the `.ui-run.lock.*`
+ *  lock-dir pattern is skipped. Registered git worktrees arrive via `listing.trees` and are never skipped. */
+export function isIgnoredDotWorktreeEntry(entryPath: string, nonGitDotEntries?: ReadonlySet<string>): boolean {
+  const base = path.posix.basename(entryPath);
+  if (!base.startsWith(".")) return false;
+  if (nonGitDotEntries !== undefined) return nonGitDotEntries.has(entryPath);
+  return LOCK_DIR_PATTERN.test(base);
 }
 
 /** Every row for one repo: one per registered tree (LIVE included, for the count) and one per stray. */
@@ -251,10 +260,11 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path), ...(held?.length ? { processes: held } : {}) };
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
-  // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001). Dot-prefixed non-worktree
-  // directories (e.g. `.ui-run.lock.*`, workspaces-dl9r) are tooling metadata, not strays.
+  // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001). Non-git dot-prefixed
+  // tooling directories (e.g. `.ui-run.lock.*`, workspaces-dl9r) are skipped; any dot-dir carrying `.git` is still reported as STRAY.
+  const nonGitDotSet = listing.nonGitDotEntries === undefined ? undefined : new Set(listing.nonGitDotEntries);
   const strays = listing.rigWorktreeEntries.filter(
-    (entry) => !isDotPrefixedWorktreeEntry(entry) && !listing.trees.some((tree) => surelyWithin(entry, tree.path)),
+    (entry) => !isIgnoredDotWorktreeEntry(entry, nonGitDotSet) && !listing.trees.some((tree) => surelyWithin(entry, tree.path)),
   );
   for (const stray of strays) {
     rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });

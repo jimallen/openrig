@@ -154,6 +154,22 @@ describe("workspaces-c29b: EACCES on provably unrelated system processes vs fail
         }),
       ],
       [
+        "listed leaf under same-uid non-listed ancestor outside openrigRootPids (K4 pin)",
+        makeIo({
+          1: { uid: 0, ppid: 0, comm: "systemd" },
+          8050: { uid: 1000, ppid: 1, comm: "cron-helper", cwd: "/" },
+          8100: { uid: 1000, ppid: 8050, comm: "gpg-agent", cwdErrorCode: "EACCES" },
+        }, new Set([500])),
+      ],
+      [
+        "ancestry chain ending at ppid 0 short of PID 1 (K8 pin, e.g. PID namespace init)",
+        makeIo({
+          1: { uid: 0, ppid: 0, comm: "systemd" },
+          50: { uid: 0, ppid: 0, comm: "systemd" },
+          200: { uid: 1000, ppid: 50, comm: "sshd", cwdErrorCode: "EACCES" },
+        }, new Set([500])),
+      ],
+      [
         "openrigRootPids registry reader throws",
         makeIo({
           1: { uid: 0, ppid: 0, comm: "systemd" },

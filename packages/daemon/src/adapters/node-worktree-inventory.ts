@@ -3,7 +3,7 @@
 // (`rev-parse`, `worktree list`, `status`), run with GIT_OPTIONAL_LOCKS=0 so a status never refreshes another seat's index, and
 // bounded, so a hung git cannot hold a sweep open.
 import { execFile } from "node:child_process";
-import { readFile, readdir, realpath } from "node:fs/promises";
+import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { OWNER_MARKER_FILE, RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
@@ -166,7 +166,19 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       // Only directories can be stray worktree folders. Git-listed trees are read separately above.
       const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
       const rigWorktreeEntries = await Promise.all(names.map((name) => canonical(path.join(root, name))));
-      return { trees: facts, rigWorktreeEntries } satisfies RepoListing;
+      // For dot-prefixed entries, record those proved to carry no `.git` file/dir (ENOENT only; any `.git` or unreadable stat stays STRAY).
+      const hasDotEntries = names.some((name) => name.startsWith("."));
+      const nonGitDotEntries: string[] = [];
+      for (let i = 0; i < names.length; i++) {
+        const name = names[i]!;
+        if (!name.startsWith(".")) continue;
+        const hasNoGit = await lstat(path.join(root, name, ".git")).then(
+          () => false,
+          (err: NodeJS.ErrnoException) => err.code === "ENOENT",
+        );
+        if (hasNoGit) nonGitDotEntries.push(rigWorktreeEntries[i]!);
+      }
+      return { trees: facts, rigWorktreeEntries, ...(hasDotEntries ? { nonGitDotEntries } : {}) } satisfies RepoListing;
     },
   };
 }
