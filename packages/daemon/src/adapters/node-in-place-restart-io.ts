@@ -7,7 +7,7 @@ import { CodexThreadIdResolver, resolveCodexDbPaths, type ResolveHomeDirByPid } 
 import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "../domain/credential-file.js";
 import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
-import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import type { EventBus } from "../domain/event-bus.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -23,7 +23,10 @@ import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thre
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
-export function createSqliteInPlaceRestartStore(db: BetterSqlite3.Database): InPlaceRestartStore {
+export function createSqliteInPlaceRestartStore(
+  db: BetterSqlite3.Database,
+  eventBus: Pick<EventBus, "persistWithinTransaction">,
+): InPlaceRestartStore {
   return {
     readResumeToken(sessionId) {
       const row = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(sessionId) as
@@ -41,7 +44,7 @@ export function createSqliteInPlaceRestartStore(db: BetterSqlite3.Database): InP
     persistEvent(event: RigEvent): PersistedEvent | null {
       let persisted: PersistedEvent | null = null;
       db.transaction(() => {
-        persisted = appendEventInTransaction(db, event);
+        persisted = eventBus.persistWithinTransaction(event);
       })();
       return persisted;
     },

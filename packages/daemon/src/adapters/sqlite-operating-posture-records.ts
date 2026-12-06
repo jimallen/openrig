@@ -2,7 +2,20 @@ import type Database from "better-sqlite3";
 import type { OperatingPostureRecords } from "../domain/rig-mode/operating-posture.js";
 
 export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    collaborators?: {
+      sessionNames: { sharesConnectionWith(handle: unknown): boolean };
+      items: { sharesConnectionWith(handle: unknown): boolean };
+      workflowInstances: { sharesConnectionWith(handle: unknown): boolean };
+    },
+  ) {
+    if (collaborators) {
+      if (!collaborators.sessionNames.sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
+      if (!collaborators.items.sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");
+      if (!collaborators.workflowInstances.sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
+    }
+  }
 
   findRigIdsByIdOrName(value: string): string[] {
     const rows = this.db.prepare("SELECT id FROM rigs WHERE id = ? OR name = ?").all(value, value) as Array<{ id: string }>;

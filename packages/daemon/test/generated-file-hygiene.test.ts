@@ -259,7 +259,7 @@ describe("generated file Git hygiene", () => {
   it("keeps later sibling user guidance visible (review F1)", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     expect(fs.statSync(path.join(linked, ".git")).isFile()).toBe(true);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository() });
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
     write("AGENTS.md", "Later user file", linked);
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("AGENTS.md\0");
@@ -269,7 +269,7 @@ describe("generated file Git hygiene", () => {
     git(repo, "config", "core.ignorecase", "true");
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     write("agents.md", "User lower-case", linked);
-    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository() });
+    mergeManagedBlock(fsOps, path.join(repo, "AGENTS.md"), "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
     git(linked, "add", "-A");
     expect(git(linked, "ls-files", "-z")).toBe("agents.md\0");
   });
@@ -310,11 +310,11 @@ describe("generated file Git hygiene", () => {
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");
     git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "tracked");
     fs.unlinkSync(tracked);
-    mergeManagedBlock(fsOps, tracked, "core", "Managed", { repository: createNodeWorkspaceRepository() });
+    mergeManagedBlock(fsOps, tracked, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
     expect(fs.readFileSync(excludePath(repo), "utf8")).not.toContain("/AGENTS.md");
     expect(git(repo, "diff", "--name-only")).toContain("AGENTS.md");
     const plain = path.join(root, "plain/AGENTS.md");
-    mergeManagedBlock(fsOps, plain, "core", "Managed", { repository: createNodeWorkspaceRepository() });
+    mergeManagedBlock(fsOps, plain, "core", "Managed", { repository: createNodeWorkspaceRepository(), hygieneFiles: nodeGeneratedFileHygieneFiles });
     expect(fs.readFileSync(plain, "utf8")).toContain("Managed");
     expect(fs.existsSync(path.join(root, "plain/.git"))).toBe(false);
   });

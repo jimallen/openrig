@@ -159,9 +159,11 @@ function ledger(dir: string, io: ScopeFsDeps): Judgment[] {
   }
   return receipts;
 }
-function contained(root: string, target: string, io: Pick<ScopeFsDeps, "exists"> & { realpath?: (p: string) => string }): string {
-  const realpath = io.realpath ?? ((p: string) => path.resolve(p));
-  const base = realpath(root), requested = path.resolve(root, target);
+function contained(root: string, target: string, io: Pick<ScopeFsDeps, "exists"> & { realpath: (p: string) => string }): string {
+  if (typeof io.realpath !== "function") {
+    throw new JudgmentError("path_escape", "Path containment requires realpath");
+  }
+  const base = io.realpath(root), requested = path.resolve(root, target);
   // Resolve the nearest existing ancestor so platform aliases and symlink parents
   // are judged at the real boundary, including a not-yet-created receipt leaf.
   let existing = requested;
@@ -170,7 +172,7 @@ function contained(root: string, target: string, io: Pick<ScopeFsDeps, "exists">
     if (parent === existing) break;
     existing = parent;
   }
-  const full = path.resolve(realpath(existing), path.relative(existing, requested));
+  const full = path.resolve(io.realpath(existing), path.relative(existing, requested));
   if (full !== base && !full.startsWith(base + path.sep)) throw new JudgmentError("path_escape", `Path escapes ${base}; paths must stay within the selected workspace`);
   return full;
 }
@@ -215,7 +217,10 @@ export function readSliceReadiness(dir: string, io: ProofSliceReadFs, readPolicy
             if (!e || typeof e.ref !== "string" || typeof e.sha256 !== "string") return false;
             try {
               const address = parseAddress(e.ref), file = path.resolve(scopeRoot, address.ref);
-              if (io.readBytes) contained(scopeRoot, file, io);
+              if (io.readBytes) {
+                if (typeof io.realpath !== "function") throw new JudgmentError("path_escape", "Path containment requires realpath");
+                contained(scopeRoot, file, { exists: io.exists, realpath: io.realpath });
+              }
               const bytes = io.readBytes ? io.readBytes(file) : io.readFile(file);
               if (bytes === null) return false;
               const addressed = address.headerPath.length ? resolveAddress(typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("utf8"), address.headerPath).text : bytes;

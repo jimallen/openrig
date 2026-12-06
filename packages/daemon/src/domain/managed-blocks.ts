@@ -52,14 +52,21 @@ export interface ManagedBlockCleanupFsOps extends ManagedBlockMergeFsOps {
   deleteFile(path: string): void;
 }
 
-export interface MergeManagedBlockOptions {
+export type MergeManagedBlockOptions = {
   replaceBlockIds?: string[];
   warnings?: string[];
-  /** The workspace repository the generated-file hygiene asks git through when a new file is written to disk; none handed: unavailable (an in-memory file system never asks). */
-  repository?: WorkspaceRepository;
-  /** Filesystem port for generated-file Git exclusion hygiene (production adapters pass nodeGeneratedFileHygieneFiles). */
-  hygieneFiles?: GeneratedFileHygieneFiles;
-}
+} & (
+  | {
+      /** The workspace repository the generated-file hygiene asks git through when a new file is written to disk. */
+      repository: WorkspaceRepository;
+      /** Filesystem port for generated-file Git exclusion hygiene (production adapters pass nodeGeneratedFileHygieneFiles). */
+      hygieneFiles: GeneratedFileHygieneFiles;
+    }
+  | {
+      repository?: undefined;
+      hygieneFiles?: undefined;
+    }
+);
 
 export function mergeManagedBlock(
   fs: ManagedBlockMergeFsOps,

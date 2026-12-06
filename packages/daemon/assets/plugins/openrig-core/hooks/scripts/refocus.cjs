@@ -7,10 +7,12 @@
 // retain due-state; context is consumed exclusively at a UserPromptSubmit
 // boundary where the harness can actually deliver additionalContext.
 
-const fs = process.getBuiltinModule("node:fs");
-const path = process.getBuiltinModule("node:path");
-const crypto = process.getBuiltinModule("node:crypto");
-const { spawnSync } = process.getBuiltinModule("node:child_process");
+const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+const fs = module.require("node:fs");
+const path = module.require("node:path");
+const crypto = module.require("node:crypto");
+const { spawnSync } = module.require("node:child_process");
+const { recordRefocusResult } = loadLocal("./refocus-health.cjs");
 
 const DEFAULT_THRESHOLD = 2_600_000;
 const FALSE_VALUES = new Set(["0", "false", "off", "no"]);
@@ -479,8 +481,6 @@ function renderTrace() {
       additionalContext: payload,
     },
   });
-  const refocusHealth = await import("./refocus-health.cjs");
-  const { recordRefocusResult } = refocusHealth.default ?? refocusHealth;
   process.stdout.write(output, (error) => {
     recordRefocusResult({ home, seat, identity, failed: failed || Boolean(error) });
     if (failed || error) {

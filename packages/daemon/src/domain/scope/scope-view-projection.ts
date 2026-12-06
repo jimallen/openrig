@@ -13,6 +13,7 @@ import { parseMarkdownSections } from "../markdown-address.js";
 
 export interface ScopeFsDeps {
   readBytes?: (path: string) => Uint8Array | null;
+  realpath?: (p: string) => string;
   exists: (p: string) => boolean;
   readFile: (p: string) => string | null;
   listDir: (p: string) => string[];

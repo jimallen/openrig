@@ -1,5 +1,10 @@
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
+import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
@@ -507,6 +512,26 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-storage-retention.ts", text: "queue-retention: transition reader uses a different connection",
     act: (db, other) => countArchivableTransitions(db, { nowIso: "2026-01-01T00:00:00.000Z" }, new SqliteQueueTransitions(other)) },
+  { site: "adapters/sqlite-review-records.ts", text: "ReviewGatherer: Queue items must share the same db handle",
+    act: (db, other) => new SqliteReviewRecords(db, { queueItems: on(other).items, queueTransitions: new SqliteQueueTransitions(db) }) },
+  { site: "adapters/sqlite-review-records.ts", text: "ReviewGatherer: Queue transitions must share the same db handle",
+    act: (db, other) => new SqliteReviewRecords(db, { queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) }) },
+  { site: "adapters/sqlite-slice-indexes.ts", text: "SliceIndexer: Queue items must use the same database connection as db",
+    act: (db, other) => new SqliteSliceIndexes(db, { queueItems: on(other).items }) },
+  { site: "adapters/sqlite-whoami-records.ts", text: "WhoamiService: sessionNames must share the same db handle",
+    act: (db, other) => new SqliteWhoamiRecords(db, { sessionNames: new SqliteSessionNameLookup(other), podRepo: on(db).podRepo }) },
+  { site: "adapters/sqlite-whoami-records.ts", text: "WhoamiService: podRepo must share the same db handle",
+    act: (db, other) => new SqliteWhoamiRecords(db, { sessionNames: new SqliteSessionNameLookup(db), podRepo: on(other).podRepo }) },
+  { site: "adapters/sqlite-operating-posture-records.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",
+    act: (db, other) => new SqliteOperatingPostureRecords(db, { sessionNames: new SqliteSessionNameLookup(db), items: on(db).items, workflowInstances: on(other).workflowInstances }) },
+  { site: "adapters/sqlite-operating-posture-records.ts", text: "OperatingPostureService: session names must read the same database connection as db",
+    act: (db, other) => new SqliteOperatingPostureRecords(db, { sessionNames: new SqliteSessionNameLookup(other), items: on(db).items, workflowInstances: on(db).workflowInstances }) },
+  { site: "adapters/sqlite-operating-posture-records.ts", text: "OperatingPostureService: items must read the same database connection as db",
+    act: (db, other) => new SqliteOperatingPostureRecords(db, { sessionNames: new SqliteSessionNameLookup(db), items: on(other).items, workflowInstances: on(db).workflowInstances }) },
+  ...(["workflowInstances", "workflowStepTrails", "items"] as const).map((member): Row => ({
+    site: "adapters/sqlite-slice-detail-rigs.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,
+    act: (db, other) => new SqliteSliceDetailRigs(db, { workflowInstances: on(db).workflowInstances, workflowStepTrails: on(db).workflowStepTrails, items: on(db).items, [member]: on(other)[member] }),
+  })),
   { site: "adapters/sqlite-mission-control-fleet-composition.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
     act: (db, other) => composeMissionControlFleetCliCapability(partial<Parameters<typeof composeMissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
   { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigEdgeService: rigRecords must share the same db handle",

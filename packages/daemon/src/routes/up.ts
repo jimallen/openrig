@@ -305,6 +305,7 @@ upRoutes.post("/", async (c) => {
   // Route source — classify raw sourceRef first, only resolve path for file-based kinds
   let sourceKind: string;
   let resolvedSourceRef: string;
+  let restoreTarget: { rigId: RigId; rigName: string; freshLogicalIds: LogicalId[] | undefined } | null = null;
   try {
     const route = upRouter.route(sourceRef);
     sourceKind = route.sourceKind;
@@ -325,36 +326,52 @@ upRoutes.post("/", async (c) => {
         return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
       }
       if (byId) {
-        return await restoreByRigId(byId.rig.id, byId.rig.name, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined);
-      }
-      const rigs = rigRepo.findUnarchivedRigsByName(sourceRef);
-      if (rigs.length === 0) {
-        // OF-150: a name only archived rigs carry is refused, as the CLI refuses it (OPR.0.3.3.19 AC-7): a restore never wakes an
-        // archived rig, by id (above) or by name. Every client reaches this route (rig up --host, the MCP tool), not only the CLI.
-        const archived = rigRepo.findRigsByName(sourceRef);
-        if (archived.length > 0) {
-          const ids = archived.map((r) => r.id);
-          const how = ids.length === 1
-            ? `Bring it back first with ${setOff(`rig unarchive ${shellWord(ids[0]!)}`)}, then run ${setOff(`rig up ${shellWord(ids[0]!)} --existing`)}.`
-            : `Unarchive the one you want by id with ${setOff("rig unarchive <rig-id>")}, then run ${setOff("rig up <rig-id> --existing")}. Archived rigs named "${sourceRef}": ${ids.join(", ")}.`;
-          return c.json({ error: `Rig "${sourceRef}" is archived, so rig up does not restore it by name. ${how}`, code: "rig_archived", archivedRigIds: ids }, 409);
+        restoreTarget = { rigId: byId.rig.id, rigName: byId.rig.name, freshLogicalIds: freshLogicalIdsOf() };
+      } else {
+        const rigs = rigRepo.findUnarchivedRigsByName(sourceRef);
+        if (rigs.length === 0) {
+          // OF-150: a name only archived rigs carry is refused, as the CLI refuses it (OPR.0.3.3.19 AC-7): a restore never wakes an
+          // archived rig, by id (above) or by name. Every client reaches this route (rig up --host, the MCP tool), not only the CLI.
+          const archived = rigRepo.findRigsByName(sourceRef);
+          if (archived.length > 0) {
+            const ids = archived.map((r) => r.id);
+            const how = ids.length === 1
+              ? `Bring it back first with ${setOff(`rig unarchive ${shellWord(ids[0]!)}`)}, then run ${setOff(`rig up ${shellWord(ids[0]!)} --existing`)}.`
+              : `Unarchive the one you want by id with ${setOff("rig unarchive <rig-id>")}, then run ${setOff("rig up <rig-id> --existing")}. Archived rigs named "${sourceRef}": ${ids.join(", ")}.`;
+            return c.json({ error: `Rig "${sourceRef}" is archived, so rig up does not restore it by name. ${how}`, code: "rig_archived", archivedRigIds: ids }, 409);
+          }
+          return c.json({ error: `No rig found named "${sourceRef}". Provide a .yaml spec path to create a new rig.`, code: "rig_not_found" }, 404);
         }
-        return c.json({ error: `No rig found named "${sourceRef}". Provide a .yaml spec path to create a new rig.`, code: "rig_not_found" }, 404);
+        if (rigs.length > 1) {
+          const ids = rigs.map((r) => r.id).join(", ");
+          return c.json({ error: `Multiple rigs named "${sourceRef}" found (IDs: ${ids}). Name the one you mean by its id: ${setOff("rig up <rig-id> --existing")}.`, code: "ambiguous_name" }, 409);
+        }
+        restoreTarget = { rigId: rigs[0]!.id, rigName: sourceRef, freshLogicalIds: freshLogicalIdsOf() };
       }
-      if (rigs.length > 1) {
-        const ids = rigs.map((r) => r.id).join(", ");
-        return c.json({ error: `Multiple rigs named "${sourceRef}" found (IDs: ${ids}). Name the one you mean by its id: ${setOff("rig up <rig-id> --existing")}.`, code: "ambiguous_name" }, 409);
+      resolvedSourceRef = sourceRef;
+    } else {
+      if (startupFrom !== undefined) {
+        return c.json({ ok: false, code: "invalid_startup_from", error: `startupFrom applies only when rig up restores an existing rig (${setOff("rig up <rig-name> --existing")}); a new rig has no saved startup files.` }, 400);
       }
-      return await restoreByRigId(rigs[0]!.id, sourceRef, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined);
-    }
-    if (startupFrom !== undefined) {
-      return c.json({ ok: false, code: "invalid_startup_from", error: `startupFrom applies only when rig up restores an existing rig (${setOff("rig up <rig-name> --existing")}); a new rig has no saved startup files.` }, 400);
-    }
 
-    // File-based: resolve path now
-    resolvedSourceRef = nodePath.resolve(sourceRef);
+      // File-based: resolve path now
+      resolvedSourceRef = nodePath.resolve(sourceRef);
+    }
   } catch (err) {
     return c.json({ error: (err as Error).message }, 400);
+  }
+
+  if (restoreTarget) {
+    return restoreByRigId(
+      restoreTarget.rigId,
+      restoreTarget.rigName,
+      getDeps(c),
+      c,
+      restoreTarget.freshLogicalIds,
+      plan,
+      nonInterruptive,
+      startupFrom as StartupFrom | undefined,
+    );
   }
 
   // ── OPR.0.4.4.11 — topology branch (FR-2..FR-5) ──────────────────────────

@@ -14,7 +14,18 @@ import type {
 } from "../domain/whoami-service.js";
 
 export class SqliteWhoamiRecords implements WhoamiRecords {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    collaborators?: {
+      sessionNames: { sharesConnectionWith(handle: unknown): boolean };
+      podRepo: { sharesConnectionWith(handle: unknown): boolean };
+    },
+  ) {
+    if (collaborators) {
+      if (!collaborators.sessionNames.sharesConnectionWith(db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
+      if (!collaborators.podRepo.sharesConnectionWith(db)) throw new Error("WhoamiService: podRepo must share the same db handle");
+    }
+  }
 
   getNodeById(nodeId: NodeId): WhoamiNodeRow | undefined {
     return this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as WhoamiNodeRow | undefined;

@@ -3,7 +3,7 @@
 // Session-only Claude PreToolUse helper. The launcher supplies the kernel or team
 // lists; this file never reads or writes a person's permission settings.
 // This is command convenience, not containment (test runners can execute code).
-const { basename, isAbsolute } = process.getBuiltinModule("node:path");
+const { basename, isAbsolute } = module.require("node:path");
 
 function scanQuotes(text, keepDouble = false, initial = "", arithmetic = 0) {
   let out = "", state = initial, start = 0, arithmeticStart = 0, wordStarted = Boolean(initial);

@@ -31,6 +31,7 @@ import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "./native-process-lineage.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
+import type { GeneratedFileHygieneFiles } from "./generated-file-hygiene.js";
 import { seatGuidance, restoreMissingGuidance, missingGuidanceBlocks } from "./restore-guidance.js";
 import { createSeatHomeManagedBlockFsOps, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
 import type { NodeWithBinding, Checkpoint } from "./types.js";
@@ -110,6 +111,7 @@ export interface RestoreFiles {
   writeFile(path: string, content: string): void;
   mkdirp(path: string): void;
   guardedRead: GuardedReadOps;
+  hygieneFiles: GeneratedFileHygieneFiles;
 }
 
 /** A seat the operator named in `--fresh` that came up fresh-primed did what was asked; mark it so the roll-up counts it clean. */
@@ -1626,7 +1628,7 @@ export class RestoreOrchestrator {
           const repairFs = isSeatHomeTarget && this.seatHomeFs
             ? createSeatHomeManagedBlockFsOps(this.seatHomeFs, seatHomePath, baseRepairFs)
             : baseRepairFs;
-          const repair = restoreMissingGuidance(guidance, repairFs, this.restoreFiles.guardedRead, this.workspaceRepository);
+          const repair = restoreMissingGuidance(guidance, repairFs, this.restoreFiles.guardedRead, this.workspaceRepository, this.restoreFiles.hygieneFiles);
           // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
           // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
           // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,

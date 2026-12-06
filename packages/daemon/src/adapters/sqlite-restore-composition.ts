@@ -3,6 +3,7 @@ import { composeStartupOrchestrator } from "./sqlite-lifecycle-a-composition.js"
 import nodeFs from "node:fs";
 import type Database from "better-sqlite3";
 import { guardedReadOpsFrom } from "../domain/credential-file.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { assertOutboxPortsShare } from "../domain/outbox-ports.js";
 import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
 import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
@@ -81,6 +82,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
       writeFile: (p, content) => nodeFs.writeFileSync(p, content, "utf-8"),
       mkdirp: (p) => nodeFs.mkdirSync(p, { recursive: true }),
       guardedRead: guardedReadOpsFrom(nodeFs),
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     },
   });
   return Object.freeze({ orchestrator, sharesConnectionWith: (handle: unknown) => handle === db });

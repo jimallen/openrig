@@ -21,7 +21,7 @@
 // NO LOOPS: when `stop_hook_active` is true (the turn is already continuing because a Stop hook blocked it) it never
 // blocks, so a seat that still ends with a question after one correction is let through.
 
-const fs = process.getBuiltinModule("node:fs");
+const fs = module.require("node:fs");
 
 /** Lines read from the end of a transcript, at most. A turn's final message is near the end. */
 const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;

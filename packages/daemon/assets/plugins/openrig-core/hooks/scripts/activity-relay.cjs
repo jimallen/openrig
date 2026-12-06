@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 "use strict";
 
-const crypto = process.getBuiltinModule("node:crypto");
-const fs = process.getBuiltinModule("node:fs");
-const os = process.getBuiltinModule("node:os");
-const path = process.getBuiltinModule("node:path");
+const crypto = module.require("node:crypto");
+const fs = module.require("node:fs");
+const os = module.require("node:os");
+const path = module.require("node:path");
 // If a partial installation lacks the protected transport, send nothing. (It checks a request that carries a credential header; the
 // relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged.)
 async function protectedFetch(transport = fetch, protection) {

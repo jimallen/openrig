@@ -442,7 +442,7 @@ export class ClaudeCompactionEnforcer {
     sessionTransport: SessionTransport,
     /** The host, for the OpenRig home when neither the options nor the environment name one. */
     host: Pick<HostEnvironment, "homeDir" | "openrigHome">,
-    opts?: {
+    opts: {
       dedupWindowMs?: number;
       openrigHome?: string;
       postCompactRestoreCooldownMs?: number;
@@ -466,18 +466,18 @@ export class ClaudeCompactionEnforcer {
   ) {
     this.settingsStore = settingsStore;
     this.sessionTransport = sessionTransport;
-    this.dedupWindowMs = opts?.dedupWindowMs ?? DEDUP_WINDOW_MS_DEFAULT;
-    this.postCompactRestoreCooldownMs = opts?.postCompactRestoreCooldownMs ?? POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT;
-    this.openrigHome = opts?.openrigHome ?? host.openrigHome();
-    this.manualPrepWaitMs = opts?.manualPrepWaitMs ?? MANUAL_PREP_WAIT_MS_DEFAULT;
-    this.now = opts?.now ?? (() => Date.now());
-    this.sleep = opts?.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
-    this.postCompactSendWaitMs = opts?.postCompactSendWaitMs ?? POST_COMPACT_SEND_WAIT_MS_DEFAULT;
-    this.stageContentHoldLapseMs = opts?.stageContentHoldLapseMs ?? STAGE_CONTENT_HOLD_LAPSE_MS_DEFAULT;
-    this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
-    this.onPostRestoreComplete = opts?.onPostRestoreComplete;
-    this.stageStore = opts?.stageStore;
-    this.files = opts!.files;
+    this.dedupWindowMs = opts.dedupWindowMs ?? DEDUP_WINDOW_MS_DEFAULT;
+    this.postCompactRestoreCooldownMs = opts.postCompactRestoreCooldownMs ?? POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT;
+    this.openrigHome = opts.openrigHome ?? host.openrigHome();
+    this.manualPrepWaitMs = opts.manualPrepWaitMs ?? MANUAL_PREP_WAIT_MS_DEFAULT;
+    this.now = opts.now ?? (() => Date.now());
+    this.sleep = opts.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
+    this.postCompactSendWaitMs = opts.postCompactSendWaitMs ?? POST_COMPACT_SEND_WAIT_MS_DEFAULT;
+    this.stageContentHoldLapseMs = opts.stageContentHoldLapseMs ?? STAGE_CONTENT_HOLD_LAPSE_MS_DEFAULT;
+    this.resolveOccupantGeneration = opts.resolveOccupantGeneration;
+    this.onPostRestoreComplete = opts.onPostRestoreComplete;
+    this.stageStore = opts.stageStore;
+    this.files = opts.files;
     this.restoreStages();
   }
 

@@ -155,13 +155,14 @@ export class PluginVendorService {
    * through errorLogger. No-op when the plugin is not bundled.
    */
   ensureVendored(pluginName: string): Promise<void> {
-    try {
+    return new Promise((resolve) => {
       const sourceDir = nodePath.join(this.vendoredAssetsDir, pluginName);
       const targetDir = nodePath.join(this.userPluginsDir, pluginName);
 
       if (!this.fs.exists(sourceDir)) {
         this.logger(`[plugin-vendor] no vendored asset for "${pluginName}" at ${sourceDir}; skipping`);
-        return Promise.resolve();
+        resolve();
+        return;
       }
 
       const sourceVersion = this.pluginVersion(sourceDir);
@@ -169,7 +170,8 @@ export class PluginVendorService {
         const hasTargetManifest = PLUGIN_MANIFESTS.some((rel) => this.fs.exists(nodePath.join(targetDir, rel)));
         if (!hasTargetManifest) {
           this.logger(`[plugin-vendor] existing plugin '${pluginName}' has no version authority at ${targetDir}; leaving it unchanged`);
-          return Promise.resolve();
+          resolve();
+          return;
         }
         const targetVersion = this.pluginVersion(targetDir);
         const differing = this.drift(sourceDir, targetDir, new Set());
@@ -180,10 +182,8 @@ export class PluginVendorService {
 
       this.replaceTree(pluginName, sourceDir, targetDir);
       this.reportDrift(`plugin '${pluginName}'`, sourceDir, targetDir, new Set());
-      return Promise.resolve();
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+      resolve();
+    });
   }
 
   /**

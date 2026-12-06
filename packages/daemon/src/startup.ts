@@ -1664,7 +1664,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
-  const operatingPosture = new OperatingPostureService(new SqliteOperatingPostureRecords(db), workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
+  const operatingPostureRecords = new SqliteOperatingPostureRecords(db, {
+    sessionNames: sessionRecords.sessionNameLookup,
+    items: queuePorts.items,
+    workflowInstances: workflowInstancesStore,
+  });
+  const operatingPosture = new OperatingPostureService(operatingPostureRecords, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
     nodeOperatingPostureFiles, configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
@@ -1812,7 +1817,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, records: new SqliteWhoamiRecords(db), rigRepo, podRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiRecords = new SqliteWhoamiRecords(db, { sessionNames: sessionNameLookup, podRepo });
+  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, records: whoamiRecords, rigRepo, podRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-
@@ -2787,10 +2793,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { nodeSliceIndexerFiles } = await import("./adapters/node-slice-indexer-files.js");
     const { SliceDetailProjector } = await import("./domain/slices/slice-detail-projector.js");
     const { SqliteSliceDetailRigs } = await import("./adapters/sqlite-slice-detail-rigs.js");
+    const sliceIndexes = new SqliteSliceIndexes(db, { queueItems: queuePorts.items });
     const sliceIndexer = new SliceIndexer({
       queueItems: queuePorts.items,
       files: nodeSliceIndexerFiles,
-      indexes: new SqliteSliceIndexes(db),
+      indexes: sliceIndexes,
       slicesRoot,
       additionalSliceRoots,
       dogfoodEvidenceRoot: resolvedDogfoodRoot || null,
@@ -2802,9 +2809,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // already guards the workflowRuntime block above), the projector
     // silently degrades to v0 behavior (workflowBinding=null,
     // specGraph=null, phaseDefinitions=null, currentStep=null).
+    const sliceDetailRigs = new SqliteSliceDetailRigs(db, {
+      workflowInstances: workflowInstancesStore,
+      workflowStepTrails: workflowStepTrailsStore,
+      items: queuePorts.items,
+    });
     const sliceDetailProjector = new SliceDetailProjector({
       reviewFiles: nodeReviewFiles,
-      rigs: new SqliteSliceDetailRigs(db),
+      rigs: sliceDetailRigs,
       items: queuePorts.items,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
@@ -2828,9 +2840,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // lineage degrades honestly to unknown.
     const { ReviewGatherer } = await import("./domain/review/gather.js");
     const { SqliteReviewRecords } = await import("./adapters/sqlite-review-records.js");
+    const reviewRecords = new SqliteReviewRecords(db, { queueItems: queuePorts.items, queueTransitions: queuePorts.transitions });
     deps.reviewGatherer = new ReviewGatherer({
       files: nodeReviewFiles,
-      records: new SqliteReviewRecords(db),
+      records: reviewRecords,
       queueItems: queuePorts.items,
       queueTransitions: queuePorts.transitions,
       indexer: sliceIndexer,

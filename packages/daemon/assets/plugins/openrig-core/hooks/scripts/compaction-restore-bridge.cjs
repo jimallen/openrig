@@ -12,9 +12,9 @@
 // timestamp hook. OPR.0.4.1.09: resolve ONLY this seat's marker (never deliver
 // another seat's restore state) and surface the per-seat restore-map pointer.
 
-const fs = process.getBuiltinModule("node:fs");
-const os = process.getBuiltinModule("node:os");
-const path = process.getBuiltinModule("node:path");
+const fs = module.require("node:fs");
+const os = module.require("node:os");
+const path = module.require("node:path");
 
 async function readStdin() {
   return new Promise((resolve) => {

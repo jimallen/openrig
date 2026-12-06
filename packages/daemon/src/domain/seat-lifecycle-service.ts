@@ -479,11 +479,9 @@ export class SeatLifecycleService {
   }
 
   setModel(input: { seatRef: string; model: string; reason: string; operator?: string | null }): Promise<SetModelResult> {
-    try {
-      return Promise.resolve(this.setModelSync(input));
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+    return new Promise((resolve) => {
+      resolve(this.setModelSync(input));
+    });
   }
 
   private setModelSync(input: { seatRef: string; model: string; reason: string; operator?: string | null }): SetModelResult {
@@ -644,11 +642,9 @@ export class SeatLifecycleService {
     | { ok: true; seat: SeatDescriptor; server: string; from: "on" | "off"; to: "on" | "off"; changed: boolean; declaredIn: string | null; switchedOn: string[]; effect: string; warning?: string }
     | SeatRefusal
   > {
-    try {
-      return Promise.resolve(this.setMcpServerSync(input));
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+    return new Promise((resolve) => {
+      resolve(this.setMcpServerSync(input));
+    });
   }
 
   private setMcpServerSync(input: { seatRef: string; server: string; state: "on" | "off"; reason: string; actor: string; specFile?: string }):
@@ -748,11 +744,9 @@ export class SeatLifecycleService {
         fields: RetainedFieldDiff[]; identity: IdentityFieldDiff[]; surgeOf?: string; envAdded: string[]; envRemoved: string[]; effect: string }
     | SeatRefusal
   > {
-    try {
-      return Promise.resolve(this.applySpecSync(input));
-    } catch (err) {
-      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
-    }
+    return new Promise((resolve) => {
+      resolve(this.applySpecSync(input));
+    });
   }
 
   private applySpecSync(input: { seatRef: string; yes: boolean; actor: string | null; reason?: string; specFile?: string }):

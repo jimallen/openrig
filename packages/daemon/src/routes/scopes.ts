@@ -16,6 +16,7 @@ import { fileIoOf } from "./file-io-of.js";
 
 const realFs: ScopeFsDeps = {
   readBytes: p => { try { return fs.readFileSync(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; } },
+  realpath: (p) => fs.realpathSync(p),
   exists: (p) => fs.existsSync(p),
   readFile: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
   listDir: (p) => { try { return fs.readdirSync(p); } catch { return []; } },

@@ -3,7 +3,7 @@ import type { ExecutionViewFiles } from "../domain/execution-view.js";
 
 export const nodeExecutionViewFiles: ExecutionViewFiles = {
   exists: (filePath) => existsSync(filePath),
-  isDirectory: (filePath) => lstatSync(filePath).isDirectory(),
+  isDirectory: (filePath) => statSync(filePath).isDirectory(),
   isFile: (filePath) => statSync(filePath).isFile(),
   isSymbolicLink: (filePath) => lstatSync(filePath).isSymbolicLink(),
   listDir: (dirPath) => readdirSync(dirPath),

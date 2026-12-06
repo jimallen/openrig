@@ -9,18 +9,14 @@
 // Never throws: a Pi `tool_call` handler that throws blocks the tool (Pi's fail-safe), which would stop every
 // bash call of the seat on a guard bug. check() has its own fail-closed fallback for the commands that matter.
 
-let guardPromise;
-function loadGuard() {
-  guardPromise ??= import("../hooks/scripts/rig-body-guard.cjs").then((mod) => mod.default ?? mod);
-  return guardPromise;
-}
+const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+const { check } = loadLocal("../hooks/scripts/rig-body-guard.cjs");
 
 module.exports = function rigBodyGuard(pi) {
-  pi.on("tool_call", async (event) => {
+  pi.on("tool_call", (event) => {
     try {
       if (!event || event.toolName !== "bash") return undefined;
       const command = event.input && event.input.command;
-      const { check } = await loadGuard();
       const verdict = check(command);
       if (verdict.block) return { block: true, reason: verdict.reason };
     } catch {

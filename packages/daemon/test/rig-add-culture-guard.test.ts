@@ -155,6 +155,7 @@ import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { seatGuidance, restoreMissingGuidance } from "../src/domain/restore-guidance.js";
+import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -546,7 +547,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       fs.rmSync(nodePath.join(cwd, "CLAUDE.md"), { force: true }); // `rig down` strips the blocks; resume puts them back
       const ops = realOps(cwd);
       const guidance = seatGuidance(snapshot(row), cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
-      return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository()) };
+      return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository(), nodeGeneratedFileHygieneFiles) };
     };
 
     it("CONTROL: an unswapped culture file is put back, with the flag carried onto the item", async () => {
@@ -606,7 +607,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
       const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
-      const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository());
+      const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository(), nodeGeneratedFileHygieneFiles);
       f.db.close();
       return { item, repaired };
     };

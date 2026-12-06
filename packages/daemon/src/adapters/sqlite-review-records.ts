@@ -3,7 +3,18 @@ import type { ReviewRecords, ReviewWorkflowInstanceRow } from "../domain/review/
 import type { SessionName } from "../domain/session-name.js";
 
 export class SqliteReviewRecords implements ReviewRecords {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    collaborators?: {
+      queueItems: { sharesConnectionWith(handle: unknown): boolean };
+      queueTransitions: { sharesConnectionWith(handle: unknown): boolean };
+    },
+  ) {
+    if (collaborators) {
+      if (!collaborators.queueItems.sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
+      if (!collaborators.queueTransitions.sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");
+    }
+  }
 
   private tableExists(name: string): boolean {
     try {

@@ -1323,8 +1323,8 @@ let acornModule;
 function requireAcorn() {
   if (acornModule === undefined) {
     try {
-      const { createRequire } = process.getBuiltinModule("node:module");
-      acornModule = createRequire(__filename)("./vendor/acorn.cjs");
+      const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+      acornModule = loadLocal("./vendor/acorn.cjs");
     } catch {
       acornModule = null;
     }

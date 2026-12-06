@@ -26,6 +26,7 @@ import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
+import type { GeneratedFileHygieneFiles } from "./generated-file-hygiene.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 const LEGACY_BLOCK_START = (id: string) => `<!-- BEGIN RIGGED MANAGED BLOCK: ${id} -->`;
@@ -156,7 +157,13 @@ export function appendIsCleanupSafe(content: string, blocks: Array<{ blockId: st
 /** Put back only the missing managed guidance blocks. Existing blocks and any other text in the
  *  file are left exactly as they are, and nothing is written unless cleanup would later remove
  *  exactly what was added. Never throws: a failure becomes a reported gap. */
-export function restoreMissingGuidance(guidance: SeatGuidance, fs: ManagedBlockMergeFsOps, guardedRead: GuardedReadOps, repository: WorkspaceRepository): GuidanceRepair {
+export function restoreMissingGuidance(
+  guidance: SeatGuidance,
+  fs: ManagedBlockMergeFsOps,
+  guardedRead: GuardedReadOps,
+  repository: WorkspaceRepository,
+  hygieneFiles: GeneratedFileHygieneFiles,
+): GuidanceRepair {
   const repair: GuidanceRepair = { restored: [], gaps: [] };
   let states: Map<string, BlockState>;
   let existing: string | null;
@@ -202,7 +209,7 @@ export function restoreMissingGuidance(guidance: SeatGuidance, fs: ManagedBlockM
   }
   for (const block of toWrite) {
     try {
-      mergeManagedBlock(fs, guidance.targetPath, block.blockId, block.content, { repository });
+      mergeManagedBlock(fs, guidance.targetPath, block.blockId, block.content, { repository, hygieneFiles });
       repair.restored.push(block.blockId);
     } catch (err) {
       repair.gaps.push(`${block.blockId}: ${(err as Error).message}`);
