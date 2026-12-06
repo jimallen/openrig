@@ -12,9 +12,11 @@ import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { gateRecordAt } from "./gate-record.js";
 
-const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0", CPD_FIRST_HOP_DELAY_MS: firstHopDelay = "0" } = process.env;
+const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0", CPD_FIRST_HOP_DELAY_MS: firstHopDelay = "0", CPD_BACKOFF_MS: backoff } = process.env;
 if (!db || !dir) throw new Error("CPD_DB and CPD_DIR are required");
 const firstHopDelayMs = Number(firstHopDelay);
+const parsedBackoff = backoff ? Number(backoff) : Number.NaN;
+const backoffMs = Number.isFinite(parsedBackoff) && parsedBackoff > 0 ? [parsedBackoff] : [300, 300, 300];
 let hopAttempts = 0;
 
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
@@ -45,7 +47,7 @@ const hop: LastHop = {
 const daemon = await createDaemon({
   dbPath: db,
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
-  messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
+  messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs },
   postRestartTiming: { firstDelayMs: Number(firstDelay) },
 });
 note("booted");

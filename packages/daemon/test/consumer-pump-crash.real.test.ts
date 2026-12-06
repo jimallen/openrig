@@ -114,11 +114,13 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
   }
   type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-  function daemon(f: Fixture, action?: object, firstDelayMs = 0, firstHopDelayMs = 0): ChildProcess {
+  function daemon(f: Fixture, action?: object, firstDelayMs = 0, options: { firstHopDelayMs?: number; backoffMs?: number } = {}): ChildProcess {
+    const { firstHopDelayMs = 0, backoffMs } = options;
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_TRANSPORT_MESSAGE_PUMP: "true",
       CPD_DB: f.db, CPD_DIR: f.dir, CPD_FIRST_DELAY_MS: String(firstDelayMs),
       ...(firstHopDelayMs > 0 ? { CPD_FIRST_HOP_DELAY_MS: String(firstHopDelayMs) } : {}),
+      ...(backoffMs !== undefined ? { CPD_BACKOFF_MS: String(backoffMs) } : {}),
       ...(action ? { CPD_ACT: JSON.stringify(action) } : {}),
     };
     const stderr: string[] = [];
@@ -138,10 +140,11 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     .then(() => { if (existsSync(join(f.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(f.dir, "child-failed"), "utf8").slice(0, 800)}`); });
   const eachRow = (f: Fixture, id: string, want: (r: Record<string, unknown>) => boolean, what: string) => until(() => f.rows().find((r) => r.outbox_id === id) ?? {}, want, what, 40_000);
   const seq = (f: Fixture) => f.on((h) => (h.prepare("SELECT max(seq) AS seq FROM events WHERE type = 'restore.completed'").get() as { seq: number }).seq);
-  /** Contract (message-pump.ts): a slow hop past backoffMs may retry, while the seat's gate drops repeats so the agent sees the id once. */
-  const expectDeliveredOnce = (f: Fixture, id: string, minClaims = 1) => {
+  /** Contract (message-pump.ts): a slow hop past backoffMs may retry within a bounded count, while the seat's gate drops repeats so the agent sees the id once. */
+  const expectDeliveredOnce = (f: Fixture, id: string, minClaims = 1, maxClaims = minClaims) => {
     const claimed = f.hopLog().filter((l) => l.startsWith("claimed"));
     expect(claimed.length).toBeGreaterThanOrEqual(minClaims);
+    expect(claimed.length).toBeLessThanOrEqual(maxClaims);
     expect(new Set(claimed)).toEqual(new Set([`claimed ${id}`]));
     const seatLines = f.seatLog();
     expect(seatLines.filter((l) => !l.startsWith("dropped "))).toEqual([`agent ${id}`]);
@@ -159,12 +162,12 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
 
     // Force the first hop past the 300 ms backoff so the retry path runs deterministically.
     writeFileSync(join(f.dir, "hold_seen"), "2");
-    daemon(f, undefined, 0, 400);
+    daemon(f, undefined, 0, { firstHopDelayMs: 400 });
     await eachRow(f, id, (r) => r.message_state === "received", "the wake received");
     await new Promise((r) => setTimeout(r, 500));
     expect(f.rows()).toHaveLength(1);
     expect(f.rows()[0]).toMatchObject({ outbox_id: id, message_state: "received", ack_evidence: "gate_seen" });
-    expectDeliveredOnce(f, id, 2);
+    expectDeliveredOnce(f, id, 2, 3);
   }, 90_000 * MAX_LOAD_SCALE);
 
   it("post-restart: a session started after the restore ends the row, with no notice and nothing at the seat (the check is wired in startup)", async () => {
@@ -192,12 +195,13 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     await kill(first);
 
     rmSync(join(f.dir, "stopped"));
-    daemon(f);
+    daemon(f, undefined, 0, { backoffMs: 60_000 });
     const newest = rows[2]!.outbox_id as string;
     await eachRow(f, newest, (r) => r.message_state === "received", "the newest occurrence received");
     await new Promise((r) => setTimeout(r, 500));
     expect(f.rows().map((r) => r.message_state)).toEqual(["undeliverable", "undeliverable", "received"]);
-    expectDeliveredOnce(f, newest);
+    expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([`claimed ${newest}`]);
+    expect(f.seatLog()).toEqual([`agent ${newest}`]);
   }, 90_000 * MAX_LOAD_SCALE);
 
   it("watchdog: a generation-bound wake stops at a target that handed over after the fire; a role-bound one goes on, labelled", async () => {
@@ -205,7 +209,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     writeFileSync(join(f.dir, "stopped"), "");
     const bound = f.job({ targetGenerationUuid: f.generation });
     const role = f.job();
-    daemon(f, { scan: { jobIds: [bound, role], times: 1 } });
+    daemon(f, { scan: { jobIds: [bound, role], times: 1 } }, 0, { backoffMs: 60_000 });
     await hopSaw(f, "scanned");
     const [boundId, roleId] = f.rows().map((r) => r.outbox_id as string) as [string, string];
     f.relaunch();
@@ -215,7 +219,8 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
 
     rmSync(join(f.dir, "stopped"));
     await eachRow(f, roleId, (r) => r.message_state === "received", "the role-bound wake received");
-    expectDeliveredOnce(f, roleId);
+    expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([`claimed ${roleId}`]);
+    expect(f.seatLog()).toEqual([`agent ${roleId}`]);
     expect(f.hopLog().find((l) => l.startsWith(`body ${roleId}`))).toContain(PREVIOUS_OCCUPANT_LABEL);
   }, 90_000 * MAX_LOAD_SCALE);
 });
